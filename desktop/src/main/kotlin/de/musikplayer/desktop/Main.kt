@@ -1,0 +1,313 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+package de.musikplayer.desktop
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.KeyboardTab
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Farben wie die Handy-App (Vorlage „Musikplayer“, dunkel). */
+val ORANGE = Color(0xFFFFB45C)
+private val scheme = darkColorScheme(
+    primary = ORANGE, onPrimary = Color(0xFF2B1700),
+    background = Color(0xFF1C1A1F), onBackground = Color(0xFFF2E6DA),
+    surface = Color(0xFF242128), onSurface = Color(0xFFF2E6DA),
+    surfaceVariant = Color(0xFF353039), onSurfaceVariant = Color(0xFFCBBFB4),
+    secondaryContainer = Color(0xFF4A3A2A), onSecondaryContainer = Color(0xFFFFDDB8)
+)
+
+enum class Page { Now, Library, Playlists, Settings }
+
+fun main() {
+    Prefs.load()
+    application {
+        val win = rememberWindowState(width = 1120.dp, height = 740.dp)
+        Window(
+            onCloseRequest = { PhoneLink.engine.stop(); Pairing.close(); exitApplication() },
+            title = "Musikplayer", state = win
+        ) {
+            MaterialTheme(colorScheme = scheme) { App() }
+        }
+    }
+}
+
+@Composable
+fun App() {
+    var page by remember { mutableStateOf(Page.Now) }
+    var pairOpen by remember { mutableStateOf(Prefs.phones.isEmpty()) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        PhoneLink.start()
+        if (Prefs.autoUpdate) { delay(3000); Updater.check(manual = false) }
+    }
+    // Meldungen nach ein paar Sekunden ausblenden
+    LaunchedEffect(PhoneLink.message) { if (PhoneLink.message != null) { delay(5000); PhoneLink.message = null } }
+
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize()) {
+            TopBar(onPair = { pairOpen = true })
+            Updater.available?.takeIf { it.number != Prefs.dismissedUpdate }?.let { rel ->
+                Row(
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Neue PC-Version ${rel.name} ist da.", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    if (Updater.progress >= 0f) Text("${(Updater.progress * 100).toInt()} %", Modifier.padding(end = 12.dp))
+                    TextButton(onClick = { scope.launch { Updater.install(rel) } }, enabled = Updater.progress < 0f) { Text("Installieren") }
+                    TextButton(onClick = { Prefs.dismissedUpdate = rel.number; Prefs.save() }) { Text("Später") }
+                }
+            }
+            Row(Modifier.weight(1f)) {
+                NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+                    Spacer(Modifier.height(8.dp))
+                    NavItem(page == Page.Now, Icons.Filled.QueueMusic, "Läuft") { page = Page.Now }
+                    NavItem(page == Page.Library, Icons.Filled.LibraryMusic, "Bibliothek") { page = Page.Library }
+                    NavItem(page == Page.Playlists, Icons.Filled.PlaylistPlay, "Playlists") { page = Page.Playlists }
+                    NavItem(page == Page.Settings, Icons.Filled.Settings, "Optionen") { page = Page.Settings }
+                }
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    when (page) {
+                        Page.Now -> NowPage()
+                        Page.Library -> LibraryPage()
+                        Page.Playlists -> PlaylistsPage()
+                        Page.Settings -> SettingsPage(onPair = { pairOpen = true })
+                    }
+                }
+            }
+            PhoneLink.message?.let {
+                Text(
+                    it, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 16.dp, vertical = 6.dp),
+                    color = ORANGE
+                )
+            }
+            HorizontalDivider()
+            PlayerBar()
+        }
+    }
+    if (pairOpen) PairDialog(onClose = { pairOpen = false })
+}
+
+@Composable
+private fun NavItem(selected: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    NavigationRailItem(selected = selected, onClick = onClick, icon = { Icon(icon, label) }, label = { Text(label) })
+}
+
+@Composable
+private fun TopBar(onPair: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val p = PhoneLink.phone()
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Musikplayer", style = MaterialTheme.typography.titleLarge, color = ORANGE)
+        Spacer(Modifier.width(20.dp))
+        Box(Modifier.size(10.dp).clip(CircleShape).background(if (PhoneLink.connected) Color(0xFF22C55E) else Color(0xFF9CA3AF)))
+        Box {
+            TextButton(onClick = { if (Prefs.phones.size > 1) open = true }) {
+                Icon(Icons.Filled.Smartphone, null, Modifier.size(18.dp))
+                Text("  " + (p?.name ?: "Kein Handy"))
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                for (ph in Prefs.phones) DropdownMenuItem(
+                    text = { Text(ph.name) },
+                    trailingIcon = { if (ph.id == Prefs.activePhone) Icon(Icons.Filled.Check, null, tint = ORANGE) },
+                    onClick = { open = false; Prefs.activePhone = ph.id; Prefs.save(); PhoneLink.reset() }
+                )
+            }
+        }
+        Text(
+            PhoneLink.status, Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+        OutlinedButton(onClick = onPair) { Icon(Icons.Filled.QrCode, null, Modifier.size(18.dp)); Text("  Handy koppeln") }
+    }
+}
+
+fun fmt(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return "%d:%02d".format(s / 60, s % 60)
+}
+
+/** Untere Leiste: Lied, Steuerung, Fortschritt, Ausgabe (Handy / dieser PC), Lautstärke am PC. */
+@Composable
+private fun PlayerBar() {
+    val s = PhoneLink.state
+    val t = s?.track
+    var tick by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) { delay(250); tick = System.currentTimeMillis() } }
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    var vol by remember { mutableFloatStateOf(Prefs.volume) }
+    val enabled = PhoneLink.connected && s?.ready == true
+
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Lied
+        Row(Modifier.width(300.dp), verticalAlignment = Alignment.CenterVertically) {
+            Cover(t?.id, 56)
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(t?.title ?: "Nichts läuft", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(t?.artist ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        // Steuerung + Fortschritt
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                IconButton(onClick = { PhoneLink.shuffle() }, enabled = enabled) {
+                    Icon(Icons.Filled.Shuffle, "Zufall", tint = if (s?.shuffle == true) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { PhoneLink.prev() }, enabled = enabled) { Icon(Icons.Filled.SkipPrevious, "Zurück") }
+                FilledIconButton(
+                    onClick = { PhoneLink.togglePlay() }, enabled = enabled,
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = ORANGE)
+                ) { Icon(if (s?.playing == true) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Abspielen/Pause") }
+                IconButton(onClick = { PhoneLink.next() }, enabled = enabled) { Icon(Icons.Filled.SkipNext, "Weiter") }
+                IconButton(onClick = { PhoneLink.repeat() }, enabled = enabled) {
+                    val r = s?.repeat ?: 0
+                    // Handy: 0 aus, 1 Lied wiederholen, 2 Liste wiederholen, 3 nur dieses Lied
+                    Icon(
+                        when (r) { 1 -> Icons.Filled.RepeatOne; 3 -> Icons.Filled.KeyboardTab; else -> Icons.Filled.Repeat },
+                        "Wiederholen", tint = if (r == 0) MaterialTheme.colorScheme.onSurfaceVariant else ORANGE
+                    )
+                }
+            }
+            val dur = t?.durationMs?.takeIf { it > 0 } ?: 1L
+            @Suppress("UNUSED_VARIABLE") val now = tick
+            val pos = PhoneLink.displayPos().coerceIn(0, dur)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth(0.9f)) {
+                Text(fmt(dragging?.let { (it * dur).toLong() } ?: pos), style = MaterialTheme.typography.labelSmall)
+                Slider(
+                    value = dragging ?: (pos.toFloat() / dur), onValueChange = { dragging = it },
+                    onValueChangeFinished = { dragging?.let { PhoneLink.seek((it * dur).toLong()) }; dragging = null },
+                    enabled = enabled && t != null, modifier = Modifier.weight(1f).padding(horizontal = 8.dp).height(24.dp)
+                )
+                Text(fmt(t?.durationMs ?: 0), style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        // Ausgabe + Lautstärke
+        Column(Modifier.width(260.dp), horizontalAlignment = Alignment.End) {
+            OutputButton(enabled)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.VolumeUp, "Lautstärke am PC", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Slider(vol, { vol = it; PhoneLink.setVolume(it) }, Modifier.width(140.dp).height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun OutputButton(enabled: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    val s = PhoneLink.state
+    val onPc = PhoneLink.outputIsPc
+    Box {
+        Surface(
+            shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.clip(RoundedCornerShape(50)).clickable(enabled = enabled) { open = true }
+        ) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (onPc) Icons.Filled.Computer else Icons.Filled.Smartphone, null, Modifier.size(18.dp), tint = ORANGE)
+                Text(
+                    "  Ausgabe: " + when {
+                        s == null -> "–"
+                        onPc -> "Dieser PC"
+                        s.out == "phone" -> s.name.ifBlank { "Handy" }
+                        else -> s.outName
+                    },
+                    style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Dieser PC (${Prefs.pcName})") }, leadingIcon = { Icon(Icons.Filled.Computer, null) },
+                trailingIcon = { if (onPc) Icon(Icons.Filled.Check, null, tint = ORANGE) },
+                onClick = { open = false; if (!onPc) PhoneLink.outputToPc() }
+            )
+            DropdownMenuItem(
+                text = { Text(s?.name?.ifBlank { null } ?: "Handy") }, leadingIcon = { Icon(Icons.Filled.Smartphone, null) },
+                trailingIcon = { if (s?.out == "phone") Icon(Icons.Filled.Check, null, tint = ORANGE) },
+                onClick = { open = false; if (s?.out != "phone") PhoneLink.outputToPhone() }
+            )
+            if (s?.jam == true) Text(
+                "Auf dem Handy läuft ein Jam – Ausgabe am PC geht dann nicht.",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).width(260.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun PrimaryButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
+    Button(onClick = onClick, enabled = enabled, colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color(0xFF2B1700))) { Text(text) }
+}

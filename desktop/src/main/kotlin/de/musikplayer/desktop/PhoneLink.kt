@@ -1,0 +1,385 @@
+package de.musikplayer.desktop
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.NetworkInterface
+import java.net.URL
+import java.net.URLEncoder
+
+/** Ein Lied vom Handy (Felder wie RemoteTrack der Android-App). */
+data class RTrack(val id: Long, val title: String, val artist: String, val album: String, val durationMs: Long, val plays: Int, val added: Long) {
+    companion object {
+        fun from(o: JSONObject) = RTrack(
+            o.optLong("id"), o.optString("t"), o.optString("a"), o.optString("al"), o.optLong("d"), o.optInt("p"), o.optLong("ad")
+        )
+    }
+}
+
+data class RPlaylist(val id: String, val name: String, val audio: Boolean, val favorites: Boolean, val trackIds: List<Long>)
+
+data class RLibrary(val tracks: List<RTrack>, val playlists: List<RPlaylist>) {
+    val byId: Map<Long, RTrack> by lazy { tracks.associateBy { it.id } }
+}
+
+/** Stand auf dem Handy. Positionen im ganzen Lied (ohne Stille-Schnitt). */
+data class PState(
+    val ready: Boolean,
+    val track: RTrack?,
+    val playing: Boolean,
+    val pos: Long,
+    val clipS: Long,
+    val clipE: Long,
+    val shuffle: Boolean,
+    val repeat: Int,
+    val out: String,
+    val outName: String,
+    val jam: Boolean,
+    val queue: List<RTrack>,
+    val seq: Long,
+    val name: String,
+    val addrs: List<String>,
+    /** Wann (PC-Uhr) dieser Stand ankam – zum Weiterzählen der Position. */
+    val receivedAt: Long
+) {
+    companion object {
+        fun from(o: JSONObject): PState {
+            val q = o.optJSONArray("queue") ?: JSONArray()
+            val a = o.optJSONArray("addrs") ?: JSONArray()
+            return PState(
+                o.optBoolean("ready"),
+                o.optJSONObject("track")?.let { RTrack.from(it) },
+                o.optBoolean("playing"), o.optLong("pos"), o.optLong("clipS"), o.optLong("clipE"),
+                o.optBoolean("shuffle"), o.optInt("repeat"), o.optString("out", "phone"), o.optString("outName"),
+                o.optBoolean("jam"), List(q.length()) { RTrack.from(q.getJSONObject(it)) }, o.optLong("seq"),
+                o.optString("name"), List(a.length()) { a.optString(it) }, System.currentTimeMillis()
+            )
+        }
+    }
+}
+
+/**
+ * Verbindung zum gekoppelten Handy: findet es (zuletzt bekannte Adresse, gespeicherte Adressen inkl. Tailscale,
+ * sonst Suche im Netz per UDP), fragt jede ~0,7 s den Stand ab und spielt selbst, wenn die Ausgabe auf diesem PC liegt.
+ */
+object PhoneLink {
+    const val UDP_PORT = 47821
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    val engine = AudioEngine()
+
+    var state by mutableStateOf<PState?>(null)
+        private set
+    var connected by mutableStateOf(false)
+        private set
+    /** Adresse, unter der das Handy zuletzt antwortete (z. B. „192.168.178.31:47820“). */
+    var address by mutableStateOf<String?>(null)
+        private set
+    var status by mutableStateOf("Suche Handy …")
+        private set
+    var library by mutableStateOf<RLibrary?>(null)
+        private set
+    var libraryLoading by mutableStateOf(false)
+        private set
+    var message by mutableStateOf<String?>(null)
+
+    /** Für die Anzeige: Position, die die Oberfläche gerade zeigen soll. */
+    fun displayPos(): Long {
+        val s = state ?: return 0L
+        if (s.out == Prefs.pcId && engine.active) return engine.positionMs
+        return if (s.playing) s.pos + (System.currentTimeMillis() - s.receivedAt) else s.pos
+    }
+
+    val outputIsPc: Boolean get() = state?.out == Prefs.pcId
+
+    fun phone(): Phone? = Prefs.phones.firstOrNull { it.id == Prefs.activePhone } ?: Prefs.phones.firstOrNull()
+
+    private var started = false
+    private var failures = 0
+
+    fun start() {
+        if (started) return
+        started = true
+        engine.volume = Prefs.volume
+        engine.onEnded = { tok -> scope.launch { onTrackEnded(tok) } }
+        scope.launch { pollLoop() }
+        scope.launch { reportLoop() }
+    }
+
+    /** Handy gewechselt oder neu gekoppelt: von vorn suchen. */
+    fun reset() {
+        address = null; state = null; connected = false; library = null; failures = 0
+        engine.stop(); loadedSeq = -1; loadedTrack = -1
+        status = "Suche Handy …"
+    }
+
+    // ---------- Abfragen ----------
+
+    private suspend fun pollLoop() {
+        while (true) {
+            val p = phone()
+            if (p == null) { status = "Noch kein Handy gekoppelt"; connected = false; delay(1000); continue }
+            val res = withContext(Dispatchers.IO) { fetchState(p) }
+            if (res != null) {
+                failures = 0
+                connected = true
+                status = "Verbunden mit ${p.name}"
+                state = res
+                rememberAddrs(p, res.addrs)
+                follow(res)
+                if (library == null && !libraryLoading) loadLibrary()
+            } else {
+                failures++
+                if (failures >= 3) {
+                    connected = false
+                    status = "${p.name} nicht erreichbar – ist „Für meine Geräte erreichbar“ an und das Handy im selben Netz?"
+                    if (outputIsPc) engine.stop()
+                }
+            }
+            delay(if (connected) 700 else 2500)
+        }
+    }
+
+    private fun headers(c: HttpURLConnection, p: Phone) {
+        c.setRequestProperty("X-Dev", Prefs.pcId)
+        c.setRequestProperty("X-Key", p.key)
+    }
+
+    private fun get(base: String, path: String, p: Phone, timeout: Int = 3000): String {
+        val c = URL("http://$base$path").openConnection() as HttpURLConnection
+        c.connectTimeout = timeout; c.readTimeout = timeout + 2000
+        headers(c, p)
+        try {
+            if (c.responseCode == 403) throw SecurityException("nicht gekoppelt")
+            if (c.responseCode !in 200..299) throw RuntimeException("HTTP ${c.responseCode}")
+            return c.inputStream.use { String(it.readBytes(), Charsets.UTF_8) }
+        } finally { c.disconnect() }
+    }
+
+    private fun post(base: String, path: String, p: Phone, body: String, timeout: Int = 4000): Pair<Int, String> {
+        val c = URL("http://$base$path").openConnection() as HttpURLConnection
+        c.connectTimeout = timeout; c.readTimeout = timeout + 2000
+        headers(c, p)
+        try {
+            c.requestMethod = "POST"; c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = c.responseCode
+            val text = (if (code in 200..299) c.inputStream else c.errorStream)?.use { String(it.readBytes(), Charsets.UTF_8) } ?: ""
+            return code to text
+        } finally { c.disconnect() }
+    }
+
+    /** Stand holen; findet dabei die passende Adresse (bekannt → gespeichert → Suche im Netz). */
+    private fun fetchState(p: Phone): PState? {
+        address?.let { a ->
+            try { return PState.from(JSONObject(get(a, "/c/state", p))) } catch (e: SecurityException) { notPaired(p); return null } catch (e: Exception) { }
+        }
+        val candidates = (p.addrs.map { "$it:${p.port}" } + discover(p).map { it }).distinct()
+        for (a in candidates) {
+            try {
+                val s = PState.from(JSONObject(get(a, "/c/state", p, timeout = if (isTailscale(a)) 5000 else 1500)))
+                address = a
+                return s
+            } catch (e: SecurityException) { notPaired(p); return null } catch (e: Exception) { }
+        }
+        address = null
+        return null
+    }
+
+    private fun notPaired(p: Phone) {
+        scope.launch { status = "${p.name} kennt diesen PC nicht mehr – bitte neu koppeln" }
+    }
+
+    /** Neue Adressen des Handys merken (z. B. neue WLAN-IP oder Tailscale eingeschaltet). */
+    private fun rememberAddrs(p: Phone, addrs: List<String>) {
+        if (addrs.isEmpty()) return
+        val merged = (addrs + p.addrs).distinct().take(8)
+        if (merged != p.addrs) Prefs.upsertPhone(p.copy(addrs = merged))
+    }
+
+    /** Im lokalen Netz nach dem Handy rufen (UDP-Broadcast). Antwortet nur, wenn es diesen PC kennt. */
+    private fun discover(p: Phone): List<String> {
+        val found = ArrayList<String>()
+        try {
+            DatagramSocket().use { s ->
+                s.broadcast = true
+                s.soTimeout = 700
+                val msg = "MUSIKPLAYER? ${Prefs.pcId}".toByteArray()
+                for (b in broadcastAddresses()) {
+                    try { s.send(DatagramPacket(msg, msg.size, b, UDP_PORT)) } catch (e: Exception) { }
+                }
+                val buf = ByteArray(512)
+                val end = System.currentTimeMillis() + 1200
+                while (System.currentTimeMillis() < end) {
+                    try {
+                        val pk = DatagramPacket(buf, buf.size)
+                        s.receive(pk)
+                        val o = JSONObject(String(pk.data, 0, pk.length, Charsets.UTF_8))
+                        if (o.optString("id") == p.id) found.add("${pk.address.hostAddress}:${o.optInt("port", p.port)}")
+                    } catch (e: java.net.SocketTimeoutException) { break } catch (e: Exception) { }
+                }
+            }
+        } catch (e: Exception) { }
+        return found
+    }
+
+    private fun broadcastAddresses(): List<InetAddress> {
+        val out = ArrayList<InetAddress>()
+        try {
+            for (ni in NetworkInterface.getNetworkInterfaces()) {
+                if (!ni.isUp || ni.isLoopback) continue
+                for (ia in ni.interfaceAddresses) ia.broadcast?.let { out.add(it) }
+            }
+        } catch (e: Exception) { }
+        out.add(InetAddress.getByName("255.255.255.255"))
+        return out.distinct()
+    }
+
+    fun isTailscale(hostPort: String): Boolean {
+        val p = hostPort.substringBefore(':').split('.').mapNotNull { it.toIntOrNull() }
+        return p.size == 4 && p[0] == 100 && p[1] in 64..127
+    }
+
+    // ---------- Befehle ----------
+
+    /** Befehl ans Handy; der neue Stand kommt gleich mit zurück. */
+    fun cmd(o: JSONObject) {
+        val p = phone() ?: return
+        val a = address ?: run { message = "Handy nicht verbunden"; return }
+        scope.launch {
+            val res = withContext(Dispatchers.IO) { try { post(a, "/c/cmd", p, o.toString()) } catch (e: Exception) { null } }
+            when {
+                res == null -> message = "Handy antwortet nicht"
+                res.first in 200..299 -> try { PState.from(JSONObject(res.second)).also { state = it; follow(it) } } catch (e: Exception) { }
+                else -> message = try { JSONObject(res.second).optString("error") } catch (e: Exception) { "Fehler ${res.first}" }
+            }
+        }
+    }
+
+    fun cmd(name: String): Unit = cmd(JSONObject().put("cmd", name))
+
+    fun togglePlay(): Unit = cmd("toggle")
+    fun next(): Unit = cmd("next")
+    fun prev(): Unit = cmd("prev")
+    fun shuffle(): Unit = cmd("shuffle")
+    fun repeat(): Unit = cmd("repeat")
+    fun seek(ms: Long) {
+        if (outputIsPc) engine.seek(ms)
+        cmd(JSONObject().put("cmd", "seek").put("ms", ms))
+    }
+    fun jump(offset: Int): Unit = cmd(JSONObject().put("cmd", "jump").put("i", offset))
+    fun playList(ids: List<Long>, index: Int): Unit = cmd(JSONObject().put("cmd", "playList").put("ids", JSONArray(ids)).put("index", index))
+    fun outputToPc(): Unit = cmd(JSONObject().put("cmd", "out").put("to", "pc"))
+    fun outputToPhone(): Unit = cmd(JSONObject().put("cmd", "out").put("to", "phone"))
+
+    fun setVolume(v: Float) { Prefs.volume = v; engine.volume = v; Prefs.save() }
+
+    fun loadLibrary() {
+        val p = phone() ?: return
+        val a = address ?: return
+        libraryLoading = true
+        scope.launch {
+            val lib = withContext(Dispatchers.IO) {
+                try {
+                    val o = JSONObject(get(a, "/c/library", p, timeout = 8000))
+                    val t = o.optJSONArray("tracks") ?: JSONArray()
+                    val pl = o.optJSONArray("playlists") ?: JSONArray()
+                    RLibrary(
+                        List(t.length()) { RTrack.from(t.getJSONObject(it)) },
+                        List(pl.length()) { i ->
+                            val x = pl.getJSONObject(i); val ids = x.optJSONArray("t") ?: JSONArray()
+                            RPlaylist(x.optString("id"), x.optString("n"), x.optBoolean("au"), x.optBoolean("fav"), List(ids.length()) { ids.optLong(it) })
+                        }
+                    )
+                } catch (e: Exception) { null }
+            }
+            libraryLoading = false
+            if (lib != null) library = lib
+        }
+    }
+
+    fun fileUrl(id: Long): String? = authUrl("/c/file/$id")
+    fun coverUrl(id: Long, size: Int): String? = authUrl("/c/cover/$id")?.let { "$it&s=$size" }
+
+    private fun authUrl(path: String): String? {
+        val p = phone() ?: return null
+        val a = address ?: return null
+        return "http://$a$path?d=${URLEncoder.encode(Prefs.pcId, "UTF-8")}&k=${URLEncoder.encode(p.key, "UTF-8")}"
+    }
+
+    // ---------- Ausgabe auf diesem PC ----------
+
+    private var loadedSeq = -1L
+    private var loadedTrack = -1L
+    private var endedSent = -1L
+
+    /** Dem Stand des Handys folgen: Liegt die Ausgabe hier, das aktuelle Lied an der richtigen Stelle spielen. */
+    private fun follow(s: PState) {
+        val t = s.track
+        if (s.out != Prefs.pcId || t == null) {
+            if (engine.active) engine.stop()
+            loadedSeq = -1; loadedTrack = -1
+            return
+        }
+        if (s.seq != loadedSeq || !engine.active && endedSent != s.seq) {
+            if (t.id == loadedTrack && engine.active) engine.seek(s.pos)
+            else {
+                val url = fileUrl(t.id) ?: return
+                engine.load(url, s.pos, s.clipE, s.playing, s.seq)
+            }
+            loadedSeq = s.seq; loadedTrack = t.id
+        }
+        if (engine.paused == s.playing) engine.setPaused(!s.playing)
+    }
+
+    private fun onTrackEnded(tok: Long) {
+        if (tok != loadedSeq || endedSent == tok) return
+        endedSent = tok
+        val p = phone() ?: return
+        val a = address ?: return
+        scope.launch(Dispatchers.IO) { try { post(a, "/c/report", p, JSONObject().put("seq", tok).put("ended", true).toString()) } catch (e: Exception) { } }
+    }
+
+    /** Jede Sekunde die eigene Position melden, solange hier ausgegeben wird. */
+    private suspend fun reportLoop() {
+        while (true) {
+            delay(1000)
+            if (!outputIsPc || !engine.active) continue
+            val p = phone() ?: continue
+            val a = address ?: continue
+            val body = JSONObject().put("seq", loadedSeq).put("pos", engine.positionMs).put("playing", !engine.paused).toString()
+            withContext(Dispatchers.IO) { try { post(a, "/c/report", p, body, timeout = 2500) } catch (e: Exception) { } }
+            engine.error?.let { message = "Abspielen fehlgeschlagen: $it" }
+        }
+    }
+
+    /** Eigene IPv4-Adressen für den QR-Code (WLAN/LAN zuerst, Tailscale danach, ohne 169.254.*). */
+    fun myAddresses(): List<String> = try {
+        NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
+            .flatMap { ni -> ni.inetAddresses.toList().filterIsInstance<Inet4Address>().map { it.hostAddress } }
+            .filter { !it.startsWith("169.254.") }
+            .sortedBy { ip ->
+                when {
+                    ip.startsWith("192.168.") -> 0
+                    ip.startsWith("10.") -> 1
+                    ip.startsWith("172.") -> 2
+                    isTailscale(ip) -> 4
+                    else -> 3
+                }
+            }
+    } catch (e: Exception) { emptyList() }
+}

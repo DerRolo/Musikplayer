@@ -1,0 +1,80 @@
+package de.musikplayer.desktop
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.InetAddress
+import java.util.UUID
+
+/** Ein gekoppeltes Handy. [addrs] = zuletzt bekannte Adressen (WLAN, ggf. Tailscale), [port] = TCP-Port der Handy-App. */
+data class Phone(val id: String, val name: String, val key: String, val port: Int, val addrs: List<String>) {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("n", name).put("k", key).put("p", port).put("a", JSONArray(addrs))
+
+    companion object {
+        fun from(o: JSONObject): Phone {
+            val a = o.optJSONArray("a") ?: JSONArray()
+            return Phone(o.optString("id"), o.optString("n"), o.optString("k"), o.optInt("p", 47820), List(a.length()) { a.optString(it) })
+        }
+    }
+}
+
+/** Einstellungen der PC-App, in %APPDATA%\Musikplayer\settings.json. */
+object Prefs {
+    val dir: File = File(System.getenv("APPDATA") ?: System.getProperty("user.home"), "Musikplayer").apply { mkdirs() }
+    private val file = File(dir, "settings.json")
+
+    var pcId: String = ""
+        private set
+    var pcName: String = ""
+    var phones: List<Phone> = emptyList()
+    var activePhone: String? = null
+    var volume: Float = 0.8f
+    var autoUpdate: Boolean = true
+    var dismissedUpdate: Int = 0
+
+    @Synchronized
+    fun load() {
+        val o = try { if (file.isFile) JSONObject(file.readText()) else JSONObject() } catch (e: Exception) { JSONObject() }
+        pcId = o.optString("pcId").ifBlank { UUID.randomUUID().toString() }
+        pcName = o.optString("pcName").ifBlank { defaultName() }
+        phones = o.optJSONArray("phones")?.let { a -> List(a.length()) { Phone.from(a.getJSONObject(it)) } }.orEmpty()
+        activePhone = o.optString("active").ifBlank { null }
+        volume = o.optDouble("volume", 0.8).toFloat().coerceIn(0f, 1f)
+        autoUpdate = o.optBoolean("autoUpdate", true)
+        dismissedUpdate = o.optInt("dismissedUpdate", 0)
+        save()
+    }
+
+    @Synchronized
+    fun save() {
+        val o = JSONObject()
+            .put("pcId", pcId).put("pcName", pcName)
+            .put("phones", JSONArray().also { a -> phones.forEach { a.put(it.toJson()) } })
+            .put("active", activePhone ?: "")
+            .put("volume", volume.toDouble())
+            .put("autoUpdate", autoUpdate)
+            .put("dismissedUpdate", dismissedUpdate)
+        try {
+            val tmp = File(dir, "settings.json.tmp")
+            tmp.writeText(o.toString(2))
+            if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+        } catch (e: Exception) { }
+    }
+
+    fun upsertPhone(p: Phone) {
+        phones = phones.filter { it.id != p.id } + p
+        if (activePhone == null || phones.none { it.id == activePhone }) activePhone = p.id
+        save()
+    }
+
+    fun removePhone(id: String) {
+        phones = phones.filter { it.id != id }
+        if (activePhone == id) activePhone = phones.firstOrNull()?.id
+        save()
+    }
+
+    private fun defaultName(): String =
+        System.getenv("COMPUTERNAME")?.takeIf { it.isNotBlank() }
+            ?: try { InetAddress.getLocalHost().hostName } catch (e: Exception) { null }
+            ?: "PC"
+}

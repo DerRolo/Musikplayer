@@ -39,6 +39,13 @@ Die App ist nicht nur ein Player, sondern auch ein Aufräumwerkzeug für eine un
 - **Torrents** öffnet eine Torrent-App. Ist keine installiert, schlägt die App LibreTorrent vor (kostenlos, Open Source).
 - Heruntergeladenes landet im Download-Ordner. Beim Zurückkehren findet die App neue Lieder und zeigt sie unter **Neue Lieder**.
 
+## Musikplayer für Windows
+
+- Im selben Release wie die APK liegt `Musikplayer-PC-1.x.msi`. Herunterladen, öffnen, fertig (keine Admin-Rechte nötig).
+- Oben rechts **Handy koppeln** → auf dem Handy unter Optionen → Meine Geräte → „PC koppeln“ den QR-Code scannen.
+- Danach: sehen, was auf dem Handy läuft, steuern, Bibliothek und Playlists durchsuchen, **Ausgabe: Dieser PC / Handy** umschalten.
+- Gebaut wird die PC-App aus dem Ordner `desktop/` (Kotlin, Compose for Desktop, FFmpeg zum Abspielen).
+
 ## Meine Geräte (Musik vom Handy am PC)
 
 - **Optionen → Meine Geräte**: „Für meine Geräte erreichbar“ einschalten, dann **PC koppeln** (QR-Code der PC-App scannen, oder Adresse + Code eingeben).

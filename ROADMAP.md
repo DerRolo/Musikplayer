@@ -32,6 +32,22 @@ Abhakliste für alle geplanten Updates. Wird bei jedem Update mitgepflegt.
 
 ---
 
+## Update 22 – Musikplayer für Windows (PC-App) *(umgesetzt, Build und Test offen)*
+
+Neues Programm im Ordner `desktop/` (Kotlin, Compose for Desktop). GitHub baut es auf einem Windows-Rechner mit und legt `Musikplayer-PC-1.x.msi` in denselben Release wie die APK. Schlägt nur die PC-App fehl, wird die Handy-App trotzdem veröffentlicht.
+
+- [~] **Installieren:** MSI herunterladen und öffnen (ohne Admin-Rechte, Startmenü + Desktop-Verknüpfung). Einstellungen liegen in `%APPDATA%\Musikplayer`.
+- [~] **Handy koppeln:** Knopf oben rechts zeigt QR-Code, Adresse und Code. Windows fragt beim ersten Mal nach dem Netzwerkzugriff → „Zulassen“. Mehrere Handys möglich, oben umschaltbar.
+- [~] **Verbindung:** Findet das Handy über die zuletzt bekannte Adresse, die gespeicherten Adressen oder per Suche im Netz (auch nach IP-Wechsel). Status oben (grüner Punkt = verbunden).
+- [~] **Läuft gerade:** großes Cover, Titel, Interpret, Album, Warteschlange (Klick = dorthin springen).
+- [~] **Bibliothek:** alle Lieder vom Handy mit Suche (Titel, Interpret, Album) und Sortierung (Titel, Interpret, Album, Meistgehört, Neu), Alle abspielen / Zufällig. **Playlists** mit Hörbüchern.
+- [~] **Abspielleiste:** Zufall, Zurück, Play/Pause, Weiter, Wiederholen (alle vier Modi), Fortschritt zum Spulen, **Ausgabe: Dieser PC / Handy**, Lautstärke am PC.
+- [~] **Ausgabe am PC:** Spielt per Stream vom Handy über FFmpeg (MP3, M4A/AAC, FLAC, OGG, OPUS, WAV) auf der Windows-Standardausgabe. Stille-Schnitt vom Handy gilt auch hier.
+- [~] **Updates:** eigener Update-Hinweis oben („Neue PC-Version …“), Optionen → App-Update. Lädt die MSI, installiert sie und startet die App neu.
+- Bekannte Grenzen: Die MSI ist wegen FFmpeg und der eingebauten Java-Laufzeit ziemlich groß (grob 100 MB). Noch kein eigenes App-Symbol unter Windows. Bei ersten Builds sind Build-Fehler wahrscheinlich – bitte das Protokoll schicken.
+
+**Test:** Update 21 und 22 hochladen → Release enthält APK und MSI. Handy-App aktualisieren, Meine Geräte → erreichbar an. MSI am PC installieren, Handy koppeln. Auf dem Handy etwas abspielen → PC zeigt es. Ausgabe → Dieser PC: Musik kommt aus dem PC, Handy pausiert. Ausgabe → Handy: geht an derselben Stelle weiter.
+
 ## Update 21 – Meine Geräte (Handy-Teil) *(umgesetzt, Test erst mit der PC-App aus Update 22)*
 
 Wie Spotify Connect, aber ohne Konto und ohne Server. Kein Jam: keine Gruppe, nur deine eigenen, einmal gekoppelten Geräte.
