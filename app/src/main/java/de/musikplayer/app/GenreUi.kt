@@ -5,6 +5,8 @@ package de.musikplayer.app
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +31,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.FormatListNumbered
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.SortByAlpha
+import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Shuffle
@@ -172,32 +179,77 @@ fun GenresTab(vm: MusicViewModel, actions: TrackActions, switch: @Composable () 
         }
         return
     }
-    Column(Modifier.fillMaxSize()) {
-        switch()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${all.size} Genres", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Genres.info?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    // Gleicher Aufbau wie Bibliothek, Interpreten und Alben: Suchfeld, Umschalter, Buchstaben, feste Leiste
+    var query by rememberSaveable { mutableStateOf("") }
+    var letter by rememberSaveable { mutableStateOf<String?>(null) }
+    var grid by rememberSaveable { mutableStateOf(true) }
+    val sort = rememberSortChoice(vm, "genres", listOf(true, false, true))
+    val sorts = listOf(
+        SortOpt("Meiste Lieder", Icons.Filled.FormatListNumbered), SortOpt("Name", Icons.Filled.SortByAlpha), SortOpt("Meistgehört", Icons.Filled.Headphones)
+    )
+    val available = remember(all) { all.map { Names.letterOf(it.first) }.toSet() }
+    val active = letter?.takeIf { it in available }
+    val shown = remember(all, query, active, sort.index, sort.desc) {
+        val q = Names.fold(query.trim())
+        val f = all.filter { (q.isEmpty() || q in Names.fold(it.first)) && (active == null || Names.letterOf(it.first) == active) }
+        val asc = when (sort.index) {
+            1 -> f.sortedBy { Names.fold(it.first) }
+            2 -> f.sortedBy { (_, l) -> l.sumOf { vm.plays(it.path) } }
+            else -> f.sortedWith(compareBy<Pair<String, List<Track>>> { it.second.size }.thenByDescending { Names.fold(it.first) })
         }
-        if (all.isEmpty()) {
+        sort.apply(asc)
+    }
+    Column(Modifier.fillMaxSize()) {
+        SearchField(query, { query = it }, "Genre suchen")
+        switch()
+        LetterBar(active, available) { letter = it }
+        ListToolbar("${shown.size} Genres", sort = { SortMenu(sorts, sort) }) {
+            IconButton(onClick = { grid = !grid }) {
+                Icon(if (grid) Icons.Filled.ViewList else Icons.Filled.GridView, if (grid) "Listenansicht" else "Kachelansicht")
+            }
+        }
+        // Erkennung läuft: kurzer Stand statt Erklärtext
+        Genres.info?.let {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.AutoAwesome, null, Modifier.size(14.dp), tint = ORANGE)
+                Text("  $it", style = MaterialTheme.typography.labelSmall, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (shown.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.Category, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(if (Genres.info != null) "Genres werden erkannt …" else "Noch keine Genres", Modifier.padding(top = 8.dp))
+                    Text(
+                        when { all.isNotEmpty() -> "Nichts gefunden"; Genres.info != null -> "Genres werden erkannt …"; else -> "Noch keine Genres" },
+                        Modifier.padding(top = 8.dp)
+                    )
                 }
             }
             return@Column
         }
-        LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp)) {
-            items(all, key = { it.first }) { (name, list) ->
-                Box(
-                    Modifier.padding(4.dp).fillMaxWidth().aspectRatio(1.8f).clip(RoundedCornerShape(12.dp))
-                        .background(genreColor(name).copy(alpha = 0.85f)).clickable { genre = name }.padding(12.dp)
-                ) {
-                    Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("${list.size}", Modifier.align(Alignment.BottomEnd), style = MaterialTheme.typography.labelLarge, color = Color.Black.copy(alpha = 0.7f))
-                }
+        if (grid) LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp)) {
+            items(shown, key = { it.first }) { (name, list) -> GenreTile(vm, name, list, actions) { genre = name } }
+        } else LazyColumn(Modifier.fillMaxSize()) {
+            items(shown, key = { it.first }) { (name, list) ->
+                GroupRow(name, list, list.size, false, groupActions(vm, list, "g:$name", actions)) { genre = name }
             }
         }
+    }
+}
+
+/** Farbige Genre-Kachel mit Anzahl; gedrückt halten öffnet dasselbe Menü wie bei Alben und Interpreten. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun GenreTile(vm: MusicViewModel, name: String, list: List<Track>, actions: TrackActions, onClick: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box(
+        Modifier.padding(4.dp).fillMaxWidth().aspectRatio(1.8f).clip(RoundedCornerShape(12.dp))
+            .background(genreColor(name).copy(alpha = 0.85f))
+            .combinedClickable(onClick = onClick, onLongClick = { menu = true }).padding(12.dp)
+    ) {
+        Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("${list.size}", Modifier.align(Alignment.BottomEnd), style = MaterialTheme.typography.labelLarge, color = Color.Black.copy(alpha = 0.7f))
+        GroupMenu(menu, { menu = false }, groupActions(vm, list, "g:$name", actions))
     }
 }
 

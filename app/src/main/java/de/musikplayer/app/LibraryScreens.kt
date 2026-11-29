@@ -64,6 +64,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -219,16 +220,23 @@ fun TrackListBody(
 fun LibrarySwitch(mode: Int, onMode: (Int) -> Unit) {
     val labels = listOf("Bibliothek", "Interpreten", "Alben", "Genres")
     val icons = listOf(Icons.Filled.LibraryMusic, Icons.Filled.Person, Icons.Filled.Album, Icons.Filled.Category)
-    androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
+    // Vier Teile: Symbol über dem Namen, damit alle Namen ganz zu lesen sind (nebeneinander wurde es zu eng)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp).clip(RoundedCornerShape(14.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+    ) {
         labels.forEachIndexed { i, l ->
-            SegmentedButton(
-                selected = mode == i,
-                onClick = { onMode(i) },
-                shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, labels.size),
-                colors = androidx.compose.material3.SegmentedButtonDefaults.colors(activeContainerColor = ORANGE, activeContentColor = Color.Black),
-                // Vier Teile: Symbol immer, Text nur beim gewählten (sonst wird es zu eng)
-                icon = { Icon(icons[i], l, Modifier.size(18.dp)) }
-            ) { if (mode == i) Text(l, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            val on = mode == i
+            Column(
+                Modifier.weight(1f).background(if (on) ORANGE else Color.Transparent).clickable { onMode(i) }.padding(vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(icons[i], null, Modifier.size(18.dp), tint = if (on) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    l, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false,
+                    color = if (on) Color.Black else MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
     }
 }

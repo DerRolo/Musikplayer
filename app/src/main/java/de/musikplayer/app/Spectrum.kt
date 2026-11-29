@@ -53,6 +53,23 @@ object Spectrum {
         }
     }
 
+    /** Nutzer zählen: großer Player und Mini-Player können die Analyse gleichzeitig wollen. */
+    private var users = 0
+
+    /** Analyse für einen Nutzer anfordern; läuft sie schon, wird sie mitbenutzt. */
+    @Synchronized
+    fun acquire(): Boolean {
+        users++
+        return visualizer != null || start()
+    }
+
+    /** Nutzer fertig; der letzte beendet die Analyse. */
+    @Synchronized
+    fun release() {
+        users = (users - 1).coerceAtLeast(0)
+        if (users == 0) stop()
+    }
+
     @Synchronized
     fun stop() {
         visualizer?.let {

@@ -170,6 +170,11 @@ fun MiniPlayer(vm: MusicViewModel, onAddToPlaylist: (Track) -> Unit, onEdit: (Tr
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)
     ) {
+        // Equalizer-Welle als Hintergrund über die ganze Höhe: wabert, solange Musik läuft (dezent, Text bleibt lesbar)
+        val ctxMini = LocalContext.current
+        val micMini = remember { ContextCompat.checkSelfPermission(ctxMini, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
+        Box {
+        EqBars(vm.isPlaying, micMini, frac, Modifier.matchParentSize().padding(top = 10.dp), strength = 0.45f)
         Column {
             Row(Modifier.padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Nicht in der Bibliothek (Datei von außen oder Jam-Lied eines anderen): Cover aus der Datei bzw. vom Besitzer
@@ -214,6 +219,7 @@ fun MiniPlayer(vm: MusicViewModel, onAddToPlaylist: (Track) -> Unit, onEdit: (Tr
                 valueRange = 0f..vm.durationMs.coerceAtLeast(1L).toFloat(),
                 modifier = Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 4.dp),
             )
+        }
         }
     }
     }
@@ -625,12 +631,13 @@ private fun Vinyl(spinning: Boolean, modifier: Modifier) {
  * Die Balken werden in jedem Bild nachgeführt: schnell hoch, sanft runter – dadurch kein Ruckeln.
  */
 @Composable
-private fun EqBars(playing: Boolean, live: Boolean, fraction: Float, modifier: Modifier) {
+internal fun EqBars(playing: Boolean, live: Boolean, fraction: Float, modifier: Modifier, strength: Float = 1f) {
     val n = Spectrum.BANDS
     var liveOk by remember { mutableStateOf(false) }
     DisposableEffect(playing, live) {
-        liveOk = live && playing && Spectrum.start()
-        onDispose { Spectrum.stop() }
+        val got = live && playing && Spectrum.acquire()
+        liveOk = got
+        onDispose { if (got) Spectrum.release() }
     }
     val levels = remember { FloatArray(n) { 0.04f } }
     var frame by remember { mutableLongStateOf(0L) }
@@ -689,9 +696,9 @@ private fun EqBars(playing: Boolean, live: Boolean, fraction: Float, modifier: M
         path.lineTo(size.width, py); path.lineTo(size.width, base); path.close()
         val fx = fraction.coerceIn(0f, 1f) * size.width
         clipRect(right = fx) {
-            drawPath(path, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(color.copy(alpha = 0.15f), color.copy(alpha = 0.8f)), startY = 0f, endY = base))
+            drawPath(path, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(color.copy(alpha = 0.15f * strength), color.copy(alpha = 0.8f * strength)), startY = 0f, endY = base))
         }
-        clipRect(left = fx) { drawPath(path, rest.copy(alpha = 0.2f)) }
+        clipRect(left = fx) { drawPath(path, rest.copy(alpha = 0.2f * strength)) }
     }
 }
 

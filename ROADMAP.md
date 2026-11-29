@@ -32,6 +32,12 @@ Abhakliste für alle geplanten Updates. Wird bei jedem Update mitgepflegt.
 
 ---
 
+## Update 31 – Genres-Reiter wie die anderen, Equalizer im Mini-Player *(umgesetzt, Gerätetest offen)*
+
+- [~] Umschalter: Symbol über dem Namen, alle vier Namen immer lesbar (vorher nur der gewählte).
+- [~] Genres-Reiter im selben Aufbau wie Bibliothek/Interpreten/Alben: Suchfeld, Umschalter, Buchstabenleiste, feste Leiste (Anzahl, Kachel/Liste, Sortierung Meiste Lieder/Name/Meistgehört). Nichts springt mehr beim Wechseln. Gedrückt halten auf einer Kachel = Menü (Abspielen, Genres …).
+- [~] Mini-Player: Equalizer-Welle dezent als Hintergrund über die ganze Höhe, gespielter Teil in der Akzentfarbe. Großer Player und Mini-Player teilen sich die Analyse (Zähler in `Spectrum`).
+
 ## Update 30 – Autoplay, Sprache, Versionsverlauf, PC-Player neu *(umgesetzt, Gerätetest offen)*
 
 - [~] **Danach ähnliche Musik** (Optionen, Standard an): Ist die Liste fast zu Ende, hängt der Wiedergabe-Dienst ~10 passende Lieder an (gleiche Genres wie die letzten 5, Interpret, Favoriten, Beliebtheit, Zufall; höchstens 2 je Interpret, Hörbücher und kürzlich Vorgeschlagenes ausgenommen). In der Warteschlange mit ✦. Nicht bei Wiederholen, „Nur dieses Lied“, im Jam und bei Dateien von außen. Läuft auch bei geschlossener App und wenn der PC spielt.

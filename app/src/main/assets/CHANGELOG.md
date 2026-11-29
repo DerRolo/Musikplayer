@@ -6,6 +6,12 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 31 · 29.11.2026
++ Equalizer-Welle als Hintergrund im Mini-Player
++ Genres-Reiter mit Suchfeld, Buchstaben, Sortierung und Listen-/Kachelansicht wie die anderen Reiter
+* Umschalter Bibliothek · Interpreten · Alben · Genres zeigt alle Namen (Symbol über dem Namen)
+! Beim Wechsel auf Genres rutschte alles nach oben (Suchfeld fehlte)
+
 ## Update 30 · 29.11.2026
 + Danach ähnliche Musik: am Ende einer Liste geht es mit passenden Liedern weiter (✦ in der Warteschlange)
 + Sprachsteuerung: Mikrofon im Suchfeld („Spiel Interstellar“), „Spiele … mit Musikplayer“ über Google, Suche in Android Auto
