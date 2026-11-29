@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -304,8 +305,7 @@ private fun SyncStatus() {
     if (DeviceSync.checking) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(18.dp)); Text("  Vergleiche mit dem PC …", style = MaterialTheme.typography.bodySmall)
     }
-    // Klang-IDs werden im Hintergrund berechnet (für die sichere Erkennung beim Abgleich)
-    SoundPrints.info?.let { Text("♫ $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) }
+    SoundIdStatus()
     DeviceSync.error?.let { Text(it, color = ORANGE, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
     DeviceSync.progress?.let { SyncLine("Aufs Handy", it) }
     DeviceSync.pcProgress?.let { SyncLine("Auf den PC", it) }
@@ -410,6 +410,49 @@ private fun VersionWarning(me: String, pc: String) {
         confirmButton = { TextButton(onClick = { Store.setVersionOverride(ctx, "$me|$pc"); ask = false; Devices.refreshSeen() }) { Text("Trotzdem nutzen", color = ORANGE) } },
         dismissButton = { TextButton(onClick = { ask = false }) { Text("Abbrechen") } }
     )
+}
+
+/**
+ * Stand der Klang-IDs, immer sichtbar: „3000 von 3000 ✓“, während der Berechnung mit Balken,
+ * fehlgeschlagene Lieder („12 ohne Klang-ID“) mit „Nochmal“.
+ */
+@Composable
+private fun SoundIdStatus() {
+    val ctx = LocalContext.current.applicationContext
+    // beim Öffnen und nach jedem Zwischenstand neu zählen
+    LaunchedEffect(SoundPrints.tick) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { SoundPrints.count(ctx) } }
+    val total = SoundPrints.total
+    val done = SoundPrints.done
+    val failed = SoundPrints.failed
+    val ready = total >= 0 && done >= total
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.GraphicEq, null, Modifier.size(20.dp), tint = if (ready) Color(0xFF66BB6A) else ORANGE)
+            Text("  Klang-IDs", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text(
+                when {
+                    total < 0 -> "…"
+                    ready -> "${total - failed} von $total ✓"
+                    else -> "$done von $total"
+                },
+                style = MaterialTheme.typography.bodyMedium, color = if (ready) Color(0xFF66BB6A) else ORANGE
+            )
+            InfoButton(
+                "Klang-IDs",
+                "Jedes Lied bekommt einmal eine Klang-ID (Ton-Schlüssel und Klang-Fingerabdruck). Damit erkennt der Abgleich mit dem PC " +
+                    "und das Übernehmen im Jam dasselbe Lied, egal wie es heißt. Berechnet wird im Hintergrund, etwa eine halbe Sekunde je Lied; " +
+                    "danach nur noch für neue Lieder.\n\nOhne Klang-ID bleiben Dateien, die das Handy nicht lesen kann – sie werden beim Abgleich nach Name und Länge verglichen."
+            )
+        }
+        if (total > 0 && !ready) androidx.compose.material3.LinearProgressIndicator(
+            progress = { done.toFloat() / total }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), color = ORANGE
+        )
+        if (failed > 0 && !SoundPrints.running) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("$failed ohne Klang-ID", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = { SoundPrints.retryFailed(ctx) }) { Text("Nochmal versuchen") }
+        }
+        if (total > 0 && !ready && !SoundPrints.running) TextButton(onClick = { SoundPrints.start(ctx) }) { Text("Jetzt berechnen") }
+    }
 }
 
 /** Erklärung der vier Stufen (hinter ⓘ). */

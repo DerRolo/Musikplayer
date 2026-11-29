@@ -15,6 +15,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.HelpOutline
@@ -108,7 +112,7 @@ fun SyncPage() {
         }
         PcSync.error?.let { Text(it, color = ORANGE) }
 
-        PcSoundPrints.info?.let { Text("♫ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        SoundIdStatus()
 
         // ---------- Vorschau ----------
         PcSync.plan?.let { plan ->
@@ -193,6 +197,41 @@ private fun Direction(
     if (open) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp).padding(start = 48.dp)) {
         items(items) { (t, a) ->
             Text(if (a.isBlank()) t else "$t · $a", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * Stand der Klang-IDs, immer sichtbar: „4500 von 4500 ✓“, während der Berechnung mit Balken,
+ * fehlgeschlagene Lieder („12 ohne Klang-ID“) mit „Nochmal versuchen“.
+ */
+@Composable
+private fun SoundIdStatus() {
+    LaunchedEffect(PcLibrary.tracks, PcSoundPrints.running) { withContext(Dispatchers.Default) { PcSoundPrints.count() } }
+    val total = PcSoundPrints.total
+    val done = PcSoundPrints.done
+    val failed = PcSoundPrints.failed
+    val ready = total >= 0 && done >= total
+    val green = androidx.compose.ui.graphics.Color(0xFF66BB6A)
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.GraphicEq, null, tint = if (ready) green else ORANGE)
+            Text("  Klang-IDs", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(
+                when { total < 0 -> "…"; ready -> "${total - failed} von $total ✓"; else -> "$done von $total" },
+                color = if (ready) green else ORANGE
+            )
+            InfoButton(
+                "Klang-IDs",
+                "Jedes Lied im Musikordner bekommt einmal eine Klang-ID (Ton-Schlüssel und Klang-Fingerabdruck). Damit erkennt der Abgleich " +
+                    "dasselbe Lied auf Handy und PC, egal wie es heißt. Berechnet wird im Hintergrund, danach nur noch für neue Lieder.\n\n" +
+                    "Ohne Klang-ID bleiben Dateien, die nicht gelesen werden können – sie werden nach Name und Länge verglichen."
+            )
+        }
+        if (total > 0 && !ready) LinearProgressIndicator(progress = { done.toFloat() / total }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+        if (failed > 0 && !PcSoundPrints.running) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("$failed ohne Klang-ID", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = { PcSoundPrints.retryFailed() }) { Text("Nochmal versuchen") }
         }
     }
 }

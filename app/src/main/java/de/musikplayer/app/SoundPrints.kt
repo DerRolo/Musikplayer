@@ -44,6 +44,33 @@ object SoundPrints {
     var tick by mutableIntStateOf(0)
         private set
 
+    /** Für die Anzeige in Optionen › Meine Geräte: alle Lieder, davon mit Klang-ID, davon ohne (Berechnung fehlgeschlagen). */
+    var total by mutableIntStateOf(-1)
+        private set
+    var done by mutableIntStateOf(0)
+        private set
+    var failed by mutableIntStateOf(0)
+        private set
+    var running by mutableStateOf(false)
+        private set
+
+    /** Stand neu zählen (ohne etwas zu berechnen). */
+    fun count(ctx: Context) {
+        load(ctx)
+        Library.ensureLoaded(ctx)
+        val all = Library.allTracks.toList()
+        var ok = 0; var bad = 0
+        for (t in all) { val e = of(t) ?: continue; if (e.fp.isEmpty()) bad++ else ok++ }
+        total = all.size; done = ok + bad; failed = bad
+    }
+
+    /** Lieder ohne Klang-ID nochmal versuchen. */
+    fun retryFailed(ctx: Context) {
+        map.entries.removeAll { it.value.fp.isEmpty() }
+        dirty++
+        start(ctx)
+    }
+
     private fun file(ctx: Context) = File(ctx.applicationContext.filesDir, "soundprints.bin")
 
     /** Gültige Klang-ID eines Liedes (null = noch nicht berechnet oder Datei geändert). */
@@ -109,14 +136,20 @@ object SoundPrints {
             val paths = all.map { it.path }.toHashSet()
             map.keys.filter { it !in paths }.forEach { map.remove(it); dirty++ }
             val todo = all.filter { of(it) == null }
+            total = all.size
+            failed = all.count { of(it)?.fp?.isEmpty() == true }
+            done = all.size - todo.size
+            running = todo.isNotEmpty()
             for ((i, t) in todo.withIndex()) {
                 if (!isActive) break
                 if (i % 5 == 0) info = "Klang-IDs ${all.size - todo.size + i} von ${all.size}"
-                compute(t)?.let { map[t.path] = it; dirty++ }
+                compute(t)?.let { map[t.path] = it; dirty++; if (it.fp.isEmpty()) failed++ }
+                done++
                 if (dirty >= 40) { save(app); tick++ }
             }
             if (dirty > 0) save(app)
             info = null
+            running = false
             tick++
         }
     }

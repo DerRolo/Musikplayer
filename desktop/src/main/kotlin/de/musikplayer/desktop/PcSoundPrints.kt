@@ -35,6 +35,30 @@ object PcSoundPrints {
 
     var info by mutableStateOf<String?>(null)
         private set
+    /** Für die Anzeige im Abgleich: alle Lieder, davon mit Klang-ID (auch fehlgeschlagene), davon ohne. */
+    var total by mutableStateOf(-1)
+        private set
+    var done by mutableStateOf(0)
+        private set
+    var failed by mutableStateOf(0)
+        private set
+    var running by mutableStateOf(false)
+        private set
+
+    /** Stand neu zählen. */
+    fun count() {
+        load()
+        val all = PcLibrary.tracks
+        var ok = 0; var bad = 0
+        for (t in all) { val e = of(t) ?: continue; if (e.fp.isEmpty()) bad++ else ok++ }
+        total = all.size; done = ok + bad; failed = bad
+    }
+
+    /** Lieder ohne Klang-ID nochmal versuchen. */
+    fun retryFailed() {
+        map.entries.removeAll { it.value.fp.isEmpty() }
+        start()
+    }
 
     fun of(t: PcTrack): Entry? = map[t.rel]?.takeIf { it.size == t.size && it.modified == t.modified }
 
@@ -82,6 +106,10 @@ object PcSoundPrints {
             load()
             val tracks = PcLibrary.tracks
             val todo = tracks.filter { of(it) == null }
+            total = tracks.size
+            failed = tracks.count { of(it)?.fp?.isEmpty() == true }
+            done = tracks.size - todo.size
+            running = todo.isNotEmpty()
             var dirty = 0
             for ((i, t) in todo.withIndex()) {
                 if (!isActive) break
@@ -90,10 +118,13 @@ object PcSoundPrints {
                 val key = SoundId.audioKey(f)
                 val fp = try { decode(f, t.durationMs) } catch (e: Throwable) { null } ?: IntArray(0)
                 map[t.rel] = Entry(t.size, t.modified, key, fp)
+                done++
+                if (fp.isEmpty()) failed++
                 if (++dirty >= 40) { save(); dirty = 0 }
             }
             save()
             info = null
+            running = false
         }
     }
 
