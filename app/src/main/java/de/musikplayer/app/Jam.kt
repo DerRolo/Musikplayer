@@ -1004,7 +1004,8 @@ object Jam {
         val out = HashMap<Long, Track>()
         for (rt in list) {
             val o = remote.optJSONObject(rt.id.toString()) ?: continue
-            o.optString("k").takeIf { it.isNotBlank() }?.let { byKey[it] }?.let { out[rt.id] = it; continue }
+            val sameFile = o.optString("k").takeIf { it.isNotBlank() }?.let { byKey[it] }
+            if (sameFile != null) { out[rt.id] = sameFile; continue }
             val fp = SoundId.decode(o.optString("f"))
             if (fp.isEmpty()) continue
             index.best(fp)?.takeIf { it.sure }?.let { out[rt.id] = withFp[it.item].first }
