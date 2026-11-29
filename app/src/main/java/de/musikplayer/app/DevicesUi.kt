@@ -407,7 +407,7 @@ private fun VersionWarning(me: String, pc: String) {
         onDismissRequest = { ask = false },
         title = { Text("Trotzdem nutzen?") },
         text = { Text("Mit unterschiedlichen Versionen kann Komisches passieren: falsche Anzeige, Abgleich findet Lieder nicht, Wiedergabe am PC hakt. Besser beide auf dieselbe Version bringen.") },
-        confirmButton = { TextButton(onClick = { Store.setVersionOverride(ctx, "$me|$pc"); ask = false; Devices.seenTick++ }) { Text("Trotzdem nutzen", color = ORANGE) } },
+        confirmButton = { TextButton(onClick = { Store.setVersionOverride(ctx, "$me|$pc"); ask = false; Devices.refreshSeen() }) { Text("Trotzdem nutzen", color = ORANGE) } },
         dismissButton = { TextButton(onClick = { ask = false }) { Text("Abbrechen") } }
     )
 }

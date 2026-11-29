@@ -132,6 +132,8 @@ object Devices {
     /** Für die Anzeige: Zähler, der sich bei jeder Meldung ändert. */
     var seenTick by mutableStateOf(0)
         private set
+    /** Anzeige neu aufbauen (z. B. nach „Trotzdem nutzen“). */
+    fun refreshSeen() { seenTick++ }
 
     val outIsRemote: Boolean get() = outTarget != null
 
