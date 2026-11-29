@@ -65,6 +65,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.GridView
@@ -136,7 +137,8 @@ fun groupActions(vm: MusicViewModel, list: List<Track>, context: String, actions
         onAddToPlaylist = actions?.let { a -> { a.onAddManyToPlaylist(list) } },
         onBlock = onBlock,
         onJamHide = artist?.let { a -> { vm.toggleJamHiddenArtist(a) } } ?: album?.let { k -> { vm.toggleJamHiddenAlbum(k) } },
-        jamHidden = (artist != null && artist in Store.jamHiddenArtists) || (album != null && album in Store.jamHiddenAlbums)
+        jamHidden = (artist != null && artist in Store.jamHiddenArtists) || (album != null && album in Store.jamHiddenAlbums),
+        onGenres = actions?.onGenres?.let { g -> { g(list) } }
     )
 }
 
@@ -160,6 +162,7 @@ fun TrackSelectionBar(vm: MusicViewModel, list: List<Track>, actions: TrackActio
         onAssign = { actions.onAssignMany(chosen()) },
         onCover = { actions.onCoverMany(chosen()) },
         onNormalize = actions.onNormalize?.let { nz -> { nz(chosen()) } },
+        onGenres = actions.onGenres?.let { g -> { g(chosen()) } },
         removeLabel = removeLabel,
         onRemove = { onRemove(); done() }
     )
@@ -214,8 +217,8 @@ fun TrackListBody(
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun LibrarySwitch(mode: Int, onMode: (Int) -> Unit) {
-    val labels = listOf("Bibliothek", "Interpreten", "Alben")
-    val icons = listOf(Icons.Filled.LibraryMusic, Icons.Filled.Person, Icons.Filled.Album)
+    val labels = listOf("Bibliothek", "Interpreten", "Alben", "Genres")
+    val icons = listOf(Icons.Filled.LibraryMusic, Icons.Filled.Person, Icons.Filled.Album, Icons.Filled.Category)
     androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
         labels.forEachIndexed { i, l ->
             SegmentedButton(
@@ -223,8 +226,9 @@ fun LibrarySwitch(mode: Int, onMode: (Int) -> Unit) {
                 onClick = { onMode(i) },
                 shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, labels.size),
                 colors = androidx.compose.material3.SegmentedButtonDefaults.colors(activeContainerColor = ORANGE, activeContentColor = Color.Black),
-                icon = { Icon(icons[i], null, Modifier.size(18.dp)) }
-            ) { Text(l, maxLines = 1) }
+                // Vier Teile: Symbol immer, Text nur beim gewählten (sonst wird es zu eng)
+                icon = { Icon(icons[i], l, Modifier.size(18.dp)) }
+            ) { if (mode == i) Text(l, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
@@ -252,7 +256,15 @@ fun LibraryTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, openAr
     // Interpret/Album aus der Suche oder aus „Alben“ öffnen; Zurück führt wieder dorthin (mit Scroll-Position)
     var innerRequest by rememberSaveable { mutableStateOf<String?>(null) }
     val request = openArtist ?: innerRequest
-    LaunchedEffect(request) { if (request != null) { if (mode != 1) modeBefore = mode; fromRequest = true; mode = 1 } }
+    var genreOpen by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(request) {
+        if (request == null) return@LaunchedEffect
+        if (request.startsWith(GENRE_REQ)) {
+            // Genre aus der Suche: Genre-Ansicht öffnen, Zurück führt wieder zur Suche
+            if (mode != 3) modeBefore = mode; fromRequest = true
+            genreOpen = request.removePrefix(GENRE_REQ); innerRequest = null; onArtistConsumed(); mode = 3
+        } else { if (mode != 1) modeBefore = mode; fromRequest = true; mode = 1 }
+    }
     val openInside: (String) -> Unit = { innerRequest = it }
     val switch: @Composable () -> Unit = { LibrarySwitch(mode) { mode = it; fromRequest = false } }
     Column(Modifier.fillMaxSize()) {
@@ -260,10 +272,11 @@ fun LibraryTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, openAr
             when (mode) {
                 0 -> SongsTab(vm, actions, sel, songsState, switch, openInside, onOpenPlaylist)
                 1 -> ArtistsTab(
-                    vm, actions, sel, request, { innerRequest = null; onArtistConsumed() }, reset, switch, originBack,
+                    vm, actions, sel, request?.takeUnless { it.startsWith(GENRE_REQ) }, { innerRequest = null; onArtistConsumed() }, reset, switch, originBack,
                     onClosed = { onArtistClosed(); if (fromRequest) { fromRequest = false; mode = modeBefore } }
                 )
-                else -> AlbumsTab(vm, actions, reset, switch, openInside)
+                2 -> AlbumsTab(vm, actions, reset, switch, openInside)
+                else -> GenresTab(vm, actions, switch, genreOpen, { genreOpen = null }) { if (fromRequest) { fromRequest = false; mode = modeBefore } }
             }
         }
     }

@@ -90,6 +90,9 @@ fun GlobalSearchBody(
             .map { (k, l) -> Triple(k.first, k.second, l.sortedBy { it.sortKey }) }
             .sortedBy { Names.fold(it.second) }.take(20)
     }
+    val genreHits = remember(vm.searchableTracks, vm.blockTick, Genres.tick, q) {
+        if (q.isEmpty()) emptyList() else Genres.all(vm.searchableTracks).filter { q in Names.fold(it.first) }.take(10)
+    }
     val playlistHits = remember(vm.playlists, q) {
         if (q.isEmpty()) emptyList() else vm.playlists.filter { q in Names.fold(it.name) }
     }
@@ -114,7 +117,7 @@ fun GlobalSearchBody(
             val recent = vm.blockTick.let { Store.recentSearches }
             if (recent.isEmpty()) {
                 Text(
-                    "Suche nach Titeln, Interpreten, Alben oder Playlists", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    "Suche nach Titeln, Interpreten, Alben, Genres oder Playlists", color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().padding(16.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             } else {
@@ -127,7 +130,7 @@ fun GlobalSearchBody(
                     }
                 }
             }
-        } else if (artistHits.isEmpty() && albumHits.isEmpty() && playlistHits.isEmpty() && trackHits.isEmpty() && sugs.isEmpty()) {
+        } else if (artistHits.isEmpty() && albumHits.isEmpty() && genreHits.isEmpty() && playlistHits.isEmpty() && trackHits.isEmpty() && sugs.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Nichts gefunden") }
         } else {
             val playingId = vm.current?.mediaId?.substringAfterLast(':')?.toLongOrNull()
@@ -156,6 +159,12 @@ fun GlobalSearchBody(
                     itemsIndexed(albumHits, key = { _, h -> "al_" + h.first + "|" + h.second }) { _, (artistName, albumName, list) ->
                         // direkt ins Album (Zurück führt wieder hierher)
                         GroupRow(albumName + "  ·  " + artistName, list, list.size, false, groupActions(vm, list, "album:$artistName:$albumName", actions)) { onOpenArtist(artistName + "\u0000album:" + albumName) }
+                    }
+                }
+                if (genreHits.isNotEmpty()) {
+                    item(key = "h_g") { Header("Genres") }
+                    itemsIndexed(genreHits, key = { _, h -> "g_" + h.first }) { _, (name, list) ->
+                        GroupRow(name, list, list.size, false, groupActions(vm, list, "g:$name", actions)) { onOpenArtist(GENRE_REQ + name) }
                     }
                 }
                 // Playlists und Hörbücher getrennt, wie die beiden Reiter

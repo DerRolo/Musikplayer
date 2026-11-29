@@ -32,6 +32,22 @@ Abhakliste für alle geplanten Updates. Wird bei jedem Update mitgepflegt.
 
 ---
 
+## Update 29 – Genres *(umgesetzt, Gerätetest offen)*
+
+- [~] **Automatische Zuordnung, sofort gültig (vorläufig):** Im Hintergrund liest die App das Genre aus den Dateien. Fehlt es, wird es anhand des Interpreten online erkannt (iTunes-Suche, etwa alle 3 s ein Interpret). Automatische Genres tragen ein ✦.
+- [~] **Bearbeiten:** Lied-Menü › Bearbeiten › Genres, ebenso im Menü von Interpret/Album und in der Mehrfachauswahl („⋮“ › Genres). Chips antippen = setzen/entfernen, „–“ = nur bei einigen der Lieder. **Eigene Genres** über das Feld „Neues Genre“. „Automatisch“ setzt zurück auf die Erkennung. Deine Wahl wird nie überschrieben.
+- [~] **Bibliothek › Genres** (vierter Reiter im Umschalter, nur der gewählte zeigt Text): farbige Kacheln mit Anzahl, Antippen zeigt die Lieder mit Abspielen/Zufällig.
+- [~] **Suche** findet Genres („Genres“-Abschnitt); Antippen öffnet das Genre, Zurück führt zur Suche.
+- [~] **Großer Player:** Genre klein unter dem Interpreten (Antippen = bearbeiten); am PC unter dem Album.
+- [~] Optionen: „Genres automatisch erkennen“ (Schalter, Fortschritt als Zustand, Erklärung hinter ⓘ).
+
+**Auf dem Gerät zu prüfen**
+1. Nach dem Start kurz warten → Optionen zeigt „Lese Genres aus Dateien …“, danach „Erkenne Genres …“.
+2. Bibliothek › Genres: Kacheln erscheinen; ein Genre öffnen und abspielen.
+3. Mehrere Lieder auswählen › ⋮ › Genres: eigenes Genre anlegen, speichern → Lieder stehen unter diesem Genre, ✦ ist weg.
+4. „Automatisch“ im Dialog → wieder das erkannte Genre.
+5. In der Suche ein Genre eintippen → Abschnitt „Genres“.
+
 ## Update 28 – Aufgeräumtes Aktionsmenü *(umgesetzt, Gerätetest offen)*
 
 - [~] **Ein Lied-Menü für überall** (Liste, Kacheln, Player) – vorher waren es drei unterschiedliche:

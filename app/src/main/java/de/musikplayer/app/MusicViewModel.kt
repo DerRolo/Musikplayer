@@ -133,6 +133,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Jam.onLibraryChanged = { refresh() }
         Devices.onMessage = { m -> viewModelScope.launch { message = m } }
         Devices.ensure(app)
+        // Genres: Tags lesen und fehlende nach Interpret erkennen – kurz nach dem Start, im Hintergrund
+        viewModelScope.launch { kotlinx.coroutines.delay(12_000); Genres.detect(app) }
         Jam.onRemoteState = { s -> if (s != null) syncFromJam(s) else syncFromPlayer() }
         val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
         val f = MediaController.Builder(app, token).buildAsync()

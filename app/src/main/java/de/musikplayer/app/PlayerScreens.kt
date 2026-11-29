@@ -219,7 +219,7 @@ fun MiniPlayer(vm: MusicViewModel, onAddToPlaylist: (Track) -> Unit, onEdit: (Tr
 
 /** Eine „Seite“ des Players: Platte, Titel, Interpret. Beim Wischen sind drei davon nebeneinander zu sehen. */
 @Composable
-private fun PlayerPage(item: MediaItem?, spinning: Boolean, modifier: Modifier, onTitle: (() -> Unit)? = null, onArtist: (() -> Unit)? = null, onCover: (() -> Unit)? = null) {
+private fun PlayerPage(item: MediaItem?, spinning: Boolean, modifier: Modifier, onTitle: (() -> Unit)? = null, onArtist: (() -> Unit)? = null, onCover: (() -> Unit)? = null, onGenre: (() -> Unit)? = null) {
     val title = item?.mediaMetadata?.title?.toString() ?: "Nichts ausgewählt"
     val artist = item?.mediaMetadata?.artist?.toString().orEmpty()
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -263,6 +263,8 @@ private fun PlayerPage(item: MediaItem?, spinning: Boolean, modifier: Modifier, 
             Modifier.fillMaxWidth().padding(top = 2.dp).then(if (onArtist != null && artist.isNotBlank()) Modifier.clickable(onClick = onArtist) else Modifier),
             color = if (onArtist != null && artist.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
         )
+        // Genre als kleiner Zusatz; Antippen = Genres bearbeiten
+        GenreLine(t, Modifier.padding(top = 2.dp), onGenre)
     }
 }
 
@@ -280,7 +282,8 @@ private fun PlayerFullPage(
                 item, vm.isPlaying, Modifier.weight(1f).fillMaxWidth(),
                 onTitle = if (track != null && nav != null) ({ nav.onLocate(track) }) else null,
                 onArtist = if (track != null && nav != null && track.artist != UNKNOWN_ARTIST) ({ nav.onArtist(track.artist) }) else null,
-                onCover = if (track != null && !Jam.editLocked) ({ actions.onCover(track) }) else null
+                onCover = if (track != null && !Jam.editLocked) ({ actions.onCover(track) }) else null,
+                onGenre = if (track != null && !Jam.editLocked) actions.onGenres?.let { g -> { g(listOf(track)) } } else null
             )
         }
         if (track != null) {

@@ -91,8 +91,9 @@ Im eigenen Reiter **Jam** unten, oder über das Pop-up, sobald jemand mit der Ap
 
 ## Bibliothek, Suche und Aufbau
 
-- Die Bibliothek hat drei Reiter: **Bibliothek** (alle Titel), **Interpreten** und **Alben**.
-- Das Suchfeld oben in der Bibliothek sucht überall: Titel, Interpreten, Alben, Playlists und Hörbücher, mit Vorschlägen. Einen eigenen Such-Reiter gibt es dafür nicht mehr.
+- Die Bibliothek hat vier Reiter: **Bibliothek** (alle Titel), **Interpreten**, **Alben** und **Genres**.
+- **Genres** kommen aus der Datei oder werden anhand des Interpreten erkannt (✦ = automatisch, vorläufig). Ändern über Bearbeiten › Genres (einzeln, Interpret/Album oder Mehrfachauswahl), eigene Genres möglich. Das Genre steht klein im großen Player (Handy und PC).
+- Das Suchfeld oben in der Bibliothek sucht überall: Titel, Interpreten, Alben, Genres, Playlists und Hörbücher, mit Vorschlägen. Einen eigenen Such-Reiter gibt es dafür nicht mehr.
 - Die gewählte Sortierung bleibt auch nach einem Neustart erhalten.
 - Alle Reiter sind gleich aufgebaut:
   1. Suchfeld.

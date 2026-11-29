@@ -111,7 +111,8 @@ fun NewSongsPage(vm: MusicViewModel, actions: TrackActions, onDownload: (() -> U
                     onPlayNext = { vm.playNext(chosen()); sel.clear() },
                     onDelete = { actions.onDeleteMany(chosen()) },
                     onBlock = { actions.onBlockMany(chosen()); sel.clear() },
-                    onAssign = { actions.onAssignMany(chosen()) }
+                    onAssign = { actions.onAssignMany(chosen()) },
+                    onGenres = actions.onGenres?.let { g -> { g(chosen()) } }
                 )
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {

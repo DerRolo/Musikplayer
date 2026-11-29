@@ -429,7 +429,8 @@ object Devices {
     private fun trackJson(item: MediaItem?): JSONObject? {
         item ?: return null
         val t = Library.trackOf(item) ?: return null
-        return RemoteTrack.of(t).toJson()
+        // „g“: Genres für die Anzeige im großen Player am PC
+        return RemoteTrack.of(t).toJson().put("g", Genres.of(t).joinToString(" · "))
     }
 
     /** Stand für das gekoppelte Gerät. Positionen immer im ganzen Lied (ohne Stille-Schnitt). */

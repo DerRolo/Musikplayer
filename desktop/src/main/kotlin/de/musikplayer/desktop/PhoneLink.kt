@@ -21,10 +21,10 @@ import java.net.URL
 import java.net.URLEncoder
 
 /** Ein Lied vom Handy (Felder wie RemoteTrack der Android-App). */
-data class RTrack(val id: Long, val title: String, val artist: String, val album: String, val durationMs: Long, val plays: Int, val added: Long) {
+data class RTrack(val id: Long, val title: String, val artist: String, val album: String, val durationMs: Long, val plays: Int, val added: Long, val genre: String = "") {
     companion object {
         fun from(o: JSONObject) = RTrack(
-            o.optLong("id"), o.optString("t"), o.optString("a"), o.optString("al"), o.optLong("d"), o.optInt("p"), o.optLong("ad")
+            o.optLong("id"), o.optString("t"), o.optString("a"), o.optString("al"), o.optLong("d"), o.optInt("p"), o.optLong("ad"), o.optString("g")
         )
     }
 }
