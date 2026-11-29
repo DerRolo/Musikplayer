@@ -322,6 +322,9 @@ fun SettingsPage(onPair: () -> Unit) {
         Updater.status?.let { Text(it, color = ORANGE) }
 
         HorizontalDivider()
+        TailscaleSection()
+
+        HorizontalDivider()
         Text("Hinweise", style = MaterialTheme.typography.titleMedium, color = ORANGE)
         Text(
             "• Windows fragt beim ersten Koppeln, ob der Musikplayer ins Netz darf: „Zulassen“ (private Netzwerke) wählen.\n" +
@@ -386,4 +389,33 @@ fun PairDialog(onClose: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onClose) { Text(if (Pairing.paired != null) "Fertig" else "Schließen") } }
     )
+}
+
+// ---------- Unterwegs (Tailscale) ----------
+
+/** Status und Anleitung: Tailscale verbindet PC und Handy über das Internet, als wären sie im selben Netz. */
+@Composable
+private fun TailscaleSection() {
+    val mine = remember { PhoneLink.myAddresses().firstOrNull { PhoneLink.isTailscale(it) } }
+    val phoneHasTs = PhoneLink.phone()?.addrs?.any { PhoneLink.isTailscale(it) } == true
+    Text("Unterwegs (Tailscale)", style = MaterialTheme.typography.titleMedium, color = ORANGE)
+    Text(
+        when {
+            PhoneLink.viaTailscale -> "Gerade über Tailscale verbunden ($mine). Musik wird über das Internet gestreamt."
+            mine != null && phoneHasTs -> "Tailscale ist auf diesem PC an ($mine) und das Handy kennt es auch. Unterwegs verbindet sich die App automatisch."
+            mine != null -> "Tailscale ist auf diesem PC an ($mine). Auf dem Handy fehlt es noch (oder es war dort noch nie an)."
+            else -> "Tailscale ist auf diesem PC nicht an. Ohne Tailscale klappt es nur im selben Netz."
+        }
+    )
+    Text(
+        "So geht's (einmalig, kostenlos für private Nutzung):\n" +
+            "1. Tailscale auf dem PC und auf dem Handy installieren.\n" +
+            "2. Auf beiden mit demselben Konto anmelden und einschalten.\n" +
+            "3. Einmal verbinden, während Tailscale an ist (z. B. noch zu Hause). Dann merkt sich der PC die Tailscale-Adresse – neu koppeln ist nicht nötig.\n" +
+            "Unterwegs nutzt das Handy mobile Daten: etwa 1 MB pro Minute Musik.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    OutlinedButton(onClick = {
+        try { java.awt.Desktop.getDesktop().browse(java.net.URI("https://tailscale.com/download/windows")) } catch (e: Exception) { }
+    }) { Text("Tailscale für Windows herunterladen") }
 }

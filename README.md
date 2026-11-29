@@ -51,6 +51,7 @@ Die App ist nicht nur ein Player, sondern auch ein Aufräumwerkzeug für eine un
 - **Optionen → Meine Geräte**: „Für meine Geräte erreichbar“ einschalten, dann **PC koppeln** (QR-Code der PC-App scannen, oder Adresse + Code eingeben).
 - Der PC sieht, was auf dem Handy läuft, kann es steuern und die Bibliothek durchsuchen. Mit **Ausgabe** wechselst du zwischen Handy und PC; die Musik wird vom Handy gestreamt.
 - Das Handy muss an sein, die App aber nicht offen (Benachrichtigung „Für meine Geräte erreichbar“). PC und Handy müssen im selben Netz sein (Kabel und WLAN am selben Router geht).
+- **Unterwegs:** Mit Tailscale (kostenlos) auf Handy und PC geht es auch, wenn beide nicht im selben Netz sind. Anleitung unter Meine Geräte bzw. in den Optionen der PC-App.
 
 ## Jam (zusammen hören im WLAN)
 

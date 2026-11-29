@@ -31,6 +31,8 @@
     <!-- Download: installierte Torrent-App finden (Paket-Sichtbarkeit ab Android 11) -->
     <queries>
         <package android:name="org.proninyaroslav.libretorrent" />
+        <!-- Meine Geräte: ist Tailscale installiert? -->
+        <package android:name="com.tailscale.ipn" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="magnet" />

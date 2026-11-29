@@ -105,6 +105,9 @@ object PhoneLink {
 
     val outputIsPc: Boolean get() = state?.out == Prefs.pcId
 
+    /** Verbunden über Tailscale (unterwegs) statt im selben Netz? */
+    val viaTailscale: Boolean get() = address?.let { isTailscale(it) } == true
+
     fun phone(): Phone? = Prefs.phones.firstOrNull { it.id == Prefs.activePhone } ?: Prefs.phones.firstOrNull()
 
     private var started = false
@@ -136,7 +139,7 @@ object PhoneLink {
             if (res != null) {
                 failures = 0
                 connected = true
-                status = "Verbunden mit ${p.name}"
+                status = if (viaTailscale) "Verbunden mit ${p.name} über Tailscale (unterwegs)" else "Verbunden mit ${p.name}"
                 state = res
                 rememberAddrs(p, res.addrs)
                 follow(res)
@@ -145,11 +148,13 @@ object PhoneLink {
                 failures++
                 if (failures >= 3) {
                     connected = false
-                    status = "${p.name} nicht erreichbar – ist „Für meine Geräte erreichbar“ an und das Handy im selben Netz?"
+                    status = "${p.name} nicht erreichbar – ist „Für meine Geräte erreichbar“ an und das Handy im selben Netz" +
+                        (if (p.addrs.any { isTailscale(it) }) " oder Tailscale auf beiden an?" else "? Für unterwegs: Tailscale (siehe Optionen).")
                     if (outputIsPc) engine.stop()
                 }
             }
-            delay(if (connected) 700 else 2500)
+            // Unterwegs etwas seltener fragen (spart mobile Daten am Handy)
+            delay(if (!connected) 2500 else if (viaTailscale) 1200 else 700)
         }
     }
 

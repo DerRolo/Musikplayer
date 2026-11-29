@@ -32,6 +32,17 @@ Abhakliste für alle geplanten Updates. Wird bei jedem Update mitgepflegt.
 
 ---
 
+## Update 23 – Unterwegs mit Tailscale *(umgesetzt, Test offen)*
+
+- [~] Tailscale (kostenlos für private Nutzung) verbindet PC und Handy über das Internet, als wären sie im selben Netz. Die App braucht keinen eigenen Server.
+- [~] Handy und PC tauschen ihre Adressen beim Koppeln und bei jeder Abfrage aus, auch die Tailscale-Adresse (100.x.x.x). Ist das Handy nicht im selben Netz, versucht der PC die Tailscale-Adresse (mit längerer Wartezeit).
+- [~] **Handy, Meine Geräte → „Unterwegs (Tailscale)“:** Status (an mit Adresse / installiert, aber aus / nicht eingerichtet), Anleitung, Knopf „Tailscale installieren“ bzw. „öffnen“.
+- [~] **PC, Optionen → „Unterwegs (Tailscale)“:** Status, Anleitung, Download-Link. Oben steht „Verbunden … über Tailscale (unterwegs)“. Unterwegs fragt der PC etwas seltener nach (spart Daten).
+- Einrichtung: Tailscale auf beiden installieren, mit demselben Konto anmelden, einschalten, einmal verbinden, während es an ist (z. B. noch zu Hause). Neu koppeln ist nicht nötig.
+- Unterwegs streamt das Handy über mobile Daten: etwa 1 MB pro Minute Musik (MP3).
+
+**Test:** Tailscale auf beiden an, einmal zu Hause verbinden. Dann am Handy WLAN aus (mobile Daten an): Der PC verbindet sich nach ein paar Sekunden wieder, oben steht „über Tailscale“.
+
 ## Update 22 – Musikplayer für Windows (PC-App) *(umgesetzt, Build und Test offen)*
 
 Neues Programm im Ordner `desktop/` (Kotlin, Compose for Desktop). GitHub baut es auf einem Windows-Rechner mit und legt `Musikplayer-PC-1.x.msi` in denselben Release wie die APK. Schlägt nur die PC-App fehl, wird die Handy-App trotzdem veröffentlicht.

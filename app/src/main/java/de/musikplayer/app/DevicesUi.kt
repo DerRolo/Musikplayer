@@ -188,12 +188,9 @@ fun DevicesPage(onBack: () -> Unit) {
                 ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }) { Text("App-Einstellungen") }
         }
-        val addrs = remember(now) { Devices.myAddresses() }
-        if (addrs.isNotEmpty()) Text(
-            "Adressen dieses Handys: " + addrs.joinToString(", ") { if (Devices.isTailscale(it)) "$it (Tailscale)" else it },
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-        )
+        // ---------- Unterwegs (Tailscale) ----------
+        HorizontalDivider(Modifier.padding(vertical = 12.dp))
+        TailscaleSection(remember(now) { Devices.myAddresses() })
     }
 
     if (manual) {
@@ -230,4 +227,58 @@ fun DevicesPage(onBack: () -> Unit) {
             dismissButton = { TextButton(onClick = { remove = null }) { Text("Abbrechen") } }
         )
     }
+}
+
+private const val TAILSCALE_PKG = "com.tailscale.ipn"
+
+/**
+ * Unterwegs hören: Tailscale verbindet Handy und PC über das Internet, als wären sie im selben Netz.
+ * Die App braucht dafür nichts Besonderes – beim Koppeln und bei jeder Abfrage kennt der PC auch die Tailscale-Adresse.
+ */
+@Composable
+private fun TailscaleSection(addrs: List<String>) {
+    val ctx = LocalContext.current.applicationContext
+    val ts = addrs.firstOrNull { Devices.isTailscale(it) }
+    val installed = remember(addrs) {
+        try { ctx.packageManager.getPackageInfo(TAILSCALE_PKG, 0); true } catch (e: Exception) { false }
+    }
+    Text(
+        "Unterwegs (Tailscale)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, bottom = 4.dp)
+    )
+    Text(
+        when {
+            ts != null -> "Tailscale ist an ($ts). Dein PC erreicht dieses Handy auch, wenn ihr nicht im selben Netz seid."
+            installed -> "Tailscale ist installiert, aber gerade aus. Für unterwegs in der Tailscale-App einschalten."
+            else -> "Nicht eingerichtet. Ohne Tailscale klappt es nur, wenn PC und Handy am selben Router hängen."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = if (ts != null) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp)
+    )
+    Text(
+        "So geht's (einmalig, kostenlos für private Nutzung):\n" +
+            "1. Tailscale auf dem Handy und auf dem PC installieren.\n" +
+            "2. Auf beiden mit demselben Konto anmelden (z. B. Google) und einschalten.\n" +
+            "3. Einmal verbinden, während Tailscale an ist (z. B. noch zu Hause). Dann merkt sich der PC die Tailscale-Adresse – neu koppeln ist nicht nötig.\n" +
+            "Unterwegs streamt das Handy über mobile Daten: etwa 1 MB pro Minute Musik.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+    )
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (installed) OutlinedButton(onClick = {
+            ctx.packageManager.getLaunchIntentForPackage(TAILSCALE_PKG)?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }) { Text("Tailscale öffnen") }
+        else OutlinedButton(onClick = {
+            val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$TAILSCALE_PKG")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try { ctx.startActivity(market) } catch (e: Exception) {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$TAILSCALE_PKG")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }) { Text("Tailscale installieren") }
+    }
+    if (addrs.isNotEmpty()) Text(
+        "Adressen dieses Handys: " + addrs.joinToString(", ") { if (Devices.isTailscale(it)) "$it (Tailscale)" else it },
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+    )
 }
