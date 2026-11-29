@@ -61,12 +61,7 @@ fun ProfilePage(onBack: () -> Unit) {
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        PageHeader("Profil", onBack)
-        Text(
-            "So sehen dich andere im Jam: im Pop-up, in der Mitgliederliste und bei „eingereiht von“.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-        )
+        PageHeader("Profil", onBack, info = "So sehen dich andere im Jam: im Pop-up, in der Mitgliederliste und bei „eingereiht von“.")
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             JamAvatar(Jam.myId, name.ifBlank { Jam.deviceName }, 72.dp)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

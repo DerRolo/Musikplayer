@@ -1,5 +1,7 @@
 package de.musikplayer.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -72,18 +74,18 @@ fun UpdatePage(onBack: () -> Unit) {
     var auto by remember { mutableStateOf(Store.autoUpdate) }
     val rel = Updater.available
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        PageHeader("App-Update", onBack)
+        PageHeader(
+            "App-Update", onBack,
+            info = "Updates kommen aus den GitHub-Releases. Die App lädt die neue Version und öffnet den Android-Installer – dort einmal " +
+                "„Aktualisieren“ bestätigen. Beim ersten Mal fragt Android, ob die App Updates installieren darf („Apps aus dieser Quelle zulassen“). " +
+                "Deine Daten bleiben erhalten."
+        )
         Text("Installiert: Version ${Updater.installedName(ctx)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        Row(Modifier.fillMaxWidth().clickable { auto = !auto; Store.setAutoUpdate(ctx, auto) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Automatisch nach Updates suchen", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Bei jedem Start schaut die App im Hintergrund in den GitHub-Releases nach. Gibt es eine neue Version, erscheint „Update bereit“.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Switch(checked = auto, onCheckedChange = { auto = it; Store.setAutoUpdate(ctx, it) })
-        }
+        SettingRow(
+            Icons.Filled.Autorenew, "Automatisch nach Updates suchen",
+            info = "Bei jedem Start schaut die App im Hintergrund nach. Gibt es eine neue Version, erscheint „Update bereit“.",
+            onClick = { auto = !auto; Store.setAutoUpdate(ctx, auto) }
+        ) { Switch(checked = auto, onCheckedChange = { auto = it; Store.setAutoUpdate(ctx, it) }) }
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { scope.launch { Updater.check(ctx, manual = true) } }, enabled = Updater.progress < 0f) { Text("Jetzt suchen") }
             if (rel != null) Button(onClick = { scope.launch { Updater.install(ctx, rel) } }, enabled = Updater.progress < 0f) { Text("Version ${rel.name} installieren") }
@@ -94,11 +96,5 @@ fun UpdatePage(onBack: () -> Unit) {
             Text("Neu in Version ${rel.name}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
             Text(shortNotes(rel.notes), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
-        Text(
-            "Beim ersten Mal fragt Android, ob die App Updates installieren darf („Apps aus dieser Quelle zulassen“). " +
-                "Danach zeigt Android vor jedem Update eine Bestätigung. Deine Daten bleiben erhalten.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp)
-        )
     }
 }

@@ -13,6 +13,9 @@ const val FAV_NAME = "Lieblingssongs"
  * Alles, was nur in der App lebt (keine Dateien werden kopiert):
  * Playlists, Interpret-Zuordnungen, Einstellungen. Gespeichert als JSON in der App.
  */
+/** Lückenlos: Standard-Schwelle −60 dBFS – darunter ist es wirklich still (leise Intros bleiben). */
+const val SILENCE_DEFAULT_THR = 33
+
 object Store {
     private const val FILE = "musikplayer.json"
 
@@ -102,14 +105,17 @@ object Store {
     /** Dateien, deren Namen du selbst festgelegt hast: der Dateiname ist dann der Titel in der App. */
     var userNamed: Set<String> = emptySet()
         private set
-    /** Stille am Anfang/Ende eines Liedes überspringen. */
+    /** „Lückenlos“: stumme Stellen am Anfang/Ende eines Liedes weglassen. */
     var skipSilence: Boolean = true
+        private set
+    /** Lieder, bei denen Anfang und Ende nie gekürzt werden (z. B. sehr leise Intros). */
+    var trimOff: Set<String> = emptySet()
         private set
     /** Shuffle/Wiederholen pro Kontext: Schlüssel "all" (Bibliothek) oder "p:<Playlist-ID>", Wert "shuffle:repeat" (0/1 : 0/1/2). */
     var modes: Map<String, String> = emptyMap()
         private set
     /** Stille-Überspringen-Feineinstellung. */
-    var silenceThr: Int = 250          // Amplitude (0–32767) unter der etwas als Stille gilt
+    var silenceThr: Int = SILENCE_DEFAULT_THR // Amplitude (0–32767) unter der etwas als Stille gilt
         private set
     var silenceMinMs: Int = 1500       // erst Stille ab dieser Länge wird gekürzt
         private set
@@ -229,11 +235,14 @@ object Store {
             Names.extraStrip = stripStrings
             skipSilence = o.optBoolean("skipSilence", true)
             modes = o.optJSONObject("modes").toMap()
-            silenceThr = o.optInt("silenceThr", 200)
+            // Update 24: viel strenger (−60 dB statt −44 dB), mehr Vorlauf – leise Intros wurden sonst angeschnitten
+            val strict = o.has("silenceThr2")
+            silenceThr = if (strict) o.optInt("silenceThr2", SILENCE_DEFAULT_THR) else SILENCE_DEFAULT_THR
             silenceMinMs = o.optInt("silenceMinMs", 1500)
+            trimOff = o.optJSONArray("trimOff")?.let { a -> List(a.length()) { a.getString(it) }.toHashSet() } ?: emptySet()
             moveOnAssign = o.optBoolean("moveOnAssign", true)
             quickMove = o.optBoolean("quickMove", true)
-            silenceKeepMs = o.optInt("silenceKeepMs", 300)
+            silenceKeepMs = if (strict) o.optInt("silenceKeepMs", 1000) else maxOf(o.optInt("silenceKeepMs", 300), 1000)
             silenceTailMs = o.optInt("silenceTailMs", 1000)
             trims = o.optJSONObject("trims").toMap()
             silenceStartSec = o.optInt("silenceStartSec", 3)
@@ -316,7 +325,8 @@ object Store {
         o.put("stripStrings", JSONArray(stripStrings))
         o.put("skipSilence", skipSilence)
         o.put("modes", JSONObject(modes))
-        o.put("silenceThr", silenceThr)
+        o.put("silenceThr2", silenceThr)
+        o.put("trimOff", JSONArray(trimOff.toList()))
         o.put("silenceTailMs", silenceTailMs)
         o.put("trims", JSONObject(trims))
         o.put("silenceMinMs", silenceMinMs)
@@ -459,6 +469,7 @@ object Store {
     fun setQuickMove(ctx: Context, on: Boolean) { quickMove = on; save(ctx) }
     fun setMoveOnAssign(ctx: Context, on: Boolean) { moveOnAssign = on; save(ctx) }
     fun setSkipSilence(ctx: Context, on: Boolean) { skipSilence = on; save(ctx) }
+    fun setTrimOff(ctx: Context, path: String, off: Boolean) { trimOff = if (off) trimOff + path else trimOff - path; save(ctx) }
 
     fun setSilence(ctx: Context, thr: Int, leadMs: Int, tailMs: Int) {
         silenceThr = thr; silenceKeepMs = leadMs; silenceTailMs = tailMs
@@ -622,6 +633,7 @@ object Store {
         trackAlbums = trackAlbums.mapKeys { map[it.key] ?: it.key }
         trackCovers = trackCovers.mapKeys { map[it.key] ?: it.key }
         trims = trims.mapKeys { map[it.key] ?: it.key }
+        trimOff = trimOff.map { map[it] ?: it }.toHashSet()
         normInfo = normInfo.mapKeys { map[it.key] ?: it.key }
         userNamed = userNamed.map { map[it] ?: it }.toHashSet() + map.values
         playCounts = playCounts.mapKeys { map[it.key] ?: it.key }

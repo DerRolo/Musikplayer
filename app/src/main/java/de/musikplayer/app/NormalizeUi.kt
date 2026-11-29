@@ -19,12 +19,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 
 private fun db(v: Double) = String.format(Locale.GERMANY, "%+.1f dB", v)
 private fun lufs(v: Double) = String.format(Locale.GERMANY, "%.1f LUFS", v)
+
+private fun methodShort(m: Normalize.Method) = when (m) {
+    Normalize.Method.Mp3 -> "in der Datei, verlustfrei"
+    Normalize.Method.Wav -> "in der Datei"
+    Normalize.Method.Playback -> "beim Abspielen"
+}
 
 private fun methodText(m: Normalize.Method) = when (m) {
     Normalize.Method.Mp3 -> "Die MP3-Datei wird verlustfrei angepasst (wie mp3gain): nichts wird neu kodiert, Tags bleiben, jederzeit exakt umkehrbar. " +
@@ -45,11 +52,15 @@ fun NormalizeDialog(vm: MusicViewModel, tracks: List<Track>, onDismiss: () -> Un
             onDismissRequest = onDismiss,
             title = { Text("${tracks.size} Lieder angleichen?") },
             text = {
-                Text(
-                    "Jedes Lied wird gemessen und auf die übliche Streaming-Lautstärke (−14 LUFS) gebracht – gleichmäßig über das ganze Lied. " +
-                        "MP3 und WAV werden in der Datei angepasst (MP3 verlustfrei), andere Formate beim Abspielen. " +
-                        "Das dauert pro Lied einige Sekunden und lässt sich bei jedem Lied wieder zurücknehmen."
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Auf −14 LUFS · jederzeit umkehrbar", Modifier.weight(1f))
+                    InfoButton(
+                        "Lautstärke angleichen",
+                        "Jedes Lied wird gemessen und auf die übliche Streaming-Lautstärke (−14 LUFS) gebracht – gleichmäßig über das ganze Lied. " +
+                            "MP3 und WAV werden in der Datei angepasst (MP3 verlustfrei), andere Formate beim Abspielen. " +
+                            "Das dauert pro Lied einige Sekunden und lässt sich bei jedem Lied wieder zurücknehmen."
+                    )
+                }
             },
             confirmButton = { TextButton(onClick = { vm.normalizeMany(tracks); vm.selectionDone(); onDismiss() }) { Text("Angleichen", color = ORANGE) } },
             dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
@@ -87,23 +98,35 @@ fun NormalizeDialog(vm: MusicViewModel, tracks: List<Track>, onDismiss: () -> Un
                             },
                             style = MaterialTheme.typography.bodyMedium
                         )
-                        Text("Ziel: ${lufs(Normalize.TARGET_LUFS)} (Standard bei Spotify und YouTube)", style = MaterialTheme.typography.bodySmall)
-                        Text("Änderung: ${db(p.gainDb)}" + if (p.limited) " (begrenzt, damit nichts übersteuert)" else "", style = MaterialTheme.typography.bodyMedium)
-                        Text(methodText(p.method), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Ziel: ${lufs(Normalize.TARGET_LUFS)}", style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Änderung: ${db(p.gainDb)}" + (if (p.limited) " (begrenzt)" else "") + " · " + methodShort(p.method),
+                                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium
+                            )
+                            InfoButton(
+                                "So wird angeglichen",
+                                methodText(p.method) + "\n\nZiel −14 LUFS ist der Standard bei Spotify und YouTube." +
+                                    (if (p.limited) " Die Änderung ist begrenzt, damit nichts übersteuert." else "")
+                            )
+                        }
                         // Vorhören: gleiche Stelle, nur die Lautstärke wechselt
                         val inFile = prev != null && prev.first != Normalize.Method.Playback
                         val origDb = if (inFile) -prev!!.second else 0.0
-                        Text("Vorhören", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Vorhören", style = MaterialTheme.typography.labelLarge)
+                            InfoButton(
+                                "Vorhören",
+                                "Das Lied läuft dabei weiter, nur die Lautstärke wechselt. Die Datei wird erst mit „Angleichen“ geändert." +
+                                    if (p.gainDb > 0.05) " Beim Vorhören wird das Anheben über Android simuliert, das Ergebnis in der Datei ist sehr ähnlich." else ""
+                            )
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val sel = listening
                             if (sel == 0) Button(onClick = {}) { Text("Original") } else OutlinedButton(onClick = { listening = 0; vm.previewNormalize(t, origDb) }) { Text("Original") }
                             if (sel == 1) Button(onClick = {}) { Text("Angeglichen") } else OutlinedButton(onClick = { listening = 1; vm.previewNormalize(t, p.gainDb) }) { Text("Angeglichen") }
                         }
-                        Text(
-                            "Das Lied läuft dabei weiter, nur die Lautstärke wechselt. Die Datei wird erst mit „Angleichen“ geändert." +
-                                if (p.gainDb > 0.05) " (Beim Vorhören wird das Anheben über Android simuliert, das Ergebnis in der Datei ist sehr ähnlich.)" else "",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        // (Erklärung zum Vorhören steht im ⓘ neben „Vorhören“)
                     }
                 }
             }

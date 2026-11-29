@@ -190,6 +190,13 @@ fun JamDialogs(onOpenJam: () -> Unit) {
 
 // ---------- Jam-Seite ----------
 
+/** Erklärung zum Jam (hinter ⓘ). */
+private const val JAM_INFO =
+    "Zusammen Musik hören mit Handys im selben WLAN – wie bei Spotify. Es gibt eine gemeinsame Ausgabe: ein Handy oder " +
+        "eine verbundene Box von irgendwem im Jam. Jeder kann Lieder starten, einreihen und die Ausgabe wechseln.\n\n" +
+        "Jeder im WLAN kann einem Jam beitreten und bekommt dafür ein Pop-up, der Host kann Leute wieder entfernen. " +
+        "Außerdem könnt ihr Lieder, Alben, Interpreten und Playlists voneinander übernehmen."
+
 @Composable
 fun JamPage(vm: MusicViewModel, onBack: (() -> Unit)? = null, reset: Int = 0) {
     var browse by rememberSaveable { mutableStateOf<String?>(null) }
@@ -205,25 +212,18 @@ fun JamPage(vm: MusicViewModel, onBack: (() -> Unit)? = null, reset: Int = 0) {
     }
     val ctx = LocalContext.current.applicationContext
     Column(Modifier.fillMaxSize().verticalScroll(pageScroll)) {
-        if (onBack != null) PageHeader("Jam", onBack)
-        else Text("Jam", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp))
-        Text(
-            "Zusammen Musik hören mit Handys im selben WLAN – wie bei Spotify. Es gibt eine gemeinsame Ausgabe: ein Handy oder " +
-                "eine verbundene Box von irgendwem im Jam. Jeder kann Lieder starten, einreihen und die Ausgabe wechseln. " +
-                "Jeder im WLAN kann einem Jam beitreten, der Host kann Leute wieder entfernen. " +
-                "Außerdem könnt ihr Lieder, Alben, Interpreten und Playlists voneinander übernehmen.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-        )
-        var visible by remember { mutableStateOf(Store.jamVisible) }
-        Row(Modifier.fillMaxWidth().clickable { visible = !visible; Jam.setVisible(ctx, visible) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Wifi, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 16.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Im WLAN sichtbar", style = MaterialTheme.typography.titleMedium)
-                Text("Andere mit der App sehen dich und bekommen ein Pop-up zum Jam. An deine Musik kommt nur, wer in deinem Jam ist.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(checked = visible, onCheckedChange = { visible = it; Jam.setVisible(ctx, it) })
+        if (onBack != null) PageHeader("Jam", onBack, info = JAM_INFO)
+        else Row(Modifier.padding(start = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Jam", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            InfoButton("Jam", JAM_INFO, Modifier.padding(end = 8.dp))
         }
+        var visible by remember { mutableStateOf(Store.jamVisible) }
+        SettingRow(
+            Icons.Filled.Wifi, "Im WLAN sichtbar",
+            info = "Andere mit der App sehen dich und bekommen ein Pop-up zum Jam. An deine Musik kommt nur, wer in deinem Jam ist.\n\n" +
+                "Aus: Du wirst nicht gesehen und es wird auch nicht nach anderen gesucht.",
+            onClick = { visible = !visible; Jam.setVisible(ctx, visible) }
+        ) { Switch(checked = visible, onCheckedChange = { visible = it; Jam.setVisible(ctx, it) }) }
 
         TransferCard()
 
@@ -274,8 +274,8 @@ private fun NotInJam() {
     val peers = Jam.peers.sortedWith(compareByDescending<JamPeer> { it.hostingJam != null }.thenBy { it.name })
     if (peers.isEmpty()) {
         Text(
-            if (Store.jamVisible) "Gerade niemand gefunden. Beide Handys müssen im selben WLAN sein und die App geöffnet haben."
-            else "„Im WLAN sichtbar“ ist aus – dann wird auch nicht nach anderen gesucht.",
+            if (Store.jamVisible) "Niemand gefunden – beide im selben WLAN, App offen?"
+            else "„Im WLAN sichtbar“ ist aus",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
         )
@@ -310,7 +310,7 @@ private fun InJam(vm: MusicViewModel, onBrowse: (String) -> Unit) {
             val playing = s?.playing == true
             IconButton(onClick = { vm.togglePlay() }) { Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Abspielen") }
         } else Text(
-            "Gerade läuft nichts. Starte ein Lied – aus deiner Bibliothek oder der eines anderen.",
+            "Gerade läuft nichts",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -322,7 +322,7 @@ private fun InJam(vm: MusicViewModel, onBrowse: (String) -> Unit) {
     if ((s?.sleepLeft ?: 0L) > 0 || (s?.fadeLeft ?: 0L) > 0) Text(
         listOfNotNull(
             s?.sleepLeft?.takeIf { it > 0 }?.let { "Sleep-Timer: noch ${(it / 60000) + 1} Min." },
-            s?.fadeLeft?.takeIf { it > 0 }?.let { "Ausfaden: noch ${(it / 60000) + 1} Min." }
+            s?.fadeLeft?.takeIf { it > 0 }?.let { "Ausklingen: noch ${(it / 60000) + 1} Min." }
         ).joinToString(" · "),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
@@ -378,7 +378,7 @@ private fun InJam(vm: MusicViewModel, onBrowse: (String) -> Unit) {
         )
     }
     if (host && (s?.members?.size ?: 1) <= 1) Text(
-        "Noch niemand dabei. Andere im WLAN bekommen jetzt ein Pop-up „Jam beitreten“.",
+        "Noch niemand dabei",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp)
     )

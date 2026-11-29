@@ -55,8 +55,11 @@ internal fun BlockedPage(vm: MusicViewModel, onBack: () -> Unit) {
     val artists = remember(vm.blockTick, vm.tracks) { (Store.blockedArtists + Store.softBlockedArtists).toList() }
     val folders = remember(vm.blockTick, vm.tracks) { (Store.blockedFolders + Store.softBlockedFolders).toList() }
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Gesperrt", onBack)
-        Text("Orange = nur aus Mediathek/Shuffle (Stufe 1), rot = auch aus Suche (Stufe 2). Wischen: → Vollsperre, ← entsperren. Tippen spielt ab.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        PageHeader(
+            "Gesperrt", onBack,
+            info = "Orange Schloss = nur aus Mediathek und Shuffle ausgeblendet (Stufe 1). Rotes Schloss = auch in der Suche weg (Stufe 2).\n\n" +
+                "Wischen nach rechts = Vollsperre, nach links = entsperren. Tippen spielt ab."
+        )
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LetterChip("Titel (${songs.size})", kind == 0, true) { kind = 0 }
             LetterChip("Interpreten (${artists.size})", kind == 1, true) { kind = 1 }
@@ -148,15 +151,13 @@ internal fun StripPage(vm: MusicViewModel, onBack: () -> Unit) {
     fun examples(s: String) = vm.tracks.filter { (it.fileName + " " + it.title).contains(s, ignoreCase = true) }.take(3).map { it.fileName }
 
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Namen-Filter", onBack)
+        PageHeader(
+            "Namen-Filter", onBack,
+            info = "Texte, die aus Titeln entfernt werden (z. B. Markierungen von YouTube-Downloads). " +
+                "Gilt nur für die Anzeige. Mit „Dateinamen übernehmen“ kannst du die Dateien danach auch so umbenennen."
+        )
         LazyColumn(Modifier.fillMaxSize()) {
             item {
-                Text(
-                    "Texte, die aus Titeln entfernt werden (z. B. Markierungen von YouTube-Downloads). " +
-                        "Gilt nur für die Anzeige. Mit „Dateinamen übernehmen“ kannst du die Dateien danach auch so umbenennen.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(input, { input = it }, label = { Text("Text entfernen") }, singleLine = true, modifier = Modifier.weight(1f))
                     IconButton(onClick = { vm.setStripStrings(list + input.trim()); input = "" }, enabled = input.isNotBlank()) {

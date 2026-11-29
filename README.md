@@ -23,7 +23,7 @@ Die App ist nicht nur ein Player, sondern auch ein Aufräumwerkzeug für eine un
 - Der Equalizer zeigt das Spektrum der gespielten Musik. Dafür verlangt Android die Berechtigung „Audio aufnehmen“. Das Mikrofon wird nicht abgehört, ohne die Berechtigung läuft eine Animation.
 - Mini-Leiste, Android Auto (Alle Titel, Interpreten, Playlists) und Cover in der Auto-Anzeige.
 - **Sleep-Timer:** stoppt nach X Minuten und blendet die letzten 20 Sekunden immer aus.
-- **Ausfaden:** getrennt davon. Die Lautstärke sinkt linear über 5 Minuten bis 8 Stunden auf null, auch über Liedwechsel hinweg. Die Zeit läuft nur, solange Musik spielt.
+- **Sanft ausklingen** (früher „Ausfaden“): getrennt davon. Die Lautstärke sinkt linear über 5 Minuten bis 8 Stunden auf null, auch über Liedwechsel hinweg. Die Zeit läuft nur, solange Musik spielt.
 
 ## Als Standard-Musikplayer
 
@@ -152,13 +152,15 @@ Im eigenen Reiter **Jam** unten, oder über das Pop-up, sobald jemand mit der Ap
 - **FLAC, M4A, OGG, OPUS:** Diese Formate lassen sich auf dem Handy nicht ohne Qualitätsverlust ändern. Die App gleicht sie beim Abspielen an, die Datei bleibt unverändert.
 - Über denselben Menüpunkt lässt sich jederzeit die **Original-Lautstärke wiederherstellen**.
 
-### Stille überspringen (internes „Schnittprogramm“)
+### Lückenlos abspielen (früher „Stille überspringen“)
 
 - Die App liest jedes Lied einmal durch und sucht den ersten und den letzten Ton, der lauter als eine einstellbare Schwelle ist.
 - Gespielt wird nur von „erster Ton minus Vorlauf“ bis „letzter Ton plus Nachlauf“. Der Hall bleibt dabei stehen. Pausen mitten im Lied bleiben unberührt.
 - Die Datei selbst wird nie verändert. Das Ergebnis wird pro Lied gespeichert und gilt nur für die aktuelle Schwelle.
 - Beim ersten Abspielen wird zuerst nur der Anfang untersucht, damit das Lied sofort startet. Die vollständige Analyse läuft im Hintergrund nach.
-- Schwelle, Vorlauf und Nachlauf stellst du in den Einstellungen ein.
+- Streng eingestellt: Als still gilt erst, was leiser als −60 dB ist (Stufen „Nur echte Stille“ −70 dB, „Normal“ −60 dB, „Mehr kürzen“ −48 dB). Gekürzt wird nur eine stumme Stelle ab 1,5 Sekunden, davor bleibt 1 Sekunde Vorlauf. Leise Intros (z. B. Filmmusik) bleiben so erhalten.
+- Einzelne Lieder nie kürzen: im Drei-Punkte-Menü „Anfang/Ende nicht kürzen“.
+- Stufe, Vorlauf und Hall stellst du in den Optionen über ⚙ neben „Lückenlos abspielen“ ein.
 
 ### Duplikate
 

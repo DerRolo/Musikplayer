@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.MoreVert
@@ -104,8 +105,19 @@ data class TrackActions(
     /** Ein gemeinsames Cover für alle ausgewählten Lieder. */
     val onCoverMany: (List<Track>) -> Unit = {},
     /** Lautstärke angleichen (ein oder mehrere Lieder); null = in dieser Ansicht nicht angeboten. */
-    val onNormalize: ((List<Track>) -> Unit)? = null
+    val onNormalize: ((List<Track>) -> Unit)? = null,
+    /** Lückenlos: bei diesem Lied Anfang/Ende nie kürzen (an/aus). */
+    val onToggleTrim: ((Track) -> Unit)? = null
 )
+
+/** Menüpunkt „Anfang/Ende nicht kürzen“ – in allen Lied-Menüs gleich; nur sichtbar, wenn „Lückenlos“ an ist. */
+@Composable
+fun TrimMenuItem(track: Track, actions: TrackActions, close: () -> Unit) {
+    val toggle = actions.onToggleTrim ?: return
+    if (!Store.skipSilence) return
+    val off = track.path in Store.trimOff
+    MenuItem(if (off) "Anfang/Ende wieder kürzen" else "Anfang/Ende nicht kürzen", Icons.Filled.ContentCut) { close(); toggle(track) }
+}
 
 /** Orange = ändert Dateien auf dem Handy (Umbenennen, Verschieben); Rot ist nur für Löschen. */
 val ORANGE = Color(0xFFF59E0B)
@@ -323,6 +335,7 @@ fun TrackRow(
                             actions.onNormalize?.let { nz -> MenuItem("Lautstärke angleichen …", Icons.Filled.GraphicEq, warn = true) { menu = false; nz(listOf(track)) } }
                             MenuItem("Cover ändern …", Icons.Filled.Image) { menu = false; actions.onCover(track) }
                         }
+                        TrimMenuItem(track, actions) { menu = false }
                         MenuItem("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { menu = false; actions.onShowFile(track) }
                         if (!jamLocked) {
                             MenuItem("Sperren", Icons.Filled.Lock, warn = true) { menu = false; actions.onBlock(track) }

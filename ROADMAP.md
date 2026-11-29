@@ -32,6 +32,23 @@ Abhakliste für alle geplanten Updates. Wird bei jedem Update mitgepflegt.
 
 ---
 
+## Update 24 – Lückenlos abspielen, Sanft ausklingen, weniger Text *(umgesetzt, Gerätetest offen)*
+
+- [~] **Lückenlos abspielen** (früher „Stille überspringen“) viel vorsichtiger:
+  - Als still gilt erst, was leiser als **−60 dB** ist (vorher −44 dB – dadurch wurden leise Intros wie bei Interstellar angeschnitten). Alle Lieder werden mit der neuen Schwelle automatisch neu gemessen.
+  - Gekürzt wird nur eine stumme Stelle ab **1,5 Sekunden**; davor bleibt **1 Sekunde Vorlauf** (vorher 0,3 s).
+  - Feineinstellung als Stufen: „Nur echte Stille“ / „Normal“ / „Mehr kürzen“, dazu Regler für Vorlauf und Hall, und ein Bild, was wegfällt. Genauer Wert in dB nur auf Wunsch.
+  - Pro Lied: **„Anfang/Ende nicht kürzen“** im Drei-Punkte-Menü (Bibliothek, Kacheln, Player). Bleibt beim Umbenennen/Verschieben erhalten. Gilt ab dem nächsten Start des Liedes.
+- [~] **Sanft ausklingen** (früher „Ausfaden“) im Player. Sleep-Timer und Ausklingen sehen jetzt gleich aus: große Anzeige („Stoppt in 45 Min.“ / „Leise über 1 Std.“), Regler, Schnellwahl, Erklärung hinter ⓘ.
+- [~] **Weniger Erklärtext, mehr Bedienung** (neue Regel AI_RULES §5.1):
+  - Neue gemeinsame Bausteine: `InfoButton` (ⓘ), `PageHeader(..., info = …)`, `SettingRow` (Symbol, Titel, ⓘ, Schalter).
+  - Umgestellt: Optionen-Menü (kurze Untertitel, nur Zustände), Lückenlos, Schnell-Speichern, Developer Options, Einsortieren, Duplikate, Dateinamen übernehmen, Namen-Filter, Gesperrt, Papierkorb, Sicherung, App-Update, Profil, Meine Geräte, Musik herunterladen (Disclaimer jetzt im ⓘ), Jam, Lautstärke angleichen, Leer-Hinweise bei Playlists/Hörbüchern.
+  - „Schnell-Speichern verschiebt“ hat jetzt einen Schalter statt Häkchen, wie alle anderen An/Aus-Optionen.
+  - Korrigiert: Der Equalizer-Hinweis behauptete noch, die App habe kein Internet.
+- Hinweis: Eigene Werte für die alte Schwelle und einen kürzeren Vorlauf als 1 s setzt das Update einmalig auf die neuen Standards zurück.
+
+**Test:** Interstellar-Soundtrack abspielen → Anfang bleibt. Optionen → Lückenlos ⚙ → Stufen antippen. Drei-Punkte-Menü eines Liedes → „Anfang/Ende nicht kürzen“. Player → Ausklingen. ⓘ auf mehreren Seiten antippen.
+
 ## Update 23 – Unterwegs mit Tailscale *(umgesetzt, Test offen)*
 
 - [~] Tailscale (kostenlos für private Nutzung) verbindet PC und Handy über das Internet, als wären sie im selben Netz. Die App braucht keinen eigenen Server.
@@ -224,7 +241,7 @@ Wie Spotify Connect, aber ohne Konto und ohne Server. Kein Jam: keine Gruppe, nu
   - Pfeile und Kreuz entfallen. Eingereihte Lieder sind mit ● markiert.
   - Im Jam steht dabei „eingereiht von …“, und Gäste können die Warteschlange genauso sortieren und bearbeiten.
 - [~] **Wer hat es eingereiht:** Jedes Jam-Lied merkt sich, wer es gestartet oder eingereiht hat. Bisher stand dort immer der Besitzer der Datei.
-- [~] **Sleep-Timer und Ausfaden** gelten im Jam für die gemeinsame Ausgabe, egal wer sie startet. Die Restzeit steht auf der Jam-Seite.
+- [~] **Sleep-Timer und Sanft ausklingen** gelten im Jam für die gemeinsame Ausgabe, egal wer sie startet. Die Restzeit steht auf der Jam-Seite.
 - [~] **Lautstärke:** bestimmt das Gerät, das abspielt (wie bei Spotify). Es gibt keine Änderung, so ist es gewollt.
 - [~] **Hörbücher** haben in der Bibliothek der anderen einen eigenen Reiter und lassen sich übernehmen (als Hörbuch-Liste).
 - [~] **Profil** (Optionen → Profil): eigener Name (Vorgabe Gerätename) und Profilbild. Andere sehen beides im Pop-up, in der Mitgliederliste und bei „eingereiht von“.
@@ -321,4 +338,4 @@ Wie Spotify Connect, aber ohne Konto und ohne Server. Kein Jam: keine Gruppe, nu
 
 ## Bereits vorhanden (Basis bis Update 06)
 
-Siehe [README.md](README.md): Wiedergabe mit Equalizer, Sleep-Timer und Ausfaden, Bibliothek mit Interpreten, Alben, Playlists und Hörbüchern, Suche, Sperrliste mit zwei Stufen, Neue Lieder, Namensbereinigung, Umbenennen und Einsortieren, Stille überspringen, Duplikate, Cover-Suche, Android Auto.
+Siehe [README.md](README.md): Wiedergabe mit Equalizer, Sleep-Timer und Ausfaden, Bibliothek mit Interpreten, Alben, Playlists und Hörbüchern, Suche, Sperrliste mit zwei Stufen, Neue Lieder, Namensbereinigung, Umbenennen und Einsortieren, Lückenlos abspielen, Duplikate, Cover-Suche, Android Auto.

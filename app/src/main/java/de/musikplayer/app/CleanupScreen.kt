@@ -95,7 +95,7 @@ fun CleanupPage(vm: MusicViewModel, onBack: () -> Unit) {
         } else if (groups != null && single) {
             val pager = rememberPagerState { groups.size }
             Text(
-                "Gruppe ${(pager.currentPage + 1).coerceAtMost(groups.size)} von ${groups.size}  ·  zum Blättern nach links/rechts wischen",
+                "Gruppe ${(pager.currentPage + 1).coerceAtMost(groups.size)} von ${groups.size}",
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
             )

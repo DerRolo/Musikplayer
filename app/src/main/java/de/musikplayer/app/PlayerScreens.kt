@@ -423,7 +423,7 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
             TextButton(onClick = { showFade = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
                 Icon(Icons.Filled.VolumeDown, null, Modifier.size(18.dp))
                 Text(
-                    if (fadeLeft > 0) "  $volume % · " + formatDuration(fadeLeft) else "  Ausfaden",
+                    if (fadeLeft > 0) "  $volume % · " + formatDuration(fadeLeft) else "  Ausklingen",
                     color = if (fadeLeft > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
             }
@@ -444,6 +444,7 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
                             actions.onNormalize?.let { nz -> MenuItem("Lautstärke angleichen …", Icons.Filled.GraphicEq, warn = true) { menu = false; nz(listOf(track)) } }
                             MenuItem("Cover ändern …", Icons.Filled.Image) { menu = false; actions.onCover(track) }
                         }
+                        TrimMenuItem(track, actions) { menu = false }
                         MenuItem("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { menu = false; actions.onShowFile(track) }
                         if (!Jam.editLocked) {
                             MenuItem("Sperren", Icons.Filled.Block, danger = true) { menu = false; actions.onBlock(track) }
@@ -532,7 +533,7 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
                 Text(
                     "Android verlangt dafür die Berechtigung „Audio aufnehmen“. Der Equalizer hört aber nur auf die Musik, " +
                         "die diese App selbst abspielt – nicht auf das Mikrofon und nicht auf andere Apps. " +
-                        "Es wird nichts aufgenommen oder gespeichert, die App hat nicht einmal Internetzugriff."
+                        "Es wird nichts aufgenommen, gespeichert oder verschickt."
                 )
             },
             confirmButton = {
@@ -817,20 +818,39 @@ private fun QueueRow(vm: MusicViewModel, m: MediaItem, isQueued: Boolean, onJump
 
 // ---------- Timer-Dialoge (getrennt) ----------
 
+/** Titel mit ⓘ für die beiden Timer-Dialoge. */
+@Composable
+private fun TimerTitle(title: String, info: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f))
+        InfoButton(title, info)
+    }
+}
+
+/** Schnellwahl unter dem Regler – in beiden Timer-Dialogen gleich. */
+@Composable
+private fun MinuteChips(values: List<Int>, onPick: (Int) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+        for (m in values) TextButton(onClick = { onPick(m) }) { Text(formatMinutes(m)) }
+    }
+}
+
 @Composable
 private fun SleepDialog(vm: MusicViewModel, running: Boolean, onDismiss: () -> Unit) {
     var minutes by remember { mutableFloatStateOf(Store.sleepMinutes.toFloat().coerceIn(5f, 240f)) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Sleep-Timer") },
+        title = {
+            TimerTitle(
+                "Sleep-Timer",
+                "Die Musik stoppt nach der eingestellten Zeit. Die letzten ${SleepTimer.END_FADE_MS / 1000} Sekunden wird sie leiser, damit sie nicht abrupt endet."
+            )
+        },
         text = {
             Column {
-                Text("Die Musik stoppt nach ${formatMinutes(minutes.toInt())}.", style = MaterialTheme.typography.titleSmall)
+                Text("Stoppt in ${formatMinutes(minutes.toInt())}", style = MaterialTheme.typography.titleMedium)
                 Slider(minutes, { minutes = it }, valueRange = 5f..240f, steps = 46)
-                Text(
-                    "Die letzten ${SleepTimer.END_FADE_MS / 1000} Sekunden blendet sie automatisch aus, damit sie nicht abrupt endet.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                MinuteChips(listOf(15, 30, 45, 60)) { minutes = it.toFloat() }
             }
         },
         confirmButton = { TextButton(onClick = { vm.startSleep(minutes.toInt()); onDismiss() }) { Text("Starten") } },
@@ -841,30 +861,29 @@ private fun SleepDialog(vm: MusicViewModel, running: Boolean, onDismiss: () -> U
     )
 }
 
+/** „Sanft ausklingen“ (früher „Ausfaden“): Lautstärke sinkt über die eingestellte Zeit langsam auf 0. */
 @Composable
 private fun FadeDialog(vm: MusicViewModel, running: Boolean, onDismiss: () -> Unit) {
     var minutes by remember { mutableFloatStateOf(Store.fadeMinutes.toFloat().coerceIn(5f, 480f)) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Ausfaden") },
+        title = {
+            TimerTitle(
+                "Sanft ausklingen",
+                "Die Musik wird über die eingestellte Zeit ganz langsam leiser – über alle Lieder hinweg, nicht nur das aktuelle. " +
+                    "Bei 0 % stoppt sie. Die Zeit läuft nur, solange Musik spielt."
+            )
+        },
         text = {
             Column {
-                Text("Lautstärke sinkt über ${formatMinutes(minutes.toInt())} gleichmäßig auf 0 %.", style = MaterialTheme.typography.titleSmall)
+                Text("Leise über ${formatMinutes(minutes.toInt())}", style = MaterialTheme.typography.titleMedium)
                 Slider(minutes, { minutes = it }, valueRange = 5f..480f, steps = 94)
-                Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                    for (m in listOf(30, 60, 120, 240)) {
-                        TextButton(onClick = { minutes = m.toFloat() }) { Text(formatMinutes(m)) }
-                    }
-                }
-                Text(
-                    "Gilt für alle Lieder nacheinander, nicht nur für das aktuelle. Bei 0 % stoppt die Musik. Die Zeit läuft nur, solange Musik spielt.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                MinuteChips(listOf(30, 60, 120, 240)) { minutes = it.toFloat() }
             }
         },
         confirmButton = { TextButton(onClick = { vm.startFade(minutes.toInt()); onDismiss() }) { Text("Starten") } },
         dismissButton = {
-            if (running) TextButton(onClick = { vm.cancelFade(); onDismiss() }) { Text("Ausfaden aus") }
+            if (running) TextButton(onClick = { vm.cancelFade(); onDismiss() }) { Text("Beenden") }
             else TextButton(onClick = onDismiss) { Text("Abbrechen") }
         }
     )

@@ -847,8 +847,7 @@ fun PlaylistsTab(
             } else if (ordered.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        if (audio) "Noch keine Hörbuch- oder Podcast-Listen. Lege eine Liste an und füge Folgen oder Kapitel über „Zu Playlist hinzufügen“ hinzu (dort „Hörbuch-Listen anzeigen“)."
-                        else "Noch keine Playlists. Lege oben mit „+ Neue Playlist“ eine an oder füge Lieder über „Zu Playlist hinzufügen“ hinzu.",
+                        if (audio) "Noch keine Hörbücher" else "Noch keine Playlists",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

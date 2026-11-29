@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -95,26 +96,18 @@ fun DevicesPage(onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        PageHeader("Meine Geräte", onBack)
-        Text(
-            "Höre die Musik von diesem Handy auf deinem PC – wie bei Spotify: Der PC sieht, was hier läuft, kann es steuern, " +
+        PageHeader(
+            "Meine Geräte", onBack,
+            info = "Höre die Musik von diesem Handy auf deinem PC – wie bei Spotify: Der PC sieht, was hier läuft, kann es steuern, " +
                 "und mit „Ausgabe“ wechselst du zwischen Handy und PC. Die Musik bleibt auf dem Handy und wird zum PC gestreamt. " +
-                "Dafür brauchst du die Musikplayer-App für Windows.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                "Dafür brauchst du die Musikplayer-App für Windows (liegt im selben Release wie die APK)."
         )
-
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Für meine Geräte erreichbar", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    if (reachable) "An – auch wenn die App geschlossen ist (Benachrichtigung „Für meine Geräte erreichbar“)."
-                    else "Aus – der PC findet dieses Handy nicht.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Switch(checked = reachable, onCheckedChange = { setReachable(it) })
-        }
+        SettingRow(
+            Icons.Filled.Wifi, "Für meine Geräte erreichbar",
+            info = "An: Der PC findet dieses Handy, auch wenn die App geschlossen ist. Android zeigt dafür die Benachrichtigung " +
+                "„Für meine Geräte erreichbar“.\n\nAus: Kein gekoppeltes Gerät kann dieses Handy erreichen.",
+            onClick = { setReachable(!reachable) }
+        ) { Switch(checked = reachable, onCheckedChange = { setReachable(it) }) }
 
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
@@ -127,21 +120,17 @@ fun DevicesPage(onBack: () -> Unit) {
                 enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = ORANGE)
             ) { Icon(Icons.Filled.QrCodeScanner, null, Modifier.size(18.dp)); Text("  PC koppeln") }
             OutlinedButton(onClick = { manual = true }, enabled = !busy) { Text("Code eingeben") }
+            InfoButton(
+                "PC koppeln",
+                "In der PC-App auf „Handy koppeln“ klicken, dann den QR-Code scannen. Ohne Kamera: „Code eingeben“ mit Adresse und Code, " +
+                    "die unter dem QR-Code stehen.\n\nPC und Handy müssen dafür im selben Netz sein (PC per Kabel und Handy im WLAN am selben Router geht auch)."
+            )
         }
-        Text(
-            "In der PC-App auf „Handy koppeln“ klicken, dann den QR-Code scannen. PC und Handy müssen dafür im selben Netz sein " +
-                "(PC per Kabel und Handy im WLAN am selben Router geht auch).",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-        )
         if (busy) CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
         note?.let { Text(it, color = ORANGE, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
 
         // ---------- Gekoppelte Geräte ----------
-        Text(
-            "Gekoppelte Geräte", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp)
-        )
+        DevSection("Gekoppelte Geräte")
         if (devices.isEmpty()) Text(
             "Noch keins.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp)
@@ -156,7 +145,7 @@ fun DevicesPage(onBack: () -> Unit) {
                         when {
                             Devices.outTarget == d.id -> "Musik läuft gerade dort"
                             online -> "Verbunden"
-                            reachable -> "Nicht verbunden (PC-App zu oder anderes Netz)"
+                            reachable -> "Nicht verbunden"
                             else -> "Nicht erreichbar – Schalter oben ist aus"
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -169,13 +158,12 @@ fun DevicesPage(onBack: () -> Unit) {
 
         // ---------- Akku ----------
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
-        Text(
+        DevSection(
+            "Akku",
             "Damit das Handy auch nach Stunden noch erreichbar ist: Akku-Optimierung für den Musikplayer ausschalten. " +
-                "Auf Xiaomi zusätzlich in den App-Einstellungen „Autostart“ erlauben und Energiesparen auf „Keine Einschränkungen“.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp)
+                "Auf Xiaomi zusätzlich in den App-Einstellungen „Autostart“ erlauben und Energiesparen auf „Keine Einschränkungen“."
         )
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
                 val i = if (Build.VERSION.SDK_INT >= 23)
                     Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))
@@ -242,28 +230,24 @@ private fun TailscaleSection(addrs: List<String>) {
     val installed = remember(addrs) {
         try { ctx.packageManager.getPackageInfo(TAILSCALE_PKG, 0); true } catch (e: Exception) { false }
     }
-    Text(
-        "Unterwegs (Tailscale)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, bottom = 4.dp)
+    DevSection(
+        "Unterwegs (Tailscale)",
+        "Tailscale verbindet Handy und PC über das Internet, als wären sie im selben Netz. Ohne Tailscale klappt es nur am selben Router.\n\n" +
+            "So geht's (einmalig, kostenlos für private Nutzung):\n" +
+            "1. Tailscale auf dem Handy und auf dem PC installieren.\n" +
+            "2. Auf beiden mit demselben Konto anmelden (z. B. Google) und einschalten.\n" +
+            "3. Einmal verbinden, während Tailscale an ist (z. B. noch zu Hause). Dann merkt sich der PC die Tailscale-Adresse – neu koppeln ist nicht nötig.\n\n" +
+            "Unterwegs streamt das Handy über mobile Daten: etwa 1 MB pro Minute Musik."
     )
     Text(
         when {
-            ts != null -> "Tailscale ist an ($ts). Dein PC erreicht dieses Handy auch, wenn ihr nicht im selben Netz seid."
-            installed -> "Tailscale ist installiert, aber gerade aus. Für unterwegs in der Tailscale-App einschalten."
-            else -> "Nicht eingerichtet. Ohne Tailscale klappt es nur, wenn PC und Handy am selben Router hängen."
+            ts != null -> "An · $ts"
+            installed -> "Installiert, aber aus"
+            else -> "Nicht eingerichtet"
         },
         style = MaterialTheme.typography.bodySmall,
         color = if (ts != null) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp)
-    )
-    Text(
-        "So geht's (einmalig, kostenlos für private Nutzung):\n" +
-            "1. Tailscale auf dem Handy und auf dem PC installieren.\n" +
-            "2. Auf beiden mit demselben Konto anmelden (z. B. Google) und einschalten.\n" +
-            "3. Einmal verbinden, während Tailscale an ist (z. B. noch zu Hause). Dann merkt sich der PC die Tailscale-Adresse – neu koppeln ist nicht nötig.\n" +
-            "Unterwegs streamt das Handy über mobile Daten: etwa 1 MB pro Minute Musik.",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
     )
     Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (installed) OutlinedButton(onClick = {
@@ -281,4 +265,13 @@ private fun TailscaleSection(addrs: List<String>) {
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
     )
+}
+
+/** Abschnittstitel auf „Meine Geräte“, optional mit ⓘ. */
+@Composable
+private fun DevSection(title: String, info: String? = null) {
+    Row(Modifier.padding(start = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        if (info != null) InfoButton(title, info)
+    }
 }

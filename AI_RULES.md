@@ -75,6 +75,16 @@ Der Nutzer möchte nicht jede Folgeänderung einzeln aufzählen müssen. Die KI 
 - Gemeinsame UI-Komponenten bevorzugen, statt dieselbe Funktion mehrfach unabhängig und leicht unterschiedlich zu implementieren.
 - Bestehende Komponenten oder Regeln erweitern, wenn das sinnvoll ist; keine unnötigen Duplikate schaffen.
 
+## 5.1 Bedienelemente statt Erklärtexte
+
+- **Mehr Oberfläche, weniger Text.** Seiten und Optionen zeigen Bedienelemente (Schalter, Knöpfe, Stufen, Regler, Vorschaubilder), keine Absätze mit Erklärungen.
+- **Erklärungen gehören hinter ein ⓘ.** Auf Seiten oben im Kopf (`PageHeader(..., info = …)`), bei einzelnen Optionen direkt an der Zeile (`SettingRow(..., info = …)`), in Dialogen neben dem Titel (`InfoButton`). Tippen zeigt die Erklärung.
+- **Untertitel nur für Zustände**, nicht für Erklärungen: „Version 1.4“, „Zuletzt heute 08:12“, „2 gekoppelt“, „Verbunden“. Höchstens ein paar Wörter.
+- **Hinweise im Leerzustand** kurz halten („Noch keine Playlists“), die Bedienung ist sichtbar.
+- Ausnahmen, die als Text sichtbar bleiben: Warnungen vor dem Löschen/Überschreiben, Fehlermeldungen, rechtliche Hinweise, die der Nutzer bestätigen muss, und Berechtigungs-Begründungen.
+- **Namen von Funktionen** beschreiben den Nutzen in kurzen, freundlichen Worten (z. B. „Lückenlos abspielen“, „Sanft ausklingen“), nicht die Technik.
+- Neue Seiten und Optionen von Anfang an so bauen; bei Änderungen an bestehenden Seiten mit aufräumen.
+
 ## 6. Navigation und Kontext
 
 Navigation ist ein app-weites System und darf nicht isoliert pro Bildschirm behandelt werden.

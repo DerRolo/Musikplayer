@@ -1217,6 +1217,14 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun setSkipSilence(on: Boolean) { Store.setSkipSilence(app, on); if (on) startTrimSync() }
 
+    /** Lückenlos: bei diesem Lied Anfang/Ende nicht (mehr) kürzen. Gilt ab dem nächsten Start des Liedes. */
+    fun toggleTrimOff(t: Track) {
+        val off = t.path !in Store.trimOff
+        Store.setTrimOff(app, t.path, off)
+        message = if (off) "„${t.title}“ wird nicht mehr gekürzt" else "„${t.title}“ wird wieder gekürzt"
+        prefetchNext()
+    }
+
     /** Öffnet den Ordner der Datei im Dateimanager (mehrere Wege nacheinander); zuletzt Ordnerauswahl am Ordner, sonst Pfad kopieren. */
     fun showInFolder(t: Track) {
         val path = t.folder
@@ -1435,7 +1443,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun startFade(minutes: Int) {
         Store.setFadeMinutes(app, minutes)
-        if (jamRemote) { Jam.command(org.json.JSONObject().put("cmd", "fade").put("min", minutes)); message = "Ausfaden gilt für den ganzen Jam"; return }
+        if (jamRemote) { Jam.command(org.json.JSONObject().put("cmd", "fade").put("min", minutes)); message = "Ausklingen gilt für den ganzen Jam"; return }
         SleepTimer.startFade(minutes)
     }
 

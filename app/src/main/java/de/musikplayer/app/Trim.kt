@@ -8,6 +8,10 @@ import androidx.media3.common.C
 import java.nio.ByteOrder
 
 /**
+ * „Lückenlos“: findet den ersten und den letzten Ton eines Liedes (alles lauter als die Schwelle, Standard −60 dB).
+ * Gekürzt wird nur eine stumme Stelle von mindestens [Store.silenceMinMs]; davor bleibt ein Vorlauf stehen.
+ * Lieder in [Store.trimOff] werden nie gekürzt.
+ *
  * Internes „Schnittprogramm“: findet den ersten und den letzten Ton eines Liedes (alles lauter als die Schwelle).
  * Abgespielt wird dann nur von [Start − Vorlauf] bis [Ende + Nachlauf]. Pausen mitten im Lied bleiben unberührt.
  * Die Dateien selbst werden nicht verändert; das Ergebnis wird je Lied gespeichert.
@@ -26,12 +30,14 @@ object Trim {
 
     /** Start und Ende in ms (Ende = C.TIME_END_OF_SOURCE, wenn hinten nichts zu schneiden ist); null = nicht schneiden. */
     fun clip(t: Track): Pair<Long, Long>? {
-        if (!Store.skipSilence) return null
+        if (!Store.skipSilence || t.path in Store.trimOff) return null
         val (first, last) = tones(t) ?: return null
         if (first < 0) return null
-        val start = (first - Store.silenceKeepMs).coerceAtLeast(0L)
+        // Nur kürzen, wenn es wirklich eine längere stumme Stelle gibt (Standard 1,5 s) – kurze Pausen bleiben
+        val start = if (first < Store.silenceMinMs) 0L else (first - Store.silenceKeepMs).coerceAtLeast(0L)
         val end = last + Store.silenceTailMs
-        val cutEnd = t.durationMs > 0 && end < t.durationMs - 300 && end > start + 1000
+        val tailSilent = last > 0 && t.durationMs - last >= Store.silenceMinMs
+        val cutEnd = tailSilent && t.durationMs > 0 && end < t.durationMs - 300 && end > start + 1000
         if (start < 150 && !cutEnd) return null
         return start to (if (cutEnd) end else C.TIME_END_OF_SOURCE)
     }

@@ -59,9 +59,13 @@ import androidx.compose.material.icons.filled.FiberNew
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Album
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -93,63 +97,52 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
     when (page) {
         Page.Menu -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
-            MenuEntry(Icons.Filled.SystemUpdate, "App-Update", "Version ${Updater.installedName(LocalContext.current)} · automatisch nach Updates suchen") { page = Page.Update }
-            MenuEntry(Icons.Filled.Palette, "Design", "Hell, dunkel oder wie das System · Farbvorlagen") { page = Page.Theme }
-            MenuEntry(Icons.Filled.AccountCircle, "Profil", "Name und Profilbild, die andere im Jam sehen") { page = Page.Profile }
-            MenuEntry(Icons.Filled.Computer, "Meine Geräte", "PC koppeln · Musik vom Handy am PC hören und steuern") { page = Page.Devices }
+            MenuEntry(Icons.Filled.SystemUpdate, "App-Update", "Version ${Updater.installedName(LocalContext.current)}") { page = Page.Update }
+            MenuEntry(Icons.Filled.Palette, "Design", "Hell, dunkel, Farben") { page = Page.Theme }
+            MenuEntry(Icons.Filled.AccountCircle, "Profil", "Name und Bild") { page = Page.Profile }
+            MenuEntry(Icons.Filled.Computer, "Meine Geräte", if (Store.pairedDevices.isEmpty()) "PC koppeln" else "${Store.pairedDevices.size} gekoppelt") { page = Page.Devices }
             // Im Jam sind die Bearbeiten-Werkzeuge gesperrt (außer alle erlauben es in den Developer Options)
             val locked = Jam.editLocked
             if (locked) Text(
-                "Im Jam sind die Werkzeuge zum Bearbeiten gesperrt, damit sich nichts ändert, während andere zuhören.",
+                "Bearbeiten ist im Jam gesperrt",
                 style = MaterialTheme.typography.bodySmall, color = ORANGE, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
-            MenuEntry(Icons.Filled.Download, "Musik herunterladen", "Geprüfte, legale Seiten im Browser öffnen · Torrent-App") { page = Page.Download }
-            MenuEntry(Icons.Filled.FiberNew, "Neue Lieder", "Neu gefundene Lieder: Interpret zuordnen, umbenennen, einsortieren") { page = Page.New }
+            MenuEntry(Icons.Filled.Download, "Musik herunterladen", "Legale Seiten, Torrent") { page = Page.Download }
+            MenuEntry(Icons.Filled.FiberNew, "Neue Lieder", "Zuordnen und einsortieren") { page = Page.New }
             MenuEntry(Icons.Filled.Person, "Interpreten & Ordner", "Ordner prüfen, Interpret zuordnen", enabled = !locked) { page = Page.Folders }
-            MenuEntry(Icons.Filled.DriveFileMove, "Nach Interpret einsortieren", "Zugeordnete Lieder in Musik/<Interpret> verschieben", enabled = !locked) { page = Page.Sort }
-            MenuEntry(Icons.Filled.Edit, "Dateinamen übernehmen", "Dateien so benennen, wie sie in der App angezeigt werden", enabled = !locked) { page = Page.Names }
-            MenuEntry(Icons.Filled.ContentCopy, "Duplikate", "Ähnliche Lieder finden und aufräumen", enabled = !locked) { page = Page.Dupes }
-            MenuEntry(Icons.Filled.Build, "Aufräumen", "Duplikate und Dateinamen zusammen: pro Version behalten, säubern oder löschen", enabled = !locked) { page = Page.Cleanup }
-            MenuEntry(Icons.Filled.FilterAlt, "Namen-Filter", "Texte, die aus Titeln entfernt werden (z. B. „Official Video“)", enabled = !locked) { page = Page.Strip }
-            MenuEntry(Icons.Filled.DeleteOutline, "Papierkorb", "Gelöschte Lieder ${Trash.DAYS} Tage lang wiederherstellen, anhören oder endgültig löschen") { page = Page.Trash }
-            MenuEntry(Icons.Filled.Lock, "Gesperrt", "Gesperrte Lieder, Interpreten und Ordner ansehen und entsperren") { page = Page.Blocked }
-            MenuEntry(Icons.Filled.Tune, "Developer Options", "Developer tools and UI settings") { page = Page.Developer }
+            MenuEntry(Icons.Filled.DriveFileMove, "Nach Interpret einsortieren", "In Musik/<Interpret> verschieben", enabled = !locked) { page = Page.Sort }
+            MenuEntry(Icons.Filled.Edit, "Dateinamen übernehmen", "Dateien wie in der App benennen", enabled = !locked) { page = Page.Names }
+            MenuEntry(Icons.Filled.ContentCopy, "Duplikate", "Ähnliche Lieder finden", enabled = !locked) { page = Page.Dupes }
+            MenuEntry(Icons.Filled.Build, "Aufräumen", "Duplikate und Namen zusammen", enabled = !locked) { page = Page.Cleanup }
+            MenuEntry(Icons.Filled.FilterAlt, "Namen-Filter", "z. B. „Official Video“ entfernen", enabled = !locked) { page = Page.Strip }
+            MenuEntry(Icons.Filled.DeleteOutline, "Papierkorb", "${Trash.DAYS} Tage wiederherstellbar") { page = Page.Trash }
+            MenuEntry(Icons.Filled.Lock, "Gesperrt", "Ansehen und entsperren") { page = Page.Blocked }
+            MenuEntry(Icons.Filled.Tune, "Developer Options", "Developer tools") { page = Page.Developer }
             // Ganz unten: Sicherung für eine Neuinstallation
             val lastBackup = remember(Backup.tick) { Backup.list().firstOrNull()?.let { Backup.label(it) } }
             MenuEntry(
                 Icons.Filled.SettingsBackupRestore, "Sicherung",
-                "Für eine Neuinstallation: Playlists, Zuordnungen, Einstellungen usw. sichern · " + (lastBackup?.let { "zuletzt $it" } ?: "noch keine Sicherung")
+                lastBackup?.let { "Zuletzt $it" } ?: "Noch keine Sicherung"
             ) { page = Page.Backup }
             var silence by remember { mutableStateOf(Store.skipSilence) }
             var showSilence by remember { mutableStateOf(false) }
             if (showSilence) SilenceDialog { showSilence = false }
-            Row(Modifier.fillMaxWidth().clickable { silence = !silence; vm.setSkipSilence(silence) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.GraphicEq, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Stille überspringen", style = MaterialTheme.typography.titleMedium)
-                    Text("Stille am Anfang und Ende eines Liedes wird übersprungen, Hall bleibt erhalten", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            SettingRow(
+                Icons.Filled.GraphicEq, "Lückenlos abspielen", info = SILENCE_INFO,
+                onClick = { silence = !silence; vm.setSkipSilence(silence) }
+            ) {
                 androidx.compose.material3.IconButton(onClick = { showSilence = true }) { Icon(Icons.Filled.Tune, "Feineinstellung") }
                 androidx.compose.material3.Switch(checked = silence, onCheckedChange = { silence = it; vm.setSkipSilence(it) })
             }
             var quickMove by remember { mutableStateOf(Store.quickMove) }
-            Row(Modifier.fillMaxWidth().clickable { quickMove = !quickMove; Store.setQuickMove(appCtx, quickMove) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.FolderOpen, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Schnell-Speichern verschiebt", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Der orange Speichern-Knopf im Player (Dateinamen übernehmen) schiebt das Lied zusätzlich in den Interpreten-Ordner. " +
-                            "Lieder, die schon im Interpreten-Ordner oder einem Unterordner (Album) liegen, bleiben, wo sie sind.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                androidx.compose.material3.Checkbox(checked = quickMove, onCheckedChange = { quickMove = it; Store.setQuickMove(appCtx, it) })
+            SettingRow(
+                Icons.Filled.FolderOpen, "Schnell-Speichern verschiebt",
+                info = "Der orange Speichern-Knopf im Player (Dateinamen übernehmen) schiebt das Lied zusätzlich in den Interpreten-Ordner. " +
+                    "Lieder, die schon im Interpreten-Ordner oder einem Unterordner (Album) liegen, bleiben, wo sie sind.",
+                onClick = { quickMove = !quickMove; Store.setQuickMove(appCtx, quickMove) }
+            ) {
+                androidx.compose.material3.Switch(checked = quickMove, onCheckedChange = { quickMove = it; Store.setQuickMove(appCtx, it) })
             }
-            Text(
-                "Playlists, Zuordnungen und Einstellungen liegen nur in der App. Deine Dateien werden nie kopiert.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp)
-            )
         }
         Page.Folders -> FoldersPage(vm, actions) { page = Page.Menu }
         Page.Sort -> SortPage(vm) { page = Page.Menu }
@@ -176,32 +169,18 @@ private fun DeveloperOptionsPage(vm: MusicViewModel, onOpenPreview: () -> Unit, 
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PageHeader("Developer Options", onBack)
-        Row(Modifier.fillMaxWidth().clickable(onClick = onOpenPreview).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Tune, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 16.dp))
-            Column(Modifier.weight(1f)) {
-                Text("UI Preview", style = MaterialTheme.typography.titleMedium)
-                Text("Preview the actual song-list row and quick actions", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+        SettingRow(Icons.Filled.Tune, "UI Preview", info = "Preview the actual song-list row and quick actions in all UI sizes.", onClick = onOpenPreview)
         var jamEdit by remember { mutableStateOf(Store.devJamEdit) }
-        Row(Modifier.fillMaxWidth().clickable { jamEdit = !jamEdit; Store.setDevJamEdit(appContext, jamEdit) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Allow editing in Jam", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Edit files, tags, covers, block and delete while in a Jam. Only takes effect if everyone in the Jam has this enabled. Off by default.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            androidx.compose.material3.Switch(checked = jamEdit, onCheckedChange = { jamEdit = it; Store.setDevJamEdit(appContext, it) })
-        }
+        SettingRow(
+            Icons.Filled.Groups, "Allow editing in Jam",
+            info = "Edit files, tags, covers, block and delete while in a Jam. Only takes effect if everyone in the Jam has this enabled. Off by default.",
+            onClick = { jamEdit = !jamEdit; Store.setDevJamEdit(appContext, jamEdit) }
+        ) { androidx.compose.material3.Switch(checked = jamEdit, onCheckedChange = { jamEdit = it; Store.setDevJamEdit(appContext, it) }) }
         var showAlbum by remember { mutableStateOf(Store.showAlbum) }
-        Row(Modifier.fillMaxWidth().clickable { showAlbum = !showAlbum; Store.setShowAlbum(appContext, showAlbum) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Show Album", style = MaterialTheme.typography.titleMedium)
-                Text("Show album name in song lists", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            androidx.compose.material3.Switch(checked = showAlbum, onCheckedChange = { showAlbum = it; Store.setShowAlbum(appContext, it) })
-        }
+        SettingRow(
+            Icons.Filled.Album, "Show Album", info = "Show the album name in song lists.",
+            onClick = { showAlbum = !showAlbum; Store.setShowAlbum(appContext, showAlbum) }
+        ) { androidx.compose.material3.Switch(checked = showAlbum, onCheckedChange = { showAlbum = it; Store.setShowAlbum(appContext, it) }) }
         Column(Modifier.padding(16.dp)) {
             Text("UI Size", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -225,8 +204,7 @@ private fun DeveloperPreviewPage(vm: MusicViewModel, onBack: () -> Unit) {
         )
     }
     Column(Modifier.fillMaxSize()) {
-        PageHeader("UI Preview", onBack)
-        Text("Actual song row · all UI sizes", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        PageHeader("UI Preview", onBack, info = "Actual song row in all UI sizes. Uses the same component as song lists; actions are inert.")
         listOf("Small" to 0.85f, "Medium" to 1.0f, "Large" to 1.25f).forEach { (label, v) ->
             Text(label + if (kotlin.math.abs(vm.rowScale - v) < 0.05f) " (current)" else "", style = MaterialTheme.typography.labelMedium, color = ORANGE, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
             androidx.compose.runtime.CompositionLocalProvider(LocalRowScale provides v) {
@@ -234,7 +212,6 @@ private fun DeveloperPreviewPage(vm: MusicViewModel, onBack: () -> Unit) {
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
         }
-        Text("Preview uses the same component as song lists. Actions are inert.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
     }
 }
 
@@ -251,10 +228,12 @@ private fun MenuEntry(icon: ImageVector, title: String, sub: String, enabled: Bo
 }
 
 @Composable
-internal fun PageHeader(title: String, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
+internal fun PageHeader(title: String, onBack: () -> Unit, info: String? = null, trailing: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = onBack) { Text("‹ Zurück") }
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Erklärung der Seite hinter ⓘ statt als Text auf der Seite
+        if (info != null) InfoButton(title, info)
         trailing()
     }
 }
@@ -266,12 +245,8 @@ private fun SortPage(vm: MusicViewModel, onBack: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     val cands = vm.sortCandidates()
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Nach Interpret einsortieren", onBack)
-        Text(
-            "Verschiebt Lieder mit zugeordnetem Interpret nach „<Speicher>/Music/<Interpret>“. " +
-                "Liegt ein Lied auf der SD-Karte, bleibt es auf der SD-Karte. Playlists bleiben erhalten.",
-            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-        )
+        PageHeader("Nach Interpret einsortieren", onBack, info = "Verschiebt Lieder mit zugeordnetem Interpret nach „<Speicher>/Music/<Interpret>“. " + 
+                "Liegt ein Lied auf der SD-Karte, bleibt es auf der SD-Karte. Playlists bleiben erhalten.")
         if (vm.loading) {
             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         } else {
@@ -311,12 +286,8 @@ private fun DupesPage(vm: MusicViewModel, onBack: () -> Unit) {
     val toDelete = marked.mapNotNull { byPath[it] }
 
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Duplikate", onBack)
-        Text(
-            "Erkennt Lieder mit ähnlichem Dateinamen, ähnlicher Dateigröße und gleicher Länge. " +
-                "Das erste Lied jeder Gruppe wird zum Behalten vorgeschlagen. Auf ein Lied tippen = anhören, Kästchen = zum Löschen markieren.",
-            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-        )
+        PageHeader("Duplikate", onBack, info = "Erkennt Lieder mit ähnlichem Dateinamen, ähnlicher Dateigröße und gleicher Länge. " + 
+                "Das erste Lied jeder Gruppe wird zum Behalten vorgeschlagen. Auf ein Lied tippen = anhören, Kästchen = zum Löschen markieren.")
         Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { marked.clear(); vm.scanDupes() }, enabled = !vm.dupBusy) { Text(if (groups == null) "Suchen" else "Neu suchen") }
             if (groups != null && groups.isNotEmpty()) {
@@ -453,12 +424,8 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
     fun proposals(list: List<Track>) = list.map { it to Library.proposedFileName(it).substringBeforeLast('.') }
 
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Dateinamen übernehmen", onBack) { ViewToggle(listOf(VIEW_SINGLE, VIEW_LIST), if (single) 0 else 1) { single = it == 0 } }
-        Text(
-            "Links der aktuelle Dateiname, darunter der Name, wie er in der App steht (ohne Nummern, Unterstriche usw.). " +
-                "Geändert wird erst nach deiner Bestätigung.",
-            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-        )
+        PageHeader("Dateinamen übernehmen", onBack, info = "Links der aktuelle Dateiname, darunter der Name, wie er in der App steht (ohne Nummern, Unterstriche usw.). " + 
+                "Geändert wird erst nach deiner Bestätigung.") { ViewToggle(listOf(VIEW_SINGLE, VIEW_LIST), if (single) 0 else 1) { single = it == 0 } }
         if (vm.loading) {
             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         }
@@ -477,7 +444,7 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
                 val pager = rememberPagerState { flat.size }
                 if (flat.isNotEmpty()) {
                     Text(
-                        "Lied ${(pager.currentPage + 1).coerceAtMost(flat.size)} von ${flat.size}  ·  nach links/rechts wischen",
+                        "Lied ${(pager.currentPage + 1).coerceAtMost(flat.size)} von ${flat.size}",
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
@@ -554,48 +521,67 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
     }
 }
 
-/** Feineinstellung „Stille überspringen“: ab welcher Lautstärke etwas Stille ist, und wie viel Stille vor dem ersten / nach dem letzten Ton bleibt. */
+/** Erklärung zu „Lückenlos abspielen“ (hinter ⓘ). */
+internal const val SILENCE_INFO =
+    "Lässt stumme Stellen am Anfang und Ende eines Liedes weg, damit zwischen zwei Liedern keine lange Pause entsteht. " +
+        "Pausen mitten im Lied bleiben, Hall am Ende bleibt stehen, deine Dateien werden nicht verändert.\n\n" +
+        "Gekürzt wird nur, was wirklich still ist und mindestens 1,5 Sekunden dauert. Leise Anfänge (z. B. Filmmusik) bleiben.\n\n" +
+        "Wird ein Lied trotzdem angeschnitten: im Drei-Punkte-Menü des Liedes „Anfang/Ende nicht kürzen“."
+
+/** Stufen für „Was gilt als still?“: Name → dB. */
+private val SILENCE_LEVELS = listOf("Nur echte Stille" to -70f, "Normal" to -60f, "Mehr kürzen" to -48f)
+
+/** Feineinstellung „Lückenlos abspielen“: wie streng, und wie viel vor dem ersten / nach dem letzten Ton stehen bleibt. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SilenceDialog(onDismiss: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     fun toDb(thr: Int) = (20.0 * Math.log10(thr.coerceAtLeast(1) / 32768.0)).toFloat()
-    fun fromDb(db: Float) = (32768.0 * Math.pow(10.0, db / 20.0)).toInt().coerceIn(10, 3000)
+    fun fromDb(db: Float) = (32768.0 * Math.pow(10.0, db / 20.0)).toInt().coerceIn(5, 3000)
     var db by remember { mutableStateOf(toDb(Store.silenceThr)) }
     var lead by remember { mutableStateOf(Store.silenceKeepMs.toFloat()) }
     var tail by remember { mutableStateOf(Store.silenceTailMs.toFloat()) }
+    var fine by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Stille überspringen") },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Lückenlos abspielen", Modifier.weight(1f))
+                InfoButton("Lückenlos abspielen", SILENCE_INFO)
+            }
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Beispiel: Stille am Anfang/Ende wird übersprungen", style = MaterialTheme.typography.titleSmall)
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                // Bild statt Text: grau = wird weggelassen, hell = bleibt stehen, voll = Lied
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     Box(Modifier.weight(1f).height(24.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(4.dp)))
-                    Box(Modifier.weight(0.35f).height(24.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(4.dp)))
+                    Box(Modifier.weight(0.4f + lead / 4000f).height(24.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(4.dp)))
                     Box(Modifier.weight(2f).height(24.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp)))
-                    Box(Modifier.weight(0.55f).height(24.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(4.dp)))
+                    Box(Modifier.weight(0.4f + tail / 4000f).height(24.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(4.dp)))
                     Box(Modifier.weight(1f).height(24.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(4.dp)))
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Stille", style = MaterialTheme.typography.labelSmall)
-                    Text("Ton", style = MaterialTheme.typography.labelSmall)
-                    Text("Hall bleibt", style = MaterialTheme.typography.labelSmall)
-                    Text("Stille", style = MaterialTheme.typography.labelSmall)
+                    Text("weg", style = MaterialTheme.typography.labelSmall)
+                    Text("Vorlauf", style = MaterialTheme.typography.labelSmall)
+                    Text("Lied", style = MaterialTheme.typography.labelSmall)
+                    Text("Hall", style = MaterialTheme.typography.labelSmall)
+                    Text("weg", style = MaterialTheme.typography.labelSmall)
                 }
-                Text(
-                    "Die App schneidet intern: Alles vor dem ersten Ton und nach dem letzten Ton fällt weg. Pausen mitten im Lied bleiben. Deine Dateien werden nicht verändert.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text("Als Stille gilt alles leiser als ${db.toInt()} dB", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge)
-                androidx.compose.material3.Slider(db, { db = it }, valueRange = -70f..-30f)
-                Text("Vor dem ersten Ton bleiben ${lead.toInt()} ms Stille", style = MaterialTheme.typography.labelLarge)
-                androidx.compose.material3.Slider(lead, { lead = it }, valueRange = 0f..2000f)
-                Text("Nach dem letzten Ton bleiben ${tail.toInt()} ms (Hall)", style = MaterialTheme.typography.labelLarge)
-                androidx.compose.material3.Slider(tail, { tail = it }, valueRange = 0f..4000f)
-                Text(
-                    "Gilt für Lieder, die ab jetzt gestartet werden. Wird die dB-Schwelle geändert, misst die App jedes Lied beim nächsten Abspielen neu.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)
-                )
+                Text("Was gilt als still?", Modifier.padding(top = 14.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    SILENCE_LEVELS.forEachIndexed { i, (label, v) ->
+                        SegmentedButton(
+                            selected = kotlin.math.abs(db - v) < 1f, onClick = { db = v },
+                            shape = SegmentedButtonDefaults.itemShape(i, SILENCE_LEVELS.size)
+                        ) { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                    }
+                }
+                Text("Vorlauf ${"%.1f".format(lead / 1000f)} s", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge)
+                androidx.compose.material3.Slider(lead, { lead = it }, valueRange = 0f..3000f, steps = 29)
+                Text("Hall am Ende ${"%.1f".format(tail / 1000f)} s", style = MaterialTheme.typography.labelLarge)
+                androidx.compose.material3.Slider(tail, { tail = it }, valueRange = 0f..4000f, steps = 39)
+                TextButton(onClick = { fine = !fine }) { Text(if (fine) "Weniger" else "Genauer: ${db.toInt()} dB") }
+                if (fine) androidx.compose.material3.Slider(db, { db = it }, valueRange = -80f..-40f)
             }
         },
         confirmButton = {
@@ -603,7 +589,7 @@ fun SilenceDialog(onDismiss: () -> Unit) {
         },
         dismissButton = {
             Row {
-                TextButton(onClick = { db = toDb(200); lead = 300f; tail = 1000f }) { Text("Standard") }
+                TextButton(onClick = { db = -60f; lead = 1000f; tail = 1000f }) { Text("Standard") }
                 TextButton(onClick = onDismiss) { Text("Abbrechen") }
             }
         }

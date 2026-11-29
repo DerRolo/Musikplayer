@@ -1,5 +1,8 @@
 package de.musikplayer.app
 
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.Icons
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -83,22 +86,18 @@ fun BackupPage(onBack: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     val files = remember(Backup.tick) { Backup.list() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        PageHeader("Sicherung", onBack)
-        Text(
-            "Für eine Neuinstallation: Die App sichert ihre Daten in den Ordner „${Backup.DIR}“ im Handyspeicher. Der bleibt beim Deinstallieren erhalten. " +
+        PageHeader(
+            "Sicherung", onBack,
+            info = "Für eine Neuinstallation: Die App sichert ihre Daten in den Ordner „${Backup.DIR}“ im Handyspeicher. Der bleibt beim Deinstallieren erhalten. " +
                 "Nach dem Neuinstallieren fragt die App beim ersten Start, ob alles wiederhergestellt werden soll.\n\nGesichert werden: $WHAT. " +
                 "Die Musikdateien selbst bleiben, wo sie sind – liegen sie nach der Neuinstallation an denselben Stellen, ist alles wie vorher. " +
-                "Auch der Papierkorb liegt in diesem Ordner.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                "Auch der Papierkorb liegt in diesem Ordner.\n\nPlaylists, Zuordnungen und Einstellungen liegen nur in der App, deine Musikdateien werden nie kopiert."
         )
-        Row(Modifier.fillMaxWidth().clickable { auto = !auto; Store.setAutoBackup(ctx, auto) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Automatisch sichern", style = MaterialTheme.typography.titleMedium)
-                Text("Nach Änderungen im Hintergrund (höchstens alle 10 Minuten) und beim Verlassen der App. Die letzten 5 Sicherungen bleiben.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(checked = auto, onCheckedChange = { auto = it; Store.setAutoBackup(ctx, it) })
-        }
+        SettingRow(
+            Icons.Filled.Autorenew, "Automatisch sichern",
+            info = "Nach Änderungen im Hintergrund (höchstens alle 10 Minuten) und beim Verlassen der App. Die letzten 5 Sicherungen bleiben.",
+            onClick = { auto = !auto; Store.setAutoBackup(ctx, auto) }
+        ) { Switch(checked = auto, onCheckedChange = { auto = it; Store.setAutoBackup(ctx, it) }) }
         Button(onClick = {
             info = "Sichere …"
             scope.launch {

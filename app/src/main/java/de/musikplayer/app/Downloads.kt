@@ -12,7 +12,7 @@ import android.os.Looper
 import java.io.File
 
 /** Eine geprüfte Seite, auf der man Musik legal (kostenlos oder gekauft) herunterladen kann. */
-data class DlSite(val name: String, val url: String, val info: String)
+data class DlSite(val name: String, val url: String, val short: String, val info: String)
 
 /**
  * Download-Funktion: Die App lädt selbst nichts herunter. Sie öffnet geprüfte Seiten im Standard-Browser
@@ -21,12 +21,12 @@ data class DlSite(val name: String, val url: String, val info: String)
  */
 object Downloads {
     val SITES = listOf(
-        DlSite("Jamendo", "https://www.jamendo.com", "Unabhängige Künstler, Creative-Commons-Lizenz – kostenlos für privates Hören"),
-        DlSite("Free Music Archive", "https://freemusicarchive.org", "Große Sammlung freier Musik mit Lizenzangabe je Lied"),
-        DlSite("Internet Archive – Audio", "https://archive.org/details/audio", "Gemeinfreie Aufnahmen, Live-Mitschnitte mit Erlaubnis der Bands; viele auch als legaler Torrent"),
-        DlSite("Bandcamp", "https://bandcamp.com", "Alben direkt von Künstlern kaufen – oft „Name your price“ oder kostenlos"),
-        DlSite("ccMixter", "https://ccmixter.org", "Remixe und Stücke unter Creative Commons"),
-        DlSite("Musopen", "https://musopen.org", "Klassische Musik, gemeinfrei aufgenommen")
+        DlSite("Jamendo", "https://www.jamendo.com", "Creative Commons", "Unabhängige Künstler, Creative-Commons-Lizenz – kostenlos für privates Hören"),
+        DlSite("Free Music Archive", "https://freemusicarchive.org", "Freie Musik", "Große Sammlung freier Musik mit Lizenzangabe je Lied"),
+        DlSite("Internet Archive – Audio", "https://archive.org/details/audio", "Gemeinfrei, Live, Torrent", "Gemeinfreie Aufnahmen, Live-Mitschnitte mit Erlaubnis der Bands; viele auch als legaler Torrent"),
+        DlSite("Bandcamp", "https://bandcamp.com", "Kaufen oder gratis", "Alben direkt von Künstlern kaufen – oft „Name your price“ oder kostenlos"),
+        DlSite("ccMixter", "https://ccmixter.org", "Remixe, CC", "Remixe und Stücke unter Creative Commons"),
+        DlSite("Musopen", "https://musopen.org", "Klassik, gemeinfrei", "Klassische Musik, gemeinfrei aufgenommen")
     )
 
     const val LIBRETORRENT = "org.proninyaroslav.libretorrent"

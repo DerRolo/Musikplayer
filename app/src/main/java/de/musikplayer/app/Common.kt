@@ -93,6 +93,7 @@ fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, t: Track, actions: Track
         MenuItem("Interpret zuordnen", Icons.Filled.Person) { onDismiss(); actions.onAssignArtist(t) }
         MenuItem("Cover ändern …", Icons.Filled.Image) { onDismiss(); actions.onCover(t) }
         MenuItem("Datei bearbeiten …", Icons.Filled.Edit, warn = true) { onDismiss(); actions.onRename(t) }
+        TrimMenuItem(t, actions, onDismiss)
         MenuItem("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { onDismiss(); actions.onShowFile(t) }
         MenuItem("Sperren", Icons.Filled.Block, danger = true) { onDismiss(); actions.onBlock(t) }
         MenuItem("Löschen …", Icons.Filled.Delete, danger = true) { onDismiss(); actions.onDelete(t) }

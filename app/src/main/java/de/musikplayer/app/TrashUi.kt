@@ -50,15 +50,13 @@ fun TrashPage(vm: MusicViewModel, onBack: () -> Unit) {
     var confirmDelete by remember { mutableStateOf<List<TrashItem>?>(null) }
     val selected = items.filter { it.id in sel }
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Papierkorb", onBack) {
+        PageHeader(
+            "Papierkorb", onBack,
+            info = "Gelöschte Lieder liegen hier ${Trash.DAYS} Tage und werden danach endgültig gelöscht. " +
+                "Beim Wiederherstellen kommen sie an ihren alten Ort zurück – mit Playlists, Favoriten und Zuordnungen. Antippen = anhören."
+        ) {
             if (items.isNotEmpty()) TextButton(onClick = { confirmEmpty = true }) { Text("Leeren", color = MaterialTheme.colorScheme.error) }
         }
-        Text(
-            "Gelöschte Lieder liegen hier ${Trash.DAYS} Tage und werden danach endgültig gelöscht. " +
-                "Beim Wiederherstellen kommen sie an ihren alten Ort zurück – mit Playlists, Favoriten und Zuordnungen.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-        )
         if (items.isEmpty()) {
             Text("Der Papierkorb ist leer.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
             return@Column

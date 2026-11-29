@@ -15,6 +15,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -74,18 +76,12 @@ fun DownloadPage(onBack: () -> Unit, onOpenNew: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        PageHeader("Musik herunterladen", onBack) {
+        PageHeader("Musik herunterladen", onBack, info = DL_INFO) {
             TextButton(onClick = onOpenNew) { Text("Neue Lieder") }
         }
-        Text(
-            "Die Seite öffnet sich in deinem Standard-Browser. Was du dort herunterlädst, landet im Download-Ordner – " +
-                "die App findet es, sobald du zurückkommst, und zeigt es unter „Neue Lieder“. Dort kannst du es wie gewohnt einsortieren.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-        )
 
         // ---------- Geprüfte Seiten ----------
-        SectionTitle("Geprüfte Seiten (legal)")
+        SectionTitle("Geprüfte Seiten")
         for (s in Downloads.SITES) {
             Row(
                 Modifier.fillMaxWidth().clickable { if (!Downloads.open(ctx, s.url)) note = "Kein Browser gefunden" }
@@ -95,8 +91,9 @@ fun DownloadPage(onBack: () -> Unit, onOpenNew: () -> Unit) {
                 Icon(Icons.Filled.CheckCircle, null, tint = Color(0xFF22C55E), modifier = Modifier.size(22.dp))
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(s.name, style = MaterialTheme.typography.titleMedium)
-                    Text(s.info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(s.short, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                InfoButton(s.name, s.info)
                 Icon(Icons.Filled.OpenInBrowser, "Öffnen", tint = ORANGE)
             }
         }
@@ -104,11 +101,10 @@ fun DownloadPage(onBack: () -> Unit, onOpenNew: () -> Unit) {
         // ---------- Freie Websuche ----------
         SectionTitle("Im Web suchen")
         if (verified) {
-            Text(
-                "Gesperrt, weil „Nur geprüfte Seiten“ eingeschaltet ist. Du kannst sie unten bei den Optionen freischalten.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Lock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                Text("  Gesperrt – nur geprüfte Seiten", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         } else {
             val go = { if (!Downloads.search(ctx, query)) note = "Bitte einen Suchbegriff eingeben" }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -122,23 +118,11 @@ fun DownloadPage(onBack: () -> Unit, onOpenNew: () -> Unit) {
                     Icon(Icons.Filled.Search, "Suchen")
                 }
             }
-            Text(
-                "Achte selbst darauf, dass das Angebot erlaubt ist (siehe Hinweis unten).",
-                style = MaterialTheme.typography.bodySmall, color = ORANGE,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
         }
 
         // ---------- Torrent ----------
-        SectionTitle("Torrent-Dateien")
-        Text(
-            "Torrents öffnet eine Torrent-App. Legal sind sie z. B. beim Internet Archive: Auf der Seite eines Albums gibt es " +
-                "unter „Download options“ den Eintrag „TORRENT“. Stell in der Torrent-App als Speicherort den Download-Ordner ein, " +
-                "dann erscheint die Musik unter „Neue Lieder“.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-        )
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle("Torrent", info = TORRENT_INFO)
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val app = torrent
             if (app != null) {
                 OutlinedButton(onClick = { if (!Downloads.launch(ctx, app)) note = "Torrent-App lässt sich nicht öffnen" }) {
@@ -148,41 +132,23 @@ fun DownloadPage(onBack: () -> Unit, onOpenNew: () -> Unit) {
                 Button(onClick = { Downloads.installLibreTorrent(ctx) }, colors = ButtonDefaults.buttonColors(containerColor = ORANGE)) {
                     Text("LibreTorrent installieren")
                 }
+                Text("Keine Torrent-App", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (torrent == null) Text(
-            "Keine Torrent-App gefunden. Vorschlag: LibreTorrent – kostenlos, Open Source, ohne Werbung (Play Store oder F-Droid).",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
 
         // ---------- Optionen ----------
-        SectionTitle("Optionen")
-        Row(
-            Modifier.fillMaxWidth().clickable { if (verified) askOff = true else { verified = true; Store.setDlVerifiedOnly(ctx, true) } }
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        SettingRow(
+            Icons.Filled.VerifiedUser, "Nur geprüfte Seiten",
+            info = "An: Die App öffnet nur die geprüften Seiten oben, die freie Websuche ist gesperrt.\n\n" +
+                "Aus: Es gibt ein Suchfeld für das ganze Web. Dann achtest du selbst darauf, was erlaubt ist (siehe ⓘ oben).\n\n" +
+                "Der Schalter sperrt nur, was die App öffnet – im Browser selbst kannst du weiter überall hin.",
+            onClick = { if (verified) askOff = true else { verified = true; Store.setDlVerifiedOnly(ctx, true) } }
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("Nur geprüfte Seiten", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    if (verified) "Die App öffnet nur die Seiten oben. Die freie Websuche ist gesperrt."
-                    else "Die freie Websuche ist freigeschaltet.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
             Switch(checked = verified, onCheckedChange = { on ->
                 if (on) { verified = true; Store.setDlVerifiedOnly(ctx, true) } else askOff = true
             })
         }
-
-        // ---------- Hinweis ----------
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Info, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-            Text("Was ist okay – und was nicht?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp))
-        }
-        Disclaimer()
         note?.let { Text(it, color = ORANGE, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp)) }
     }
 
@@ -191,7 +157,7 @@ fun DownloadPage(onBack: () -> Unit, onOpenNew: () -> Unit) {
         title = { Text("Freie Websuche freischalten?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Außerhalb der geprüften Seiten bist du selbst dafür verantwortlich, dass ein Download erlaubt ist.")
+                Text("Außerhalb der geprüften Seiten achtest du selbst darauf, dass ein Download erlaubt ist.")
                 Disclaimer()
             }
         },
@@ -203,12 +169,24 @@ fun DownloadPage(onBack: () -> Unit, onOpenNew: () -> Unit) {
 }
 
 @Composable
-private fun SectionTitle(t: String) {
-    Text(
-        t, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp)
-    )
+private fun SectionTitle(t: String, info: String? = null) {
+    Row(Modifier.padding(start = 16.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(t, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        if (info != null) InfoButton(t, info)
+    }
 }
+
+/** Seiten-Info: wie es funktioniert und was erlaubt ist (der Disclaimer). */
+private const val DL_INFO =
+    "Die Seite öffnet sich in deinem Standard-Browser. Was du dort herunterlädst, landet im Download-Ordner – die App findet es, " +
+        "sobald du zurückkommst, und zeigt es unter „Neue Lieder“.\n\n" +
+        "Okay:\n$DL_OK\n\nNicht okay:\n$DL_NOT_OK\n\n" +
+        "Ein VPN macht einen unerlaubten Download nicht legal. Allgemeiner Hinweis, keine Rechtsberatung."
+
+private const val TORRENT_INFO =
+    "Torrents öffnet eine Torrent-App. Legal sind sie z. B. beim Internet Archive: auf der Seite eines Albums unter " +
+        "„Download options“ → „TORRENT“. In der Torrent-App als Speicherort den Download-Ordner wählen, dann erscheint die Musik unter „Neue Lieder“.\n\n" +
+        "Vorschlag, falls keine installiert ist: LibreTorrent – kostenlos, Open Source, ohne Werbung."
 
 @Composable
 private fun Disclaimer() {

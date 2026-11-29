@@ -124,7 +124,8 @@ fun MusicApp(vm: MusicViewModel) {
         onCover = { coverFor = it },
         onOpenArtist = { backTo = tab to showPlayer; artistToOpen = it; tab = 0; showPlayer = false },
         onCoverMany = { coverMany = it },
-        onNormalize = { normalizeFor = it }
+        onNormalize = { normalizeFor = it },
+        onToggleTrim = { vm.toggleTrimOff(it) }
     )
 
     androidx.compose.runtime.CompositionLocalProvider(LocalIsPlaying provides vm.isPlaying, LocalRowScale provides vm.rowScale, LocalPlayingId provides vm.current?.mediaId?.substringAfterLast(':')?.toLongOrNull()) {
