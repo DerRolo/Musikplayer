@@ -411,6 +411,19 @@ object Devices {
                 val o = try { JSONObject(r.bodyText()) } catch (e: Exception) { JSONObject() }
                 JamServer.Response.json(DeviceSync.checkFromPc(app, o).toString())
             }
+            // Vollständiger Abgleich-Plan mit Klang-Erkennung (der PC zeigt ihn an)
+            p == "/c/sync/plan" -> {
+                val o = try { JSONObject(r.bodyText()) } catch (e: Exception) { JSONObject() }
+                val base = "http://${r.remote}:${o.optInt("port", PC_PORT)}"
+                try { JamServer.Response.json(DeviceSync.planForPc(app, dev, base).toString()) }
+                catch (e: Exception) { JamServer.Response.json(JSONObject().put("error", e.message ?: "Fehler").toString()) }
+            }
+            p == "/c/sync/run" -> {
+                val o = try { JSONObject(r.bodyText()) } catch (e: Exception) { JSONObject() }
+                fun ids(k: String) = o.optJSONArray(k)?.let { a -> List(a.length()) { a.optLong(it) } }.orEmpty()
+                main.post { DeviceSync.runFromPc(app, ids("toPhone"), ids("better")) }
+                JamServer.Response.json("{\"ok\":true}")
+            }
             p == "/c/sync/pull" -> {
                 val o = try { JSONObject(r.bodyText()) } catch (e: Exception) { JSONObject() }
                 val a = o.optJSONArray("ids") ?: JSONArray()

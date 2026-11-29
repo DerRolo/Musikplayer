@@ -19,7 +19,7 @@ object Dupes {
     private val BRACKETS = Regex("\\([^)]*\\)|\\[[^\\]]*\\]")
 
     /** Titel ohne Klammerzusätze, nur Buchstaben/Ziffern, ohne Akzente. */
-    private fun coreTitle(title: String): String = Names.fold(title.replace(BRACKETS, " ")).filter { it.isLetterOrDigit() }
+    internal fun coreTitle(title: String): String = Names.fold(title.replace(BRACKETS, " ")).filter { it.isLetterOrDigit() }
 
     /** Dateiname ohne Endung, ohne „(1)“, „- Kopie“, „_2“ und führende Titelnummer; nur Buchstaben/Ziffern. */
     fun normName(fileName: String): String {

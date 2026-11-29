@@ -32,6 +32,34 @@ Abhakliste für alle geplanten Updates. Wird bei jedem Update mitgepflegt.
 
 ---
 
+## Update 32 – Klang-Erkennung: sicherer Abgleich ohne Doppelte *(umgesetzt, Gerätetest offen)*
+
+Ziel: PC und Handy abgleichen, ohne dass umbenannte oder anders benannte Lieder doppelt kommen – und ohne dass die Sortierung am Handy kaputtgeht. Gelöscht oder überschrieben wird nie.
+
+**Die vier Stufen** (geprüft wird in dieser Reihenfolge, die erste, die greift, entscheidet):
+
+| Stufe | Wie | Erkennt | Ergebnis |
+|---|---|---|---|
+| 1. Gleiche Datei | Ton-Schlüssel: Prüfsumme über die reinen Musikdaten, ohne Name, Tags und Cover (MP3 ohne ID3/APE, FLAC ohne Metadaten) | dieselbe Datei, auch umbenannt oder neu getaggt – egal auf welcher Seite | sicher gleich |
+| 2. Früherer Name | Das Handy merkt sich beim Umbenennen den alten Dateinamen (`Store.oldNames`) | Datei am PC heißt noch wie früher am Handy (oder umgekehrt), Länge ±3 s | sicher gleich |
+| 3. Gleicher Klang | Klang-Fingerabdruck (eigenes, AcoustID-artiges Verfahren, offline): 45 s Ton → ~960 Werte; Vergleich der Bits | dasselbe Lied in anderer Qualität, anderem Format, anderer Lautstärke, mit anderem Anfang | Abweichung ≤ 30 %: sicher gleich · ≤ 37 %: „Vielleicht“ |
+| 4. Name und Länge | wie die Duplikat-Suche (Interpret + Titel + Länge bzw. ähnlicher Dateiname + Größe) | Lieder ohne Klang-ID (noch nicht berechnet, alte PC-App) | ohne Klang-ID sicher gleich; widerspricht der Klang oder passt nur der Titel: „Vielleicht“ |
+
+- **„Vielleicht schon da“:** nicht angehakt – du entscheidest als letzte Instanz (★ zeigt, welche Seite die besseren Angaben hat).
+- **„Bessere Angaben“:** Bei sicher gleichen Liedern vergleicht die App die Angaben (Interpret gesetzt und nicht im Titel, Titel ohne „(Official Video)“, „[HD]“, „320kbps“, Unterstriche, Titelnummern; Album, Genre). Ist eine Seite deutlich besser, wird vorgeschlagen (angehakt): PC-Angaben aufs Handy (Interpret, Album, Dateiname – „Name schon vergeben“ bleibt) bzw. die PC-Datei wie am Handy benennen.
+- **Klang-IDs** werden einmal im Hintergrund berechnet (Handy ~0,5 s je Lied, ~3 KB; bei 3000 Liedern ~25 min und ~9 MB), danach nur für neue/geänderte Lieder. Stand: Optionen › Meine Geräte bzw. PC › Abgleich („♫ Klang-IDs … von …“). Solange nicht alle fertig sind, steht im Plan ein Hinweis; diese Lieder laufen über Stufe 1, 2 und 4.
+- **Der Plan wird immer auf dem Handy berechnet** (es kennt Klang-IDs und frühere Namen) – auch wenn am PC „Mit Handy abgleichen“ gedrückt wird (`/c/sync/plan`, `/c/sync/run`). Der PC liefert seine Klang-IDs über `/pc/fp`.
+- **Jam:** Beim Übernehmen fragt das Handy die Klang-IDs der fehlenden Lieder beim Besitzer ab (`/jam/fp`) und überspringt, was es am Ton schon erkennt.
+- Getestet (hier, mit erzeugten Testliedern): MP3 192k/64k, AAC 96k, Ogg leiser, Opus 48k mit Filter, 3,3 s verschoben → alle sicher erkannt (Abweichung 0,09–0,21), fremde Lieder ≥ 0,47. Ton-Schlüssel gleich nach neuem Taggen. Auf echten Geräten noch nicht getestet.
+- Code: `SoundId.kt` (in app/ und desktop/ identisch, nur package anders), `SoundPrints.kt` / `PcSoundPrints.kt`, `SyncMatch.kt`.
+
+**Auf dem Gerät zu prüfen**
+1. Optionen › Meine Geräte: „♫ Klang-IDs …“ läuft durch; PC › Abgleich ebenso.
+2. Ein Lied am Handy umbenennen, am PC alte Datei lassen → Abgleich zeigt es unter „Schon auf beiden · früherer Name“.
+3. Dasselbe Lied in anderer Qualität am PC → „gleicher Klang“.
+4. Cover-Version mit gleichem Titel → „Vielleicht schon da“, nicht angehakt.
+5. Lied mit „Unbekannt“ am Handy, am PC mit Interpret → „Bessere Angaben“.
+
 ## Update 31 – Genres-Reiter wie die anderen, Equalizer im Mini-Player *(umgesetzt, Gerätetest offen)*
 
 - [~] Umschalter: Symbol über dem Namen, alle vier Namen immer lesbar (vorher nur der gewählte).

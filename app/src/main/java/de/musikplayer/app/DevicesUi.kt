@@ -19,6 +19,14 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
@@ -290,41 +298,133 @@ private fun SyncStatus() {
     if (DeviceSync.checking) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(18.dp)); Text("  Vergleiche mit dem PC …", style = MaterialTheme.typography.bodySmall)
     }
+    // Klang-IDs werden im Hintergrund berechnet (für die sichere Erkennung beim Abgleich)
+    SoundPrints.info?.let { Text("♫ $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) }
     DeviceSync.error?.let { Text(it, color = ORANGE, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
     DeviceSync.progress?.let { SyncLine("Aufs Handy", it) }
     DeviceSync.pcProgress?.let { SyncLine("Auf den PC", it) }
-    DeviceSync.plan?.let { p ->
-        var toPhone by remember(p) { mutableStateOf(p.toPhone.isNotEmpty()) }
-        var toPc by remember(p) { mutableStateOf(p.toPcIds.isNotEmpty()) }
-        val nothing = p.toPhone.isEmpty() && p.toPcIds.isEmpty()
-        AlertDialog(
-            onDismissRequest = { DeviceSync.clearPlan() },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Abgleich mit ${p.device.name}", Modifier.weight(1f))
-                    InfoButton(
-                        "Abgleich",
-                        "Neue Lieder aus dem Musikordner am PC kommen nach Music/<Interpret>/<Album>; Lieder ohne Interpret erscheinen " +
-                            "unter „Neue Lieder“. Neue Lieder vom Handy kommen in den Musikordner am PC. " +
-                            "Was es auf der anderen Seite schon gibt, wird übersprungen. Gelöscht wird nie."
-                    )
+    DeviceSync.plan?.let { p -> SyncPlanDialog(p) }
+}
+
+/** Vorschau des Abgleichs: neu je Richtung, schon auf beiden (nach Stufe), „vielleicht schon da“, bessere Angaben. */
+@Composable
+private fun SyncPlanDialog(p: DeviceSync.Plan) {
+    val ctx = LocalContext.current.applicationContext
+    val r = p.result
+    var toPhone by remember(p) { mutableStateOf(r.toPhone.isNotEmpty()) }
+    var toPc by remember(p) { mutableStateOf(r.toPc.isNotEmpty()) }
+    // „Vielleicht“: nicht angehakt (lieber nachfragen); bessere Angaben: angehakt (Vorschlag)
+    val maybe = remember(p) { androidx.compose.runtime.mutableStateListOf<Int>() }
+    val better = remember(p) { androidx.compose.runtime.mutableStateListOf<Int>().also { l -> l.addAll(r.better.indices) } }
+    val nothing = r.toPhone.isEmpty() && r.toPc.isEmpty() && r.maybe.isEmpty() && r.better.isEmpty()
+    AlertDialog(
+        onDismissRequest = { DeviceSync.clearPlan() },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Abgleich mit ${p.device.name}", Modifier.weight(1f))
+                InfoButton("Abgleich", SYNC_INFO)
+            }
+        },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 460.dp)) {
+                r.note?.let { n -> item { Text(n, style = MaterialTheme.typography.labelSmall, color = ORANGE, modifier = Modifier.padding(bottom = 6.dp)) } }
+                item { SameLine(r.same) }
+                if (nothing) item { Text("Alles gleich – nichts zu kopieren.", Modifier.padding(top = 8.dp)) }
+                item { SyncChoice("Vom PC aufs Handy", r.toPhone.size, toPhone) { toPhone = it } }
+                item { SyncChoice("Vom Handy auf den PC", r.toPc.size, toPc) { toPc = it } }
+                if (r.maybe.isNotEmpty()) {
+                    item { SyncHeader(Icons.Filled.HelpOutline, "Vielleicht schon da (${r.maybe.size})", "Ähnlich, aber nicht sicher gleich. Angehakt = trotzdem kopieren. ★ = bessere Angaben.") }
+                    items(r.maybe.size) { i ->
+                        val m = r.maybe[i]
+                        PairRow(
+                            checked = i in maybe, onChecked = { if (it) maybe += i else maybe -= i },
+                            toPhone = m.toPhone, top = m.src, bottom = m.other, topStar = m.srcBetter, bottomStar = !m.srcBetter && m.src.score != m.other.score,
+                            why = m.why
+                        )
+                    }
                 }
-            },
-            text = {
-                if (nothing) Text("Alles gleich – nichts zu kopieren.")
-                else Column {
-                    SyncChoice("Vom PC aufs Handy", p.toPhone.size, toPhone) { toPhone = it }
-                    SyncChoice("Vom Handy auf den PC", p.toPcIds.size, toPc) { toPc = it }
+                if (r.better.isNotEmpty()) {
+                    item { SyncHeader(Icons.Filled.AutoAwesome, "Bessere Angaben (${r.better.size})", "Dasselbe Lied, aber eine Seite hat sauberere Angaben (Interpret, Titel ohne Zusätze, Album). Angehakt = übernehmen: aufs Handy (Interpret, Album, Dateiname) bzw. PC-Datei umbenennen.") }
+                    items(r.better.size) { i ->
+                        val b = r.better[i]
+                        PairRow(
+                            checked = i in better, onChecked = { if (it) better += i else better -= i },
+                            toPhone = b.onPhone, top = if (b.onPhone) b.pc else b.phone, bottom = if (b.onPhone) b.phone else b.pc,
+                            topStar = true, bottomStar = false, why = if (b.onPhone) "PC-Angaben aufs Handy" else "PC-Datei wie am Handy benennen"
+                        )
+                    }
                 }
-            },
-            confirmButton = {
-                if (nothing) TextButton(onClick = { DeviceSync.clearPlan() }) { Text("OK") }
-                else TextButton(onClick = { DeviceSync.run(ctx, p, toPhone, toPc) }, enabled = toPhone || toPc) { Text("Kopieren") }
-            },
-            dismissButton = { if (!nothing) TextButton(onClick = { DeviceSync.clearPlan() }) { Text("Abbrechen") } }
+            }
+        },
+        confirmButton = {
+            if (nothing) TextButton(onClick = { DeviceSync.clearPlan() }) { Text("OK") }
+            else TextButton(
+                onClick = { DeviceSync.run(ctx, p, DeviceSync.Choice(toPhone, toPc, maybe.toSet(), better.toSet())) },
+                enabled = toPhone || toPc || maybe.isNotEmpty() || better.isNotEmpty()
+            ) { Text("Ausführen") }
+        },
+        dismissButton = { if (!nothing) TextButton(onClick = { DeviceSync.clearPlan() }) { Text("Abbrechen") } }
+    )
+}
+
+/** Erklärung der vier Stufen (hinter ⓘ). */
+internal const val SYNC_INFO =
+    "Gelöscht und überschrieben wird nie. Deine Namen und Sortierung am Handy bleiben.\n\n" +
+        "Ob ein Lied schon da ist, prüft die App in vier Stufen:\n" +
+        "1. Gleiche Datei – dieselben Musikdaten, auch wenn umbenannt oder neu getaggt.\n" +
+        "2. Früherer Name – das Handy merkt sich alte Dateinamen beim Umbenennen.\n" +
+        "3. Gleicher Klang – der Klang-Fingerabdruck erkennt dasselbe Lied auch in anderer Qualität, anderem Format oder anderer Lautstärke.\n" +
+        "4. Name und Länge – wie die Duplikat-Suche.\n\n" +
+        "Nur bei „Vielleicht schon da“ entscheidest du (nicht angehakt). Hat eine Seite deutlich bessere Angaben, wird vorgeschlagen, sie zu übernehmen.\n\n" +
+        "Neue Lieder vom PC kommen nach Music/<Interpret>/<Album>, neue vom Handy in den Musikordner am PC."
+
+@Composable
+private fun SameLine(same: Map<String, Int>) {
+    val total = same.values.sum()
+    Column(Modifier.padding(bottom = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.CheckCircle, null, Modifier.size(18.dp), tint = Color(0xFF66BB6A))
+            Text("  Schon auf beiden: $total", style = MaterialTheme.typography.titleSmall)
+        }
+        if (same.isNotEmpty()) Text(
+            same.entries.joinToString(" · ") { "${it.key} ${it.value}" },
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp)
         )
     }
 }
+
+@Composable
+private fun SyncHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, info: String) {
+    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(18.dp), tint = ORANGE)
+        Text("  $title", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        InfoButton(title, info)
+    }
+}
+
+/** Zwei Lieder untereinander (oben das, was kopiert bzw. übernommen würde), Richtung als Symbol, ★ = bessere Angaben. */
+@Composable
+private fun PairRow(
+    checked: Boolean, onChecked: (Boolean) -> Unit, toPhone: Boolean,
+    top: SyncMatch.Side, bottom: SyncMatch.Side, topStar: Boolean, bottomStar: Boolean, why: String
+) {
+    Row(Modifier.fillMaxWidth().clickable { onChecked(!checked) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = onChecked)
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (toPhone) Icons.Filled.Computer else Icons.Filled.Smartphone, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(" " + (if (topStar) "★ " else "") + line(top), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (toPhone) Icons.Filled.Smartphone else Icons.Filled.Computer, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(" " + (if (bottomStar) "★ " else "") + line(bottom), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(why, style = MaterialTheme.typography.labelSmall, color = ORANGE)
+        }
+    }
+}
+
+private fun line(s: SyncMatch.Side) = if (s.artist.isBlank()) s.title else "${s.title} · ${s.artist}"
 
 @Composable
 private fun SyncChoice(label: String, count: Int, checked: Boolean, onChecked: (Boolean) -> Unit) {

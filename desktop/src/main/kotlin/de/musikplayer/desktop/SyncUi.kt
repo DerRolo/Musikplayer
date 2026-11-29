@@ -14,7 +14,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -63,7 +66,10 @@ fun SyncPage() {
             InfoButton(
                 "Abgleich",
                 "Lieder, die du in den Musikordner am PC legst (gern als Interpret\\Album\\Lied), kommen aufs Handy – und neue Lieder " +
-                    "vom Handy in den Musikordner. Was es auf der anderen Seite schon gibt, wird übersprungen. Gelöscht wird nie.\n\n" +
+                    "vom Handy in den Musikordner. Gelöscht und überschrieben wird nie; deine Namen am Handy bleiben.\n\n" +
+                    "Ob ein Lied schon da ist, prüft das Handy in vier Stufen: 1. gleiche Datei (auch umbenannt/neu getaggt), " +
+                    "2. früherer Name (das Handy merkt sich Umbenennungen), 3. gleicher Klang (Klang-Fingerabdruck, auch andere Qualität/Format), " +
+                    "4. Name und Länge. Nur bei „Vielleicht schon da“ entscheidest du. Hat eine Seite deutlich bessere Angaben, wird das vorgeschlagen.\n\n" +
                     "Auf dem Handy landen sie unter Music/<Interpret>/<Album>; Lieder ohne Interpret erscheinen unter „Neue Lieder“.\n\n" +
                     "Starten kannst du hier oder auf dem Handy unter Optionen → Meine Geräte."
             )
@@ -102,24 +108,63 @@ fun SyncPage() {
         }
         PcSync.error?.let { Text(it, color = ORANGE) }
 
+        PcSoundPrints.info?.let { Text("♫ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+
         // ---------- Vorschau ----------
         PcSync.plan?.let { plan ->
             var toPhone by remember(plan) { mutableStateOf(plan.toPhone.isNotEmpty()) }
             var toPc by remember(plan) { mutableStateOf(plan.toPc.isNotEmpty()) }
+            // „Vielleicht“: nicht angehakt; bessere Angaben: angehakt (Vorschlag)
+            val maybe = remember(plan) { androidx.compose.runtime.mutableStateListOf<Int>() }
+            val better = remember(plan) { androidx.compose.runtime.mutableStateListOf<Int>().also { it.addAll(plan.better.indices) } }
+            val nothing = plan.toPhone.isEmpty() && plan.toPc.isEmpty() && plan.maybe.isEmpty() && plan.better.isEmpty()
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (plan.toPhone.isEmpty() && plan.toPc.isEmpty()) {
-                        Text("Alles gleich – nichts zu kopieren.", style = MaterialTheme.typography.titleMedium)
-                    } else {
+                    plan.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ORANGE) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.CheckCircle, null, tint = androidx.compose.ui.graphics.Color(0xFF66BB6A))
+                        Text("  Schon auf beiden: ${plan.same.values.sum()}", style = MaterialTheme.typography.titleMedium)
+                        if (plan.same.isNotEmpty()) Text(
+                            "   " + plan.same.entries.joinToString(" · ") { "${it.key} ${it.value}" },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (nothing) Text("Alles gleich – nichts zu kopieren.", style = MaterialTheme.typography.titleMedium)
+                    else {
                         Direction(Icons.Filled.Computer, Icons.Filled.Smartphone, "Aufs Handy", plan.toPhone.size, toPhone, { toPhone = it },
                             plan.toPhone.map { it.title to it.artist })
                         HorizontalDivider()
                         Direction(Icons.Filled.Smartphone, Icons.Filled.Computer, "Auf den PC", plan.toPc.size, toPc, { toPc = it },
                             plan.toPc.map { it.title to it.artist })
+                        if (plan.maybe.isNotEmpty()) {
+                            HorizontalDivider()
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.HelpOutline, null, tint = ORANGE)
+                                Text("  Vielleicht schon da (${plan.maybe.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                InfoButton("Vielleicht schon da", "Ähnlich, aber nicht sicher gleich. Angehakt = trotzdem kopieren. ★ = bessere Angaben.")
+                            }
+                            for ((i, m) in plan.maybe.withIndex()) PairRow(
+                                i in maybe, { if (it) maybe += i else maybe -= i }, m.toPhone, m.src, m.other,
+                                m.srcBetter, !m.srcBetter, m.why
+                            )
+                        }
+                        if (plan.better.isNotEmpty()) {
+                            HorizontalDivider()
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.AutoAwesome, null, tint = ORANGE)
+                                Text("  Bessere Angaben (${plan.better.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                InfoButton("Bessere Angaben", "Dasselbe Lied, aber eine Seite hat sauberere Angaben (Interpret, Titel ohne Zusätze, Album). Angehakt = übernehmen: aufs Handy (Interpret, Album, Dateiname) bzw. die Datei hier am PC umbenennen.")
+                            }
+                            for ((i, b) in plan.better.withIndex()) PairRow(
+                                i in better, { if (it) better += i else better -= i }, b.onPhone,
+                                if (b.onPhone) b.pc else b.phone, if (b.onPhone) b.phone else b.pc, true, false,
+                                if (b.onPhone) "PC-Angaben aufs Handy" else "Datei am PC wie am Handy benennen"
+                            )
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PrimaryButton("Kopieren", {
-                                PcSync.run(if (toPhone) plan.toPhone else emptyList(), if (toPc) plan.toPc else emptyList())
-                            }, enabled = toPhone || toPc)
+                            PrimaryButton("Ausführen", {
+                                PcSync.run(plan, toPhone, toPc, maybe.toSet(), better.toSet())
+                            }, enabled = toPhone || toPc || maybe.isNotEmpty() || better.isNotEmpty())
                             TextButton(onClick = { PcSync.clearPlan() }) { Text("Abbrechen") }
                         }
                     }
@@ -148,6 +193,25 @@ private fun Direction(
     if (open) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp).padding(start = 48.dp)) {
         items(items) { (t, a) ->
             Text(if (a.isBlank()) t else "$t · $a", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Zwei Lieder untereinander (oben das, was kopiert bzw. übernommen würde), Richtung als Symbol, ★ = bessere Angaben. */
+@Composable
+private fun PairRow(checked: Boolean, onChecked: (Boolean) -> Unit, toPhone: Boolean, top: Brief, bottom: Brief, topStar: Boolean, bottomStar: Boolean, why: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 24.dp)) {
+        Checkbox(checked, onChecked)
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (toPhone) Icons.Filled.Computer else Icons.Filled.Smartphone, null, Modifier.width(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(" " + (if (topStar) "★ " else "") + top.line, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (toPhone) Icons.Filled.Smartphone else Icons.Filled.Computer, null, Modifier.width(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(" " + (if (bottomStar) "★ " else "") + bottom.line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(why, style = MaterialTheme.typography.labelSmall, color = ORANGE)
         }
     }
 }

@@ -1,0 +1,158 @@
+package de.musikplayer.desktop
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.bytedeco.javacv.FFmpegFrameGrabber
+import org.bytedeco.javacv.FrameGrabber
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.OutputStream
+import java.nio.FloatBuffer
+import java.nio.ShortBuffer
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Klang-IDs der Lieder im Musikordner (siehe [SoundId], gleiche Berechnung wie am Handy). Einmal im Hintergrund berechnet
+ * und in %APPDATA%\Musikplayer\soundprints.bin gemerkt. Das Handy holt sie sich beim Abgleich ([write]) und erkennt
+ * damit gleiche Lieder am Ton – egal, wie sie hier oder dort heißen.
+ */
+object PcSoundPrints {
+    class Entry(val size: Long, val modified: Long, val key: String?, val fp: IntArray)
+
+    private val map = ConcurrentHashMap<String, Entry>()
+    private val file = File(Prefs.dir, "soundprints.bin")
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var job: Job? = null
+    @Volatile private var loaded = false
+
+    var info by mutableStateOf<String?>(null)
+        private set
+
+    fun of(t: PcTrack): Entry? = map[t.rel]?.takeIf { it.size == t.size && it.modified == t.modified }
+
+    fun remap(from: String, to: String) { map.remove(from)?.let { map[to] = it } }
+
+    @Synchronized
+    private fun load() {
+        if (loaded) return
+        loaded = true
+        if (!file.isFile) return
+        try {
+            DataInputStream(file.inputStream().buffered(1 shl 16)).use { inp ->
+                if (inp.readInt() != SoundId.VERSION) return
+                repeat(inp.readInt()) {
+                    val rel = inp.readUTF(); val size = inp.readLong(); val mod = inp.readLong()
+                    val key = inp.readUTF().ifEmpty { null }
+                    val fp = IntArray(inp.readInt()) { inp.readInt() }
+                    map[rel] = Entry(size, mod, key, fp)
+                }
+            }
+        } catch (e: Exception) { }
+    }
+
+    @Synchronized
+    private fun save() {
+        val tmp = File(file.path + ".tmp")
+        try {
+            DataOutputStream(tmp.outputStream().buffered(1 shl 16)).use { out ->
+                out.writeInt(SoundId.VERSION)
+                val list = map.entries.toList()
+                out.writeInt(list.size)
+                for ((rel, e) in list) {
+                    out.writeUTF(rel); out.writeLong(e.size); out.writeLong(e.modified); out.writeUTF(e.key ?: "")
+                    out.writeInt(e.fp.size); for (v in e.fp) out.writeInt(v)
+                }
+            }
+            if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+        } catch (e: Exception) { tmp.delete() }
+    }
+
+    /** Fehlende Klang-IDs im Hintergrund berechnen (nach jedem Einlesen des Musikordners). */
+    fun start() {
+        if (job?.isActive == true) return
+        job = scope.launch {
+            load()
+            val tracks = PcLibrary.tracks
+            val todo = tracks.filter { of(it) == null }
+            var dirty = 0
+            for ((i, t) in todo.withIndex()) {
+                if (!isActive) break
+                if (i % 5 == 0) info = "Klang-IDs ${tracks.size - todo.size + i} von ${tracks.size}"
+                val f = PcLibrary.fileOf(t) ?: continue
+                val key = SoundId.audioKey(f)
+                val fp = try { decode(f, t.durationMs) } catch (e: Throwable) { null } ?: IntArray(0)
+                map[t.rel] = Entry(t.size, t.modified, key, fp)
+                if (++dirty >= 40) { save(); dirty = 0 }
+            }
+            save()
+            info = null
+        }
+    }
+
+    /** 45 s Ton ab [SoundId.startMs] über FFmpeg (als Mono, Fließkomma) dekodieren und den Fingerabdruck bilden. */
+    private fun decode(f: File, durationMs: Long): IntArray? {
+        val g = FFmpegFrameGrabber(f)
+        try {
+            g.sampleMode = FrameGrabber.SampleMode.FLOAT
+            g.audioChannels = 1
+            g.start()
+            val start = SoundId.startMs(durationMs)
+            if (start > 0) g.setTimestamp(start * 1000L)
+            val b = SoundId.Builder(g.sampleRate.coerceAtLeast(8000))
+            var buf = FloatArray(0)
+            val deadline = System.currentTimeMillis() + 30_000
+            while (System.currentTimeMillis() < deadline) {
+                val fr = g.grabSamples() ?: break
+                val planes = fr.samples ?: continue
+                if (planes.isEmpty()) continue
+                val ch = fr.audioChannels.coerceAtLeast(1)
+                val p0 = planes[0]
+                val n: Int
+                when (p0) {
+                    is FloatBuffer -> {
+                        n = if (planes.size > 1) p0.remaining() else p0.remaining() / ch
+                        if (buf.size < n) buf = FloatArray(n)
+                        for (i in 0 until n) {
+                            var s = 0f
+                            if (planes.size > 1) { for (c in planes.indices) s += (planes[c] as FloatBuffer).get((planes[c] as FloatBuffer).position() + i); s /= planes.size }
+                            else { for (c in 0 until ch) s += p0.get(p0.position() + i * ch + c); s /= ch }
+                            buf[i] = s
+                        }
+                    }
+                    is ShortBuffer -> {
+                        n = if (planes.size > 1) p0.remaining() else p0.remaining() / ch
+                        if (buf.size < n) buf = FloatArray(n)
+                        for (i in 0 until n) {
+                            var s = 0f
+                            if (planes.size > 1) { for (c in planes.indices) s += (planes[c] as ShortBuffer).get((planes[c] as ShortBuffer).position() + i); s /= planes.size }
+                            else { for (c in 0 until ch) s += p0.get(p0.position() + i * ch + c); s /= ch }
+                            buf[i] = s / 32768f
+                        }
+                    }
+                    else -> continue
+                }
+                if (!b.feed(buf, n)) break
+            }
+            return b.finish()
+        } finally { try { g.stop(); g.release() } catch (e: Exception) { } }
+    }
+
+    /** Für das Handy: alle vorhandenen Klang-IDs als Binärdaten (Version, Anzahl, je Lied: Id, Schlüssel, Fingerabdruck). */
+    fun write(out: OutputStream) {
+        load()
+        val list = PcLibrary.tracks.mapNotNull { t -> of(t)?.let { t.id to it } }
+        DataOutputStream(out.buffered(1 shl 16)).use { o ->
+            o.writeInt(SoundId.VERSION)
+            o.writeInt(list.size)
+            for ((id, e) in list) { o.writeLong(id); o.writeUTF(e.key ?: ""); o.writeInt(e.fp.size); for (v in e.fp) o.writeInt(v) }
+        }
+    }
+}

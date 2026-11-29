@@ -65,6 +65,8 @@ object PcLibrary {
             tracks = list
             scanning = false
             scanInfo = null
+            // Klang-IDs für neue/geänderte Lieder (für die sichere Erkennung beim Abgleich)
+            PcSoundPrints.start()
             done?.invoke()
         }
     }

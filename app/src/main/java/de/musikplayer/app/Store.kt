@@ -60,6 +60,8 @@ object Store {
     var dlVerifiedOnly: Boolean = true
     /** Genres: von dir gesetzt (Pfad → Genres; leere Liste = bewusst keins). */
     var trackGenres: Map<String, List<String>> = emptyMap()
+    /** Frühere Dateinamen (ohne Endung) je Lied – damit der Abgleich umbenannte Lieder wiedererkennt. */
+    var oldNames: Map<String, List<String>> = emptyMap()
         private set
     /** Genres: Genre-Tag aus der Datei (Pfad → Rohtext, "" = keins). */
     var tagGenres: Map<String, String> = emptyMap()
@@ -238,6 +240,9 @@ object Store {
             pcVolume = o.optDouble("pcVolume", 0.8).toFloat().coerceIn(0f, 1f)
             jamAskDownload = o.optBoolean("jamAskDownload", false)
             autoGenres = o.optBoolean("autoGenres", true)
+            oldNames = o.optJSONObject("oldNames")?.let { j ->
+                j.keys().asSequence().associateWith { k -> j.optJSONArray(k)?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty() }
+            } ?: emptyMap()
             trackGenres = o.optJSONObject("trackGenres")?.let { j ->
                 j.keys().asSequence().associateWith { k -> j.optJSONArray(k)?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty() }
             }.orEmpty()
@@ -357,6 +362,7 @@ object Store {
         o.put("jamAskDownload", jamAskDownload)
         o.put("autoGenres", autoGenres)
         o.put("trackGenres", JSONObject().also { j -> trackGenres.forEach { (k, v) -> j.put(k, JSONArray(v)) } })
+        o.put("oldNames", JSONObject().also { j -> oldNames.forEach { (k, v) -> j.put(k, JSONArray(v)) } })
         o.put("tagGenres", JSONObject(tagGenres))
         o.put("artistGenres", JSONObject(artistGenres))
         o.put("jamHiddenTracks", JSONArray(jamHiddenTracks.toList()))
@@ -695,6 +701,14 @@ object Store {
         trimOff = trimOff.map { map[it] ?: it }.toHashSet()
         jamHiddenTracks = jamHiddenTracks.map { map[it] ?: it }.toHashSet()
         trackGenres = trackGenres.mapKeys { map[it.key] ?: it.key }
+        // Umbenannt? Alten Dateinamen merken (für den Abgleich mit dem PC: „das ist dasselbe Lied“)
+        oldNames = oldNames.mapKeys { map[it.key] ?: it.key }.toMutableMap().also { m ->
+            for ((from, to) in map) {
+                val a = java.io.File(from).nameWithoutExtension; val b = java.io.File(to).nameWithoutExtension
+                if (a != b) m[to] = ((m[to] ?: emptyList()) + a).distinct().takeLast(8)
+            }
+        }
+        SoundPrints.remap(map)
         tagGenres = tagGenres.mapKeys { map[it.key] ?: it.key }
         normInfo = normInfo.mapKeys { map[it.key] ?: it.key }
         userNamed = userNamed.map { map[it] ?: it }.toHashSet() + map.values

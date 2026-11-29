@@ -988,6 +988,30 @@ object Jam {
 
     // ---------- Übernehmen ----------
 
+    /** Welche der Lieder des Besitzers habe ich schon – am Ton erkannt (Ton-Schlüssel oder sicherer Klang-Fingerabdruck)? */
+    private suspend fun soundOwned(owner: String, list: List<RemoteTrack>): Map<Long, Track> = withContext(Dispatchers.IO) {
+        if (list.isEmpty()) return@withContext emptyMap()
+        val base = urlOf(owner) ?: return@withContext emptyMap()
+        val remote = try {
+            JSONObject(http("$base/jam/fp?k=${q(key ?: "")}&id=$myId", JSONObject().put("ids", JSONArray(list.map { it.id })).toString(), 120_000)).optJSONObject("fps")
+        } catch (e: Exception) { null } ?: return@withContext emptyMap()
+        SoundPrints.load(app)
+        val own = Library.allTracks.mapNotNull { t -> SoundPrints.of(t)?.let { t to it } }
+        if (own.isEmpty()) return@withContext emptyMap()
+        val byKey = own.mapNotNull { (t, e) -> e.key?.let { it to t } }.toMap()
+        val withFp = own.filter { it.second.fp.isNotEmpty() }
+        val index = SoundId.Index(withFp.map { it.second.fp })
+        val out = HashMap<Long, Track>()
+        for (rt in list) {
+            val o = remote.optJSONObject(rt.id.toString()) ?: continue
+            o.optString("k").takeIf { it.isNotBlank() }?.let { byKey[it] }?.let { out[rt.id] = it; continue }
+            val fp = SoundId.decode(o.optString("f"))
+            if (fp.isEmpty()) continue
+            index.best(fp)?.takeIf { it.sure }?.let { out[rt.id] = withFp[it.item].first }
+        }
+        out
+    }
+
     private class Job2(val owner: String, val ownerName: String, val tracks: List<RemoteTrack>, val playlist: RemotePlaylist?)
     /** Übernahmen laufen nacheinander (eine nach der anderen), nie gleichzeitig. */
     private val importLock = kotlinx.coroutines.sync.Mutex()
@@ -1054,12 +1078,16 @@ object Jam {
         var skipped = 0
         var failed = 0
         val total = j.tracks.size
-        // Was schon da ist, wird nicht geladen – nur für den Rest beim Besitzer nachfragen
-        val missing = j.tracks.filter { matcher.find(it.asProbe()) == null }
+        // Was schon da ist, wird nicht geladen – nur für den Rest beim Besitzer nachfragen.
+        // Erst nach Name/Länge, dann am Klang (Klang-IDs vom Besitzer gegen die eigenen): so wird ein Lied auch erkannt,
+        // wenn der andere es ganz anders benannt hat.
+        val byName = j.tracks.filter { matcher.find(it.asProbe()) == null }
+        val bySound = soundOwned(j.owner, byName)
+        val missing = byName.filter { it.id !in bySound }
         if (missing.isNotEmpty() && !askOwner(j, missing)) { setTransfer(null); return }
         for ((n, rt) in j.tracks.withIndex()) {
             setTransfer(Transfer(total, n, skipped, failed, rt.title, false))
-            val have = matcher.find(rt.asProbe())
+            val have = matcher.find(rt.asProbe()) ?: bySound[rt.id]
             if (have != null) { pathOf[rt.id] = have.path; skipped++; continue }
             val url = downloadUrl(j.owner, rt.id)
             val target = url?.let { download(it, rt) }
@@ -1242,6 +1270,20 @@ object Jam {
                 dlState[req.id] = "pending"
                 main.post { dlRequests = dlRequests + req }
                 JamServer.Response.json(JSONObject().put("status", "pending").put("req", req.id).toString())
+            }
+            // Klang-IDs einzelner Lieder (beim Übernehmen prüft der andere damit, ob er das Lied schon hat – egal wie es heißt)
+            p == "/jam/fp" && r.method == "POST" -> {
+                val o = JSONObject(r.bodyText())
+                val idsA = o.optJSONArray("ids") ?: JSONArray()
+                val byId = Library.tracks.associateBy { it.id }
+                val out = JSONObject()
+                for (i in 0 until minOf(idsA.length(), 300)) {
+                    val t = byId[idsA.optLong(i)] ?: continue
+                    if (Store.isJamHidden(t)) continue
+                    val e = kotlinx.coroutines.runBlocking { SoundPrints.ensure(app, t) } ?: continue
+                    out.put(t.id.toString(), JSONObject().put("k", e.key ?: "").put("f", SoundId.encode(e.fp)))
+                }
+                JamServer.Response.json(JSONObject().put("fps", out).toString())
             }
             p == "/jam/dlstatus" -> JamServer.Response.json(JSONObject().put("status", dlState[r.query["req"].orEmpty()] ?: "declined").toString())
             p.startsWith("/file/") -> {

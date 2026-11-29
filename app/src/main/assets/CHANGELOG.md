@@ -6,6 +6,15 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 32 · 29.11.2026
++ Klang-Erkennung: jedes Lied bekommt eine Klang-ID (Ton-Schlüssel + Klang-Fingerabdruck), offline auf Handy und PC
++ Abgleich PC ↔ Handy prüft in 4 Stufen: gleiche Datei · früherer Name · gleicher Klang · Name und Länge
++ „Vielleicht schon da“: Unsicheres wird nicht kopiert, du entscheidest (nicht angehakt)
++ „Bessere Angaben“: hat eine Seite saubereren Interpret/Titel/Album, wird Übernehmen vorgeschlagen (★)
++ Das Handy merkt sich frühere Dateinamen beim Umbenennen
++ Jam: Übernehmen erkennt Lieder, die du schon hast, auch wenn der andere sie ganz anders benannt hat
+* Abgleich vom PC aus nutzt dieselbe Prüfung (rechnet auf dem Handy)
+
 ## Update 31 · 29.11.2026
 + Equalizer-Welle als Hintergrund im Mini-Player
 + Genres-Reiter mit Suchfeld, Buchstaben, Sortierung und Listen-/Kachelansicht wie die anderen Reiter

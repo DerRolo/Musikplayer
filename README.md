@@ -47,6 +47,7 @@ Die App ist nicht nur ein Player, sondern auch ein Aufräumwerkzeug für eine un
 - **Großer Player:** klappt beim Klick auf die untere Leiste auf (⌄ klappt zu) – Cover bzw. Schallplatte, Herz, Equalizer-Welle am Fortschritt, große Steuerung, Ausgabe, Lautstärke, Warteschlange. Darunter beim Scrollen Empfehlungen.
 - **Design:** Optionen › Design – wie Windows / hell / dunkel und dieselben Farbvorlagen wie am Handy.
 - **Abgleich:** Reiter „Abgleich“ → Musikordner am PC wählen (jedes Laufwerk) → „Mit Handy abgleichen“. Neue Lieder vom PC kommen aufs Handy, neue vom Handy in den Ordner. Gelöscht wird nie. Auch vom Handy aus startbar (Meine Geräte → Abgleichen).
+- **Klang-Erkennung beim Abgleich:** 4 Stufen – gleiche Datei (Ton-Schlüssel), früherer Name, gleicher Klang (Klang-Fingerabdruck, offline), Name und Länge. Unsicheres kommt unter „Vielleicht schon da“ (du entscheidest), bessere Angaben werden zum Übernehmen vorgeschlagen. Details: ROADMAP, Update 32.
 - Gebaut wird die PC-App aus dem Ordner `desktop/` (Kotlin, Compose for Desktop, FFmpeg zum Abspielen).
 
 ## Meine Geräte (Musik vom Handy am PC)

@@ -30,8 +30,40 @@ data class SyncProgress(val total: Int, val done: Int, val failed: Int, val curr
     fun toJson(): JSONObject = JSONObject().put("total", total).put("done", done).put("failed", failed).put("current", current).put("finished", finished)
 }
 
-/** Ergebnis der Prüfung „was fehlt wo?“. */
-data class SyncPlan(val toPhone: List<PcTrack>, val toPc: List<RTrackFull>)
+/** Kurzinfo zu einem Lied im Plan. */
+data class Brief(val id: Long, val title: String, val artist: String, val album: String, val fileName: String) {
+    val line: String get() = if (artist.isBlank()) title else "$title · $artist"
+    companion object {
+        fun from(o: JSONObject?) = Brief(o?.optLong("id") ?: 0L, o?.optString("t").orEmpty(), o?.optString("a").orEmpty(), o?.optString("al").orEmpty(), o?.optString("f").orEmpty())
+        fun list(a: JSONArray?) = if (a == null) emptyList() else List(a.length()) { from(a.optJSONObject(it)) }
+    }
+}
+data class PlanMaybe(val toPhone: Boolean, val src: Brief, val other: Brief, val why: String, val srcBetter: Boolean)
+data class PlanBetter(val onPhone: Boolean, val phone: Brief, val pc: Brief)
+
+/**
+ * Ergebnis der Prüfung – berechnet auf dem Handy (vier Stufen: gleiche Datei, früherer Name, gleicher Klang, Name und Länge).
+ * [toPhone] = PC-Lieder fürs Handy, [toPc] = Handy-Lieder für den PC.
+ */
+data class SyncPlan(
+    val toPhone: List<Brief>, val toPc: List<Brief>, val same: Map<String, Int>,
+    val maybe: List<PlanMaybe>, val better: List<PlanBetter>, val note: String?
+) {
+    companion object {
+        fun from(o: JSONObject): SyncPlan {
+            val sm = o.optJSONObject("same")
+            val ma = o.optJSONArray("maybe") ?: JSONArray()
+            val ba = o.optJSONArray("better") ?: JSONArray()
+            return SyncPlan(
+                Brief.list(o.optJSONArray("toPhone")), Brief.list(o.optJSONArray("toPc")),
+                sm?.keys()?.asSequence()?.associateWith { sm.optInt(it) }.orEmpty(),
+                List(ma.length()) { i -> ma.getJSONObject(i).let { m -> PlanMaybe(m.optBoolean("toPhone"), Brief.from(m.optJSONObject("src")), Brief.from(m.optJSONObject("other")), m.optString("why"), m.optBoolean("srcBetter")) } },
+                List(ba.length()) { i -> ba.getJSONObject(i).let { b -> PlanBetter(b.optBoolean("onPhone"), Brief.from(b.optJSONObject("phone")), Brief.from(b.optJSONObject("pc"))) } },
+                o.optString("note").ifBlank { null }
+            )
+        }
+    }
+}
 
 /** Lied vom Handy mit Dateiname und Größe (für den Abgleich). */
 data class RTrackFull(val id: Long, val title: String, val artist: String, val album: String, val durationMs: Long, val fileName: String, val size: Long) {
@@ -142,6 +174,21 @@ object PcSync {
                 scope.launch { pullFromPhone(phone, base, list) }
                 send(ex, 200, "{\"ok\":true}")
             }
+            // Klang-IDs fürs Handy (binär, siehe PcSoundPrints.write)
+            path == "/pc/fp" -> {
+                val bo = java.io.ByteArrayOutputStream()
+                PcSoundPrints.write(bo)
+                val b = bo.toByteArray()
+                ex.responseHeaders.add("Content-Type", "application/octet-stream")
+                ex.sendResponseHeaders(200, b.size.toLong())
+                ex.responseBody.use { it.write(b) }
+            }
+            // Bessere Angaben vom Handy: PC-Datei im selben Ordner umbenennen (nur wenn der Name frei ist)
+            path == "/pc/sync/rename" -> {
+                val o = JSONObject(String(ex.requestBody.readBytes(), Charsets.UTF_8))
+                val n = renameFiles(o.optJSONArray("items") ?: JSONArray())
+                send(ex, 200, JSONObject().put("renamed", n).toString())
+            }
             path == "/pc/sync/state" -> send(ex, 200, JSONObject().put("toPc", toPcProgress?.toJson() ?: JSONObject.NULL).toString())
             else -> send(ex, 404, "{}")
         }
@@ -176,7 +223,7 @@ object PcSync {
 
     // ---------- Vom PC aus starten ----------
 
-    /** Prüfen, was wo fehlt (Musikordner neu einlesen, Handy-Bibliothek holen, Handy fragen). */
+    /** Prüfen: Musikordner neu einlesen, dann rechnet das Handy den Plan aus (es kennt Klang-IDs und frühere Namen). */
     fun check() {
         val p = PhoneLink.phone() ?: run { error = "Kein Handy gekoppelt"; return }
         val a = PhoneLink.address ?: run { error = "Handy nicht verbunden"; return }
@@ -186,16 +233,12 @@ object PcSync {
             scope.launch {
                 val res = withContext(Dispatchers.IO) {
                     try {
-                        val lib = JSONObject(PhoneLink.httpGet(a, "/c/library", p, 15000))
-                        val ta = lib.optJSONArray("tracks") ?: JSONArray()
-                        val phoneTracks = (0 until ta.length()).map { RTrackFull.from(ta.getJSONObject(it)) }
-                        val toPc = phoneTracks.filter { !PcLibrary.has(it.title, it.artist, it.durationMs, it.fileName, it.size) }
-                        val body = JSONObject().put("tracks", JSONArray().also { arr -> PcLibrary.tracks.forEach { arr.put(it.toRemoteJson()) } })
-                        val (code, text) = PhoneLink.httpPost(a, "/c/sync/check", p, body.toString(), 30000)
-                        if (code !in 200..299) throw RuntimeException(if (code == 404) "Die Handy-App ist zu alt – bitte aktualisieren" else "Handy antwortet mit Fehler $code")
-                        val miss = JSONObject(text).optJSONArray("missing") ?: JSONArray()
-                        val ids = (0 until miss.length()).map { miss.optLong(it) }.toHashSet()
-                        SyncPlan(PcLibrary.tracks.filter { it.id in ids }, toPc) to null
+                        val (code, text) = PhoneLink.httpPost(a, "/c/sync/plan", p, JSONObject().put("port", PORT).toString(), 180_000)
+                        if (code == 404) throw RuntimeException("Die Handy-App ist zu alt – bitte aktualisieren")
+                        if (code !in 200..299) throw RuntimeException("Handy antwortet mit Fehler $code")
+                        val o = JSONObject(text)
+                        o.optString("error").takeIf { it.isNotBlank() }?.let { throw RuntimeException(it) }
+                        SyncPlan.from(o) to null
                     } catch (e: Exception) { null to (e.message ?: "Fehler beim Prüfen") }
                 }
                 checking = false
@@ -207,18 +250,50 @@ object PcSync {
 
     fun clearPlan() { plan = null }
 
-    /** Abgleich starten: das Handy holt [toPhone], der PC holt [toPc]. */
-    fun run(toPhone: List<PcTrack>, toPc: List<RTrackFull>) {
+    /**
+     * Abgleich ausführen. [toPhone]/[toPc]: alle neuen Lieder der Richtung; [maybe]/[better]: gewählte Einträge.
+     * Das Handy holt seine Lieder und übernimmt bessere Angaben; der PC holt seine und benennt eigene Dateien um.
+     */
+    fun run(plan: SyncPlan, toPhone: Boolean, toPc: Boolean, maybe: Set<Int>, better: Set<Int>) {
         val p = PhoneLink.phone() ?: return
         val a = PhoneLink.address ?: return
-        plan = null; error = null
-        if (toPhone.isNotEmpty()) scope.launch {
-            val body = JSONObject().put("ids", JSONArray(toPhone.map { it.id })).put("port", PORT)
-            val res = withContext(Dispatchers.IO) { try { PhoneLink.httpPost(a, "/c/sync/pull", p, body.toString(), 8000) } catch (e: Exception) { null } }
+        this.plan = null; error = null
+        val pickedMaybe = plan.maybe.filterIndexed { i, _ -> i in maybe }
+        val pickedBetter = plan.better.filterIndexed { i, _ -> i in better }
+        val phoneIds = (if (toPhone) plan.toPhone.map { it.id } else emptyList()) + pickedMaybe.filter { it.toPhone }.map { it.src.id }
+        val pcIds = (if (toPc) plan.toPc.map { it.id } else emptyList()) + pickedMaybe.filter { !it.toPhone }.map { it.src.id }
+        val adopt = pickedBetter.filter { it.onPhone }.map { it.phone.id }
+        val renames = pickedBetter.filter { !it.onPhone }
+        if (phoneIds.isNotEmpty() || adopt.isNotEmpty()) scope.launch {
+            val body = JSONObject().put("toPhone", JSONArray(phoneIds)).put("better", JSONArray(adopt))
+            val res = withContext(Dispatchers.IO) { try { PhoneLink.httpPost(a, "/c/sync/run", p, body.toString(), 8000) } catch (e: Exception) { null } }
             if (res == null || res.first !in 200..299) error = "Handy hat den Abgleich nicht angenommen"
-            else watchPhone(p, a)
+            else if (phoneIds.isNotEmpty()) watchPhone(p, a)
         }
-        if (toPc.isNotEmpty()) scope.launch { pullFromPhone(p, a, toPc.map { it.id }, toPc) }
+        if (renames.isNotEmpty()) scope.launch(Dispatchers.IO) {
+            renameFiles(JSONArray(renames.map { JSONObject().put("id", it.pc.id).put("name", it.phone.title) }))
+        }
+        if (pcIds.isNotEmpty()) scope.launch { pullFromPhone(p, a, pcIds) }
+    }
+
+    /** PC-Dateien im selben Ordner umbenennen ([items]: id + neuer Name ohne Endung). Belegte Namen werden übersprungen. */
+    private fun renameFiles(items: JSONArray): Int {
+        var n = 0
+        for (i in 0 until items.length()) {
+            val o = items.optJSONObject(i) ?: continue
+            val t = PcLibrary.byId(o.optLong("id")) ?: continue
+            val f = PcLibrary.fileOf(t) ?: continue
+            val name = safe(o.optString("name")).takeIf { it.isNotBlank() } ?: continue
+            val target = File(f.parentFile, if (f.extension.isEmpty()) name else "$name.${f.extension}")
+            if (target.exists() || target == f) continue
+            if (f.renameTo(target)) {
+                n++
+                val root = PcLibrary.dir ?: continue
+                PcSoundPrints.remap(t.rel, target.relativeTo(root).path.replace(File.separatorChar, '/'))
+            }
+        }
+        if (n > 0) scope.launch { PcLibrary.rescan() }
+        return n
     }
 
     /** Fortschritt auf dem Handy mitlesen (kommt im Stand mit). */

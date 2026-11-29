@@ -137,6 +137,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Voice.onPlay = { r -> viewModelScope.launch { playVoice(r) } }
         // Genres: Tags lesen und fehlende nach Interpret erkennen – kurz nach dem Start, im Hintergrund
         viewModelScope.launch { kotlinx.coroutines.delay(12_000); Genres.detect(app) }
+        // Klang-IDs für die sichere Erkennung beim Abgleich und im Jam (einmalig, danach nur neue Lieder)
+        SoundPrints.start(app, delayMs = 30_000)
         Jam.onRemoteState = { s -> if (s != null) syncFromJam(s) else syncFromPlayer() }
         val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
         val f = MediaController.Builder(app, token).buildAsync()

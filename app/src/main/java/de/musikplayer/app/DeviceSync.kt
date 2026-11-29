@@ -29,8 +29,20 @@ object DeviceSync {
         fun toJson(): JSONObject = JSONObject().put("total", total).put("done", done).put("failed", failed).put("current", current).put("finished", finished)
     }
 
-    /** Prüfergebnis: was aufs Handy kommt und was auf den PC. */
-    data class Plan(val device: PairedDevice, val base: String, val toPhone: List<RemoteTrack>, val toPcIds: List<Long>, val toPcTitles: List<String>)
+    /**
+     * Prüfergebnis (siehe [SyncMatch]): neu fürs Handy, neu für den PC, schon auf beiden (nach Stufe), „vielleicht schon da“
+     * (nachfragen) und „bessere Angaben auf der anderen Seite“. [pcTracks]/[phoneTracks] zum Ausführen.
+     */
+    data class Plan(
+        val device: PairedDevice, val base: String, val result: SyncMatch.Result,
+        val pcTracks: Map<Long, RemoteTrack>, val phoneTracks: Map<Long, Track>
+    )
+
+    /** Was beim Ausführen gewählt ist. [maybe]/[better] = Positionen in den Listen des Ergebnisses. */
+    data class Choice(val toPhone: Boolean, val toPc: Boolean, val maybe: Set<Int>, val better: Set<Int>)
+
+    /** Zuletzt vom PC angefragter Plan (der PC zeigt ihn an und schickt dann seine Wahl). */
+    @Volatile private var remotePlan: Plan? = null
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -77,6 +89,75 @@ object DeviceSync {
         return list.filter { m.find(it.asProbe()) == null }
     }
 
+    // ---------- Vergleichen ----------
+
+    /** Die Lieder des Handys mit Klang-ID und früheren Namen (auch gesperrte – die sollen nicht neu kommen). */
+    private fun phoneSides(ctx: Context): Pair<List<SyncMatch.Side>, Map<Long, Track>> {
+        Library.ensureLoaded(ctx)
+        SoundPrints.load(ctx)
+        val all = Library.allTracks.toList()
+        val sides = all.map { t ->
+            val e = SoundPrints.of(t)
+            SyncMatch.Side(
+                t.id, t.title, if (t.artist == UNKNOWN_ARTIST) "" else t.artist, t.albumName, Genres.of(t).joinToString(" · "),
+                t.durationMs, t.fileName, t.size, Store.oldNames[t.path].orEmpty(), e?.key, e?.fp
+            )
+        }
+        return sides to all.associateBy { it.id }
+    }
+
+    /** Liste und Klang-IDs des PCs holen. */
+    private fun pcSides(base: String, dev: PairedDevice): Triple<List<SyncMatch.Side>, Map<Long, RemoteTrack>, Boolean> {
+        val pc = JSONObject(http("$base/pc/library", dev, timeout = 15000))
+        if (pc.optString("dir").isBlank()) throw RuntimeException("Am PC ist noch kein Musikordner gewählt (PC-App → Abgleich)")
+        val tracks = parseTracks(pc.optJSONArray("tracks"))
+        val prints = HashMap<Long, Pair<String?, IntArray>>()
+        var havePrints = false
+        try {
+            val c = URL("$base/pc/fp").openConnection() as HttpURLConnection
+            c.connectTimeout = 8000; c.readTimeout = 60000
+            c.setRequestProperty("X-Dev", Store.deviceId); c.setRequestProperty("X-Key", dev.key)
+            try {
+                if (c.responseCode == 200) java.io.DataInputStream(c.inputStream.buffered(1 shl 16)).use { inp ->
+                    if (inp.readInt() == SoundId.VERSION) {
+                        havePrints = true
+                        repeat(inp.readInt()) {
+                            val id = inp.readLong(); val key = inp.readUTF().ifEmpty { null }
+                            val fp = IntArray(inp.readInt()) { inp.readInt() }
+                            prints[id] = key to fp
+                        }
+                    }
+                }
+            } finally { c.disconnect() }
+        } catch (e: Exception) { }
+        val sides = tracks.map { r ->
+            val pr = prints[r.id]
+            SyncMatch.Side(
+                r.id, r.title, if (r.artist == UNKNOWN_ARTIST) "" else r.artist, r.albumName, "",
+                r.durationMs, r.fileName, r.size, emptyList(), pr?.first, pr?.second
+            )
+        }
+        return Triple(sides, tracks.associateBy { it.id }, havePrints)
+    }
+
+    /** Plan erstellen (läuft im Hintergrund-Thread). */
+    fun buildPlan(ctx: Context, dev: PairedDevice, base: String): Plan {
+        val app = ctx.applicationContext
+        val (phone, phoneById) = phoneSides(app)
+        val (pc, pcById, pcPrints) = pcSides(base, dev)
+        val phoneReady = phone.count { (it.fp?.size ?: 0) > 0 }
+        val pcReady = pc.count { (it.fp?.size ?: 0) > 0 }
+        val note = if (phoneReady < phone.size || pcReady < pc.size)
+            "Klang-IDs: Handy $phoneReady/${phone.size}, PC " + (if (pcPrints) "$pcReady/${pc.size}" else "– (PC-App aktualisieren)") +
+                ". Ohne Klang-ID wird nach Name und Länge verglichen."
+        else null
+        var r = SyncMatch.compare(phone, pc, note)
+        // Gesperrte Lieder nie auf den PC schicken
+        r = r.copy(toPc = r.toPc.filter { s -> phoneById[s.id]?.let { !Store.isBlocked(it) } ?: false })
+        SoundPrints.start(app)
+        return Plan(dev, base, r, pcById, phoneById)
+    }
+
     // ---------- Vom Handy aus starten ----------
 
     /** Prüfen, was wo fehlt. Der PC muss dafür offen sein (er meldet sich dann regelmäßig, so kennt das Handy seine Adresse). */
@@ -87,17 +168,7 @@ object DeviceSync {
         checking = true; error = null; plan = null
         scope.launch {
             val res = withContext(Dispatchers.IO) {
-                try {
-                    val pc = JSONObject(http("$base/pc/library", dev, timeout = 15000))
-                    if (pc.optString("dir").isBlank()) throw RuntimeException("Am PC ist noch kein Musikordner gewählt (PC-App → Abgleich)")
-                    val toPhone = missingHere(app, parseTracks(pc.optJSONArray("tracks")))
-                    val mine = Jam.libraryForShare().tracks
-                    val body = JSONObject().put("tracks", JSONArray().also { a -> mine.forEach { a.put(it.toJson()) } })
-                    val miss = JSONObject(http("$base/pc/sync/check", dev, body.toString(), 30000)).optJSONArray("missing") ?: JSONArray()
-                    val ids = (0 until miss.length()).map { miss.optLong(it) }
-                    val byId = mine.associateBy { it.id }
-                    Plan(dev, base, toPhone, ids, ids.mapNotNull { byId[it]?.title }) to null
-                } catch (e: Exception) { null to (e.message ?: "Fehler beim Prüfen") }
+                try { buildPlan(app, dev, base) to null } catch (e: Exception) { null to (e.message ?: "Fehler beim Prüfen") }
             }
             checking = false
             plan = res.first
@@ -107,20 +178,53 @@ object DeviceSync {
 
     fun clearPlan() { plan = null }
 
-    /** Abgleich ausführen: Handy holt [toPhone], PC holt [toPc]. */
-    fun run(ctx: Context, p: Plan, toPhone: Boolean, toPc: Boolean) {
+    /** Abgleich ausführen. */
+    fun run(ctx: Context, p: Plan, c: Choice) {
         plan = null; error = null
         val app = ctx.applicationContext
-        if (toPhone && p.toPhone.isNotEmpty()) scope.launch {
-            pull(app, p.base, p.device, p.toPhone)
+        val r = p.result
+        val pickedMaybe = r.maybe.filterIndexed { i, _ -> i in c.maybe }
+        val pullIds = (if (c.toPhone) r.toPhone.map { it.id } else emptyList()) + pickedMaybe.filter { it.toPhone }.map { it.src.id }
+        val pcIds = (if (c.toPc) r.toPc.map { it.id } else emptyList()) + pickedMaybe.filter { !it.toPhone }.map { it.src.id }
+        val picked = r.better.filterIndexed { i, _ -> i in c.better }
+        scope.launch {
+            val n = withContext(Dispatchers.IO) { applyBetter(app, p, picked.filter { it.onPhone }) }
+            val ren = picked.filter { !it.onPhone }
+            if (ren.isNotEmpty()) withContext(Dispatchers.IO) {
+                try {
+                    val items = JSONArray(ren.map { JSONObject().put("id", it.pc.id).put("name", it.phone.title) })
+                    http("${p.base}/pc/sync/rename", p.device, JSONObject().put("items", items).toString())
+                } catch (e: Exception) { error = "PC-Dateien umbenennen: " + (e.message ?: "Fehler") }
+            }
+            if (n > 0) Devices.onMessage?.invoke("Bessere Angaben bei $n Liedern übernommen")
         }
-        if (toPc && p.toPcIds.isNotEmpty()) scope.launch {
+        if (pullIds.isNotEmpty()) scope.launch { pull(app, p.base, p.device, pullIds.mapNotNull { p.pcTracks[it] }) }
+        if (pcIds.isNotEmpty()) scope.launch {
             val ok = withContext(Dispatchers.IO) {
-                try { http("${p.base}/pc/sync/pull", p.device, JSONObject().put("ids", JSONArray(p.toPcIds)).toString()); true }
+                try { http("${p.base}/pc/sync/pull", p.device, JSONObject().put("ids", JSONArray(pcIds)).toString()); true }
                 catch (e: Exception) { error = e.message; false }
             }
             if (ok) watchPc(p.base, p.device)
         }
+    }
+
+    /** Bessere Angaben vom PC auf dem Handy übernehmen: Interpret, Album, Titel (= Dateiname; „Name schon vergeben“ bleibt). */
+    private fun applyBetter(ctx: Context, p: Plan, list: List<SyncMatch.Better>): Int {
+        var n = 0
+        val renames = ArrayList<Pair<Track, String>>()
+        for (b in list) {
+            val t = p.phoneTracks[b.phone.id] ?: continue
+            var changed = false
+            if (b.pc.artist.isNotBlank() && b.pc.artist != t.artist) { Store.setTrackArtist(ctx, t.path, b.pc.artist); changed = true }
+            if (b.pc.album.isNotBlank() && t.albumName.isBlank()) { Store.setAlbum(ctx, listOf(t.path), b.pc.album); changed = true }
+            val want = Names.fileBaseName(b.pc.title)
+            if (want.isNotBlank() && want != t.fileName.substringBeforeLast('.') && !Library.nameTaken(t, want)) { renames += t to want; changed = true }
+            if (changed) n++
+        }
+        if (renames.isNotEmpty()) Library.renameFiles(ctx, renames)
+        Library.load(ctx)
+        Jam.onLibraryChanged?.invoke()
+        return n
     }
 
     private suspend fun watchPc(base: String, dev: PairedDevice) {
@@ -135,6 +239,28 @@ object DeviceSync {
     }
 
     // ---------- Vom PC aus gestartet (über Devices: /c/sync/…) ----------
+
+    /** Der PC fragt nach dem vollständigen Plan (vier Stufen); er zeigt ihn an und schickt dann seine Wahl ([runFromPc]). */
+    fun planForPc(ctx: Context, dev: PairedDevice, base: String): JSONObject {
+        val p = buildPlan(ctx, dev, base)
+        remotePlan = p
+        return p.result.toJson()
+    }
+
+    /** Wahl vom PC: [toPhone] = PC-Lieder, die das Handy holen soll; [better] = Handy-Ids, bei denen PC-Angaben übernommen werden. */
+    fun runFromPc(ctx: Context, toPhone: List<Long>, better: List<Long>) {
+        val p = remotePlan ?: return
+        val app = ctx.applicationContext
+        scope.launch {
+            val pick = p.result.better.filter { it.onPhone && it.phone.id in better.toHashSet() }
+            if (pick.isNotEmpty()) {
+                val n = withContext(Dispatchers.IO) { applyBetter(app, p, pick) }
+                if (n > 0) Devices.onMessage?.invoke("Bessere Angaben bei $n Liedern übernommen")
+            }
+            val list = toPhone.mapNotNull { p.pcTracks[it] }
+            if (list.isNotEmpty()) pull(app, p.base, p.device, list)
+        }
+    }
 
     /** Der PC fragt: welche dieser Lieder fehlen dir? */
     fun checkFromPc(ctx: Context, body: JSONObject): JSONObject {
