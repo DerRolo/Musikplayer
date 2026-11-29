@@ -61,7 +61,10 @@ class PlaybackService : MediaLibraryService() {
             }
         })
         player.addListener(object : Player.Listener {
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = Normalize.onTrack(player, mediaItem, player.audioSessionId)
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                Normalize.onTrack(player, mediaItem, player.audioSessionId)
+                Spectrum.onTrackChanged()
+            }
             override fun onAudioSessionIdChanged(audioSessionId: Int) = Normalize.onTrack(player, player.currentMediaItem, audioSessionId)
         })
         Spectrum.sessionIdProvider = { player.audioSessionId }

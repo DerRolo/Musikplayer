@@ -28,15 +28,21 @@ object Spectrum {
     val bands: StateFlow<FloatArray> = _bands
 
     private var visualizer: Visualizer? = null
+    /** Audio-Sitzung, an der die Analyse gerade hängt. */
+    private var session = 0
+    /** Wann zuletzt Musik (nicht nur Stille) ankam – bleibt das aus, wird die Analyse neu angehängt. */
+    @Volatile var lastDataAt = 0L
+        private set
+    private var lastRestart = 0L
 
     /** Startet die Analyse. Gibt false zurück, wenn das Gerät sie nicht liefert (dann zeigt die App eine Animation). */
     @Synchronized
     fun start(): Boolean {
         stop()
-        val session = sessionIdProvider?.invoke() ?: return false
-        if (session == 0) return false
+        val sid = sessionIdProvider?.invoke() ?: return false
+        if (sid == 0) return false
         return try {
-            val v = Visualizer(session)
+            val v = Visualizer(sid)
             v.enabled = false
             v.captureSize = Visualizer.getCaptureSizeRange()[1].coerceAtMost(1024)
             v.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
@@ -47,6 +53,8 @@ object Spectrum {
             }, Visualizer.getMaxCaptureRate(), false, true)
             v.enabled = true
             visualizer = v
+            session = sid
+            lastDataAt = System.currentTimeMillis() // Schonfrist bis zu den ersten Daten
             true
         } catch (e: Exception) {
             false
@@ -56,11 +64,32 @@ object Spectrum {
     /** Nutzer zählen: großer Player und Mini-Player können die Analyse gleichzeitig wollen. */
     private var users = 0
 
-    /** Analyse für einen Nutzer anfordern; läuft sie schon, wird sie mitbenutzt. */
+    /** Analyse für einen Nutzer anfordern; läuft sie schon (an der aktuellen Audio-Sitzung), wird sie mitbenutzt. */
     @Synchronized
     fun acquire(): Boolean {
-        users++
-        return visualizer != null || start()
+        val ok = (visualizer != null && session == (sessionIdProvider?.invoke() ?: 0)) || start()
+        if (ok) users++
+        return ok
+    }
+
+    /**
+     * Kommt seit einer Weile nichts an (Audio-Sitzung gewechselt, Wiedergabe neu aufgebaut – manche Geräte liefern dann
+     * nur noch Nullen), die Analyse neu anhängen. Höchstens alle 2 s. Wird von der Anzeige bei laufender Musik aufgerufen.
+     */
+    @Synchronized
+    fun keepAlive() {
+        if (users == 0) return
+        val now = System.currentTimeMillis()
+        val stale = now - lastDataAt > 1500 || session != (sessionIdProvider?.invoke() ?: session)
+        if (!stale || now - lastRestart < 2000) return
+        lastRestart = now
+        start()
+    }
+
+    /** Neues Lied: Analyse frisch anhängen (manche Geräte verlieren sie beim Neuaufbau der Wiedergabe). */
+    @Synchronized
+    fun onTrackChanged() {
+        if (users > 0 && visualizer != null) start()
     }
 
     /** Nutzer fertig; der letzte beendet die Analyse. */
@@ -108,6 +137,7 @@ object Spectrum {
             // Glättung passiert in der Anzeige (jedes Bild), hier nur die Rohwerte
             out[i] = level
         }
+        if (out.any { it > 0.02f }) lastDataAt = System.currentTimeMillis()
         _bands.value = out
     }
 }

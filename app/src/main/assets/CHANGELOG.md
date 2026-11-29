@@ -10,6 +10,7 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 + Versionsprüfung Handy ↔ PC: bei unterschiedlichen Versionen sperrt der PC Wiedergabe und Abgleich
 + Wer älter ist, bekommt „aktualisieren“ angeboten (am PC direkt, am Handy unter Meine Geräte)
 + „Trotzdem nutzen“ mit Warnung – gilt nur für genau diese beiden Versionen
+! Equalizer folgt wieder der Musik (Analyse wird bei Liedwechsel bzw. ausbleibenden Daten neu angehängt)
 
 ## Update 32 · 29.11.2026
 + Klang-Erkennung: jedes Lied bekommt eine Klang-ID (Ton-Schlüssel + Klang-Fingerabdruck), offline auf Handy und PC

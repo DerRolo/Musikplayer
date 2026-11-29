@@ -657,6 +657,8 @@ internal fun EqBars(playing: Boolean, live: Boolean, fraction: Float, modifier: 
                 }
                 nextFake = now + 110_000_000L
             }
+            // Echte Analyse hängt? (z. B. nach Liedwechsel) – neu anhängen, damit die Welle der Musik folgt
+            if (playing && liveOk && frame % 30 == 0L) Spectrum.keepAlive()
             val real = Spectrum.bands.value
             val up = 1f - exp(-dt / 0.045f)
             val down = 1f - exp(-dt / 0.22f)
