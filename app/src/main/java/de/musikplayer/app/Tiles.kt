@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -91,7 +92,9 @@ data class GroupActions(
     val onGenres: (() -> Unit)? = null,
     /** Schon gesperrt? Dann steht „Entsperren“ statt „Sperren“ im Menü. */
     val blocked: Boolean = false,
-    val onUnblock: (() -> Unit)? = null
+    val onUnblock: (() -> Unit)? = null,
+    /** Album aufheben: Lieder zurück zum Interpreten. */
+    val onDissolve: (() -> Unit)? = null
 )
 
 /** Menü für Interpret, Album oder Playlist – gleicher Aufbau wie das Lied-Menü: Schnellreihe oben, darunter Gruppen. */
@@ -109,7 +112,7 @@ fun GroupMenu(expanded: Boolean, onDismiss: () -> Unit, a: GroupActions) {
             HorizontalDivider()
             a.onAddToPlaylist?.let { add -> MenuItem("Zu Playlist hinzufügen", Icons.Filled.PlaylistAdd) { onDismiss(); add() } }
             a.onStar?.let { st -> MenuItem(if (a.starred) "Aus Favoriten-Interpreten" else "Zu Favoriten-Interpreten", if (a.starred) Icons.Filled.Star else Icons.Filled.StarBorder, warn = true) { onDismiss(); st() } }
-            if (a.onEdit != null || a.onGenres != null || a.onJamHide != null) DropdownMenuItem(
+            if (a.onEdit != null || a.onGenres != null || a.onJamHide != null || a.onDissolve != null) DropdownMenuItem(
                 text = { Text("Bearbeiten", color = ORANGE) },
                 leadingIcon = { Icon(Icons.Filled.Edit, null, tint = ORANGE) },
                 trailingIcon = { Icon(Icons.Filled.ChevronRight, null) },
@@ -123,6 +126,7 @@ fun GroupMenu(expanded: Boolean, onDismiss: () -> Unit, a: GroupActions) {
             DropdownMenuItem(text = { Text("Bearbeiten", style = MaterialTheme.typography.titleSmall) }, leadingIcon = { Icon(Icons.Filled.ChevronLeft, "Zurück") }, onClick = { more = false })
             HorizontalDivider()
             a.onEdit?.let { e -> MenuItem("Album bearbeiten …", Icons.Filled.Edit, warn = true) { onDismiss(); e() } }
+            a.onDissolve?.let { d -> MenuItem("Album aufheben", Icons.Filled.FolderOff, warn = true) { onDismiss(); d() } }
             a.onGenres?.let { g -> MenuItem("Genres …", Icons.Filled.Category) { onDismiss(); g() } }
             a.onJamHide?.let { h ->
                 MenuItem(if (a.jamHidden) "Im Jam wieder teilen" else "Nicht im Jam teilen", if (a.jamHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff) { onDismiss(); h() }

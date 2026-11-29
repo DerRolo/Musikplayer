@@ -143,7 +143,8 @@ fun groupActions(vm: MusicViewModel, list: List<Track>, context: String, actions
         // Gesperrt? Interpret: über die Interpreten-Sperre; sonst: alle Lieder der Gruppe gesperrt
         blocked = if (artist != null) artist in Store.blockedArtists || artist in Store.softBlockedArtists
             else list.isNotEmpty() && list.all { vm.isBlocked(it) },
-        onUnblock = if (artist != null) ({ vm.unblockArtist(artist) }) else ({ vm.unblockTracks(list.map { it.path }) })
+        onUnblock = if (artist != null) ({ vm.unblockArtist(artist) }) else ({ vm.unblockTracks(list.map { it.path }) }),
+        onDissolve = if (album != null) ({ vm.dissolveAlbum(list) }) else null
     )
 }
 

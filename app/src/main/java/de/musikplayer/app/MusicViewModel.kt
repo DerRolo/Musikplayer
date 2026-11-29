@@ -1167,6 +1167,24 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Album aufheben: Lieder zurück in den Interpreten-Ordner, kein Album mehr (mit Rückgängig). */
+    fun dissolveAlbum(list: List<Track>) { if (editLocked()) return
+        if (list.isEmpty()) return
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { Library.dissolveAlbum(app, list) }
+            val paths = list.map { r.map[it.path] ?: it.path }
+            withContext(Dispatchers.IO) { Library.load(app) }
+            refreshFromLibrary()
+            message = "Album aufgehoben" + (if (r.moved > 0) ", ${r.moved} verschoben" else "") + (if (r.failed > 0) ", ${r.failed}× Name schon vergeben" else "")
+            undo = {
+                viewModelScope.launch {
+                    withContext(Dispatchers.IO) { Library.undoDissolve(app, r.map, paths); Library.load(app) }
+                    refreshFromLibrary()
+                }
+            }
+        }
+    }
+
     /** Albumname für die Lieder ändern (nur in der App, Dateien bleiben unberührt). */
     fun renameAlbum(list: List<Track>, name: String) { if (editLocked()) return;
         if (list.isEmpty() || name.isBlank()) return

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
@@ -312,17 +313,38 @@ private fun SyncStatus() {
     DeviceSync.plan?.let { p -> SyncPlanDialog(p) }
 }
 
-/** Vorschau des Abgleichs: neu je Richtung, schon auf beiden (nach Stufe), „vielleicht schon da“, bessere Angaben. */
+/**
+ * Vorschau des Abgleichs – übersichtlich in Reitern: Aufs Handy · Auf den PC · Vielleicht · Bessere Angaben.
+ * Je Reiter Filter, „Alle“/„Keine“, Häkchen je Lied, Länge und „ausblenden“ (nicht mehr vorschlagen).
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun SyncPlanDialog(p: DeviceSync.Plan) {
     val ctx = LocalContext.current.applicationContext
     val r = p.result
-    var toPhone by remember(p) { mutableStateOf(r.toPhone.isNotEmpty()) }
-    var toPc by remember(p) { mutableStateOf(r.toPc.isNotEmpty()) }
-    // „Vielleicht“: nicht angehakt (lieber nachfragen); bessere Angaben: angehakt (Vorschlag)
-    val maybe = remember(p) { androidx.compose.runtime.mutableStateListOf<Int>() }
-    val better = remember(p) { androidx.compose.runtime.mutableStateListOf<Int>().also { l -> l.addAll(r.better.indices) } }
-    val nothing = r.toPhone.isEmpty() && r.toPc.isEmpty() && r.maybe.isEmpty() && r.better.isEmpty()
+    // Auswahl je Reiter (Positionen): neu = alle, Vielleicht = keine, bessere Angaben = alle
+    val selPhone = remember(p) { androidx.compose.runtime.mutableStateListOf<Int>().also { it.addAll(r.toPhone.indices) } }
+    val selPc = remember(p) { androidx.compose.runtime.mutableStateListOf<Int>().also { it.addAll(r.toPc.indices) } }
+    val selMaybe = remember(p) { androidx.compose.runtime.mutableStateListOf<Int>() }
+    val selBetter = remember(p) { androidx.compose.runtime.mutableStateListOf<Int>().also { it.addAll(r.better.indices) } }
+    val hidden = remember(p) { androidx.compose.runtime.mutableStateListOf<String>() }
+    val tabs = listOf("Aufs Handy" to r.toPhone.size, "Auf den PC" to r.toPc.size, "Vielleicht" to r.maybe.size, "Bessere Angaben" to r.better.size)
+    var tab by remember(p) { mutableStateOf(tabs.indexOfFirst { it.second > 0 }.coerceAtLeast(0)) }
+    var filter by remember(p) { mutableStateOf("") }
+    val nothing = tabs.all { it.second == 0 }
+
+    // Zeilen des aktuellen Reiters: (Position, oben, unten oder null, Grund, Ausblende-Schlüssel)
+    data class Row5(val i: Int, val top: SyncMatch.Side, val bottom: SyncMatch.Side?, val why: String, val key: String, val toPhone: Boolean)
+    val rows: List<Row5> = when (tab) {
+        0 -> r.toPhone.mapIndexed { i, s -> Row5(i, s, null, "", s.ignoreKey("pc"), true) }
+        1 -> r.toPc.mapIndexed { i, s -> Row5(i, s, null, "", s.ignoreKey("ph"), false) }
+        2 -> r.maybe.mapIndexed { i, m -> Row5(i, m.src, m.other, m.why + if (m.srcBetter) " · ★ bessere Angaben" else "", m.ignoreKey, m.toPhone) }
+        else -> r.better.mapIndexed { i, b -> Row5(i, if (b.onPhone) b.pc else b.phone, if (b.onPhone) b.phone else b.pc, if (b.onPhone) "PC-Angaben aufs Handy" else "PC-Datei wie am Handy benennen", b.ignoreKey, b.onPhone) }
+    }
+    val sel = when (tab) { 0 -> selPhone; 1 -> selPc; 2 -> selMaybe; else -> selBetter }
+    val q = Names.fold(filter.trim())
+    val shown = rows.filter { it.key !in hidden && (q.isEmpty() || q in Names.fold(it.top.title + " " + it.top.artist + " " + (it.bottom?.title ?: ""))) }
+
     AlertDialog(
         onDismissRequest = { DeviceSync.clearPlan() },
         title = {
@@ -332,46 +354,91 @@ private fun SyncPlanDialog(p: DeviceSync.Plan) {
             }
         },
         text = {
-            LazyColumn(Modifier.heightIn(max = 460.dp)) {
-                r.note?.let { n -> item { Text(n, style = MaterialTheme.typography.labelSmall, color = ORANGE, modifier = Modifier.padding(bottom = 6.dp)) } }
-                item { SameLine(r.same) }
-                if (nothing) item { Text("Alles gleich – nichts zu kopieren.", Modifier.padding(top = 8.dp)) }
-                item { SyncChoice("Vom PC aufs Handy", r.toPhone.size, toPhone) { toPhone = it } }
-                item { SyncChoice("Vom Handy auf den PC", r.toPc.size, toPc) { toPc = it } }
-                if (r.maybe.isNotEmpty()) {
-                    item { SyncHeader(Icons.Filled.HelpOutline, "Vielleicht schon da (${r.maybe.size})", "Ähnlich, aber nicht sicher gleich. Angehakt = trotzdem kopieren. ★ = bessere Angaben.") }
-                    items(r.maybe.size) { i ->
-                        val m = r.maybe[i]
-                        PairRow(
-                            checked = i in maybe, onChecked = { if (it) maybe += i else maybe -= i },
-                            toPhone = m.toPhone, top = m.src, bottom = m.other, topStar = m.srcBetter, bottomStar = !m.srcBetter && m.src.score != m.other.score,
-                            why = m.why
-                        )
+            Column {
+                r.note?.let { n -> Text(n, style = MaterialTheme.typography.labelSmall, color = ORANGE, modifier = Modifier.padding(bottom = 4.dp)) }
+                SameLine(r.same)
+                if (r.ignored > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${r.ignored} ausgeblendet", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { Store.clearSyncIgnore(ctx); DeviceSync.check(ctx, p.device) }) { Text("wieder zeigen") }
+                }
+                if (nothing) { Text("Alles gleich – nichts zu kopieren.", Modifier.padding(top = 8.dp)); return@Column }
+                // Reiter
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    tabs.forEachIndexed { i, (label, n) ->
+                        androidx.compose.material3.FilterChip(selected = tab == i, onClick = { tab = i; filter = "" }, label = { Text("$label $n") }, enabled = n > 0)
                     }
                 }
-                if (r.better.isNotEmpty()) {
-                    item { SyncHeader(Icons.Filled.AutoAwesome, "Bessere Angaben (${r.better.size})", "Dasselbe Lied, aber eine Seite hat sauberere Angaben (Interpret, Titel ohne Zusätze, Album). Angehakt = übernehmen: aufs Handy (Interpret, Album, Dateiname) bzw. PC-Datei umbenennen.") }
-                    items(r.better.size) { i ->
-                        val b = r.better[i]
-                        PairRow(
-                            checked = i in better, onChecked = { if (it) better += i else better -= i },
-                            toPhone = b.onPhone, top = if (b.onPhone) b.pc else b.phone, bottom = if (b.onPhone) b.phone else b.pc,
-                            topStar = true, bottomStar = false, why = if (b.onPhone) "PC-Angaben aufs Handy" else "PC-Datei wie am Handy benennen"
-                        )
+                // Filter + Alle/Keine
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.OutlinedTextField(filter, { filter = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Filtern") })
+                    TextButton(onClick = { shown.forEach { if (it.i !in sel) sel += it.i } }) { Text("Alle") }
+                    TextButton(onClick = { sel.removeAll(shown.map { it.i }.toSet()) }) { Text("Keine") }
+                }
+                Text("${shown.count { it.i in sel }} von ${shown.size} gewählt", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    items(shown.size) { k ->
+                        val row = shown[k]
+                        val on = row.i in sel
+                        Row(Modifier.fillMaxWidth().clickable { if (on) sel -= row.i else sel += row.i }, verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(checked = on, onCheckedChange = { if (it) sel += row.i else sel -= row.i })
+                            Column(Modifier.weight(1f)) {
+                                Text(line(row.top), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                row.bottom?.let { b ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(if (row.toPhone) Icons.Filled.Smartphone else Icons.Filled.Computer, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(" " + line(b), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                if (row.why.isNotEmpty()) Text(row.why, style = MaterialTheme.typography.labelSmall, color = ORANGE)
+                            }
+                            Text(formatDuration(row.top.durationMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            // ausblenden = künftig nicht mehr vorschlagen
+                            IconButton(onClick = { hidden += row.key; sel -= row.i }) { Icon(Icons.Filled.VisibilityOff, "Nicht mehr vorschlagen", Modifier.size(18.dp)) }
+                        }
                     }
                 }
             }
         },
         confirmButton = {
             if (nothing) TextButton(onClick = { DeviceSync.clearPlan() }) { Text("OK") }
-            else TextButton(
-                onClick = { DeviceSync.run(ctx, p, DeviceSync.Choice(toPhone, toPc, maybe.toSet(), better.toSet())) },
-                enabled = toPhone || toPc || maybe.isNotEmpty() || better.isNotEmpty()
-            ) { Text("Ausführen") }
+            else TextButton(onClick = {
+                DeviceSync.run(ctx, p, DeviceSync.Choice(selPhone.toSet(), selPc.toSet(), selMaybe.toSet(), selBetter.toSet(), hidden.toSet()))
+            }, enabled = selPhone.isNotEmpty() || selPc.isNotEmpty() || selMaybe.isNotEmpty() || selBetter.isNotEmpty() || hidden.isNotEmpty()) {
+                Text("Ausführen")
+            }
         },
         dismissButton = { if (!nothing) TextButton(onClick = { DeviceSync.clearPlan() }) { Text("Abbrechen") } }
     )
 }
+
+/** Erklärung der vier Stufen (hinter ⓘ). */
+internal const val SYNC_INFO =
+    "Gelöscht und überschrieben wird nie. Deine Namen und Sortierung am Handy bleiben.\n\n" +
+        "Ob ein Lied schon da ist, prüft die App in vier Stufen:\n" +
+        "1. Gleiche Datei – dieselben Musikdaten, auch wenn umbenannt oder neu getaggt.\n" +
+        "2. Früherer Name – das Handy merkt sich alte Dateinamen beim Umbenennen.\n" +
+        "3. Gleicher Klang – der Klang-Fingerabdruck erkennt dasselbe Lied auch in anderer Qualität, anderem Format oder anderer Lautstärke.\n" +
+        "4. Name und Länge – wie die Duplikat-Suche.\n\n" +
+        "Reiter: Aufs Handy / Auf den PC = neue Lieder (angehakt). Vielleicht = ähnlich, aber nicht sicher gleich (nicht angehakt, angehakt = trotzdem kopieren). " +
+        "Bessere Angaben = dasselbe Lied, eine Seite ist sauberer benannt (angehakt = übernehmen).\n\n" +
+        "Auge = nicht mehr vorschlagen (auch bei späteren Abgleichen). „wieder zeigen“ holt sie zurück."
+
+@Composable
+private fun SameLine(same: Map<String, Int>) {
+    val total = same.values.sum()
+    Column(Modifier.padding(bottom = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.CheckCircle, null, Modifier.size(18.dp), tint = Color(0xFF66BB6A))
+            Text("  Schon auf beiden: $total", style = MaterialTheme.typography.titleSmall)
+        }
+        if (same.isNotEmpty()) Text(
+            same.entries.joinToString(" · ") { "${it.key} ${it.value}" },
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp)
+        )
+    }
+}
+
+private fun line(s: SyncMatch.Side) = if (s.artist.isBlank()) s.title else "${s.title} · ${s.artist}"
 
 /**
  * Handy und PC haben unterschiedliche Versionen: Hinweis mit „aktualisieren“ (wer älter ist) und „Trotzdem nutzen“
@@ -455,64 +522,6 @@ private fun SoundIdStatus() {
     }
 }
 
-/** Erklärung der vier Stufen (hinter ⓘ). */
-internal const val SYNC_INFO =
-    "Gelöscht und überschrieben wird nie. Deine Namen und Sortierung am Handy bleiben.\n\n" +
-        "Ob ein Lied schon da ist, prüft die App in vier Stufen:\n" +
-        "1. Gleiche Datei – dieselben Musikdaten, auch wenn umbenannt oder neu getaggt.\n" +
-        "2. Früherer Name – das Handy merkt sich alte Dateinamen beim Umbenennen.\n" +
-        "3. Gleicher Klang – der Klang-Fingerabdruck erkennt dasselbe Lied auch in anderer Qualität, anderem Format oder anderer Lautstärke.\n" +
-        "4. Name und Länge – wie die Duplikat-Suche.\n\n" +
-        "Nur bei „Vielleicht schon da“ entscheidest du (nicht angehakt). Hat eine Seite deutlich bessere Angaben, wird vorgeschlagen, sie zu übernehmen.\n\n" +
-        "Neue Lieder vom PC kommen nach Music/<Interpret>/<Album>, neue vom Handy in den Musikordner am PC."
-
-@Composable
-private fun SameLine(same: Map<String, Int>) {
-    val total = same.values.sum()
-    Column(Modifier.padding(bottom = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.CheckCircle, null, Modifier.size(18.dp), tint = Color(0xFF66BB6A))
-            Text("  Schon auf beiden: $total", style = MaterialTheme.typography.titleSmall)
-        }
-        if (same.isNotEmpty()) Text(
-            same.entries.joinToString(" · ") { "${it.key} ${it.value}" },
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp)
-        )
-    }
-}
-
-@Composable
-private fun SyncHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, info: String) {
-    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(18.dp), tint = ORANGE)
-        Text("  $title", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-        InfoButton(title, info)
-    }
-}
-
-/** Zwei Lieder untereinander (oben das, was kopiert bzw. übernommen würde), Richtung als Symbol, ★ = bessere Angaben. */
-@Composable
-private fun PairRow(
-    checked: Boolean, onChecked: (Boolean) -> Unit, toPhone: Boolean,
-    top: SyncMatch.Side, bottom: SyncMatch.Side, topStar: Boolean, bottomStar: Boolean, why: String
-) {
-    Row(Modifier.fillMaxWidth().clickable { onChecked(!checked) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = onChecked)
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (toPhone) Icons.Filled.Computer else Icons.Filled.Smartphone, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(" " + (if (topStar) "★ " else "") + line(top), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (toPhone) Icons.Filled.Smartphone else Icons.Filled.Computer, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(" " + (if (bottomStar) "★ " else "") + line(bottom), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Text(why, style = MaterialTheme.typography.labelSmall, color = ORANGE)
-        }
-    }
-}
-
-private fun line(s: SyncMatch.Side) = if (s.artist.isBlank()) s.title else "${s.title} · ${s.artist}"
 
 @Composable
 private fun SyncChoice(label: String, count: Int, checked: Boolean, onChecked: (Boolean) -> Unit) {

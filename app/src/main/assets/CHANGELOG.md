@@ -6,6 +6,13 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 35 · 29.11.2026
++ Album aufheben: Lieder zurück in den Ordner des Interpreten, kein Album mehr (mit Rückgängig)
+* Abgleich übersichtlich in Reitern: Aufs Handy · Auf den PC · Vielleicht · Bessere Angaben
++ Abgleich: Filter, „Alle“/„Keine“, Häkchen je Lied, Länge, Zähler „gewählt von“
++ Abgleich: Auge = nicht mehr vorschlagen (bleibt für spätere Abgleiche), „wieder zeigen“
++ PC: im Abgleich reinhören (▶), auch das Gegenstück zum Vergleichen
+
 ## Update 34 · 29.11.2026
 ! PC: „Lied wiederholen“ – Weiter und Zurück spielen dasselbe Lied von vorn (auch am Handy bei Zurück)
 + PC: Wiederholen-Knopf mit „Nur dieses Lied“ wie am Handy

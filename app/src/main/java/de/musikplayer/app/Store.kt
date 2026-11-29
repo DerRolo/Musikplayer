@@ -64,6 +64,8 @@ object Store {
     var trackGenres: Map<String, List<String>> = emptyMap()
     /** Frühere Dateinamen (ohne Endung) je Lied – damit der Abgleich umbenannte Lieder wiedererkennt. */
     var oldNames: Map<String, List<String>> = emptyMap()
+    /** Abgleich: Einträge, die nicht mehr vorgeschlagen werden sollen („ausblenden“). */
+    var syncIgnore: Set<String> = emptySet()
         private set
     /** Genres: Genre-Tag aus der Datei (Pfad → Rohtext, "" = keins). */
     var tagGenres: Map<String, String> = emptyMap()
@@ -243,6 +245,7 @@ object Store {
             pcVolume = o.optDouble("pcVolume", 0.8).toFloat().coerceIn(0f, 1f)
             jamAskDownload = o.optBoolean("jamAskDownload", false)
             autoGenres = o.optBoolean("autoGenres", true)
+            syncIgnore = o.optJSONArray("syncIgnore").strings().toHashSet()
             oldNames = o.optJSONObject("oldNames")?.let { j ->
                 j.keys().asSequence().associateWith { k -> j.optJSONArray(k)?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty() }
             } ?: emptyMap()
@@ -366,6 +369,7 @@ object Store {
         o.put("jamAskDownload", jamAskDownload)
         o.put("autoGenres", autoGenres)
         o.put("trackGenres", JSONObject().also { j -> trackGenres.forEach { (k, v) -> j.put(k, JSONArray(v)) } })
+        o.put("syncIgnore", JSONArray(syncIgnore.toList()))
         o.put("oldNames", JSONObject().also { j -> oldNames.forEach { (k, v) -> j.put(k, JSONArray(v)) } })
         o.put("tagGenres", JSONObject(tagGenres))
         o.put("artistGenres", JSONObject(artistGenres))
@@ -527,6 +531,15 @@ object Store {
         // alte Pfade (z. B. aus einer noch nicht aktualisierten Liste) auf den aktuellen Pfad umlenken
         val cur = paths.map { resolve(it) }
         trackCovers = if (file == null) trackCovers - cur.toSet() - paths.toSet() else trackCovers + cur.associateWith { file }
+        save(ctx)
+    }
+
+    fun addSyncIgnore(ctx: Context, keys: Collection<String>) { if (keys.isNotEmpty()) { syncIgnore = syncIgnore + keys; save(ctx) } }
+    fun clearSyncIgnore(ctx: Context) { syncIgnore = emptySet(); save(ctx) }
+
+    /** Kein Album (auch nicht aus dem Tag) – für „Album aufheben“. [on] = false nimmt das wieder zurück. */
+    fun setNoAlbum(ctx: Context, paths: List<String>, on: Boolean) {
+        trackAlbums = if (on) trackAlbums + paths.associateWith { "" } else trackAlbums - paths.filter { trackAlbums[it] == "" }.toSet()
         save(ctx)
     }
 

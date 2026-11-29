@@ -454,10 +454,13 @@ object Devices {
                 try { JamServer.Response.json(DeviceSync.planForPc(app, dev, base).toString()) }
                 catch (e: Exception) { JamServer.Response.json(JSONObject().put("error", e.message ?: "Fehler").toString()) }
             }
+            // Ausgeblendete Abgleich-Vorschläge wieder zeigen
+            p == "/c/sync/unignore" -> { main.post { Store.clearSyncIgnore(app) }; JamServer.Response.json("{\"ok\":true}") }
             p == "/c/sync/run" -> {
                 val o = try { JSONObject(r.bodyText()) } catch (e: Exception) { JSONObject() }
                 fun ids(k: String) = o.optJSONArray(k)?.let { a -> List(a.length()) { a.optLong(it) } }.orEmpty()
-                main.post { DeviceSync.runFromPc(app, ids("toPhone"), ids("better")) }
+                val ig = o.optJSONArray("ignore")?.let { x -> List(x.length()) { x.optString(it) } }.orEmpty()
+                main.post { DeviceSync.runFromPc(app, ids("toPhone"), ids("better"), ig) }
                 JamServer.Response.json("{\"ok\":true}")
             }
             p == "/c/sync/pull" -> {

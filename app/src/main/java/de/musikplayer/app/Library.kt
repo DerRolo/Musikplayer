@@ -381,6 +381,49 @@ object Library {
         return MoveResult(map.size, failed, map)
     }
 
+    /**
+     * Album aufheben: Lieder aus „…/Interpret/Album/“ eine Ebene hoch nach „…/Interpret/“ schieben (nur wenn sie in einem
+     * Unterordner des Interpreten-Ordners liegen) und das Album entfernen – auch das aus dem Tag. Belegte Namen bleiben,
+     * wo sie sind („Name schon vergeben“). Leere Album-Ordner werden gelöscht.
+     */
+    fun dissolveAlbum(ctx: Context, list: List<Track>): MoveResult {
+        val map = LinkedHashMap<String, String>()
+        var failed = 0
+        val dirs = HashSet<File>()
+        for (t in list) {
+            val src = File(t.path)
+            val albumDir = src.parentFile ?: continue
+            val artistDir = albumDir.parentFile ?: continue
+            // nur echte Album-Unterordner eines Interpreten-Ordners
+            val ar = Names.fold(t.artist).filter { it.isLetterOrDigit() }
+            val dn = Names.fold(artistDir.name).filter { it.isLetterOrDigit() }
+            if (ar.isEmpty() || dn != ar) continue
+            val target = File(artistDir, src.name)
+            if (target.exists()) { failed++; continue }
+            if (src.renameTo(target)) { map[t.path] = target.path; dirs += albumDir } else failed++
+        }
+        if (map.isNotEmpty()) Store.remapPaths(ctx, map)
+        // leere Album-Ordner wegräumen (nur wenn wirklich nichts mehr drin ist)
+        for (d in dirs) if (d.listFiles()?.isEmpty() == true) d.delete()
+        val paths = list.map { map[it.path] ?: it.path }
+        Store.setNoAlbum(ctx, paths, true)
+        rescan(ctx, map.keys.toList() + map.values.toList())
+        return MoveResult(map.size, failed, map)
+    }
+
+    /** „Album aufheben“ rückgängig: Dateien zurück in den Album-Ordner, Album wieder wie vorher. */
+    fun undoDissolve(ctx: Context, map: Map<String, String>, paths: List<String>) {
+        val back = LinkedHashMap<String, String>()
+        for ((from, to) in map) {
+            val cur = File(to); val dst = File(from)
+            dst.parentFile?.mkdirs()
+            if (!dst.exists() && cur.renameTo(dst)) back[to] = from
+        }
+        if (back.isNotEmpty()) Store.remapPaths(ctx, back)
+        Store.setNoAlbum(ctx, paths.map { back[it] ?: it }, false)
+        rescan(ctx, back.keys.toList() + back.values.toList())
+    }
+
     // ---------- Dateinamen übernehmen ----------
 
     /** Dateiname so, wie das Lied in der App heißt (bereinigter Titel + alte Endung). */

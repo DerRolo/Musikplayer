@@ -38,8 +38,11 @@ object DeviceSync {
         val pcTracks: Map<Long, RemoteTrack>, val phoneTracks: Map<Long, Track>
     )
 
-    /** Was beim Ausführen gewählt ist. [maybe]/[better] = Positionen in den Listen des Ergebnisses. */
-    data class Choice(val toPhone: Boolean, val toPc: Boolean, val maybe: Set<Int>, val better: Set<Int>)
+    /**
+     * Was beim Ausführen gewählt ist – je Liste die Positionen im Ergebnis. [ignore] = Schlüssel, die nicht mehr
+     * vorgeschlagen werden sollen.
+     */
+    data class Choice(val toPhone: Set<Int>, val toPc: Set<Int>, val maybe: Set<Int>, val better: Set<Int>, val ignore: Set<String> = emptySet())
 
     /** Zuletzt vom PC angefragter Plan (der PC zeigt ihn an und schickt dann seine Wahl). */
     @Volatile private var remotePlan: Plan? = null
@@ -153,7 +156,8 @@ object DeviceSync {
             "Klang-IDs: Handy $phoneReady/${phone.size}, PC " + (if (pcPrints) "$pcReady/${pc.size}" else "– (PC-App aktualisieren)") +
                 ". Ohne Klang-ID wird nach Name und Länge verglichen."
         else null
-        var r = SyncMatch.compare(phone, pc, note)
+        // „nicht mehr vorschlagen“ herausnehmen (Anzahl steht im Plan)
+        var r = SyncMatch.compare(phone, pc, note).without(Store.syncIgnore)
         // Gesperrte Lieder (auch nur aus der Mediathek gesperrte) nie auf den PC schicken
         r = r.copy(toPc = r.toPc.filter { s -> phoneById[s.id]?.let { !Store.isBlocked(it) && !Store.isSoftBlocked(it) } ?: false })
         SoundPrints.start(app)
@@ -187,8 +191,9 @@ object DeviceSync {
         val app = ctx.applicationContext
         val r = p.result
         val pickedMaybe = r.maybe.filterIndexed { i, _ -> i in c.maybe }
-        val pullIds = (if (c.toPhone) r.toPhone.map { it.id } else emptyList()) + pickedMaybe.filter { it.toPhone }.map { it.src.id }
-        val pcIds = (if (c.toPc) r.toPc.map { it.id } else emptyList()) + pickedMaybe.filter { !it.toPhone }.map { it.src.id }
+        Store.addSyncIgnore(app, c.ignore)
+        val pullIds = r.toPhone.filterIndexed { i, _ -> i in c.toPhone }.map { it.id } + pickedMaybe.filter { it.toPhone }.map { it.src.id }
+        val pcIds = r.toPc.filterIndexed { i, _ -> i in c.toPc }.map { it.id } + pickedMaybe.filter { !it.toPhone }.map { it.src.id }
         val picked = r.better.filterIndexed { i, _ -> i in c.better }
         scope.launch {
             val n = withContext(Dispatchers.IO) { applyBetter(app, p, picked.filter { it.onPhone }) }
@@ -251,7 +256,8 @@ object DeviceSync {
     }
 
     /** Wahl vom PC: [toPhone] = PC-Lieder, die das Handy holen soll; [better] = Handy-Ids, bei denen PC-Angaben übernommen werden. */
-    fun runFromPc(ctx: Context, toPhone: List<Long>, better: List<Long>) {
+    fun runFromPc(ctx: Context, toPhone: List<Long>, better: List<Long>, ignore: List<String> = emptyList()) {
+        Store.addSyncIgnore(ctx.applicationContext, ignore)
         val p = remotePlan ?: return
         val app = ctx.applicationContext
         scope.launch {

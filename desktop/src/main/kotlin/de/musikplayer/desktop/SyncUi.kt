@@ -15,6 +15,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -164,66 +170,7 @@ fun SyncPage() {
         SoundIdStatus()
 
         // ---------- Vorschau ----------
-        PcSync.plan?.let { plan ->
-            var toPhone by remember(plan) { mutableStateOf(plan.toPhone.isNotEmpty()) }
-            var toPc by remember(plan) { mutableStateOf(plan.toPc.isNotEmpty()) }
-            // „Vielleicht“: nicht angehakt; bessere Angaben: angehakt (Vorschlag)
-            val maybe = remember(plan) { androidx.compose.runtime.mutableStateListOf<Int>() }
-            val better = remember(plan) { androidx.compose.runtime.mutableStateListOf<Int>().also { it.addAll(plan.better.indices) } }
-            val nothing = plan.toPhone.isEmpty() && plan.toPc.isEmpty() && plan.maybe.isEmpty() && plan.better.isEmpty()
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    plan.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ORANGE) }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.CheckCircle, null, tint = androidx.compose.ui.graphics.Color(0xFF66BB6A))
-                        Text("  Schon auf beiden: ${plan.same.values.sum()}", style = MaterialTheme.typography.titleMedium)
-                        if (plan.same.isNotEmpty()) Text(
-                            "   " + plan.same.entries.joinToString(" · ") { "${it.key} ${it.value}" },
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (nothing) Text("Alles gleich – nichts zu kopieren.", style = MaterialTheme.typography.titleMedium)
-                    else {
-                        Direction(Icons.Filled.Computer, Icons.Filled.Smartphone, "Aufs Handy", plan.toPhone.size, toPhone, { toPhone = it },
-                            plan.toPhone.map { it.title to it.artist })
-                        HorizontalDivider()
-                        Direction(Icons.Filled.Smartphone, Icons.Filled.Computer, "Auf den PC", plan.toPc.size, toPc, { toPc = it },
-                            plan.toPc.map { it.title to it.artist })
-                        if (plan.maybe.isNotEmpty()) {
-                            HorizontalDivider()
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.HelpOutline, null, tint = ORANGE)
-                                Text("  Vielleicht schon da (${plan.maybe.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                InfoButton("Vielleicht schon da", "Ähnlich, aber nicht sicher gleich. Angehakt = trotzdem kopieren. ★ = bessere Angaben.")
-                            }
-                            for ((i, m) in plan.maybe.withIndex()) PairRow(
-                                i in maybe, { if (it) maybe += i else maybe -= i }, m.toPhone, m.src, m.other,
-                                m.srcBetter, !m.srcBetter, m.why
-                            )
-                        }
-                        if (plan.better.isNotEmpty()) {
-                            HorizontalDivider()
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.AutoAwesome, null, tint = ORANGE)
-                                Text("  Bessere Angaben (${plan.better.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                InfoButton("Bessere Angaben", "Dasselbe Lied, aber eine Seite hat sauberere Angaben (Interpret, Titel ohne Zusätze, Album). Angehakt = übernehmen: aufs Handy (Interpret, Album, Dateiname) bzw. die Datei hier am PC umbenennen.")
-                            }
-                            for ((i, b) in plan.better.withIndex()) PairRow(
-                                i in better, { if (it) better += i else better -= i }, b.onPhone,
-                                if (b.onPhone) b.pc else b.phone, if (b.onPhone) b.phone else b.pc, true, false,
-                                if (b.onPhone) "PC-Angaben aufs Handy" else "Datei am PC wie am Handy benennen"
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PrimaryButton("Ausführen", {
-                                PcSync.run(plan, toPhone, toPc, maybe.toSet(), better.toSet())
-                            }, enabled = toPhone || toPc || maybe.isNotEmpty() || better.isNotEmpty())
-                            TextButton(onClick = { PcSync.clearPlan() }) { Text("Abbrechen") }
-                        }
-                    }
-                }
-            }
-        }
+        PcSync.plan?.let { plan -> SyncPlanView(plan) }
 
         // ---------- Fortschritt ----------
         PcSync.toPhoneProgress?.let { ProgressRow("Aufs Handy", it) }
@@ -284,6 +231,129 @@ private fun SoundIdStatus() {
         }
     }
 }
+
+/**
+ * Vorschau des Abgleichs – in Reitern statt einer Riesenliste: Aufs Handy · Auf den PC · Vielleicht · Bessere Angaben.
+ * Je Reiter: Filter, „Alle“/„Keine“, Häkchen je Lied, ▶ reinhören, Länge, Auge = nicht mehr vorschlagen.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun SyncPlanView(plan: SyncPlan) {
+    val selPhone = remember(plan) { androidx.compose.runtime.mutableStateListOf<Int>().also { it.addAll(plan.toPhone.indices) } }
+    val selPc = remember(plan) { androidx.compose.runtime.mutableStateListOf<Int>().also { it.addAll(plan.toPc.indices) } }
+    val selMaybe = remember(plan) { androidx.compose.runtime.mutableStateListOf<Int>() }
+    val selBetter = remember(plan) { androidx.compose.runtime.mutableStateListOf<Int>().also { it.addAll(plan.better.indices) } }
+    val hidden = remember(plan) { androidx.compose.runtime.mutableStateListOf<String>() }
+    val tabs = listOf(
+        Triple("Aufs Handy", Icons.Filled.Smartphone, plan.toPhone.size), Triple("Auf den PC", Icons.Filled.Computer, plan.toPc.size),
+        Triple("Vielleicht", Icons.Filled.HelpOutline, plan.maybe.size), Triple("Bessere Angaben", Icons.Filled.AutoAwesome, plan.better.size)
+    )
+    var tab by remember(plan) { mutableStateOf(tabs.indexOfFirst { it.third > 0 }.coerceAtLeast(0)) }
+    var filter by remember(plan) { mutableStateOf("") }
+    val nothing = tabs.all { it.third == 0 }
+
+    // Eine Zeile: Position, oben (wird kopiert/übernommen), darunter das Gegenstück, Grund, Ausblende-Schlüssel, liegt „oben“ am PC?
+    data class Line(val i: Int, val top: Brief, val bottom: Brief?, val why: String, val key: String, val topOnPc: Boolean)
+    val rows: List<Line> = when (tab) {
+        0 -> plan.toPhone.mapIndexed { i, b -> Line(i, b, null, "", b.ignoreKey, true) }
+        1 -> plan.toPc.mapIndexed { i, b -> Line(i, b, null, "", b.ignoreKey, false) }
+        2 -> plan.maybe.mapIndexed { i, m -> Line(i, m.src, m.other, m.why + if (m.srcBetter) " · ★ bessere Angaben" else "", m.ignoreKey, m.toPhone) }
+        else -> plan.better.mapIndexed { i, b ->
+            Line(i, if (b.onPhone) b.pc else b.phone, if (b.onPhone) b.phone else b.pc, if (b.onPhone) "PC-Angaben aufs Handy" else "Datei hier wie am Handy benennen", b.ignoreKey, b.onPhone)
+        }
+    }
+    val sel = when (tab) { 0 -> selPhone; 1 -> selPc; 2 -> selMaybe; else -> selBetter }
+    val q = filter.trim().lowercase()
+    val shown = rows.filter { it.key !in hidden && (q.isEmpty() || q in (it.top.line + " " + (it.bottom?.line ?: "") + " " + it.top.fileName).lowercase()) }
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            plan.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ORANGE) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.CheckCircle, null, tint = androidx.compose.ui.graphics.Color(0xFF66BB6A))
+                Text("  Schon auf beiden: ${plan.same.values.sum()}", style = MaterialTheme.typography.titleMedium)
+                if (plan.same.isNotEmpty()) Text(
+                    "   " + plan.same.entries.joinToString(" · ") { "${it.key} ${it.value}" },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f)
+                ) else Spacer(Modifier.weight(1f))
+                if (plan.ignored > 0) TextButton(onClick = { PcSync.unignore() }) { Text("${plan.ignored} ausgeblendet · wieder zeigen") }
+            }
+            if (nothing) { Text("Alles gleich – nichts zu kopieren.", style = MaterialTheme.typography.titleMedium); return@Column }
+            // Reiter
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                tabs.forEachIndexed { i, (label, icon, n) ->
+                    val chosen = when (i) { 0 -> selPhone.size; 1 -> selPc.size; 2 -> selMaybe.size; else -> selBetter.size }
+                    FilterChip(
+                        selected = tab == i, onClick = { tab = i; filter = "" }, enabled = n > 0,
+                        leadingIcon = { Icon(icon, null, Modifier.width(18.dp)) },
+                        label = { Text(if (n == 0) "$label 0" else "$label $chosen/$n") }
+                    )
+                }
+                InfoButton("Abgleich", SYNC_TABS_INFO)
+            }
+            // Filter, Alle/Keine
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(filter, { filter = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Filtern nach Titel, Interpret, Datei") })
+                TextButton(onClick = { shown.forEach { if (it.i !in sel) sel += it.i } }) { Text("Alle") }
+                TextButton(onClick = { sel.removeAll(shown.map { it.i }.toSet()) }) { Text("Keine") }
+                Text("${shown.count { it.i in sel }} von ${shown.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                items(shown.size) { k ->
+                    val l = shown[k]
+                    val on = l.i in sel
+                    val pk = (if (l.topOnPc) "pc:" else "ph:") + l.top.id
+                    Row(Modifier.fillMaxWidth().clickable { if (on) sel -= l.i else sel += l.i }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(on, { if (it) sel += l.i else sel -= l.i })
+                        IconButton(onClick = { Preview.toggle(l.top.id, l.topOnPc, l.top.durationMs) }) {
+                            Icon(if (Preview.playing == pk) Icons.Filled.Stop else Icons.Filled.PlayArrow, if (Preview.playing == pk) "Anhalten" else "Reinhören", tint = ORANGE)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(l.top.line, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            l.bottom?.let { b ->
+                                val bk = (if (l.topOnPc) "ph:" else "pc:") + b.id
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(if (l.topOnPc) Icons.Filled.Smartphone else Icons.Filled.Computer, null, Modifier.width(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(" " + b.line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    // auch das Gegenstück reinhören (zum Vergleichen)
+                                    IconButton(onClick = { Preview.toggle(b.id, !l.topOnPc, b.durationMs) }, Modifier.width(28.dp).heightIn(max = 24.dp)) {
+                                        Icon(if (Preview.playing == bk) Icons.Filled.Stop else Icons.Filled.PlayArrow, "Gegenstück reinhören", Modifier.width(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            if (l.why.isNotEmpty()) Text(l.why, style = MaterialTheme.typography.labelSmall, color = ORANGE)
+                        }
+                        Text(fmt(l.top.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
+                        IconButton(onClick = { hidden += l.key; sel -= l.i }) { Icon(Icons.Filled.VisibilityOff, "Nicht mehr vorschlagen", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                }
+            }
+            // Zusammenfassung + Ausführen
+            val total = selPhone.size + selPc.size + selMaybe.size + selBetter.size
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PrimaryButton("Ausführen", {
+                    PcSync.run(plan, selPhone.toSet(), selPc.toSet(), selMaybe.toSet(), selBetter.toSet(), hidden.toSet())
+                }, enabled = total > 0 || hidden.isNotEmpty())
+                TextButton(onClick = { Preview.stop(); PcSync.clearPlan() }) { Text("Abbrechen") }
+                Text(
+                    listOfNotNull(
+                        "${selPhone.size + selMaybe.count { plan.maybe[it].toPhone }} aufs Handy",
+                        "${selPc.size + selMaybe.count { !plan.maybe[it].toPhone }} auf den PC",
+                        if (selBetter.isNotEmpty()) "${selBetter.size} Angaben" else null,
+                        if (hidden.isNotEmpty()) "${hidden.size} ausblenden" else null
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+private const val SYNC_TABS_INFO =
+    "Aufs Handy / Auf den PC: neue Lieder – angehakt wird kopiert.\n" +
+        "Vielleicht: ähnlich, aber nicht sicher gleich – nicht angehakt; angehakt = trotzdem kopieren.\n" +
+        "Bessere Angaben: dasselbe Lied, eine Seite ist sauberer benannt – angehakt = übernehmen.\n\n" +
+        "▶ = reinhören (hier am PC). Auge = nicht mehr vorschlagen, auch bei späteren Abgleichen."
 
 /** Zwei Lieder untereinander (oben das, was kopiert bzw. übernommen würde), Richtung als Symbol, ★ = bessere Angaben. */
 @Composable

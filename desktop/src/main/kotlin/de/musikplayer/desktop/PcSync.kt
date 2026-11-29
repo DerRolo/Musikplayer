@@ -31,15 +31,21 @@ data class SyncProgress(val total: Int, val done: Int, val failed: Int, val curr
 }
 
 /** Kurzinfo zu einem Lied im Plan. */
-data class Brief(val id: Long, val title: String, val artist: String, val album: String, val fileName: String) {
+data class Brief(
+    val id: Long, val title: String, val artist: String, val album: String, val fileName: String,
+    val durationMs: Long = 0L, val ignoreKey: String = ""
+) {
     val line: String get() = if (artist.isBlank()) title else "$title · $artist"
     companion object {
-        fun from(o: JSONObject?) = Brief(o?.optLong("id") ?: 0L, o?.optString("t").orEmpty(), o?.optString("a").orEmpty(), o?.optString("al").orEmpty(), o?.optString("f").orEmpty())
+        fun from(o: JSONObject?) = Brief(
+            o?.optLong("id") ?: 0L, o?.optString("t").orEmpty(), o?.optString("a").orEmpty(), o?.optString("al").orEmpty(), o?.optString("f").orEmpty(),
+            o?.optLong("d") ?: 0L, o?.optString("ik").orEmpty()
+        )
         fun list(a: JSONArray?) = if (a == null) emptyList() else List(a.length()) { from(a.optJSONObject(it)) }
     }
 }
-data class PlanMaybe(val toPhone: Boolean, val src: Brief, val other: Brief, val why: String, val srcBetter: Boolean)
-data class PlanBetter(val onPhone: Boolean, val phone: Brief, val pc: Brief)
+data class PlanMaybe(val toPhone: Boolean, val src: Brief, val other: Brief, val why: String, val srcBetter: Boolean, val ignoreKey: String = "")
+data class PlanBetter(val onPhone: Boolean, val phone: Brief, val pc: Brief, val ignoreKey: String = "")
 
 /**
  * Ergebnis der Prüfung – berechnet auf dem Handy (vier Stufen: gleiche Datei, früherer Name, gleicher Klang, Name und Länge).
@@ -47,7 +53,7 @@ data class PlanBetter(val onPhone: Boolean, val phone: Brief, val pc: Brief)
  */
 data class SyncPlan(
     val toPhone: List<Brief>, val toPc: List<Brief>, val same: Map<String, Int>,
-    val maybe: List<PlanMaybe>, val better: List<PlanBetter>, val note: String?
+    val maybe: List<PlanMaybe>, val better: List<PlanBetter>, val note: String?, val ignored: Int = 0
 ) {
     companion object {
         fun from(o: JSONObject): SyncPlan {
@@ -57,9 +63,10 @@ data class SyncPlan(
             return SyncPlan(
                 Brief.list(o.optJSONArray("toPhone")), Brief.list(o.optJSONArray("toPc")),
                 sm?.keys()?.asSequence()?.associateWith { sm.optInt(it) }.orEmpty(),
-                List(ma.length()) { i -> ma.getJSONObject(i).let { m -> PlanMaybe(m.optBoolean("toPhone"), Brief.from(m.optJSONObject("src")), Brief.from(m.optJSONObject("other")), m.optString("why"), m.optBoolean("srcBetter")) } },
-                List(ba.length()) { i -> ba.getJSONObject(i).let { b -> PlanBetter(b.optBoolean("onPhone"), Brief.from(b.optJSONObject("phone")), Brief.from(b.optJSONObject("pc"))) } },
-                o.optString("note").ifBlank { null }
+                List(ma.length()) { i -> ma.getJSONObject(i).let { m -> PlanMaybe(m.optBoolean("toPhone"), Brief.from(m.optJSONObject("src")), Brief.from(m.optJSONObject("other")), m.optString("why"), m.optBoolean("srcBetter"), m.optString("ik")) } },
+                List(ba.length()) { i -> ba.getJSONObject(i).let { b -> PlanBetter(b.optBoolean("onPhone"), Brief.from(b.optJSONObject("phone")), Brief.from(b.optJSONObject("pc")), b.optString("ik")) } },
+                o.optString("note").ifBlank { null },
+                o.optInt("ignored")
             )
         }
     }
@@ -256,21 +263,22 @@ object PcSync {
     fun clearPlan() { plan = null }
 
     /**
-     * Abgleich ausführen. [toPhone]/[toPc]: alle neuen Lieder der Richtung; [maybe]/[better]: gewählte Einträge.
-     * Das Handy holt seine Lieder und übernimmt bessere Angaben; der PC holt seine und benennt eigene Dateien um.
+     * Abgleich ausführen – je Liste die gewählten Positionen. Das Handy holt seine Lieder und übernimmt bessere Angaben;
+     * der PC holt seine und benennt eigene Dateien um. [ignore] = künftig nicht mehr vorschlagen (merkt sich das Handy).
      */
-    fun run(plan: SyncPlan, toPhone: Boolean, toPc: Boolean, maybe: Set<Int>, better: Set<Int>) {
+    fun run(plan: SyncPlan, toPhone: Set<Int>, toPc: Set<Int>, maybe: Set<Int>, better: Set<Int>, ignore: Set<String>) {
         val p = PhoneLink.phone() ?: return
         val a = PhoneLink.address ?: return
         this.plan = null; error = null
+        Preview.stop()
         val pickedMaybe = plan.maybe.filterIndexed { i, _ -> i in maybe }
         val pickedBetter = plan.better.filterIndexed { i, _ -> i in better }
-        val phoneIds = (if (toPhone) plan.toPhone.map { it.id } else emptyList()) + pickedMaybe.filter { it.toPhone }.map { it.src.id }
-        val pcIds = (if (toPc) plan.toPc.map { it.id } else emptyList()) + pickedMaybe.filter { !it.toPhone }.map { it.src.id }
+        val phoneIds = plan.toPhone.filterIndexed { i, _ -> i in toPhone }.map { it.id } + pickedMaybe.filter { it.toPhone }.map { it.src.id }
+        val pcIds = plan.toPc.filterIndexed { i, _ -> i in toPc }.map { it.id } + pickedMaybe.filter { !it.toPhone }.map { it.src.id }
         val adopt = pickedBetter.filter { it.onPhone }.map { it.phone.id }
         val renames = pickedBetter.filter { !it.onPhone }
-        if (phoneIds.isNotEmpty() || adopt.isNotEmpty()) scope.launch {
-            val body = JSONObject().put("toPhone", JSONArray(phoneIds)).put("better", JSONArray(adopt))
+        if (phoneIds.isNotEmpty() || adopt.isNotEmpty() || ignore.isNotEmpty()) scope.launch {
+            val body = JSONObject().put("toPhone", JSONArray(phoneIds)).put("better", JSONArray(adopt)).put("ignore", JSONArray(ignore.toList()))
             val res = withContext(Dispatchers.IO) { try { PhoneLink.httpPost(a, "/c/sync/run", p, body.toString(), 8000) } catch (e: Exception) { null } }
             if (res == null || res.first !in 200..299) error = "Handy hat den Abgleich nicht angenommen"
             else if (phoneIds.isNotEmpty()) watchPhone(p, a)
@@ -279,6 +287,16 @@ object PcSync {
             renameFiles(JSONArray(renames.map { JSONObject().put("id", it.pc.id).put("name", it.phone.title) }))
         }
         if (pcIds.isNotEmpty()) scope.launch { pullFromPhone(p, a, pcIds) }
+    }
+
+    /** Ausgeblendete Vorschläge wieder zeigen und neu prüfen. */
+    fun unignore() {
+        val p = PhoneLink.phone() ?: return
+        val a = PhoneLink.address ?: return
+        scope.launch {
+            withContext(Dispatchers.IO) { try { PhoneLink.httpPost(a, "/c/sync/unignore", p, "{}", 8000) } catch (e: Exception) { null } }
+            check()
+        }
     }
 
     /** PC-Dateien im selben Ordner umbenennen ([items]: id + neuer Name ohne Endung). Belegte Namen werden übersprungen. */

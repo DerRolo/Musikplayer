@@ -26,7 +26,10 @@ object SyncMatch {
         val key: String?, val fp: IntArray?
     ) {
         val score: Int get() = SoundId.metaScore(title, artist, album, genre, UNKNOWN_ARTIST)
-        fun brief(): JSONObject = JSONObject().put("id", id).put("t", title).put("a", artist).put("al", album).put("f", fileName)
+        /** Schlüssel für „nicht mehr vorschlagen“ (Dateiname + Größe – bleibt gleich, auch wenn sich die Id ändert). */
+        fun ignoreKey(side: String): String = "$side:${fileName.lowercase()}|$size"
+        fun brief(side: String): JSONObject = JSONObject().put("id", id).put("t", title).put("a", artist).put("al", album).put("f", fileName)
+            .put("d", durationMs).put("ik", ignoreKey(side))
 
         fun probe(i: Int) = Track(
             id = i.toLong(), path = "/sync/$i/$fileName", title = title, artist = artist.ifBlank { UNKNOWN_ARTIST },
@@ -89,22 +92,40 @@ object SyncMatch {
     data class Maybe(val toPhone: Boolean, val src: Side, val other: Side, val why: String) {
         /** Hat die Seite, von der kopiert würde, die besseren Angaben? */
         val srcBetter: Boolean get() = src.score > other.score
+        val ignoreKey: String get() = "m:" + src.ignoreKey(if (toPhone) "pc" else "ph")
     }
 
     /** Sicher dasselbe Lied, aber eine Seite hat deutlich bessere Angaben. [onPhone] = PC-Angaben aufs Handy übernehmen. */
-    data class Better(val phone: Side, val pc: Side, val onPhone: Boolean)
+    data class Better(val phone: Side, val pc: Side, val onPhone: Boolean) {
+        val ignoreKey: String get() = "b:" + phone.ignoreKey("ph")
+    }
 
     data class Result(
         val toPhone: List<Side>, val toPc: List<Side>, val same: Map<String, Int>,
-        val maybe: List<Maybe>, val better: List<Better>, val note: String?
+        val maybe: List<Maybe>, val better: List<Better>, val note: String?, val ignored: Int = 0
     ) {
         fun toJson(): JSONObject = JSONObject()
-            .put("toPhone", JSONArray(toPhone.map { it.brief() }))
-            .put("toPc", JSONArray(toPc.map { it.brief() }))
+            .put("toPhone", JSONArray(toPhone.map { it.brief("pc") }))
+            .put("toPc", JSONArray(toPc.map { it.brief("ph") }))
             .put("same", JSONObject(same.mapValues { it.value }))
-            .put("maybe", JSONArray(maybe.map { JSONObject().put("toPhone", it.toPhone).put("src", it.src.brief()).put("other", it.other.brief()).put("why", it.why).put("srcBetter", it.srcBetter) }))
-            .put("better", JSONArray(better.map { JSONObject().put("onPhone", it.onPhone).put("phone", it.phone.brief()).put("pc", it.pc.brief()) }))
+            .put("maybe", JSONArray(maybe.map {
+                JSONObject().put("toPhone", it.toPhone).put("src", it.src.brief(if (it.toPhone) "pc" else "ph")).put("other", it.other.brief(if (it.toPhone) "ph" else "pc"))
+                    .put("why", it.why).put("srcBetter", it.srcBetter).put("ik", it.ignoreKey)
+            }))
+            .put("better", JSONArray(better.map { JSONObject().put("onPhone", it.onPhone).put("phone", it.phone.brief("ph")).put("pc", it.pc.brief("pc")).put("ik", it.ignoreKey) }))
             .put("note", note ?: "")
+            .put("ignored", ignored)
+
+        /** Ohne die Einträge, die „nicht mehr vorschlagen“ sind. */
+        fun without(ig: Set<String>): Result {
+            if (ig.isEmpty()) return this
+            val a = toPhone.filter { it.ignoreKey("pc") !in ig }
+            val b = toPc.filter { it.ignoreKey("ph") !in ig }
+            val m = maybe.filter { it.ignoreKey !in ig }
+            val be = better.filter { it.ignoreKey !in ig }
+            val n = (toPhone.size - a.size) + (toPc.size - b.size) + (maybe.size - m.size) + (better.size - be.size)
+            return copy(toPhone = a, toPc = b, maybe = m, better = be, ignored = n)
+        }
     }
 
     /** Beide Seiten vergleichen. */
