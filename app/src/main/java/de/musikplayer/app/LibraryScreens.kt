@@ -136,10 +136,14 @@ fun groupActions(vm: MusicViewModel, list: List<Track>, context: String, actions
         onPlayNext = { vm.playNext(list) },
         onAddToQueue = { vm.addToQueue(list) },
         onAddToPlaylist = actions?.let { a -> { a.onAddManyToPlaylist(list) } },
-        onBlock = onBlock,
+        onBlock = onBlock ?: artist?.let { a -> { vm.blockArtist(a) } },
         onJamHide = artist?.let { a -> { vm.toggleJamHiddenArtist(a) } } ?: album?.let { k -> { vm.toggleJamHiddenAlbum(k) } },
         jamHidden = (artist != null && artist in Store.jamHiddenArtists) || (album != null && album in Store.jamHiddenAlbums),
-        onGenres = actions?.onGenres?.let { g -> { g(list) } }
+        onGenres = actions?.onGenres?.let { g -> { g(list) } },
+        // Gesperrt? Interpret: über die Interpreten-Sperre; sonst: alle Lieder der Gruppe gesperrt
+        blocked = if (artist != null) artist in Store.blockedArtists || artist in Store.softBlockedArtists
+            else list.isNotEmpty() && list.all { vm.isBlocked(it) },
+        onUnblock = if (artist != null) ({ vm.unblockArtist(artist) }) else ({ vm.unblockTracks(list.map { it.path }) })
     )
 }
 
@@ -591,7 +595,9 @@ fun ArtistsTab(
             }
         }
     } else {
-        val fullList = remember(groups, artist) { (groups[artist] ?: emptyList()).sortedBy { it.sortKey } }
+        // Ansicht eines Interpreten zeigt auch aus der Mediathek gesperrte Lieder (mit Schloss) – sonst stünde dort aus der
+        // Suche „6 Lieder“ und beim Öffnen „keine Lieder“, und man käme nicht mehr ans Entsperren
+        val fullList = remember(groups, artist, vm.blockTick) { vm.searchableTracks.filter { it.artist == artist }.sortedBy { it.sortKey } }
         val albums = remember(fullList) { fullList.groupBy { it.albumName }.filterKeys { it.isNotBlank() }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
         val top = remember(fullList, vm.current) { fullList.filter { vm.plays(it.path) > 0 }.sortedByDescending { vm.plays(it.path) }.take(5) }
         val v = view

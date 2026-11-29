@@ -528,10 +528,12 @@ object Devices {
             "play" -> if (remote) setPlaying(true) else { c.prepare(); c.play() }
             "pause" -> if (remote) setPlaying(false) else c.pause()
             "toggle" -> if (remote) setPlaying(!virtualPlaying) else if (c.playWhenReady) c.pause() else { c.prepare(); c.play() }
-            "next" -> c.seekToNextMediaItem()
+            // „Lied wiederholen“: Weiter und Zurück spielen dasselbe Lied von vorn (wie am Handy)
+            "next" -> if (h == null && c.repeatMode == Player.REPEAT_MODE_ONE) restartCurrent(c, remote) else c.seekToNextMediaItem()
             "prev" -> {
                 val pos = if (remote) estimatedPos() - clipStart(c.currentMediaItem) else c.currentPosition
-                if (pos > 3000 || !c.hasPreviousMediaItem()) c.seekTo(0) else c.seekToPreviousMediaItem()
+                if (h == null && c.repeatMode == Player.REPEAT_MODE_ONE) restartCurrent(c, remote)
+                else if (pos > 3000 || !c.hasPreviousMediaItem()) c.seekTo(0) else c.seekToPreviousMediaItem()
             }
             "seek" -> {
                 val abs = o.optLong("ms")
@@ -552,7 +554,13 @@ object Devices {
                 Store.toggleFavorite(app, t.path)
                 Jam.onLibraryChanged?.invoke()
             }
-            "repeat" -> if (h != null) h.jamRepeat() else c.repeatMode = (c.repeatMode + 1) % 3
+            // Wie am Handy: Aus → Liste → Lied → Nur dieses Lied → Aus (über die App, damit es pro Liste gemerkt wird)
+            "repeat" -> if (h != null) h.jamRepeat() else onRepeat?.invoke() ?: run {
+                val cur = if (PlayOnce.on) 3 else when (c.repeatMode) { Player.REPEAT_MODE_ALL -> 1; Player.REPEAT_MODE_ONE -> 2; else -> 0 }
+                val nx = (cur + 1) % 4
+                c.repeatMode = when (nx) { 1 -> Player.REPEAT_MODE_ALL; 2 -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
+                PlayOnce.on = nx == 3
+            }
             "playList" -> {
                 val ids = o.optJSONArray("ids") ?: return "Keine Lieder"
                 val byId = Library.tracks.associateBy { it.id }
@@ -576,6 +584,16 @@ object Devices {
         }
         return ""
     }
+
+    /** Dasselbe Lied von vorn (bei „Lied wiederholen“). */
+    private fun restartCurrent(c: MediaController, remote: Boolean) {
+        c.seekTo(0)
+        if (remote) { virtualPlaying = true; pcPos = clipStart(c.currentMediaItem); pcAt = System.currentTimeMillis(); seq++ }
+        else { c.prepare(); c.play() }
+    }
+
+    /** Vom ViewModel gesetzt: Wiederholen weiterschalten wie in der App (merkt es pro Liste). */
+    @Volatile var onRepeat: (() -> Unit)? = null
 
     /** Meldung des Ausgabegeräts: Position, und ob das Lied zu Ende ist. */
     private fun report(dev: PairedDevice, o: JSONObject) {

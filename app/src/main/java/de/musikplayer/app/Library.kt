@@ -261,7 +261,8 @@ object Library {
 
     fun trackOf(item: MediaItem): Track? {
         val id = item.mediaId.substringAfterLast(':').toLongOrNull() ?: return null
-        return tracks.firstOrNull { it.id == id }
+        // auch gesperrte Lieder (z. B. aus einer Playlist gespielt) – sonst fehlen Menü, Cover-Angaben usw.
+        return tracks.firstOrNull { it.id == id } ?: allTracks.firstOrNull { it.id == id }
     }
 
     /** Gleiches Lied, aber mit dem aktuellen Schnitt (Anfang/Ende ohne Stille). */

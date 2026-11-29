@@ -125,7 +125,7 @@ private fun formatMinutes(m: Int): String =
 private val HEART = Color(0xFFE5486B)
 
 private fun trackOf(item: MediaItem?): Track? =
-    item?.mediaId?.substringAfterLast(':')?.toLongOrNull()?.let { id -> Library.tracks.firstOrNull { it.id == id } }
+    item?.mediaId?.substringAfterLast(':')?.toLongOrNull()?.let { id -> Library.tracks.firstOrNull { it.id == id } ?: Library.allTracks.firstOrNull { it.id == id } }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable

@@ -154,8 +154,8 @@ object DeviceSync {
                 ". Ohne Klang-ID wird nach Name und Länge verglichen."
         else null
         var r = SyncMatch.compare(phone, pc, note)
-        // Gesperrte Lieder nie auf den PC schicken
-        r = r.copy(toPc = r.toPc.filter { s -> phoneById[s.id]?.let { !Store.isBlocked(it) } ?: false })
+        // Gesperrte Lieder (auch nur aus der Mediathek gesperrte) nie auf den PC schicken
+        r = r.copy(toPc = r.toPc.filter { s -> phoneById[s.id]?.let { !Store.isBlocked(it) && !Store.isSoftBlocked(it) } ?: false })
         SoundPrints.start(app)
         return Plan(dev, base, r, pcById, phoneById)
     }

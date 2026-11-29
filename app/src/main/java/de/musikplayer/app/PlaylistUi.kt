@@ -38,6 +38,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
@@ -149,6 +151,12 @@ fun PlaylistMenu(expanded: Boolean, onDismiss: () -> Unit, vm: MusicViewModel, p
             MenuItem(if (p.pinned) "Fixierung lösen" else "Fixieren", Icons.Filled.PushPin) { onDismiss(); vm.setPinned(p.id, !p.pinned) }
             MenuItem("Bearbeiten (Name, Beschreibung, Bild)", Icons.Filled.Edit) { onDismiss(); onEdit() }
             MenuItem(if (p.audio) "Zu Playlist umwandeln" else "Zu Hörbuch/Podcast umwandeln", if (p.audio) Icons.Filled.PlaylistPlay else Icons.Filled.Headphones) { onDismiss(); vm.setAudio(p.id, !p.audio) }
+            // Inhalt sperren: Lieder nicht in Mediathek, Jam und Abgleich – die Playlist bleibt und spielt sie weiter
+            val list = vm.playlistTracks(p.id)
+            @Suppress("UNUSED_VARIABLE") val tick = vm.blockTick
+            if (list.isNotEmpty() && list.all { vm.isBlocked(it) })
+                MenuItem("Inhalt entsperren", Icons.Filled.LockOpen) { onDismiss(); vm.unblockTracks(list.map { it.path }) }
+            else if (list.isNotEmpty()) MenuItem("Inhalt sperren", Icons.Filled.Lock, warn = true) { onDismiss(); vm.blockTracks(list) }
             MenuItem("Playlist löschen …", Icons.Filled.Delete, danger = true) { onDismiss(); onDelete() }
         } else {
             MenuItem("Beschreibung bearbeiten", Icons.Filled.Edit) { onDismiss(); onEdit() }

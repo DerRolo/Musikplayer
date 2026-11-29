@@ -6,6 +6,16 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 34 · 29.11.2026
+! PC: „Lied wiederholen“ – Weiter und Zurück spielen dasselbe Lied von vorn (auch am Handy bei Zurück)
++ PC: Wiederholen-Knopf mit „Nur dieses Lied“ wie am Handy
+! Gesperrte Lieder: Interpret aus der Suche zeigte „6 Lieder“, beim Öffnen aber keine – jetzt mit Schloss sichtbar
++ „Entsperren“ im Menü von Lied, Interpret, Album, Genre (statt nochmal „Sperren“)
++ Playlist / Hörbuch: „Inhalt sperren“ – Lieder raus aus Mediathek, Jam und Abgleich, die Playlist spielt sie weiter
+! Rückgängig nach dem Sperren hebt die Sperre ganz auf – auch nach dem Wischen zur Vollsperre
+! Großer Player: Menü bei gesperrten Liedern wieder bedienbar
+! Abgleich: aus der Mediathek gesperrte Lieder gingen trotzdem auf den PC
+
 ## Update 33 · 29.11.2026
 + Versionsprüfung Handy ↔ PC: bei unterschiedlichen Versionen sperrt der PC Wiedergabe und Abgleich
 + Wer älter ist, bekommt „aktualisieren“ angeboten (am PC direkt, am Handy unter Meine Geräte)

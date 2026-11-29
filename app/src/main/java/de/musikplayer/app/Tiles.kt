@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalFocusManager
@@ -87,7 +88,10 @@ data class GroupActions(
     val onJamHide: (() -> Unit)? = null,
     val jamHidden: Boolean = false,
     /** Genres für alle Lieder der Gruppe bearbeiten. */
-    val onGenres: (() -> Unit)? = null
+    val onGenres: (() -> Unit)? = null,
+    /** Schon gesperrt? Dann steht „Entsperren“ statt „Sperren“ im Menü. */
+    val blocked: Boolean = false,
+    val onUnblock: (() -> Unit)? = null
 )
 
 /** Menü für Interpret, Album oder Playlist – gleicher Aufbau wie das Lied-Menü: Schnellreihe oben, darunter Gruppen. */
@@ -111,8 +115,9 @@ fun GroupMenu(expanded: Boolean, onDismiss: () -> Unit, a: GroupActions) {
                 trailingIcon = { Icon(Icons.Filled.ChevronRight, null) },
                 onClick = { more = true }
             )
-            if (a.onBlock != null || a.onDelete != null) HorizontalDivider()
-            a.onBlock?.let { b -> MenuItem("Sperren", Icons.Filled.Lock, warn = true) { onDismiss(); b() } }
+            if (a.onBlock != null || a.onDelete != null || a.onUnblock != null) HorizontalDivider()
+            if (a.blocked && a.onUnblock != null) MenuItem("Entsperren", Icons.Filled.LockOpen) { onDismiss(); a.onUnblock.invoke() }
+            else a.onBlock?.let { b -> MenuItem("Sperren", Icons.Filled.Lock, warn = true) { onDismiss(); b() } }
             a.onDelete?.let { d -> MenuItem("Löschen …", Icons.Filled.Delete, danger = true) { onDismiss(); d() } }
         } else {
             DropdownMenuItem(text = { Text("Bearbeiten", style = MaterialTheme.typography.titleSmall) }, leadingIcon = { Icon(Icons.Filled.ChevronLeft, "Zurück") }, onClick = { more = false })

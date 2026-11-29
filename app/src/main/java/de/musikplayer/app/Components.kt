@@ -17,6 +17,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Delete
@@ -103,6 +104,9 @@ data class TrackActions(
     val onRename: (Track) -> Unit = {},
     /** Sperrliste: bleibt auf dem Handy, wird aber von der App ignoriert. */
     val onBlock: (Track) -> Unit = {},
+    /** Gesperrtes Lied wieder freigeben (im Menü statt „Sperren“). */
+    val onUnblock: (Track) -> Unit = {},
+    val isBlocked: (Track) -> Boolean = { false },
     val onShowFile: (Track) -> Unit = {},
     val onBlockMany: (List<Track>) -> Unit = {},
     val onAssignMany: (List<Track>) -> Unit = {},
@@ -172,7 +176,9 @@ fun TrackActionMenu(expanded: Boolean, onDismiss: () -> Unit, track: Track, acti
                 MenuItem("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { close(); actions.onShowFile(track) }
                 if (!locked) {
                     HorizontalDivider()
-                    MenuItem("Sperren", Icons.Filled.Lock, warn = true) { close(); actions.onBlock(track) }
+                    // Schon gesperrt (z. B. aus der Suche geöffnet): Entsperren statt nochmal Sperren
+                    if (actions.isBlocked(track)) MenuItem("Entsperren", Icons.Filled.LockOpen) { close(); actions.onUnblock(track) }
+                    else MenuItem("Sperren", Icons.Filled.Lock, warn = true) { close(); actions.onBlock(track) }
                     MenuItem("Löschen …", Icons.Filled.Delete, danger = true) { close(); actions.onDelete(track) }
                 } else Text(
                     "Bearbeiten ist im Jam aus", style = MaterialTheme.typography.labelSmall,
@@ -349,6 +355,8 @@ fun TrackRow(
                 // Zeile 1: Titel (Klein: mit Dauer)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (playing) { MiniEq(titleColor, LocalIsPlaying.current); Spacer(Modifier.width(8.dp)) }
+                    // Schloss: Lied ist gesperrt (nicht in der Mediathek, nicht im Jam, nicht im Abgleich)
+                    if (actions.isBlocked(track)) Icon(Icons.Filled.Lock, "Gesperrt", Modifier.padding(end = 4.dp).size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         track.title,
                         maxLines = 1,

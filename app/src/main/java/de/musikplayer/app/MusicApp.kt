@@ -128,6 +128,9 @@ fun MusicApp(vm: MusicViewModel) {
         onNormalize = { normalizeFor = it },
         onToggleTrim = { vm.toggleTrimOff(it) },
         onToggleJamHidden = { vm.toggleJamHidden(it) },
+        onUnblock = { vm.unblockFor(it) },
+        // liest blockTick mit, damit Schloss und Menü nach Sperren/Entsperren sofort stimmen
+        isBlocked = { @Suppress("UNUSED_VARIABLE") val tick = vm.blockTick; vm.isBlocked(it) },
         onGenres = { genresFor = it }
     )
 

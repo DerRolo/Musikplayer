@@ -135,6 +135,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Devices.ensure(app)
         // Sprachsteuerung (Mikrofon im Suchfeld): Ergebnis hier abspielen
         Voice.onPlay = { r -> viewModelScope.launch { playVoice(r) } }
+        // PC-App: Wiederholen-Knopf schaltet genauso weiter wie hier (inkl. „Nur dieses Lied“)
+        Devices.onRepeat = { cycleRepeat() }
         // Genres: Tags lesen und fehlende nach Interpret erkennen – kurz nach dem Start, im Hintergrund
         viewModelScope.launch { kotlinx.coroutines.delay(12_000); Genres.detect(app) }
         // Klang-IDs für die sichere Erkennung beim Abgleich und im Jam (einmalig, danach nur neue Lieder)
@@ -461,6 +463,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun previous() {
         if (jamRemote) { Jam.cmd("prev"); return }
         val c = controller ?: return
+        // „Lied wiederholen“: auch Zurück spielt dasselbe Lied von vorn
+        if (repeatFor(keyOf(playingContext)) == RepeatMode.One) { c.seekTo(0); c.play(); return }
         if (c.currentPosition > 3000) c.seekTo(0) else c.seekToPreviousMediaItem()
     }
 
@@ -1209,26 +1213,41 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             if (list.size == 1) "Aus Mediathek gesperrt: ${list[0].title}" else "${list.size} Titel aus Mediathek gesperrt", list,
             promote = { paths.forEach { Store.promoteTrackToHard(app, it) }; blockTick++; reindex(); message = "Vollständig gesperrt" }
         ) {
-            Store.softUnblockTracks(app, paths); blockTick++; reindex()
+            // Rückgängig hebt die Sperre ganz auf – auch nach dem Wischen zur Vollsperre (sonst blieb das Lied unsichtbar)
+            Store.unblockTracks(app, paths); blockTick++; reindex()
         }
     }
 
     fun blockArtist(name: String) { if (editLocked()) return;
         val affected = tracks.filter { it.artist == name }
         Store.softBlockArtist(app, name)
-        afterBlock("Aus Mediathek gesperrt: $name", affected, promote = { Store.promoteArtistToHard(app, name); blockTick++; reindex(); message = "Interpret vollständig gesperrt" }) { Store.softUnblockArtist(app, name); blockTick++; reindex() }
+        afterBlock("Aus Mediathek gesperrt: $name", affected, promote = { Store.promoteArtistToHard(app, name); blockTick++; reindex(); message = "Interpret vollständig gesperrt" }) { Store.unblockArtist(app, name); blockTick++; reindex() }
     }
 
     fun blockFolder(path: String) { if (editLocked()) return;
         val affected = tracks.filter { it.folder == path }
         Store.softBlockFolder(app, path)
-        afterBlock("Ordner aus Mediathek gesperrt: ${path.substringAfterLast('/')}", affected, promote = { Store.promoteFolderToHard(app, path); blockTick++; reindex(); message = "Ordner vollständig gesperrt" }) { Store.softUnblockFolder(app, path); blockTick++; reindex() }
+        afterBlock("Ordner aus Mediathek gesperrt: ${path.substringAfterLast('/')}", affected, promote = { Store.promoteFolderToHard(app, path); blockTick++; reindex(); message = "Ordner vollständig gesperrt" }) { Store.unblockFolder(app, path); blockTick++; reindex() }
     }
 
 
     fun hardBlockTrack(path: String) { if (editLocked()) return; Store.promoteTrackToHard(app, path); blockTick++; reindex(); message = "Vollständig gesperrt" }
     fun hardBlockArtist(name: String) { if (editLocked()) return; Store.promoteArtistToHard(app, name); blockTick++; reindex(); message = "Interpret vollständig gesperrt" }
     fun hardBlockFolder(path: String) { if (editLocked()) return; Store.promoteFolderToHard(app, path); blockTick++; reindex(); message = "Ordner vollständig gesperrt" }
+
+    /** Ist das Lied gesperrt (aus der Mediathek oder vollständig – einzeln, über den Interpreten oder den Ordner)? */
+    fun isBlocked(t: Track): Boolean = Store.isBlocked(t) || Store.isSoftBlocked(t)
+
+    /** Sperre eines Liedes aufheben – egal ob einzeln, über den Interpreten oder über den Ordner gesperrt. */
+    fun unblockFor(t: Track) { if (editLocked()) return
+        val viaArtist = t.artist != UNKNOWN_ARTIST && (t.artist in Store.blockedArtists || t.artist in Store.softBlockedArtists)
+        val viaFolder = t.folder in Store.blockedFolders || t.folder in Store.softBlockedFolders
+        Store.unblockTracks(app, listOf(t.path))
+        if (viaArtist) Store.unblockArtist(app, t.artist)
+        if (viaFolder) Store.unblockFolder(app, t.folder)
+        blockTick++; reindex()
+        message = when { viaArtist -> "Entsperrt: ${t.artist}"; viaFolder -> "Ordner entsperrt"; else -> "Entsperrt: ${t.title}" }
+    }
 
     fun unblockTracks(paths: List<String>) { if (editLocked()) return; Store.unblockTracks(app, paths); blockTick++; reindex(); message = "Entsperrt" }
     fun unblockArtist(name: String) { if (editLocked()) return; Store.unblockArtist(app, name); blockTick++; reindex(); message = "Entsperrt: $name" }
