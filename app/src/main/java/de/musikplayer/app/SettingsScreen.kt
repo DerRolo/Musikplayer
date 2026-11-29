@@ -525,7 +525,8 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
 internal const val SILENCE_INFO =
     "Lässt stumme Stellen am Anfang und Ende eines Liedes weg, damit zwischen zwei Liedern keine lange Pause entsteht. " +
         "Pausen mitten im Lied bleiben, Hall am Ende bleibt stehen, deine Dateien werden nicht verändert.\n\n" +
-        "Gekürzt wird nur, was wirklich still ist und mindestens 1,5 Sekunden dauert. Leise Anfänge (z. B. Filmmusik) bleiben.\n\n" +
+        "Als still gilt nur, was wirklich still ist (Stufe „Normal“: leiser als −60 dB) – das wird aber immer gekürzt, egal wie kurz. " +
+        "Leise Anfänge (z. B. Filmmusik) bleiben.\n\n" +
         "Wird ein Lied trotzdem angeschnitten: im Drei-Punkte-Menü des Liedes „Anfang/Ende nicht kürzen“."
 
 /** Stufen für „Was gilt als still?“: Name → dB. */
@@ -589,7 +590,7 @@ fun SilenceDialog(onDismiss: () -> Unit) {
         },
         dismissButton = {
             Row {
-                TextButton(onClick = { db = -60f; lead = 1000f; tail = 1000f }) { Text("Standard") }
+                TextButton(onClick = { db = -60f; lead = 300f; tail = 1000f }) { Text("Standard") }
                 TextButton(onClick = onDismiss) { Text("Abbrechen") }
             }
         }

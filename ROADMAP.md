@@ -36,7 +36,7 @@ Abhakliste für alle geplanten Updates. Wird bei jedem Update mitgepflegt.
 
 - [~] **Lückenlos abspielen** (früher „Stille überspringen“) viel vorsichtiger:
   - Als still gilt erst, was leiser als **−60 dB** ist (vorher −44 dB – dadurch wurden leise Intros wie bei Interstellar angeschnitten). Alle Lieder werden mit der neuen Schwelle automatisch neu gemessen.
-  - Gekürzt wird nur eine stumme Stelle ab **1,5 Sekunden**; davor bleibt **1 Sekunde Vorlauf** (vorher 0,3 s).
+  - Jede stumme Stelle am Anfang/Ende wird gekürzt, **ohne Mindestlänge**; Vorlauf bleibt 0,3 s (einstellbar). Streng ist nur, was als „still“ gilt.
   - Feineinstellung als Stufen: „Nur echte Stille“ / „Normal“ / „Mehr kürzen“, dazu Regler für Vorlauf und Hall, und ein Bild, was wegfällt. Genauer Wert in dB nur auf Wunsch.
   - Pro Lied: **„Anfang/Ende nicht kürzen“** im Drei-Punkte-Menü (Bibliothek, Kacheln, Player). Bleibt beim Umbenennen/Verschieben erhalten. Gilt ab dem nächsten Start des Liedes.
 - [~] **Sanft ausklingen** (früher „Ausfaden“) im Player. Sleep-Timer und Ausklingen sehen jetzt gleich aus: große Anzeige („Stoppt in 45 Min.“ / „Leise über 1 Std.“), Regler, Schnellwahl, Erklärung hinter ⓘ.
@@ -45,7 +45,7 @@ Abhakliste für alle geplanten Updates. Wird bei jedem Update mitgepflegt.
   - Umgestellt: Optionen-Menü (kurze Untertitel, nur Zustände), Lückenlos, Schnell-Speichern, Developer Options, Einsortieren, Duplikate, Dateinamen übernehmen, Namen-Filter, Gesperrt, Papierkorb, Sicherung, App-Update, Profil, Meine Geräte, Musik herunterladen (Disclaimer jetzt im ⓘ), Jam, Lautstärke angleichen, Leer-Hinweise bei Playlists/Hörbüchern.
   - „Schnell-Speichern verschiebt“ hat jetzt einen Schalter statt Häkchen, wie alle anderen An/Aus-Optionen.
   - Korrigiert: Der Equalizer-Hinweis behauptete noch, die App habe kein Internet.
-- Hinweis: Eigene Werte für die alte Schwelle und einen kürzeren Vorlauf als 1 s setzt das Update einmalig auf die neuen Standards zurück.
+- Hinweis: Eine selbst eingestellte alte Schwelle setzt das Update einmalig auf −60 dB zurück. Vorlauf und Hall bleiben, wie du sie eingestellt hast.
 
 **Test:** Interstellar-Soundtrack abspielen → Anfang bleibt. Optionen → Lückenlos ⚙ → Stufen antippen. Drei-Punkte-Menü eines Liedes → „Anfang/Ende nicht kürzen“. Player → Ausklingen. ⓘ auf mehreren Seiten antippen.
 

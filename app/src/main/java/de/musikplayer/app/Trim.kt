@@ -9,7 +9,7 @@ import java.nio.ByteOrder
 
 /**
  * „Lückenlos“: findet den ersten und den letzten Ton eines Liedes (alles lauter als die Schwelle, Standard −60 dB).
- * Gekürzt wird nur eine stumme Stelle von mindestens [Store.silenceMinMs]; davor bleibt ein Vorlauf stehen.
+ * Jede stumme Stelle davor/danach fällt weg, nur der Vorlauf bzw. Hall bleibt stehen.
  * Lieder in [Store.trimOff] werden nie gekürzt.
  *
  * Internes „Schnittprogramm“: findet den ersten und den letzten Ton eines Liedes (alles lauter als die Schwelle).
@@ -33,11 +33,10 @@ object Trim {
         if (!Store.skipSilence || t.path in Store.trimOff) return null
         val (first, last) = tones(t) ?: return null
         if (first < 0) return null
-        // Nur kürzen, wenn es wirklich eine längere stumme Stelle gibt (Standard 1,5 s) – kurze Pausen bleiben
-        val start = if (first < Store.silenceMinMs) 0L else (first - Store.silenceKeepMs).coerceAtLeast(0L)
+        // Jede stumme Stelle am Anfang/Ende wird gekürzt, egal wie kurz – „still“ heißt dafür wirklich still (Schwelle −60 dB)
+        val start = (first - Store.silenceKeepMs).coerceAtLeast(0L)
         val end = last + Store.silenceTailMs
-        val tailSilent = last > 0 && t.durationMs - last >= Store.silenceMinMs
-        val cutEnd = tailSilent && t.durationMs > 0 && end < t.durationMs - 300 && end > start + 1000
+        val cutEnd = t.durationMs > 0 && end < t.durationMs - 300 && end > start + 1000
         if (start < 150 && !cutEnd) return null
         return start to (if (cutEnd) end else C.TIME_END_OF_SOURCE)
     }

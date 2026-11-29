@@ -235,14 +235,14 @@ object Store {
             Names.extraStrip = stripStrings
             skipSilence = o.optBoolean("skipSilence", true)
             modes = o.optJSONObject("modes").toMap()
-            // Update 24: viel strenger (−60 dB statt −44 dB), mehr Vorlauf – leise Intros wurden sonst angeschnitten
+            // Update 24: viel strenger (−60 dB statt −44 dB) – leise Intros wurden sonst angeschnitten
             val strict = o.has("silenceThr2")
             silenceThr = if (strict) o.optInt("silenceThr2", SILENCE_DEFAULT_THR) else SILENCE_DEFAULT_THR
             silenceMinMs = o.optInt("silenceMinMs", 1500)
             trimOff = o.optJSONArray("trimOff")?.let { a -> List(a.length()) { a.getString(it) }.toHashSet() } ?: emptySet()
             moveOnAssign = o.optBoolean("moveOnAssign", true)
             quickMove = o.optBoolean("quickMove", true)
-            silenceKeepMs = if (strict) o.optInt("silenceKeepMs", 1000) else maxOf(o.optInt("silenceKeepMs", 300), 1000)
+            silenceKeepMs = o.optInt("silenceKeepMs", 300)
             silenceTailMs = o.optInt("silenceTailMs", 1000)
             trims = o.optJSONObject("trims").toMap()
             silenceStartSec = o.optInt("silenceStartSec", 3)

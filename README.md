@@ -158,7 +158,7 @@ Im eigenen Reiter **Jam** unten, oder über das Pop-up, sobald jemand mit der Ap
 - Gespielt wird nur von „erster Ton minus Vorlauf“ bis „letzter Ton plus Nachlauf“. Der Hall bleibt dabei stehen. Pausen mitten im Lied bleiben unberührt.
 - Die Datei selbst wird nie verändert. Das Ergebnis wird pro Lied gespeichert und gilt nur für die aktuelle Schwelle.
 - Beim ersten Abspielen wird zuerst nur der Anfang untersucht, damit das Lied sofort startet. Die vollständige Analyse läuft im Hintergrund nach.
-- Streng eingestellt: Als still gilt erst, was leiser als −60 dB ist (Stufen „Nur echte Stille“ −70 dB, „Normal“ −60 dB, „Mehr kürzen“ −48 dB). Gekürzt wird nur eine stumme Stelle ab 1,5 Sekunden, davor bleibt 1 Sekunde Vorlauf. Leise Intros (z. B. Filmmusik) bleiben so erhalten.
+- Streng eingestellt: Als still gilt erst, was leiser als −60 dB ist (Stufen „Nur echte Stille“ −70 dB, „Normal“ −60 dB, „Mehr kürzen“ −48 dB). Jede stumme Stelle am Anfang und Ende wird gekürzt, egal wie kurz; davor bleiben 0,3 Sekunden Vorlauf. Leise Intros (z. B. Filmmusik) gelten nicht als still und bleiben.
 - Einzelne Lieder nie kürzen: im Drei-Punkte-Menü „Anfang/Ende nicht kürzen“.
 - Stufe, Vorlauf und Hall stellst du in den Optionen über ⚙ neben „Lückenlos abspielen“ ein.
 
