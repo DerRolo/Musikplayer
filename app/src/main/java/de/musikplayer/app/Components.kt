@@ -48,6 +48,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Favorite
@@ -111,8 +116,95 @@ data class TrackActions(
     /** Lückenlos: bei diesem Lied Anfang/Ende nie kürzen (an/aus). */
     val onToggleTrim: ((Track) -> Unit)? = null,
     /** Jam: dieses Lied nie teilen (an/aus). */
-    val onToggleJamHidden: ((Track) -> Unit)? = null
+    val onToggleJamHidden: ((Track) -> Unit)? = null,
+    /** Genres bearbeiten (ein oder mehrere Lieder); null = nicht angeboten. */
+    val onGenres: ((List<Track>) -> Unit)? = null
 )
+
+/** Ein Symbol mit kleiner Beschriftung – für die Schnellreihe oben in Menüs. */
+@Composable
+fun QuickAction(icon: ImageVector, label: String, tint: Color = LocalContentColor.current, onClick: () -> Unit) {
+    Column(
+        Modifier.width(72.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(icon, label, tint = tint, modifier = Modifier.size(24.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Zeile, die eine Gruppe im Menü aufklappt (›). */
+@Composable
+private fun MenuGroup(text: String, icon: ImageVector, warn: Boolean = false, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(text, color = if (warn) ORANGE else Color.Unspecified) },
+        leadingIcon = { Icon(icon, null, tint = if (warn) ORANGE else LocalContentColor.current) },
+        trailingIcon = { Icon(Icons.Filled.ChevronRight, null) },
+        onClick = onClick
+    )
+}
+
+/**
+ * Das Aktionsmenü eines Liedes – überall gleich (Liste, Kacheln, Player):
+ * oben eine Schnellreihe mit Symbolen, darunter Gruppen („Bearbeiten ›“, „Dieses Lied ›“), unten Sperren/Löschen.
+ */
+@Composable
+fun TrackActionMenu(expanded: Boolean, onDismiss: () -> Unit, track: Track, actions: TrackActions, onAddToPlaylist: ((Track) -> Unit)? = null) {
+    var section by remember(expanded) { mutableStateOf(0) } // 0 = Übersicht, 1 = Bearbeiten, 2 = Dieses Lied
+    val locked = Jam.editLocked
+    val close = onDismiss
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        when (section) {
+            0 -> {
+                val fav = actions.isFavorite(track)
+                Row(Modifier.padding(horizontal = 4.dp)) {
+                    QuickAction(Icons.Filled.PlaylistPlay, "Als Nächstes") { close(); actions.onPlayNext(track) }
+                    QuickAction(Icons.Filled.QueueMusic, "Warteschlange") { close(); actions.onAddToQueue(track) }
+                    QuickAction(Icons.Filled.PlaylistAdd, "Playlist") { close(); (onAddToPlaylist ?: actions.onAddToPlaylist)(track) }
+                    QuickAction(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorit", if (fav) HEART_PINK else LocalContentColor.current) {
+                        close(); actions.onToggleFavorite(track)
+                    }
+                }
+                HorizontalDivider()
+                actions.onRemoveFromPlaylist?.let { rm -> MenuItem(actions.removeLabel, Icons.Filled.RemoveCircleOutline) { close(); rm(track) } }
+                if (!locked) MenuGroup("Bearbeiten", Icons.Filled.Edit, warn = true) { section = 1 }
+                MenuGroup("Dieses Lied", Icons.Filled.Tune) { section = 2 }
+                MenuItem("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { close(); actions.onShowFile(track) }
+                if (!locked) {
+                    HorizontalDivider()
+                    MenuItem("Sperren", Icons.Filled.Lock, warn = true) { close(); actions.onBlock(track) }
+                    MenuItem("Löschen …", Icons.Filled.Delete, danger = true) { close(); actions.onDelete(track) }
+                } else Text(
+                    "Bearbeiten ist im Jam aus", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
+            1 -> {
+                MenuBack("Bearbeiten") { section = 0 }
+                MenuItem("Interpret zuordnen", Icons.Filled.Person) { close(); actions.onAssignArtist(track) }
+                actions.onGenres?.let { g -> MenuItem("Genres …", Icons.Filled.Category) { close(); g(listOf(track)) } }
+                MenuItem("Cover ändern …", Icons.Filled.Image) { close(); actions.onCover(track) }
+                MenuItem("Datei bearbeiten …", Icons.Filled.Edit, warn = true) { close(); actions.onRename(track) }
+                actions.onNormalize?.let { nz -> MenuItem("Lautstärke angleichen …", Icons.Filled.GraphicEq, warn = true) { close(); nz(listOf(track)) } }
+            }
+            else -> {
+                MenuBack("Dieses Lied") { section = 0 }
+                TrimMenuItem(track, actions, close)
+                JamHideMenuItem(track, actions, close)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuBack(title: String, onBack: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(title, style = MaterialTheme.typography.titleSmall) },
+        leadingIcon = { Icon(Icons.Filled.ChevronLeft, "Zurück") },
+        onClick = onBack
+    )
+    HorizontalDivider()
+}
 
 /** Menüpunkt „Nicht im Jam teilen“ – in allen Lied-Menüs gleich. Über Interpret/Album/Ordner verborgen: nur Hinweis. */
 @Composable
@@ -333,35 +425,7 @@ fun TrackRow(
                 }
                 Box {
                     IconButton(onClick = { menu = true }, modifier = Modifier.size(moreDp)) { Icon(Icons.Filled.MoreVert, "Aktionsmenü") }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        MenuItem("Als Nächstes spielen", Icons.Filled.PlaylistPlay) { menu = false; actions.onPlayNext(track) }
-                        MenuItem("Zur Warteschlange", Icons.Filled.QueueMusic) { menu = false; actions.onAddToQueue(track) }
-                        MenuItem("Zu Playlist hinzufügen", Icons.Filled.PlaylistAdd) { menu = false; actions.onAddToPlaylist(track) }
-                        MenuItem(
-                            if (fav) "Aus Lieblingssongs entfernen" else "Zu Lieblingssongs",
-                            if (fav) Icons.Outlined.FavoriteBorder else Icons.Filled.Favorite
-                        ) { menu = false; actions.onToggleFavorite(track) }
-                        // Im Jam sind alle Bearbeiten-Funktionen ausgeblendet (außer alle erlauben es in den Developer Options)
-                        if (!jamLocked) MenuItem("Interpret zuordnen", Icons.Filled.Person) { menu = false; actions.onAssignArtist(track) }
-                        actions.onRemoveFromPlaylist?.let { rm ->
-                            MenuItem(actions.removeLabel, Icons.Filled.RemoveCircleOutline) { menu = false; rm(track) }
-                        }
-                        if (!jamLocked) {
-                            MenuItem("Datei bearbeiten …", Icons.Filled.Edit, warn = true) { menu = false; actions.onRename(track) }
-                            actions.onNormalize?.let { nz -> MenuItem("Lautstärke angleichen …", Icons.Filled.GraphicEq, warn = true) { menu = false; nz(listOf(track)) } }
-                            MenuItem("Cover ändern …", Icons.Filled.Image) { menu = false; actions.onCover(track) }
-                        }
-                        TrimMenuItem(track, actions) { menu = false }
-                        JamHideMenuItem(track, actions) { menu = false }
-                        MenuItem("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { menu = false; actions.onShowFile(track) }
-                        if (!jamLocked) {
-                            MenuItem("Sperren", Icons.Filled.Lock, warn = true) { menu = false; actions.onBlock(track) }
-                            MenuItem("Löschen …", Icons.Filled.Delete, danger = true) { menu = false; actions.onDelete(track) }
-                        } else Text(
-                            "Bearbeiten ist im Jam aus", style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                        )
-                    }
+                    TrackActionMenu(menu, { menu = false }, track, actions)
                 }
             }
         }
