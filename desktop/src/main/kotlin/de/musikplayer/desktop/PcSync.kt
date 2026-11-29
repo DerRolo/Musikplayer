@@ -293,8 +293,7 @@ object PcSync {
             if (target.exists() || target == f) continue
             if (f.renameTo(target)) {
                 n++
-                val root = PcLibrary.dir ?: continue
-                PcSoundPrints.remap(t.rel, target.relativeTo(root).path.replace(File.separatorChar, '/'))
+                PcLibrary.relOf(target)?.let { PcSoundPrints.remap(t.rel, it) }
             }
         }
         if (n > 0) scope.launch { PcLibrary.rescan() }

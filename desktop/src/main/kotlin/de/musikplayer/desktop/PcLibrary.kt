@@ -48,20 +48,67 @@ object PcLibrary {
     var scanInfo by mutableStateOf<String?>(null)
         private set
 
-    val dir: File? get() = Prefs.musicDir?.let { File(it) }?.takeIf { it.isDirectory }
+    /** Gewählte Musikordner (für die Anzeige; ändern über [setFolders]). Der erste ist das Ziel für neue Lieder vom Handy. */
+    var folders by mutableStateOf(Prefs.musicDirs)
+        private set
+
+    /** Ziel-Ordner (der erste vorhandene). */
+    val dir: File? get() = folders.firstOrNull()?.let { File(it) }?.takeIf { it.isDirectory }
+
+    fun setFolders(list: List<String>) {
+        // „D:\“ bleibt so (ohne Schrägstrich wäre es unter Windows der aktuelle Ordner auf D:)
+        val clean = list.map { it.trim().let { t -> if (t.length > 3) t.trimEnd('\\', '/') else t } }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+        Prefs.musicDirs = clean; Prefs.save()
+        folders = clean
+        rescan()
+    }
+
+    /**
+     * Alle Ordner mit Kennung: der erste ohne (Pfade wie bisher „Interpret/Album/Lied.mp3“), weitere mit „@xxxxxxxx/“ davor,
+     * damit gleiche Unterpfade in verschiedenen Ordnern unterscheidbar bleiben.
+     */
+    private fun roots(): List<Pair<String, File>> = folders.mapIndexedNotNull { i, p ->
+        File(p).takeIf { it.isDirectory }?.let { f -> (if (i == 0) "" else "@" + tagOf(f)) to f }
+    }
+
+    private fun tagOf(f: File): String {
+        val c = CRC32(); c.update(f.absolutePath.lowercase().toByteArray(Charsets.UTF_8))
+        return "%08x".format(c.value)
+    }
 
     fun byId(id: Long): PcTrack? = tracks.firstOrNull { it.id == id }
-    fun fileOf(t: PcTrack): File? = dir?.let { File(it, t.rel.replace('/', File.separatorChar)) }
+
+    fun fileOf(t: PcTrack): File? {
+        val rs = roots()
+        return if (t.rel.startsWith("@")) {
+            val tag = t.rel.substringBefore('/')
+            rs.firstOrNull { it.first == tag }?.let { File(it.second, t.rel.substringAfter('/').replace('/', File.separatorChar)) }
+        } else rs.firstOrNull { it.first.isEmpty() }?.let { File(it.second, t.rel.replace('/', File.separatorChar)) }
+    }
+
+    /** Pfad-Kennung einer Datei in einem der Ordner (oder null). */
+    fun relOf(f: File): String? {
+        val abs = f.absoluteFile
+        for ((tag, root) in roots()) {
+            val r = root.absoluteFile
+            if (abs.path.startsWith(r.path + File.separator, ignoreCase = true)) {
+                val sub = abs.relativeTo(r).path.replace(File.separatorChar, '/')
+                return if (tag.isEmpty()) sub else "$tag/$sub"
+            }
+        }
+        return null
+    }
 
     fun start() { if (tracks.isEmpty()) rescan() }
 
     /** Musikordner neu einlesen (im Hintergrund). */
     fun rescan(done: (() -> Unit)? = null) {
-        val root = dir ?: run { tracks = emptyList(); scanInfo = null; done?.invoke(); return }
+        val rs = roots()
+        if (rs.isEmpty()) { tracks = emptyList(); scanInfo = null; done?.invoke(); return }
         if (scanning) return
         scanning = true
         scope.launch {
-            val list = withContext(Dispatchers.IO) { scan(root) }
+            val list = withContext(Dispatchers.IO) { scan(rs) }
             tracks = list
             scanning = false
             scanInfo = null
@@ -71,16 +118,23 @@ object PcLibrary {
         }
     }
 
-    private fun scan(root: File): List<PcTrack> {
+    private fun scan(rs: List<Pair<String, File>>): List<PcTrack> {
         val cache = loadCache()
-        val files = ArrayList<File>()
-        collect(root, files, 0)
+        // (Kennung, Unterpfad, Datei); liegt ein Ordner in einem anderen, zählt jede Datei nur einmal
+        val files = ArrayList<Triple<String, String, File>>()
+        val seen = HashSet<String>()
+        for ((tag, root) in rs) {
+            val l = ArrayList<File>()
+            collect(root, l, 0)
+            for (f in l) if (seen.add(f.absolutePath.lowercase())) files += Triple(tag, f.relativeTo(root).path.replace(File.separatorChar, '/'), f)
+        }
         val out = ArrayList<PcTrack>(files.size)
-        for ((i, f) in files.withIndex()) {
+        for ((i, x) in files.withIndex()) {
+            val (tag, sub, f) = x
             if (i % 25 == 0) scope.launch { scanInfo = "Lese ${i + 1} von ${files.size} …" }
-            val rel = f.relativeTo(root).path.replace(File.separatorChar, '/')
+            val rel = if (tag.isEmpty()) sub else "$tag/$sub"
             val c = cache[rel]
-            out += if (c != null && c.size == f.length() && c.modified == f.lastModified()) c else read(f, rel)
+            out += if (c != null && c.size == f.length() && c.modified == f.lastModified()) c else read(f, rel, sub)
         }
         saveCache(out)
         return out.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.title.lowercase() }))
@@ -101,7 +155,7 @@ object PcLibrary {
         return c.value + 1 // nie 0
     }
 
-    private fun read(f: File, rel: String): PcTrack {
+    private fun read(f: File, rel: String, sub: String = rel): PcTrack {
         var title = ""; var artist = ""; var album = ""; var dur = 0L
         try {
             val g = FFmpegFrameGrabber(f)
@@ -116,7 +170,7 @@ object PcLibrary {
             } finally { try { g.stop(); g.release() } catch (e: Exception) { } }
         } catch (e: Throwable) { }
         // Fehlende Angaben aus Ordnern und Dateinamen
-        val parts = rel.split('/')
+        val parts = sub.split('/')
         val base = f.nameWithoutExtension
         if (artist.isBlank()) artist = when {
             parts.size >= 2 -> parts[0]

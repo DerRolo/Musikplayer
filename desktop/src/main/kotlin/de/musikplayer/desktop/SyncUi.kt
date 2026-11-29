@@ -15,6 +15,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Star
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.LaunchedEffect
@@ -47,17 +55,77 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import javax.swing.JFileChooser
 
-/** Musikordner wählen (beliebiges Laufwerk). */
-fun chooseMusicDir() {
-    val ch = JFileChooser(Prefs.musicDir ?: System.getProperty("user.home")).apply {
+/**
+ * Ordner auswählen (beliebiges Laufwerk, mehrere auf einmal mit Strg). Windows-Aussehen, oben lässt sich ein Pfad
+ * eintippen bzw. einfügen. „Hinzufügen“ ohne Auswahl nimmt den gerade geöffneten Ordner.
+ */
+fun pickFolders(start: String?): List<String> {
+    try { javax.swing.UIManager.setLookAndFeel(javax.swing.UIManager.getSystemLookAndFeelClassName()) } catch (e: Exception) { }
+    val ch = JFileChooser(start ?: System.getProperty("user.home")).apply {
         fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-        dialogTitle = "Musikordner wählen"
+        isMultiSelectionEnabled = true
+        dialogTitle = "Musikordner hinzufügen"
+        approveButtonText = "Hinzufügen"
         isAcceptAllFileFilterUsed = false
     }
-    if (ch.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-        Prefs.musicDir = ch.selectedFile.absolutePath
-        Prefs.save()
-        PcLibrary.rescan()
+    if (ch.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return emptyList()
+    val sel = ch.selectedFiles.orEmpty().filter { it.isDirectory }.ifEmpty { listOfNotNull(ch.selectedFile?.takeIf { it.isDirectory } ?: ch.currentDirectory) }
+    return sel.map { it.absolutePath }
+}
+
+/** Ordner hinzufügen (öffnet die Auswahl). */
+fun chooseMusicDir() {
+    val add = pickFolders(PcLibrary.folders.lastOrNull())
+    if (add.isNotEmpty()) PcLibrary.setFolders(PcLibrary.folders + add)
+}
+
+/**
+ * Musikordner: Liste (der erste mit ★ ist das Ziel für neue Lieder vom Handy), entfernen, als Ziel setzen,
+ * hinzufügen per Auswahl oder Pfad einfügen. Wird im Abgleich und in den Optionen gezeigt.
+ */
+@Composable
+fun MusicFolders() {
+    var path by remember { mutableStateOf("") }
+    var pathError by remember { mutableStateOf(false) }
+    val list = PcLibrary.folders
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Folder, null, tint = ORANGE)
+            Text("  Musikordner am PC", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(
+                when { PcLibrary.scanning -> PcLibrary.scanInfo ?: "Lese ein …"; list.isNotEmpty() -> "${PcLibrary.tracks.size} Lieder"; else -> "" },
+                style = MaterialTheme.typography.bodySmall, color = ORANGE
+            )
+            if (list.isNotEmpty()) TextButton(onClick = { PcLibrary.rescan() }, enabled = !PcLibrary.scanning) { Text("Neu einlesen") }
+            InfoButton("Musikordner", "Du kannst mehrere Ordner wählen, auch auf anderen Laufwerken. Alle werden eingelesen und abgeglichen. Der Ordner mit ★ ist das Ziel: Dorthin kommen neue Lieder vom Handy (als Interpret\\Album\\Lied).")
+        }
+        if (list.isEmpty()) Text("Noch keiner gewählt", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        for ((i, p) in list.withIndex()) {
+            val ok = java.io.File(p).isDirectory
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                IconButton(onClick = { if (i > 0) PcLibrary.setFolders(listOf(p) + list.filterIndexed { k, _ -> k != i }) }) {
+                    Icon(if (i == 0) Icons.Filled.Star else Icons.Filled.StarBorder, if (i == 0) "Ziel" else "Als Ziel", tint = if (i == 0) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(p, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+                if (!ok) Text("nicht gefunden  ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                IconButton(onClick = { PcLibrary.setFolders(list.filterIndexed { k, _ -> k != i }) }) { Icon(Icons.Filled.Close, "Entfernen") }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { chooseMusicDir() }) { Icon(Icons.Filled.CreateNewFolder, null); Text("  Ordner wählen") }
+            OutlinedTextField(
+                path, { path = it; pathError = false }, Modifier.weight(1f), singleLine = true,
+                placeholder = { Text("oder Pfad einfügen, z. B. D:\\Musik") }, isError = pathError,
+                trailingIcon = {
+                    IconButton(onClick = {
+                        val f = java.io.File(path.trim().trim('"'))
+                        if (f.isDirectory) { PcLibrary.setFolders(list + f.absolutePath); path = "" } else pathError = true
+                    }, enabled = path.isNotBlank()) { Icon(Icons.Filled.Add, "Hinzufügen") }
+                }
+            )
+        }
+        if (pathError) Text("Diesen Ordner gibt es nicht", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
 }
 
@@ -81,32 +149,13 @@ fun SyncPage() {
 
         // ---------- Musikordner ----------
         Card(Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Folder, null, tint = ORANGE)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("Musikordner am PC", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        Prefs.musicDir ?: "Noch keiner gewählt", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        when {
-                            PcLibrary.scanning -> PcLibrary.scanInfo ?: "Lese ein …"
-                            Prefs.musicDir != null -> "${PcLibrary.tracks.size} Lieder"
-                            else -> ""
-                        },
-                        style = MaterialTheme.typography.bodySmall, color = ORANGE
-                    )
-                }
-                if (Prefs.musicDir != null) TextButton(onClick = { PcLibrary.rescan() }, enabled = !PcLibrary.scanning) { Text("Neu einlesen") }
-                OutlinedButton(onClick = { chooseMusicDir() }) { Text(if (Prefs.musicDir == null) "Ordner wählen" else "Ändern") }
-            }
+            Box(Modifier.padding(16.dp)) { MusicFolders() }
         }
 
         // ---------- Prüfen ----------
         val busy = PcSync.checking || PcLibrary.scanning
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PrimaryButton("Mit Handy abgleichen", { PcSync.check() }, enabled = !busy && PhoneLink.connected && Prefs.musicDir != null)
+            PrimaryButton("Mit Handy abgleichen", { PcSync.check() }, enabled = !busy && PhoneLink.connected && PcLibrary.dir != null)
             if (PcSync.checking) CircularProgressIndicator(Modifier.width(24.dp))
             if (!PhoneLink.connected) Text("Handy nicht verbunden", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

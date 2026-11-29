@@ -11,6 +11,9 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 + Wer älter ist, bekommt „aktualisieren“ angeboten (am PC direkt, am Handy unter Meine Geräte)
 + „Trotzdem nutzen“ mit Warnung – gilt nur für genau diese beiden Versionen
 + Klang-IDs immer sichtbar (Handy: Optionen › Meine Geräte, PC: Abgleich): „x von y ✓“, Balken, „ohne Klang-ID“ mit „Nochmal versuchen“
++ PC: mehrere Musikordner (auch auf anderen Laufwerken); ★ = Ziel für neue Lieder vom Handy
+* PC: Ordnerauswahl im Windows-Aussehen, mehrere auf einmal, Pfad einfügen möglich
+! PC: gewählter Musikordner erschien erst nach erneutem Öffnen
 ! Equalizer folgt wieder der Musik (Analyse wird bei Liedwechsel bzw. ausbleibenden Daten neu angehängt)
 
 ## Update 32 · 29.11.2026

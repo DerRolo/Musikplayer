@@ -31,8 +31,12 @@ object Prefs {
     var volume: Float = 0.8f
     var autoUpdate: Boolean = true
     var dismissedUpdate: Int = 0
-    /** Musikordner am PC für den Abgleich mit dem Handy (frei wählbar, null = noch keiner). */
-    var musicDir: String? = null
+    /**
+     * Musikordner am PC (beliebig viele, auf jedem Laufwerk). Der erste ist das Ziel: Dorthin kommen neue Lieder vom Handy.
+     */
+    var musicDirs: List<String> = emptyList()
+    /** Ziel-Ordner (der erste), null = noch keiner. */
+    val musicDir: String? get() = musicDirs.firstOrNull()
     /** Design: 0 wie Windows, 1 hell, 2 dunkel; Farbvorlage wie am Handy. */
     var themeMode: Int = 2
     var palette: String = "musikplayer"
@@ -49,7 +53,8 @@ object Prefs {
         volume = o.optDouble("volume", 0.8).toFloat().coerceIn(0f, 1f)
         autoUpdate = o.optBoolean("autoUpdate", true)
         dismissedUpdate = o.optInt("dismissedUpdate", 0)
-        musicDir = o.optString("musicDir").ifBlank { null }
+        musicDirs = o.optJSONArray("musicDirs")?.let { a -> List(a.length()) { a.optString(it) }.filter { it.isNotBlank() } }
+            ?: listOfNotNull(o.optString("musicDir").ifBlank { null })
         themeMode = o.optInt("themeMode", 2)
         palette = o.optString("palette").ifBlank { "musikplayer" }
         versionOverride = o.optString("versionOverride")
@@ -66,7 +71,7 @@ object Prefs {
             .put("volume", volume.toDouble())
             .put("autoUpdate", autoUpdate)
             .put("dismissedUpdate", dismissedUpdate)
-            .put("musicDir", musicDir ?: "")
+            .put("musicDir", musicDir ?: "").put("musicDirs", JSONArray(musicDirs))
             .put("themeMode", themeMode).put("palette", palette).put("versionOverride", versionOverride)
         try {
             val tmp = File(dir, "settings.json.tmp")

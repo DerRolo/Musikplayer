@@ -336,11 +336,7 @@ fun SettingsPage(onPair: () -> Unit) {
         Updater.status?.let { Text(it, color = ORANGE) }
 
         HorizontalDivider()
-        Text("Musikordner", style = MaterialTheme.typography.titleMedium, color = ORANGE)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(Prefs.musicDir ?: "Noch keiner gewählt", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            OutlinedButton(onClick = { chooseMusicDir() }) { Text(if (Prefs.musicDir == null) "Ordner wählen" else "Ändern") }
-        }
+        MusicFolders()
 
         HorizontalDivider()
         TailscaleSection()
