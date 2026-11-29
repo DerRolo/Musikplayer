@@ -2,6 +2,10 @@
 
 package de.musikplayer.app
 
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Person
@@ -81,26 +85,44 @@ data class GroupActions(
     val starred: Boolean = false,
     /** Jam: diesen Interpreten / dieses Album nie teilen (an/aus). */
     val onJamHide: (() -> Unit)? = null,
-    val jamHidden: Boolean = false
+    val jamHidden: Boolean = false,
+    /** Genres für alle Lieder der Gruppe bearbeiten. */
+    val onGenres: (() -> Unit)? = null
 )
 
+/** Menü für Interpret, Album oder Playlist – gleicher Aufbau wie das Lied-Menü: Schnellreihe oben, darunter Gruppen. */
 @Composable
 fun GroupMenu(expanded: Boolean, onDismiss: () -> Unit, a: GroupActions) {
+    var more by remember(expanded) { mutableStateOf(false) }
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        MenuItem("Alle abspielen", Icons.Filled.PlayArrow) { onDismiss(); a.onPlay() }
-        MenuItem("Zufällig abspielen", Icons.Filled.Shuffle) { onDismiss(); a.onShuffle() }
-        MenuItem("Als Nächstes spielen", Icons.Filled.PlaylistPlay) { onDismiss(); a.onPlayNext() }
-        MenuItem("Zur Warteschlange", Icons.Filled.QueueMusic) { onDismiss(); a.onAddToQueue() }
-        a.onAddToPlaylist?.let { add ->
-            MenuItem("Zu Playlist hinzufügen", Icons.Filled.PlaylistAdd) { onDismiss(); add() }
+        if (!more) {
+            Row(Modifier.padding(horizontal = 4.dp)) {
+                QuickAction(Icons.Filled.PlayArrow, "Abspielen") { onDismiss(); a.onPlay() }
+                QuickAction(Icons.Filled.Shuffle, "Zufällig") { onDismiss(); a.onShuffle() }
+                QuickAction(Icons.Filled.PlaylistPlay, "Als Nächstes") { onDismiss(); a.onPlayNext() }
+                QuickAction(Icons.Filled.QueueMusic, "Warteschlange") { onDismiss(); a.onAddToQueue() }
+            }
+            HorizontalDivider()
+            a.onAddToPlaylist?.let { add -> MenuItem("Zu Playlist hinzufügen", Icons.Filled.PlaylistAdd) { onDismiss(); add() } }
+            a.onStar?.let { st -> MenuItem(if (a.starred) "Aus Favoriten-Interpreten" else "Zu Favoriten-Interpreten", if (a.starred) Icons.Filled.Star else Icons.Filled.StarBorder, warn = true) { onDismiss(); st() } }
+            if (a.onEdit != null || a.onGenres != null || a.onJamHide != null) DropdownMenuItem(
+                text = { Text("Bearbeiten", color = ORANGE) },
+                leadingIcon = { Icon(Icons.Filled.Edit, null, tint = ORANGE) },
+                trailingIcon = { Icon(Icons.Filled.ChevronRight, null) },
+                onClick = { more = true }
+            )
+            if (a.onBlock != null || a.onDelete != null) HorizontalDivider()
+            a.onBlock?.let { b -> MenuItem("Sperren", Icons.Filled.Lock, warn = true) { onDismiss(); b() } }
+            a.onDelete?.let { d -> MenuItem("Löschen …", Icons.Filled.Delete, danger = true) { onDismiss(); d() } }
+        } else {
+            DropdownMenuItem(text = { Text("Bearbeiten", style = MaterialTheme.typography.titleSmall) }, leadingIcon = { Icon(Icons.Filled.ChevronLeft, "Zurück") }, onClick = { more = false })
+            HorizontalDivider()
+            a.onEdit?.let { e -> MenuItem("Album bearbeiten …", Icons.Filled.Edit, warn = true) { onDismiss(); e() } }
+            a.onGenres?.let { g -> MenuItem("Genres …", Icons.Filled.Category) { onDismiss(); g() } }
+            a.onJamHide?.let { h ->
+                MenuItem(if (a.jamHidden) "Im Jam wieder teilen" else "Nicht im Jam teilen", if (a.jamHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff) { onDismiss(); h() }
+            }
         }
-        a.onStar?.let { st -> MenuItem(if (a.starred) "Aus Favoriten-Interpreten" else "Zu Favoriten-Interpreten", if (a.starred) Icons.Filled.Star else Icons.Filled.StarBorder, warn = true) { onDismiss(); st() } }
-        a.onEdit?.let { e -> MenuItem("Album bearbeiten …", Icons.Filled.Edit, warn = true) { onDismiss(); e() } }
-        a.onJamHide?.let { h ->
-            MenuItem(if (a.jamHidden) "Im Jam wieder teilen" else "Nicht im Jam teilen", if (a.jamHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff) { onDismiss(); h() }
-        }
-        a.onBlock?.let { b -> MenuItem("Sperren", Icons.Filled.Lock, warn = true) { onDismiss(); b() } }
-        a.onDelete?.let { d -> MenuItem("Löschen …", Icons.Filled.Delete, danger = true) { onDismiss(); d() } }
     }
 }
 

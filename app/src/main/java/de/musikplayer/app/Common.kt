@@ -83,20 +83,7 @@ fun ViewToggle(icons: List<ImageVector>, selected: Int, onPick: (Int) -> Unit) {
     }
 }
 
-/** Menü eines Liedes (für Kacheln und Karten): alles, was man mit einem Lied machen kann. */
+/** Menü eines Liedes (für Kacheln und Karten) – dasselbe wie überall ([TrackActionMenu]). */
 @Composable
-fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, t: Track, actions: TrackActions) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        MenuItem("Zu Playlist / Hörbuch", Icons.Filled.PlaylistAdd) { onDismiss(); actions.onAddToPlaylist(t) }
-        MenuItem("Als Nächstes spielen", Icons.Filled.PlaylistPlay) { onDismiss(); actions.onPlayNext(t) }
-        MenuItem("Zur Warteschlange", Icons.Filled.QueueMusic) { onDismiss(); actions.onAddToQueue(t) }
-        MenuItem("Interpret zuordnen", Icons.Filled.Person) { onDismiss(); actions.onAssignArtist(t) }
-        MenuItem("Cover ändern …", Icons.Filled.Image) { onDismiss(); actions.onCover(t) }
-        MenuItem("Datei bearbeiten …", Icons.Filled.Edit, warn = true) { onDismiss(); actions.onRename(t) }
-        TrimMenuItem(t, actions, onDismiss)
-        JamHideMenuItem(t, actions, onDismiss)
-        MenuItem("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { onDismiss(); actions.onShowFile(t) }
-        MenuItem("Sperren", Icons.Filled.Block, danger = true) { onDismiss(); actions.onBlock(t) }
-        MenuItem("Löschen …", Icons.Filled.Delete, danger = true) { onDismiss(); actions.onDelete(t) }
-    }
-}
+fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, t: Track, actions: TrackActions) =
+    TrackActionMenu(expanded, onDismiss, t, actions)

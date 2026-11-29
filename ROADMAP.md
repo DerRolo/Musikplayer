@@ -32,6 +32,14 @@ Abhakliste für alle geplanten Updates. Wird bei jedem Update mitgepflegt.
 
 ---
 
+## Update 28 – Aufgeräumtes Aktionsmenü *(umgesetzt, Gerätetest offen)*
+
+- [~] **Ein Lied-Menü für überall** (Liste, Kacheln, Player) – vorher waren es drei unterschiedliche:
+  - Oben eine **Symbolreihe**: Als Nächstes · Warteschlange · Playlist · Favorit (Herz).
+  - Darunter Gruppen zum Aufklappen: **Bearbeiten ›** (Interpret zuordnen, Genres, Cover, Datei bearbeiten, Lautstärke angleichen) und **Dieses Lied ›** (Anfang/Ende nicht kürzen, Nicht im Jam teilen).
+  - Direkt: Aus Playlist entfernen (wo passend), Datei im Ordner zeigen; unten Sperren und Löschen.
+- [~] **Interpret/Album/Playlist-Menü** im gleichen Aufbau: Symbolreihe Abspielen · Zufällig · Als Nächstes · Warteschlange, dann Playlist, Favorit, **Bearbeiten ›** (Album bearbeiten, Genres, Nicht im Jam teilen), Sperren/Löschen.
+
 ## Update 27 – Eine Lautstärke für Handy und PC *(umgesetzt, Gerätetest offen)*
 
 - [~] Wie bei Spotify gibt es eine Lautstärke für die aktuelle Ausgabe:

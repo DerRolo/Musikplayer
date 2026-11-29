@@ -429,30 +429,7 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
             }
             Box {
                 IconButton(onClick = { menu = true }, enabled = track != null) { Icon(Icons.Filled.MoreVert, "Menü") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    if (track != null) {
-                        MenuItem("Zu Playlist hinzufügen", Icons.Filled.PlaylistAdd) { menu = false; onAddToPlaylist(track) }
-                        MenuItem("Zur Warteschlange", Icons.Filled.QueueMusic) { menu = false; actions.onAddToQueue(track) }
-                        MenuItem("Als Nächstes spielen", Icons.Filled.PlaylistPlay) { menu = false; actions.onPlayNext(track) }
-                        MenuItem(
-                            if (fav) "Aus Lieblingssongs entfernen" else "Zu Lieblingssongs",
-                            if (fav) Icons.Outlined.FavoriteBorder else Icons.Filled.Favorite
-                        ) { menu = false; actions.onToggleFavorite(track) }
-                        if (!Jam.editLocked) {
-                            MenuItem("Interpret zuordnen", Icons.Filled.Person) { menu = false; actions.onAssignArtist(track) }
-                            MenuItem("Datei bearbeiten …", Icons.Filled.Edit, warn = true) { menu = false; actions.onRename(track) }
-                            actions.onNormalize?.let { nz -> MenuItem("Lautstärke angleichen …", Icons.Filled.GraphicEq, warn = true) { menu = false; nz(listOf(track)) } }
-                            MenuItem("Cover ändern …", Icons.Filled.Image) { menu = false; actions.onCover(track) }
-                        }
-                        TrimMenuItem(track, actions) { menu = false }
-                        JamHideMenuItem(track, actions) { menu = false }
-                        MenuItem("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { menu = false; actions.onShowFile(track) }
-                        if (!Jam.editLocked) {
-                            MenuItem("Sperren", Icons.Filled.Block, danger = true) { menu = false; actions.onBlock(track) }
-                            MenuItem("Löschen …", Icons.Filled.Delete, danger = true) { menu = false; actions.onDelete(track) }
-                        }
-                    }
-                }
+                if (track != null) TrackActionMenu(menu, { menu = false }, track, actions, onAddToPlaylist)
             }
         }
 
