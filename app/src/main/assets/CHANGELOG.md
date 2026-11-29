@@ -6,6 +6,11 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 33 · 29.11.2026
++ Versionsprüfung Handy ↔ PC: bei unterschiedlichen Versionen sperrt der PC Wiedergabe und Abgleich
++ Wer älter ist, bekommt „aktualisieren“ angeboten (am PC direkt, am Handy unter Meine Geräte)
++ „Trotzdem nutzen“ mit Warnung – gilt nur für genau diese beiden Versionen
+
 ## Update 32 · 29.11.2026
 + Klang-Erkennung: jedes Lied bekommt eine Klang-ID (Ton-Schlüssel + Klang-Fingerabdruck), offline auf Handy und PC
 + Abgleich PC ↔ Handy prüft in 4 Stufen: gleiche Datei · früherer Name · gleicher Klang · Name und Länge

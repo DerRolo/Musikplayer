@@ -142,6 +142,11 @@ object PcSync {
         val path = ex.requestURI.path
         if (path == "/pair") { Pairing.handleExchange(ex); return }
         val phone = authed(ex) ?: return send(ex, 403, "{\"error\":\"nicht gekoppelt\"}")
+        // Unterschiedliche Versionen: Abgleich gesperrt (außer „Trotzdem nutzen“ für genau dieses Paar, hier oder am Handy)
+        val pv = ex.requestHeaders.getFirst("X-Ver") ?: query(ex)["v"].orEmpty()
+        val pair = "$pv|${BuildInfo.VERSION}"
+        if (pv != BuildInfo.VERSION && Prefs.versionOverride != pair && PhoneLink.state?.verOk != pair)
+            return send(ex, 409, JSONObject().put("error", "Versionen unterschiedlich (Handy ${pv.ifEmpty { "alt" }}, PC ${BuildInfo.VERSION}) – bitte erst aktualisieren").toString())
         when {
             path == "/pc/library" -> {
                 val a = JSONArray(); PcLibrary.tracks.forEach { a.put(it.toRemoteJson()) }

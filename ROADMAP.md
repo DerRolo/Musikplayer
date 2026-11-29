@@ -32,6 +32,14 @@ Abhakliste für alle geplanten Updates. Wird bei jedem Update mitgepflegt.
 
 ---
 
+## Update 33 – Versionsprüfung zwischen Handy und PC *(umgesetzt, Gerätetest offen)*
+
+- [~] Handy und PC schicken sich bei jeder Anfrage ihre Version (`X-Ver` bzw. `ver` im Stand).
+- [~] **PC:** Passen die Versionen nicht, ist alles außer Optionen gesperrt (kein Abspielen am PC, kein Abgleich, untere Leiste aus). Anzeige „Handy 1.x · PC 1.y“. Ist der PC älter: Knopf „PC aktualisieren“ (lädt und startet den Installer). Ist das Handy älter: Hinweis „Optionen › App-Update“ – danach geht es von selbst weiter.
+- [~] **Handy:** Optionen › Meine Geräte zeigt beim PC „Versionen unterschiedlich“; ist das Handy älter, gibt es „Handy aktualisieren“. „Abgleichen“ meldet den Unterschied statt zu starten.
+- [~] **„Trotzdem nutzen …“** (beide Seiten) mit Warnung, dass Komisches passieren kann; gilt nur für genau dieses Versionspaar und für beide Geräte. Nach dem nächsten Update greift die Prüfung wieder.
+- Hinweis: Ältere App-Versionen schicken keine Version mit – sie gelten als „älter“.
+
 ## Update 32 – Klang-Erkennung: sicherer Abgleich ohne Doppelte *(umgesetzt, Gerätetest offen)*
 
 Ziel: PC und Handy abgleichen, ohne dass umbenannte oder anders benannte Lieder doppelt kommen – und ohne dass die Sortierung am Handy kaputtgeht. Gelöscht oder überschrieben wird nie.

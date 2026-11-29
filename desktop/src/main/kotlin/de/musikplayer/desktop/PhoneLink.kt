@@ -57,7 +57,10 @@ data class PState(
     val name: String,
     val addrs: List<String>,
     /** Wann (PC-Uhr) dieser Stand ankam – zum Weiterzählen der Position. */
-    val receivedAt: Long
+    val receivedAt: Long,
+    /** Version der Handy-App (leer = ältere App ohne Angabe) und dort gewähltes „Trotzdem nutzen“. */
+    val ver: String = "",
+    val verOk: String = ""
 ) {
     companion object {
         fun from(o: JSONObject): PState {
@@ -69,7 +72,8 @@ data class PState(
                 o.optBoolean("playing"), o.optLong("pos"), o.optLong("clipS"), o.optLong("clipE"),
                 o.optBoolean("shuffle"), o.optInt("repeat"), o.optString("out", "phone"), o.optString("outName"),
                 o.optBoolean("jam"), o.optBoolean("fav"), o.optDouble("vol", -1.0).toFloat(), List(q.length()) { RTrack.from(q.getJSONObject(it)) }, o.optLong("seq"),
-                o.optString("name"), List(a.length()) { a.optString(it) }, System.currentTimeMillis()
+                o.optString("name"), List(a.length()) { a.optString(it) }, System.currentTimeMillis(),
+                o.optString("ver"), o.optString("verOk")
             )
         }
     }
@@ -165,6 +169,28 @@ object PhoneLink {
     private fun headers(c: HttpURLConnection, p: Phone) {
         c.setRequestProperty("X-Dev", Prefs.pcId)
         c.setRequestProperty("X-Key", p.key)
+        // eigene Version mitschicken: das Handy zeigt dann an, wenn sie nicht passt
+        c.setRequestProperty("X-Ver", BuildInfo.VERSION)
+        c.setRequestProperty("X-Ver-Ok", Prefs.versionOverride)
+    }
+
+    /**
+     * Unterschiedliche Versionen von Handy und PC? Dann (Handy, PC) – die PC-App sperrt dann Wiedergabe und Abgleich,
+     * bis beide gleich sind oder „Trotzdem nutzen“ gewählt wurde (hier oder am Handy, nur für genau dieses Paar).
+     */
+    fun versionMismatch(): Pair<String, String>? {
+        val s = state ?: return null
+        if (!connected) return null
+        val pair = "${s.ver}|${BuildInfo.VERSION}"
+        if (s.ver == BuildInfo.VERSION || Prefs.versionOverride == pair || s.verOk == pair) return null
+        return s.ver to BuildInfo.VERSION
+    }
+
+    /** Ist [a] älter als [b]? („1.9“ < „1.12“; leer = ganz alt) */
+    fun older(a: String, b: String): Boolean {
+        val x = a.split('.').map { it.toIntOrNull() ?: 0 }; val y = b.split('.').map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(x.size, y.size)) { val d = x.getOrElse(i) { 0 } - y.getOrElse(i) { 0 }; if (d != 0) return d < 0 }
+        return false
     }
 
     private fun get(base: String, path: String, p: Phone, timeout: Int = 3000): String {
@@ -376,7 +402,8 @@ object PhoneLink {
     private fun follow(s: PState) {
         if (System.currentTimeMillis() - volAt > 1500) localVolume = null
         val t = s.track
-        if (s.out != Prefs.pcId || t == null) {
+        // Versionen passen nicht (und kein „Trotzdem nutzen“): hier nichts abspielen
+        if (s.out != Prefs.pcId || t == null || versionMismatch() != null) {
             if (engine.active) engine.stop()
             loadedSeq = -1; loadedTrack = -1
             return

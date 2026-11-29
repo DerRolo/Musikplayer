@@ -56,6 +56,8 @@ object Store {
     var autoplay: Boolean = true
     /** Build-Nummer, deren Installation zuletzt gestartet wurde (0 = keine) – erkennt abgebrochene Installationen. */
     var updateTried: Int = 0
+    /** „Trotzdem nutzen“ trotz unterschiedlicher Versionen von Handy und PC: gilt nur für genau dieses Paar („Handy|PC“). */
+    var versionOverride: String = ""
     /** Download: nur geprüfte, legale Seiten anbieten (freie Websuche gesperrt). */
     var dlVerifiedOnly: Boolean = true
     /** Genres: von dir gesetzt (Pfad → Genres; leere Liste = bewusst keins). */
@@ -235,6 +237,7 @@ object Store {
             autoUpdate = o.optBoolean("autoUpdate", true)
             autoplay = o.optBoolean("autoplay", true)
             updateTried = o.optInt("updateTried", 0)
+            versionOverride = o.optString("versionOverride")
             dlVerifiedOnly = o.optBoolean("dlVerifiedOnly", true)
             devReachable = o.optBoolean("devReachable", false)
             pcVolume = o.optDouble("pcVolume", 0.8).toFloat().coerceIn(0f, 1f)
@@ -356,6 +359,7 @@ object Store {
         o.put("autoUpdate", autoUpdate)
         o.put("autoplay", autoplay)
         o.put("updateTried", updateTried)
+        o.put("versionOverride", versionOverride)
         o.put("dlVerifiedOnly", dlVerifiedOnly)
         o.put("devReachable", devReachable)
         o.put("pcVolume", pcVolume.toDouble())
@@ -766,6 +770,7 @@ object Store {
     fun setSortPref(ctx: Context, key: String, value: Int) { if (sortPrefs[key] != value) { sortPrefs = sortPrefs + (key to value); save(ctx) } }
     fun setAutoUpdate(ctx: Context, on: Boolean) { autoUpdate = on; save(ctx) }
     fun setAutoplay(ctx: Context, on: Boolean) { autoplay = on; save(ctx) }
+    fun setVersionOverride(ctx: Context, v: String) { versionOverride = v; save(ctx) }
     fun setUpdateTried(ctx: Context, n: Int) { if (updateTried != n) { updateTried = n; save(ctx) } }
     fun setDlVerifiedOnly(ctx: Context, on: Boolean) { dlVerifiedOnly = on; save(ctx) }
     fun setDevReachable(ctx: Context, on: Boolean) { devReachable = on; save(ctx) }

@@ -97,6 +97,35 @@ object Devices {
     val lastSeen = ConcurrentHashMap<String, Long>()
     /** Letzte Adresse, von der sich das Gerät gemeldet hat (für den Abgleich vom Handy aus). */
     private val lastAddr = ConcurrentHashMap<String, String>()
+    /** Version der PC-App je Gerät (schickt sie bei jeder Anfrage mit; leer = ältere PC-App ohne Angabe). */
+    private val versions = ConcurrentHashMap<String, String>()
+    /** „Trotzdem nutzen“, am PC gewählt („Handy|PC“) – gilt dann auch hier. */
+    private val forcedOnPc = ConcurrentHashMap<String, String>()
+    @Volatile private var myVer: String = ""
+
+    /** Wie [myVersion], ohne Context (leer, solange noch nicht ermittelt). */
+    val myVersionCached: String get() = myVer
+
+    /** Version dieser App, z. B. „1.12“. */
+    fun myVersion(ctx: Context): String = myVer.ifEmpty { Updater.installedName(ctx).also { myVer = it } }
+
+    /**
+     * Unterschiedliche Versionen von Handy und PC? Dann (Handy, PC) – sonst null. Null auch, wenn „Trotzdem nutzen“
+     * für genau dieses Paar gewählt wurde oder der PC sich noch nie gemeldet hat.
+     */
+    fun mismatch(ctx: Context, id: String): Pair<String, String>? {
+        val pc = versions[id] ?: return null
+        val me = myVersion(ctx)
+        if (pc == me || Store.versionOverride == "$me|$pc" || forcedOnPc[id] == "$me|$pc") return null
+        return me to pc
+    }
+
+    /** Ist [a] älter als [b]? („1.9“ < „1.12“; leer = ganz alt) */
+    fun older(a: String, b: String): Boolean {
+        val x = a.split('.').map { it.toIntOrNull() ?: 0 }; val y = b.split('.').map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(x.size, y.size)) { val d = x.getOrElse(i) { 0 } - y.getOrElse(i) { 0 }; if (d != 0) return d < 0 }
+        return false
+    }
 
     /** IP des gekoppelten Geräts, wenn es sich in der letzten Minute gemeldet hat. */
     fun addressOf(id: String): String? = lastAddr[id]?.takeIf { (lastSeen[id] ?: 0L) > System.currentTimeMillis() - 60_000 }
@@ -145,6 +174,7 @@ object Devices {
     /** Beim App-Start und nach dem Neustart des Handys: Dienst wieder an, wenn der Schalter an ist. */
     fun ensure(ctx: Context) {
         Store.load(ctx.applicationContext)
+        myVersion(ctx)
         if (Store.devReachable) DeviceService.start(ctx)
     }
 
@@ -374,6 +404,10 @@ object Devices {
         val dev = Store.pairedDevices.firstOrNull { it.id == id && it.key == key } ?: return null
         val now = System.currentTimeMillis()
         if (r.remote.isNotBlank()) lastAddr[id] = r.remote
+        val v = r.headers["x-ver"].orEmpty()
+        if (versions.put(id, v) != v) main.post { seenTick++ }
+        val f = r.headers["x-ver-ok"].orEmpty()
+        if (forcedOnPc.put(id, f) != f) main.post { seenTick++ }
         val before = lastSeen.put(id, now) ?: 0L
         if (now - before > 5_000) main.post { seenTick++ }
         return dev
@@ -386,7 +420,7 @@ object Devices {
         return when {
             p == "/c/hello" -> JamServer.Response.json(
                 JSONObject().put("id", Store.deviceId).put("name", Jam.myName).put("port", port)
-                    .put("addrs", JSONArray(myAddresses())).put("app", "musikplayer").put("v", 1).toString()
+                    .put("addrs", JSONArray(myAddresses())).put("app", "musikplayer").put("v", 1).put("ver", myVer).toString()
             )
             p == "/c/state" -> JamServer.Response.json(stateJson(dev).toString())
             p == "/c/cmd" -> {
@@ -478,6 +512,8 @@ object Devices {
             .put("vol", volume().toDouble())
             .put("fav", item?.let { Library.trackOf(it) }?.let { isFav(it.path) } ?: false)
             .put("sync", DeviceSync.progress?.toJson() ?: JSONObject.NULL)
+            // App-Version: Der PC sperrt bei unterschiedlichen Versionen (mit „Trotzdem nutzen“)
+            .put("ver", myVer).put("verOk", Store.versionOverride)
     } ?: JSONObject().put("ready", false)
 
     /** Befehl vom gekoppelten Gerät. Rückgabe: "" = ok, sonst Fehlertext. Läuft auf dem Hauptthread. */

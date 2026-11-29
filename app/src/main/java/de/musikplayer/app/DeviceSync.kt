@@ -64,6 +64,7 @@ object DeviceSync {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = timeout; c.readTimeout = timeout + 7000
         c.setRequestProperty("X-Dev", Store.deviceId); c.setRequestProperty("X-Key", dev.key)
+        c.setRequestProperty("X-Ver", Devices.myVersionCached)
         try {
             if (post != null) {
                 c.requestMethod = "POST"; c.doOutput = true
@@ -117,6 +118,7 @@ object DeviceSync {
             val c = URL("$base/pc/fp").openConnection() as HttpURLConnection
             c.connectTimeout = 8000; c.readTimeout = 60000
             c.setRequestProperty("X-Dev", Store.deviceId); c.setRequestProperty("X-Key", dev.key)
+            c.setRequestProperty("X-Ver", Devices.myVersionCached)
             try {
                 if (c.responseCode == 200) java.io.DataInputStream(c.inputStream.buffered(1 shl 16)).use { inp ->
                     if (inp.readInt() == SoundId.VERSION) {
@@ -163,6 +165,7 @@ object DeviceSync {
     /** Prüfen, was wo fehlt. Der PC muss dafür offen sein (er meldet sich dann regelmäßig, so kennt das Handy seine Adresse). */
     fun check(ctx: Context, dev: PairedDevice) {
         val addr = Devices.addressOf(dev.id) ?: run { error = "PC nicht erreichbar – ist die PC-App offen?"; return }
+        Devices.mismatch(ctx, dev.id)?.let { (me, pc) -> error = "Versionen unterschiedlich (Handy $me, PC ${pc.ifEmpty { "alt" }}) – bitte erst aktualisieren"; return }
         val base = "http://$addr:$PC_PORT"
         val app = ctx.applicationContext
         checking = true; error = null; plan = null
@@ -289,7 +292,7 @@ object DeviceSync {
         var failed = 0
         for ((n, rt) in tracks.withIndex()) {
             progress = Progress(total, n - failed, failed, rt.title, false)
-            val url = "$base/pc/file/${rt.id}?d=${q(Store.deviceId)}&k=${q(dev.key)}"
+            val url = "$base/pc/file/${rt.id}?d=${q(Store.deviceId)}&k=${q(dev.key)}&v=${q(Devices.myVersionCached)}"
             val f = withContext(Dispatchers.IO) { Jam.downloadTo(url, rt) }
             if (f != null) fresh += f.path to rt else failed++
         }

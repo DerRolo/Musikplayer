@@ -19,6 +19,10 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.filled.Smartphone
@@ -168,6 +172,8 @@ fun DevicesPage(onBack: () -> Unit) {
                 }
                 IconButton(onClick = { remove = d }) { Icon(Icons.Filled.Delete, "Entkoppeln") }
             }
+            @Suppress("UNUSED_VARIABLE") val seen = Devices.seenTick
+            if (online) Devices.mismatch(ctx, d.id)?.let { (me, pc) -> VersionWarning(me, pc) }
         }
         SyncStatus()
 
@@ -364,6 +370,45 @@ private fun SyncPlanDialog(p: DeviceSync.Plan) {
             ) { Text("Ausführen") }
         },
         dismissButton = { if (!nothing) TextButton(onClick = { DeviceSync.clearPlan() }) { Text("Abbrechen") } }
+    )
+}
+
+/**
+ * Handy und PC haben unterschiedliche Versionen: Hinweis mit „aktualisieren“ (wer älter ist) und „Trotzdem nutzen“
+ * (mit Warnung, gilt nur für genau dieses Versionspaar). Der PC sperrt in dem Fall Wiedergabe und Abgleich.
+ */
+@Composable
+private fun VersionWarning(me: String, pc: String) {
+    val ctx = LocalContext.current.applicationContext
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var ask by remember { mutableStateOf(false) }
+    val phoneOlder = Devices.older(me, pc)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .background(ORANGE.copy(alpha = 0.12f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).padding(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Warning, null, tint = ORANGE)
+            Text("  Versionen unterschiedlich", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            InfoButton("Versionen", "Handy und PC sprechen miteinander – das klappt nur sicher mit derselben Version. Bis beide gleich sind, ist am PC die Verbindung gesperrt. „Trotzdem nutzen“ hebt die Sperre für genau diese beiden Versionen auf.")
+        }
+        Text("Handy $me · PC ${pc.ifEmpty { "älter" }}", style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (phoneOlder) TextButton(onClick = {
+                scope.launch { Updater.check(ctx, manual = true); Updater.available?.let { Updater.install(ctx, it) } }
+            }) { Icon(Icons.Filled.SystemUpdate, null, Modifier.size(18.dp)); Text(" Handy aktualisieren") }
+            else Text("PC aktualisieren: dort Optionen › App-Update", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (phoneOlder) Spacer(Modifier.weight(1f))
+            TextButton(onClick = { ask = true }) { Text("Trotzdem nutzen", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Updater.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ORANGE) }
+    }
+    if (ask) AlertDialog(
+        onDismissRequest = { ask = false },
+        title = { Text("Trotzdem nutzen?") },
+        text = { Text("Mit unterschiedlichen Versionen kann Komisches passieren: falsche Anzeige, Abgleich findet Lieder nicht, Wiedergabe am PC hakt. Besser beide auf dieselbe Version bringen.") },
+        confirmButton = { TextButton(onClick = { Store.setVersionOverride(ctx, "$me|$pc"); ask = false; Devices.seenTick++ }) { Text("Trotzdem nutzen", color = ORANGE) } },
+        dismissButton = { TextButton(onClick = { ask = false }) { Text("Abbrechen") } }
     )
 }
 

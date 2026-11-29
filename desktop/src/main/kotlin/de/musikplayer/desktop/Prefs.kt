@@ -36,6 +36,8 @@ object Prefs {
     /** Design: 0 wie Windows, 1 hell, 2 dunkel; Farbvorlage wie am Handy. */
     var themeMode: Int = 2
     var palette: String = "musikplayer"
+    /** „Trotzdem nutzen“ trotz unterschiedlicher Versionen – nur für genau dieses Paar („Handy|PC“). */
+    var versionOverride: String = ""
 
     @Synchronized
     fun load() {
@@ -50,6 +52,7 @@ object Prefs {
         musicDir = o.optString("musicDir").ifBlank { null }
         themeMode = o.optInt("themeMode", 2)
         palette = o.optString("palette").ifBlank { "musikplayer" }
+        versionOverride = o.optString("versionOverride")
         Themes.mode = themeMode; Themes.paletteId = palette
         save()
     }
@@ -64,7 +67,7 @@ object Prefs {
             .put("autoUpdate", autoUpdate)
             .put("dismissedUpdate", dismissedUpdate)
             .put("musicDir", musicDir ?: "")
-            .put("themeMode", themeMode).put("palette", palette)
+            .put("themeMode", themeMode).put("palette", palette).put("versionOverride", versionOverride)
         try {
             val tmp = File(dir, "settings.json.tmp")
             tmp.writeText(o.toString(2))
