@@ -1,0 +1,891 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
+package de.musikplayer.app
+
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.ui.zIndex
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.layout.offset
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.media3.common.MediaItem
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.exp
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.VolumeDown
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.key
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+private fun formatMinutes(m: Int): String =
+    if (m >= 60) "${m / 60} Std." + if (m % 60 != 0) " ${m % 60} Min." else "" else "$m Min."
+
+private val HEART = Color(0xFFE5486B)
+
+private fun trackOf(item: MediaItem?): Track? =
+    item?.mediaId?.substringAfterLast(':')?.toLongOrNull()?.let { id -> Library.tracks.firstOrNull { it.id == id } }
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun MiniPlayer(vm: MusicViewModel, onAddToPlaylist: (Track) -> Unit, onEdit: (Track) -> Unit, onOpen: () -> Unit) {
+    val item = vm.current ?: return
+    val track = remember(item.mediaId, vm.tracks) { trackOf(item) }
+    // Nach rechts wischen = Datei bearbeiten, nach links wischen = Player wegwischen (Wiedergabe endet)
+    val trackNow by androidx.compose.runtime.rememberUpdatedState(track)
+    val onEditNow by androidx.compose.runtime.rememberUpdatedState(onEdit)
+    val swipe = androidx.compose.material3.rememberSwipeToDismissBoxState(
+        positionalThreshold = { total -> total * 0.25f },
+        confirmValueChange = { v ->
+            when (v) {
+                // im Jam kein Bearbeiten per Wischen
+                androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd -> if (!Jam.editLocked) trackNow?.let(onEditNow)
+                androidx.compose.material3.SwipeToDismissBoxValue.EndToStart -> vm.clearQueue()
+                else -> {}
+            }
+            false
+        }
+    )
+    val fav = track != null && vm.isFavorite(track.path)
+    val title = item.mediaMetadata.title?.toString().orEmpty()
+    val frac = if (vm.durationMs > 0) (vm.positionMs.toFloat() / vm.durationMs).coerceIn(0f, 1f) else 0f
+    androidx.compose.material3.SwipeToDismissBox(
+        state = swipe,
+        backgroundContent = {
+            val right = swipe.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd
+            Box(
+                Modifier.fillMaxWidth().height(96.dp).background(if (right) ORANGE else MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 20.dp),
+                contentAlignment = if (right) Alignment.CenterStart else Alignment.CenterEnd
+            ) {
+                Icon(if (right) Icons.Filled.Edit else Icons.Filled.Close, null, tint = if (right) Color.Black else LocalContentColor.current)
+            }
+        }
+    ) {
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        tonalElevation = 6.dp,
+        shadowElevation = 10.dp,
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)
+    ) {
+        Column {
+            Row(Modifier.padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Nicht in der Bibliothek (Datei von außen oder Jam-Lied eines anderen): Cover aus der Datei bzw. vom Besitzer
+                val foreignArt = if (track == null) rememberForeignArt(item, 200) else null
+                if (foreignArt != null) androidx.compose.foundation.Image(
+                    foreignArt, null, Modifier.size(46.dp).clip(RoundedCornerShape(8.dp)),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                ) else Cover(listOfNotNull(track), title, Modifier.size(46.dp).clip(RoundedCornerShape(8.dp)), sizePx = 120)
+                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    MarqueeText(title, MaterialTheme.typography.titleSmall, Modifier.fillMaxWidth(), align = TextAlign.Start)
+                    MarqueeText(
+                        item.mediaMetadata.artist?.toString().orEmpty(), MaterialTheme.typography.bodySmall, Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f), align = TextAlign.Start
+                    )
+                }
+                if (track != null) {
+                    if (!Jam.editLocked) IconButton(onClick = { vm.blockTracks(listOf(track)) }, Modifier.size(36.dp)) {
+                        Icon(Icons.Filled.Block, "Sperren", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.error)
+                    }
+                    IconButton(onClick = { vm.toggleFavorite(track.path) }, Modifier.size(36.dp)) {
+                        Icon(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Lieblingssong", tint = if (fav) HEART else LocalContentColor.current)
+                    }
+                    IconButton(onClick = { onAddToPlaylist(track) }, Modifier.size(36.dp)) { Icon(Icons.Filled.Add, "Zu Playlist") }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { vm.toggleShuffle() }, Modifier.size(40.dp)) {
+                    Icon(Icons.Filled.Shuffle, "Shuffle", tint = if (vm.shuffle) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(alpha = 0.6f))
+                }
+                IconButton(onClick = { vm.previous() }, Modifier.size(44.dp)) { Icon(Icons.Filled.SkipPrevious, "Zurück", Modifier.size(30.dp)) }
+                IconButton(onClick = { vm.togglePlay() }, Modifier.size(48.dp)) {
+                    Icon(if (vm.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (vm.isPlaying) "Pause" else "Abspielen", Modifier.size(36.dp))
+                }
+                IconButton(onClick = { vm.next() }, Modifier.size(44.dp)) { Icon(Icons.Filled.SkipNext, "Weiter", Modifier.size(30.dp)) }
+                IconButton(onClick = { vm.cycleRepeat() }, Modifier.size(40.dp)) {
+                    RepeatIcon(vm.repeat, offTint = LocalContentColor.current.copy(alpha = 0.6f))
+                }
+            }
+            androidx.compose.material3.Slider(
+                value = if (vm.durationMs > 0) vm.positionMs.toFloat().coerceIn(0f, vm.durationMs.toFloat()) else 0f,
+                onValueChange = { vm.seekTo(it.toLong()) },
+                valueRange = 0f..vm.durationMs.coerceAtLeast(1L).toFloat(),
+                modifier = Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 4.dp),
+            )
+        }
+    }
+    }
+}
+
+/** Eine „Seite“ des Players: Platte, Titel, Interpret. Beim Wischen sind drei davon nebeneinander zu sehen. */
+@Composable
+private fun PlayerPage(item: MediaItem?, spinning: Boolean, modifier: Modifier, onTitle: (() -> Unit)? = null, onArtist: (() -> Unit)? = null, onCover: (() -> Unit)? = null) {
+    val title = item?.mediaMetadata?.title?.toString() ?: "Nichts ausgewählt"
+    val artist = item?.mediaMetadata?.artist?.toString().orEmpty()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val t = remember(item?.mediaId) { trackOf(item) }
+    val ver = Art.version
+    val coverTag = t?.let { Store.trackCovers[it.path] }
+    val art by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = t?.let { Art.peekLarge(it)?.asImageBitmap() }, item?.mediaId, ver, coverTag
+    ) {
+        // altes Bild bleibt stehen, bis das neue geladen ist (kein Aufblitzen/Leerlauf)
+        t?.let { Art.large(ctx, it)?.asImageBitmap() }?.let { value = it } ?: run { if (t == null) value = null }
+    }
+    // Nicht in der Bibliothek (Datei von außen oder Jam-Lied): Cover aus der Datei bzw. vom Besitzer
+    val foreign = if (t == null) rememberForeignArt(item) else null
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        val a = art ?: foreign
+        // Cover/Platte nimmt nur den Platz, der übrig ist (Steuerung unten bleibt immer sichtbar)
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val side = minOf(maxWidth * 0.72f, maxHeight)
+            Box(Modifier.size(side)) {
+            if (a == null) Vinyl(spinning, Modifier.size(side))
+            else Box(Modifier.size(side)) {
+                androidx.compose.foundation.Image(
+                    a, null, Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                )
+                Vinyl(spinning, Modifier.align(Alignment.BottomEnd).fillMaxWidth(0.3f).padding(4.dp))
+            }
+            // Cover ändern: orangefarbenes Symbol direkt am Cover
+            if (onCover != null) Box(
+                Modifier.align(Alignment.TopEnd).padding(8.dp).size(44.dp).clip(CircleShape)
+                    .background(ORANGE).clickable(onClick = onCover),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Filled.Image, "Cover ändern", tint = Color.Black) }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        MarqueeText(title, MaterialTheme.typography.titleLarge, Modifier.fillMaxWidth().then(if (onTitle != null) Modifier.clickable(onClick = onTitle) else Modifier))
+        MarqueeText(
+            artist.ifBlank { " " }, MaterialTheme.typography.titleMedium.copy(textDecoration = if (onArtist != null && artist.isNotBlank()) androidx.compose.ui.text.style.TextDecoration.Underline else null),
+            Modifier.fillMaxWidth().padding(top = 2.dp).then(if (onArtist != null && artist.isNotBlank()) Modifier.clickable(onClick = onArtist) else Modifier),
+            color = if (onArtist != null && artist.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+
+@Composable
+private fun PlayerFullPage(
+    item: MediaItem?, track: Track?, favorite: Boolean, vm: MusicViewModel, actions: TrackActions,
+    onAddToPlaylist: (Track) -> Unit, modifier: Modifier, nav: PlayerNav? = null
+) {
+    val base = track?.fileName?.substringBeforeLast('.')
+    val proposed = track?.let { Names.fileBaseName(it.title) }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        key(item?.mediaId) {
+            PlayerPage(
+                item, vm.isPlaying, Modifier.weight(1f).fillMaxWidth(),
+                onTitle = if (track != null && nav != null) ({ nav.onLocate(track) }) else null,
+                onArtist = if (track != null && nav != null && track.artist != UNKNOWN_ARTIST) ({ nav.onArtist(track.artist) }) else null,
+                onCover = if (track != null && !Jam.editLocked) ({ actions.onCover(track) }) else null
+            )
+        }
+        if (track != null) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                // Im Jam sind Bearbeiten-Funktionen aus dem großen Player herausgenommen
+                if (!Jam.editLocked) {
+                    IconButton(onClick = { actions.onBlock(track) }) { Icon(Icons.Filled.Block, "Sperren", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(26.dp)) }
+                    Spacer(Modifier.size(24.dp))
+                }
+                IconButton(onClick = { vm.toggleFavorite(track.path) }) { Icon(if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Lieblingssong", tint = if (favorite) HEART else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp)) }
+                Spacer(Modifier.size(24.dp))
+                IconButton(onClick = { onAddToPlaylist(track) }) { Icon(Icons.Filled.Add, "Zu Playlist", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(30.dp)) }
+            }
+            Box(Modifier.fillMaxWidth().height(38.dp), contentAlignment = Alignment.Center) {
+                if (proposed != null && base != null && proposed != base && !Jam.editLocked) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            MarqueeText(proposed, MaterialTheme.typography.labelLarge, Modifier.fillMaxWidth(), color = ORANGE, align = TextAlign.Start)
+                            MarqueeText(base, MaterialTheme.typography.labelSmall, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, align = TextAlign.Start)
+                        }
+                        IconButton(onClick = { vm.quickRename(track, proposed) }) { Icon(Icons.Filled.Save, "Dateinamen übernehmen", tint = ORANGE) }
+                    }
+                }
+            }
+        } else if (Jam.isJamItem(item)) {
+            // Jam-Lied von einem anderen Handy: Herkunft zeigen und direkt übernehmen können
+            val e = Jam.entryOfItem(item)
+            Row(Modifier.fillMaxWidth().height(42.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Text("Im Jam · von ${e?.let { Jam.memberName(it.owner) } ?: "…"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (e != null) TextButton(onClick = { Jam.importEntry(e) }) { Text("Übernehmen", color = ORANGE) }
+            }
+        } else if (External.isExternal(item) && Trash.isInTrash(item?.localConfiguration?.uri?.path ?: item?.requestMetadata?.mediaUri?.path)) {
+            // Lied aus dem Papierkorb: direkt wiederherstellen können
+            val path = item?.localConfiguration?.uri?.path ?: item?.requestMetadata?.mediaUri?.path
+            Row(Modifier.fillMaxWidth().height(42.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Text("Im Papierkorb", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { vm.clearQueue(); vm.restoreTrash(Store.trash.filter { it.file == path }) }) { Text("Wiederherstellen", color = ORANGE) }
+            }
+        } else if (External.isExternal(item)) {
+            // Fremdtitel: Bibliotheksaktionen (Herz, Playlist, Sperren, Umbenennen) gibt es hier bewusst nicht
+            Box(Modifier.fillMaxWidth().height(42.dp), contentAlignment = Alignment.Center) {
+                Text("Nicht in deiner Bibliothek", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else Spacer(Modifier.height(42.dp))
+    }
+}
+
+/** Sprünge aus dem Player in die Bibliothek. */
+class PlayerNav(val onArtist: (String) -> Unit, val onLocate: (Track) -> Unit, val onPlaylist: (String) -> Unit)
+
+@Composable
+fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist: (Track) -> Unit, nav: PlayerNav? = null, onClose: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    var showQueue by remember { mutableStateOf(false) }
+    var showSleep by remember { mutableStateOf(false) }
+    var showFade by remember { mutableStateOf(false) }
+    val sleepLeft by SleepTimer.sleepRemainingMs.collectAsState()
+    val fadeLeft by SleepTimer.fadeRemainingMs.collectAsState()
+    val volume by SleepTimer.volumePercent.collectAsState()
+    val item = vm.current
+    val track = remember(item?.mediaId, vm.tracks) { trackOf(item) }
+    val title = item?.mediaMetadata?.title?.toString() ?: "Nichts ausgewählt"
+    val artist = item?.mediaMetadata?.artist?.toString().orEmpty()
+    val fav = track != null && vm.isFavorite(track.path)
+
+    // Regler: beim Ziehen nur lokal anzeigen, erst beim Loslassen springen; sonst in jedem Bild nachgeführt (ruckelfrei)
+    var dragging by remember { mutableStateOf(false) }
+    var dragValue by remember { mutableFloatStateOf(0f) }
+    var smooth by remember { mutableFloatStateOf(0f) }
+    val dur = vm.durationMs.coerceAtLeast(1L)
+    LaunchedEffect(vm.isPlaying, dragging) {
+        if (dragging) return@LaunchedEffect
+        smooth = vm.livePositionMs().toFloat()
+        if (vm.isPlaying) while (true) {
+            withFrameNanos { }
+            smooth = vm.livePositionMs().toFloat()
+        }
+    }
+    LaunchedEffect(vm.positionMs) { if (!vm.isPlaying && !dragging) smooth = vm.positionMs.toFloat() }
+    val shown = if (dragging) dragValue else smooth.coerceIn(0f, dur.toFloat())
+
+    // Wischen wie in einem Pager: links = nächstes Lied, rechts = voriges Lied, Nachbar schiebt sich live herein
+    val offset = remember { Animatable(0f) }
+    var pageW by remember { mutableFloatStateOf(1f) }
+    val scope = rememberCoroutineScope()
+
+    // Equalizer: Berechtigung „Audio aufnehmen“ nur für die Visualizer-Schnittstelle, einmalig mit Erklärung
+    val ctx = LocalContext.current
+    var micOk by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+    }
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { micOk = it }
+    var showEqInfo by remember { mutableStateOf(!micOk && !Store.eqAsked) }
+
+    // Wisch-Geste für alles oberhalb der Abspielleiste (Cover, Texte, Equalizer): Strecke ODER schnelles Wischen genügt
+    val swipeMod = Modifier.pointerInput(Unit) {
+        val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+        detectHorizontalDragGestures(
+            onDragStart = { tracker.resetTracking() },
+            onDragEnd = {
+                val w = pageW
+                val o = offset.value
+                val vx = tracker.calculateVelocity().x
+                scope.launch {
+                    val far = w * 0.22f
+                    val fling = 900.dp.toPx()
+                    val goNext = (o < -far || (vx < -fling && o < -12.dp.toPx())) && vm.nextItem != null
+                    val goPrev = (o > far || (vx > fling && o > 12.dp.toPx())) && vm.prevItem != null
+                    if (goNext || goPrev) {
+                        val before = vm.currentIndex to vm.current?.mediaId
+                        offset.animateTo(if (goNext) -w else w, tween(160))
+                        if (goNext) vm.next() else vm.previousFromSwipe()
+                        withTimeoutOrNull(700) { snapshotFlow { vm.currentIndex to vm.current?.mediaId }.first { it != before } }
+                        offset.snapTo(0f)
+                    } else offset.animateTo(0f, tween(180))
+                }
+            },
+            onDragCancel = { scope.launch { offset.animateTo(0f, tween(180)) } },
+            onHorizontalDrag = { change, dx ->
+                change.consume()
+                tracker.addPosition(change.uptimeMillis, change.position)
+                val o = offset.value
+                val blocked = (dx + o < 0 && vm.nextItem == null) || (dx + o > 0 && vm.prevItem == null)
+                scope.launch { offset.snapTo(o + if (blocked) dx * 0.3f else dx) }
+            }
+        )
+    }
+
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Schließen") }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { showSleep = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                Icon(Icons.Filled.Bedtime, null, Modifier.size(18.dp))
+                Text(
+                    if (sleepLeft > 0) "  " + formatDuration(sleepLeft) else "  Sleep-Timer",
+                    color = if (sleepLeft > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                )
+            }
+            TextButton(onClick = { showFade = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                Icon(Icons.Filled.VolumeDown, null, Modifier.size(18.dp))
+                Text(
+                    if (fadeLeft > 0) "  $volume % · " + formatDuration(fadeLeft) else "  Ausklingen",
+                    color = if (fadeLeft > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Box {
+                IconButton(onClick = { menu = true }, enabled = track != null) { Icon(Icons.Filled.MoreVert, "Menü") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (track != null) {
+                        MenuItem("Zu Playlist hinzufügen", Icons.Filled.PlaylistAdd) { menu = false; onAddToPlaylist(track) }
+                        MenuItem("Zur Warteschlange", Icons.Filled.QueueMusic) { menu = false; actions.onAddToQueue(track) }
+                        MenuItem("Als Nächstes spielen", Icons.Filled.PlaylistPlay) { menu = false; actions.onPlayNext(track) }
+                        MenuItem(
+                            if (fav) "Aus Lieblingssongs entfernen" else "Zu Lieblingssongs",
+                            if (fav) Icons.Outlined.FavoriteBorder else Icons.Filled.Favorite
+                        ) { menu = false; actions.onToggleFavorite(track) }
+                        if (!Jam.editLocked) {
+                            MenuItem("Interpret zuordnen", Icons.Filled.Person) { menu = false; actions.onAssignArtist(track) }
+                            MenuItem("Datei bearbeiten …", Icons.Filled.Edit, warn = true) { menu = false; actions.onRename(track) }
+                            actions.onNormalize?.let { nz -> MenuItem("Lautstärke angleichen …", Icons.Filled.GraphicEq, warn = true) { menu = false; nz(listOf(track)) } }
+                            MenuItem("Cover ändern …", Icons.Filled.Image) { menu = false; actions.onCover(track) }
+                        }
+                        TrimMenuItem(track, actions) { menu = false }
+                        JamHideMenuItem(track, actions) { menu = false }
+                        MenuItem("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { menu = false; actions.onShowFile(track) }
+                        if (!Jam.editLocked) {
+                            MenuItem("Sperren", Icons.Filled.Block, danger = true) { menu = false; actions.onBlock(track) }
+                            MenuItem("Löschen …", Icons.Filled.Delete, danger = true) { menu = false; actions.onDelete(track) }
+                        }
+                    }
+                }
+            }
+        }
+
+        val ctxKey = vm.playContextKey
+        val fromList = if (ctxKey.startsWith("p:")) vm.playlists.firstOrNull { it.id == ctxKey.removePrefix("p:") } else null
+        if (fromList != null && nav != null && !showQueue) {
+            TextButton(onClick = { nav.onPlaylist(fromList.id) }, Modifier.align(Alignment.CenterHorizontally)) {
+                Text("Spielt aus ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(fromList.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+            }
+        }
+        if (showQueue) {
+            // Warteschlangen-Ansicht: links das laufende Lied, rechts die Wahl des Ausgabegeräts (nur verbundene Geräte)
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+                OutputChip(Modifier.padding(start = 8.dp))
+            }
+            QueueList(vm, Modifier.weight(1f))
+        } else {
+            Box(
+                Modifier.fillMaxWidth().weight(1f)
+                    .onSizeChanged { pageW = it.width.toFloat().coerceAtLeast(1f) }
+                    .then(swipeMod)
+            ) {
+                PlayerFullPage(item, track, fav, vm, actions, onAddToPlaylist, Modifier.fillMaxSize().graphicsLayer { translationX = offset.value }, nav)
+                if (offset.value > 0f) vm.prevItem?.let { adjacent ->
+                    PlayerFullPage(adjacent, trackOf(adjacent), trackOf(adjacent)?.let { vm.isFavorite(it.path) } ?: false, vm, actions, onAddToPlaylist, Modifier.fillMaxSize().graphicsLayer { translationX = offset.value - pageW })
+                }
+                if (offset.value < 0f) vm.nextItem?.let { adjacent ->
+                    PlayerFullPage(adjacent, trackOf(adjacent), trackOf(adjacent)?.let { vm.isFavorite(it.path) } ?: false, vm, actions, onAddToPlaylist, Modifier.fillMaxSize().graphicsLayer { translationX = offset.value + pageW })
+                }
+            }
+        }
+            // Equalizer sitzt direkt auf der Abspielleiste und wächst von ihr nach oben
+            EqBars(
+                vm.isPlaying, micOk,
+                Modifier.fillMaxWidth().height(56.dp).offset(y = 14.dp)
+                    .clickable(enabled = !micOk) { showEqInfo = true }
+                    .then(swipeMod)
+                    .graphicsLayer { translationX = offset.value }
+            )
+
+        Slider(
+            value = shown,
+            onValueChange = { dragging = true; dragValue = it },
+            onValueChangeFinished = { val v = dragValue; vm.seekTo(v.toLong()); smooth = v; dragging = false },
+            valueRange = 0f..dur.toFloat()
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatDuration(shown.toLong()), style = MaterialTheme.typography.bodySmall)
+            Text(formatDuration(vm.durationMs), style = MaterialTheme.typography.bodySmall)
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { vm.toggleShuffle() }, Modifier.size(56.dp)) {
+                Icon(Icons.Filled.Shuffle, "Shuffle", Modifier.size(30.dp), tint = if (vm.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = { vm.previous() }, Modifier.size(64.dp)) { Icon(Icons.Filled.SkipPrevious, "Zurück", Modifier.size(44.dp)) }
+            IconButton(onClick = { vm.togglePlay() }, Modifier.size(84.dp)) {
+                Icon(if (vm.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Abspielen/Pause", Modifier.size(64.dp))
+            }
+            IconButton(onClick = { vm.next() }, Modifier.size(64.dp)) { Icon(Icons.Filled.SkipNext, "Weiter", Modifier.size(44.dp)) }
+            IconButton(onClick = { vm.cycleRepeat() }, Modifier.size(56.dp)) {
+                RepeatIcon(vm.repeat, Modifier.size(30.dp))
+            }
+            IconButton(onClick = { showQueue = !showQueue }, Modifier.size(56.dp)) {
+                Icon(Icons.Filled.QueueMusic, "Warteschlange", Modifier.size(30.dp), tint = if (showQueue) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+
+    if (showEqInfo) {
+        AlertDialog(
+            onDismissRequest = { Store.setEqAsked(ctx); showEqInfo = false },
+            title = { Text("Echter Equalizer") },
+            text = {
+                Text(
+                    "Android verlangt dafür die Berechtigung „Audio aufnehmen“. Der Equalizer hört aber nur auf die Musik, " +
+                        "die diese App selbst abspielt – nicht auf das Mikrofon und nicht auf andere Apps. " +
+                        "Es wird nichts aufgenommen, gespeichert oder verschickt."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    Store.setEqAsked(ctx); showEqInfo = false
+                    micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }) { Text("Erlauben") }
+            },
+            dismissButton = {
+                TextButton(onClick = { Store.setEqAsked(ctx); showEqInfo = false }) { Text("Nein, nur Animation") }
+            }
+        )
+    }
+    if (showSleep) SleepDialog(vm, sleepLeft > 0) { showSleep = false }
+    if (showFade) FadeDialog(vm, fadeLeft > 0) { showFade = false }
+}
+
+// ---------- Schallplatte ----------
+
+/**
+ * Drehende Schallplatte wie auf dem Foto: schwarzes Vinyl mit Rillen, ockerfarbenes Etikett, kleines Loch,
+ * weiße Handschrift auf dem schwarzen Ring. Dreht nur, solange Musik läuft.
+ */
+@Composable
+private fun Vinyl(spinning: Boolean, modifier: Modifier) {
+    var angle by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(spinning) {
+        if (spinning) {
+            var last = withFrameNanos { it }
+            while (true) {
+                val now = withFrameNanos { it }
+                angle = (angle + (now - last) / 1_000_000_000f * 36f) % 360f // 36 Grad pro Sekunde
+                last = now
+            }
+        }
+    }
+    val hole = MaterialTheme.colorScheme.background
+    val paint = remember {
+        android.graphics.Paint().apply {
+            isAntiAlias = true
+            color = android.graphics.Color.argb(235, 255, 255, 255)
+            typeface = android.graphics.Typeface.create("casual", android.graphics.Typeface.NORMAL)
+        }
+    }
+    Box(modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer { rotationZ = angle }) {
+            val r = size.minDimension / 2f
+            val c = Offset(size.width / 2f, size.height / 2f)
+            // Platte
+            drawCircle(Color(0xFF0B0C10), r, c)
+            // Rillen: außen dicht, innen ein paar feine Ringe um das Etikett
+            for (k in 0..26) drawCircle(Color.White.copy(alpha = if (k % 3 == 0) 0.075f else 0.04f), r * (0.72f + 0.0105f * k), c, style = Stroke(0.8.dp.toPx()))
+            for (k in 0..5) drawCircle(Color.White.copy(alpha = 0.05f), r * (0.385f + 0.012f * k), c, style = Stroke(0.8.dp.toPx()))
+            // Glanz (dreht mit, wirkt wie feine Struktur)
+            drawCircle(
+                Brush.sweepGradient(
+                    listOf(Color.Transparent, Color.White.copy(alpha = 0.06f), Color.Transparent, Color.Transparent, Color.White.copy(alpha = 0.06f), Color.Transparent),
+                    c
+                ), r, c
+            )
+            drawCircle(Color(0xFF2A2B30), r - 1.5.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
+            // Etikett
+            drawCircle(Color(0xFFB97A3E), r * 0.36f, c)
+            drawCircle(Color(0xFF9A6230), r * 0.36f, c, style = Stroke(1.5.dp.toPx()))
+            drawCircle(Color(0xFFC98A4B), r * 0.27f, c, style = Stroke(1.dp.toPx()))
+            drawCircle(hole, r * 0.03f, c)
+            // Handschrift auf dem schwarzen Ring
+            val textR = r * 0.56f
+            val size1 = r * 0.15f
+            paint.textSize = size1
+            val rect = android.graphics.RectF(c.x - textR, c.y - textR, c.x + textR, c.y + textR)
+            val arc = (Math.PI * textR).toFloat()
+            drawIntoCanvas { cv ->
+                val n = cv.nativeCanvas
+                // oben: im Uhrzeigersinn, Buchstaben stehen nach außen
+                val top = "If it's nice"
+                val pTop = android.graphics.Path().apply { addArc(rect, 180f, 180f) }
+                n.drawTextOnPath(top, pTop, (arc - paint.measureText(top)) / 2f, -size1 * 0.35f, paint)
+                // unten: gegen den Uhrzeigersinn, damit die Schrift unten lesbar ist
+                val bottom = "PLAY it twice!"
+                val pBot = android.graphics.Path().apply { addArc(rect, 180f, -180f) }
+                n.drawTextOnPath(bottom, pBot, (arc - paint.measureText(bottom)) / 2f, size1 * 0.9f, paint)
+            }
+        }
+        // Lichtreflex steht still, während sich die Platte dreht
+        Canvas(Modifier.fillMaxSize()) {
+            val r = size.minDimension / 2f
+            val tl = Offset(size.width / 2f - r, size.height / 2f - r)
+            val sz = Size(r * 2f, r * 2f)
+            drawArc(Color.White.copy(alpha = 0.07f), -50f, 30f, true, tl, sz)
+            drawArc(Color.White.copy(alpha = 0.07f), 130f, 30f, true, tl, sz)
+        }
+    }
+}
+
+// ---------- Equalizer-Balken ----------
+
+/**
+ * Mit Berechtigung ([live]) zeigen die Balken das echte Spektrum der abgespielten Musik (siehe [Spectrum]).
+ * Ohne Berechtigung oder wenn das Gerät keine Daten liefert, läuft stattdessen eine Zier-Animation.
+ * Die Balken werden in jedem Bild nachgeführt: schnell hoch, sanft runter – dadurch kein Ruckeln.
+ */
+@Composable
+private fun EqBars(playing: Boolean, live: Boolean, modifier: Modifier) {
+    val n = Spectrum.BANDS
+    var liveOk by remember { mutableStateOf(false) }
+    DisposableEffect(playing, live) {
+        liveOk = live && playing && Spectrum.start()
+        onDispose { Spectrum.stop() }
+    }
+    val levels = remember { FloatArray(n) { 0.04f } }
+    var frame by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(playing, liveOk) {
+        val rnd = java.util.Random()
+        val fakeTarget = FloatArray(n) { 0.04f }
+        var last = withFrameNanos { it }
+        var nextFake = 0L
+        while (true) {
+            val now = withFrameNanos { it }
+            val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
+            last = now
+            if (playing && !liveOk && now >= nextFake) {
+                for (i in 0 until n) {
+                    val envelope = 1f - 0.55f * (i.toFloat() / n) // tiefe Töne links höher
+                    fakeTarget[i] = (0.15f + rnd.nextFloat() * 0.85f) * envelope
+                }
+                nextFake = now + 110_000_000L
+            }
+            val real = Spectrum.bands.value
+            val up = 1f - exp(-dt / 0.045f)
+            val down = 1f - exp(-dt / 0.22f)
+            var any = false
+            for (i in 0 until n) {
+                val target = when {
+                    !playing -> 0.04f
+                    liveOk -> real.getOrElse(i) { 0f }
+                    else -> fakeTarget[i]
+                }
+                levels[i] += (target - levels[i]) * (if (target > levels[i]) up else down)
+                if (levels[i] > 0.05f) any = true
+            }
+            frame++
+            if (!playing && !any) break
+        }
+    }
+    val color = MaterialTheme.colorScheme.primary
+    Canvas(modifier) {
+        @Suppress("UNUSED_VARIABLE") val tick = frame // Neuzeichnen bei jedem Bild
+        val slot = size.width / n
+        val barW = slot * 0.62f
+        for (i in 0 until n) {
+            if (levels[i] <= 0.045f) continue // Ruhe: keine Striche, die Balken kommen nur bei Musik aus der Zeitleiste
+            val h = (size.height * levels[i]).coerceAtLeast(3.dp.toPx())
+            drawRoundRect(
+                color.copy(alpha = 0.85f),
+                topLeft = Offset(i * slot + (slot - barW) / 2f, size.height - h),
+                size = Size(barW, h),
+                cornerRadius = CornerRadius(barW / 2f)
+            )
+        }
+    }
+}
+
+/** Einzeilig; ist der Text zu lang, läuft er nach ein paar Sekunden einmal nach links durch. */
+@Composable
+internal fun MarqueeText(
+    text: String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified, align: TextAlign = TextAlign.Center
+) {
+    androidx.compose.runtime.key(text) {
+        Text(
+            text, modifier.basicMarquee(iterations = 1, initialDelayMillis = 1500, velocity = 40.dp),
+            style = style, color = color, maxLines = 1, softWrap = false, textAlign = align
+        )
+    }
+}
+
+// ---------- Warteschlange ----------
+
+/**
+ * Warteschlange wie eine Liedliste: Cover, Titel, Interpret · Album · Länge. Gedrückt halten und schieben
+ * ändert die Reihenfolge (wie beim Bearbeiten von Playlists), Tippen springt zum Lied, das Drei-Punkte-Menü
+ * bietet „Jetzt abspielen“, „Aus der Warteschlange entfernen“ und im Jam „Übernehmen“.
+ * Im Jam steht zusätzlich, wer das Lied eingereiht hat. Eingereihte Lieder („Als Nächstes“) sind markiert.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun QueueList(vm: MusicViewModel, modifier: Modifier) {
+    val start = (vm.currentIndex + 1).coerceAtMost(vm.queue.size)
+    val queued = vm.queuedCount
+    // Lokale Reihenfolge während des Ziehens: (Position in der Warteschlange, Eintrag)
+    val order = remember(vm.queue, start) { vm.queue.drop(start).mapIndexed { i, m -> (start + i) to m }.toMutableStateList() }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val rs = remember(listState) { ReorderState(listState) { from, to -> order.add(to, order.removeAt(from)) } }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    ReorderEffects(rs)
+    Column(modifier) {
+        if (order.isEmpty()) {
+            Text("Danach kommt nichts mehr.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
+            return@Column
+        }
+        Text(
+            "Gedrückt halten und schieben zum Sortieren" + if (queued > 0) " · ● = von dir/euch eingereiht, kommt zuerst" else "",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 2.dp)
+        )
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState) {
+            itemsIndexed(order, key = { _, e -> "${e.first}:${e.second.mediaId}" }) { i, (qi, m) ->
+                val pos by androidx.compose.runtime.rememberUpdatedState(i)
+                val isDrag = rs.dragging == i
+                Box(
+                    Modifier.fillMaxWidth()
+                        .then(
+                            if (isDrag) Modifier.zIndex(1f).graphicsLayer { translationY = rs.delta; shadowElevation = 16f }
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                            else Modifier.animateItemPlacement()
+                        )
+                        .pointerInput(qi) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); rs.start(pos) },
+                                onDrag = { change, offset -> change.consume(); rs.drag(offset.y) },
+                                onDragEnd = { rs.end(scope) { from, to -> vm.moveInQueue(start + from, start + to) } },
+                                onDragCancel = { rs.end(scope) { from, to -> vm.moveInQueue(start + from, start + to) } }
+                            )
+                        }
+                ) {
+                    QueueRow(vm, m, isQueued = qi < start + queued, onJump = { vm.jumpTo(qi) }, onRemove = { vm.removeFromQueue(qi) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueRow(vm: MusicViewModel, m: MediaItem, isQueued: Boolean, onJump: () -> Unit, onRemove: () -> Unit) {
+    val t = remember(m.mediaId, vm.tracks) { trackOf(m) }
+    val e = remember(m.mediaId) { Jam.entryInfo(m) }
+    val title = m.mediaMetadata.title?.toString().orEmpty()
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clickable(onClick = onJump).padding(start = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        val coverMod = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp))
+        when {
+            t != null -> Cover(listOf(t), title, coverMod, sizePx = 120)
+            e != null && e.owner != Jam.myId -> RemoteCover(e.owner, e.trackId, title, coverMod)
+            else -> {
+                val art = rememberForeignArt(m, 120)
+                if (art != null) androidx.compose.foundation.Image(art, null, coverMod, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                else Cover(emptyList(), title, coverMod, sizePx = 120)
+            }
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isQueued) Text("● ", color = ORANGE, style = MaterialTheme.typography.bodyMedium)
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+            }
+            val album = t?.albumName?.takeIf { it.isNotBlank() } ?: e?.album?.takeIf { it.isNotBlank() }
+            val dur = t?.durationMs ?: e?.durationMs ?: 0L
+            Text(
+                listOfNotNull(m.mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() }, album, if (dur > 0) formatDuration(dur) else null).joinToString(" · "),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            // Im Jam: wer es eingereiht hat (und von wessen Handy das Lied kommt, wenn das jemand anderes ist)
+            if (Jam.active && e != null && e.by.isNotBlank()) Text(
+                "eingereiht von ${Jam.memberName(e.by)}" + if (e.owner != e.by) " · Lied von ${Jam.memberName(e.owner)}" else "",
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Aktionsmenü") }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                MenuItem("Jetzt abspielen", Icons.Filled.PlayArrow) { menu = false; onJump() }
+                MenuItem("Aus der Warteschlange entfernen", Icons.Filled.RemoveCircleOutline) { menu = false; onRemove() }
+                // Lied eines anderen im Jam: schon vor dem Hören übernehmen können
+                if (e != null && e.owner != Jam.myId && Jam.active) MenuItem("Übernehmen", Icons.Filled.Download, warn = true) { menu = false; Jam.importEntry(e) }
+            }
+        }
+    }
+}
+
+// ---------- Timer-Dialoge (getrennt) ----------
+
+/** Titel mit ⓘ für die beiden Timer-Dialoge. */
+@Composable
+private fun TimerTitle(title: String, info: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f))
+        InfoButton(title, info)
+    }
+}
+
+/** Schnellwahl unter dem Regler – in beiden Timer-Dialogen gleich. */
+@Composable
+private fun MinuteChips(values: List<Int>, onPick: (Int) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+        for (m in values) TextButton(onClick = { onPick(m) }) { Text(formatMinutes(m)) }
+    }
+}
+
+@Composable
+private fun SleepDialog(vm: MusicViewModel, running: Boolean, onDismiss: () -> Unit) {
+    var minutes by remember { mutableFloatStateOf(Store.sleepMinutes.toFloat().coerceIn(5f, 240f)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            TimerTitle(
+                "Sleep-Timer",
+                "Die Musik stoppt nach der eingestellten Zeit. Die letzten ${SleepTimer.END_FADE_MS / 1000} Sekunden wird sie leiser, damit sie nicht abrupt endet."
+            )
+        },
+        text = {
+            Column {
+                Text("Stoppt in ${formatMinutes(minutes.toInt())}", style = MaterialTheme.typography.titleMedium)
+                Slider(minutes, { minutes = it }, valueRange = 5f..240f, steps = 46)
+                MinuteChips(listOf(15, 30, 45, 60)) { minutes = it.toFloat() }
+            }
+        },
+        confirmButton = { TextButton(onClick = { vm.startSleep(minutes.toInt()); onDismiss() }) { Text("Starten") } },
+        dismissButton = {
+            if (running) TextButton(onClick = { vm.cancelSleep(); onDismiss() }) { Text("Timer aus") }
+            else TextButton(onClick = onDismiss) { Text("Abbrechen") }
+        }
+    )
+}
+
+/** „Sanft ausklingen“ (früher „Ausfaden“): Lautstärke sinkt über die eingestellte Zeit langsam auf 0. */
+@Composable
+private fun FadeDialog(vm: MusicViewModel, running: Boolean, onDismiss: () -> Unit) {
+    var minutes by remember { mutableFloatStateOf(Store.fadeMinutes.toFloat().coerceIn(5f, 480f)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            TimerTitle(
+                "Sanft ausklingen",
+                "Die Musik wird über die eingestellte Zeit ganz langsam leiser – über alle Lieder hinweg, nicht nur das aktuelle. " +
+                    "Bei 0 % stoppt sie. Die Zeit läuft nur, solange Musik spielt."
+            )
+        },
+        text = {
+            Column {
+                Text("Leise über ${formatMinutes(minutes.toInt())}", style = MaterialTheme.typography.titleMedium)
+                Slider(minutes, { minutes = it }, valueRange = 5f..480f, steps = 94)
+                MinuteChips(listOf(30, 60, 120, 240)) { minutes = it.toFloat() }
+            }
+        },
+        confirmButton = { TextButton(onClick = { vm.startFade(minutes.toInt()); onDismiss() }) { Text("Starten") } },
+        dismissButton = {
+            if (running) TextButton(onClick = { vm.cancelFade(); onDismiss() }) { Text("Beenden") }
+            else TextButton(onClick = onDismiss) { Text("Abbrechen") }
+        }
+    )
+}

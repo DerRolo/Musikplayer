@@ -68,6 +68,8 @@ Im eigenen Reiter **Jam** unten, oder über das Pop-up, sobald jemand mit der Ap
 - **Sichtbarkeit:** Mit „Im WLAN sichtbar“ schaltest du das Finden und die Pop-ups ab.
 - Für das Streaming im lokalen Netz erlaubt die App unverschlüsselte Verbindungen (`http`). Das betrifft nur Verbindungen zwischen den Handys im WLAN, der Zugang ist durch einen Jam-Schlüssel geschützt.
 
+- **Privates verbergen:** Jam-Seite → „Nicht im Jam teilen“ (Ordner anhaken), oder im Drei-Punkte-Menü von Lied, Interpret oder Album. Andere sehen es dann gar nicht.
+- **Übernehmen nur mit Nachfrage:** vor dem Jam einschalten (Jam-Seite oder Pop-up). Dann fragt die App dich, bevor jemand deine Lieder übernimmt. Im Jam lässt sich das nicht mehr ändern.
 ## Design
 
 - Optionen → Design: Hell, Dunkel oder wie das System. Dazu Farbvorlagen mit Vorschau, zum Beispiel „Musikplayer“ (Standard), Ozean, Wald, Beere, Lavendel, Sonnenuntergang, Graphit, Mitternacht und die Systemfarben.

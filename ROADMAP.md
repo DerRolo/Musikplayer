@@ -32,6 +32,22 @@ Abhakliste für alle geplanten Updates. Wird bei jedem Update mitgepflegt.
 
 ---
 
+## Update 25 – Jam: Privates verbergen, Übernehmen nur mit Nachfrage *(umgesetzt, Gerätetest offen)*
+
+- [~] **Nicht im Jam teilen:** Was markiert ist, sehen andere im Jam nie – nicht in deiner Bibliothek, nicht zum Abspielen, nicht zum Übernehmen (auch Datei und Cover werden nicht ausgeliefert).
+  - Ordner: Jam-Seite → „Nicht im Jam teilen“ → Ordner anhaken (gilt auch für Unterordner). Dort auch die Übersicht aller verborgenen Interpreten, Alben und Lieder mit „Wieder teilen“.
+  - Lied: Drei-Punkte-Menü (Bibliothek, Kacheln, Player) → „Nicht im Jam teilen“. Interpret und Album: in ihrem Menü (gedrückt halten).
+  - Eigene verborgene Lieder lassen sich im Jam auch nicht selbst abspielen oder einreihen (Hinweis „Nicht im Jam geteilt“).
+  - Für „Meine Geräte“ (eigener PC) gilt das nicht – der sieht weiter alles.
+- [~] **Übernehmen nur mit Nachfrage:** Schalter auf der Jam-Seite und im Pop-up „Jam beitreten / erstellen“.
+  - An: Will jemand deine Lieder übernehmen, bekommst du „X möchte übernehmen – 12 Lieder von dir“ mit den ersten Titeln → Erlauben / Ablehnen. Gilt für den Besitzer der Lieder (Host oder Gast). Abspielen im Jam geht weiterhin.
+  - Wird beim Starten bzw. Beitreten festgelegt und ist während des Jams gesperrt (Schloss, „Für diesen Jam festgelegt“).
+  - Der andere sieht „Warte auf Freigabe von X …“; nach 3 Minuten ohne Antwort bricht es ab. Schon vorhandene Lieder werden gar nicht erst angefragt.
+  - Ältere App-Versionen kennen die Anfrage nicht – von ihnen wird wie bisher direkt übernommen.
+- Ehrliche Grenze: Das ist ein Schutz unter Freunden, keine Verschlüsselung. Wer ein Lied im Jam abspielt, bekommt es als Stream; eine absichtlich umgebaute App könnte das mitschneiden. Wirklich Privates deshalb mit „Nicht im Jam teilen“ verbergen.
+
+**Test:** Ordner mit Aufnahmen anhaken → der andere sieht ihn in deiner Jam-Bibliothek nicht. Schalter „Übernehmen nur mit Nachfrage“ an, Jam starten → Schalter gesperrt. Der andere übernimmt ein Album → Dialog bei dir → Erlauben → lädt; Ablehnen → Meldung beim anderen.
+
 ## Update 24 – Lückenlos abspielen, Sanft ausklingen, weniger Text *(umgesetzt, Gerätetest offen)*
 
 - [~] **Lückenlos abspielen** (früher „Stille überspringen“) viel vorsichtiger:
