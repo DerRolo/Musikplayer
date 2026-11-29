@@ -8,6 +8,13 @@ on:
 permissions:
   contents: write
 
+# Builds laufen nacheinander: Werden Dateien in mehreren Schritten hochgeladen, bekäme sonst jeder parallele Build
+# dieselbe Versionsnummer (z. B. zweimal „1.8“) – die App bot dann „1.8“ an, obwohl 1.8 installiert war.
+# Wartende Builds werden durch den neuesten ersetzt (der enthält ohnehin alle Änderungen).
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   version:
     runs-on: ubuntu-latest
@@ -97,6 +104,15 @@ jobs:
     if: ${{ always() && needs.apk.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+
+      - name: Release-Text aus dem Versionsverlauf
+        # Oberster Abschnitt aus app/src/main/assets/CHANGELOG.md (dasselbe zeigt die App unter „Was ist neu“)
+        shell: bash
+        run: |
+          awk '/^## /{n++} n==1' app/src/main/assets/CHANGELOG.md > release_notes.md
+          cat release_notes.md
+
       - name: Dateien holen
         uses: actions/download-artifact@v5
         with:
@@ -109,7 +125,7 @@ jobs:
           tag_name: ${{ needs.version.outputs.app_tag }}
           target_commitish: ${{ github.sha }}
           name: Musikplayer ${{ needs.version.outputs.app_version }}
-          generate_release_notes: true
+          body_path: release_notes.md
           files: |
             out/*.apk
             out/*.msi
