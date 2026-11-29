@@ -51,6 +51,13 @@ class PlaybackService : MediaLibraryService() {
         player.addListener(Jam.errorSkipper)
         Output.start(this)
         // Lautstärke-Angleichung beim Abspielen (für Formate, die nicht in der Datei geändert werden können)
+        // „Meine Geräte“: Liegt die Ausgabe auf dem PC, spielt dieses Handy nicht selbst. „Abspielen“ (Benachrichtigung,
+        // Kopfhörer, App) geht dann an den PC.
+        player.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady && Devices.outIsRemote) { player.playWhenReady = false; Devices.onPlayRequested() }
+            }
+        })
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = Normalize.onTrack(player, mediaItem, player.audioSessionId)
             override fun onAudioSessionIdChanged(audioSessionId: Int) = Normalize.onTrack(player, player.currentMediaItem, audioSessionId)
@@ -70,6 +77,8 @@ class PlaybackService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        // Läuft die Musik gerade auf dem PC, soll Wegwischen der App sie dort nicht beenden
+        if (Devices.outIsRemote) return
         // App aus der Übersicht weggewischt = Programm beenden, auch die Wiedergabe (und ein laufender Jam)
         Jam.shutdown()
         session?.player?.let { it.pause(); it.stop(); it.clearMediaItems() }

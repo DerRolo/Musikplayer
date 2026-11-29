@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.FiberNew
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.size
@@ -78,7 +79,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-private enum class Page { Menu, New, Folders, Sort, Names, Dupes, Cleanup, Strip, Blocked, Developer, DeveloperPreview, Trash, Profile, Update, Backup, Theme, Download }
+private enum class Page { Menu, New, Folders, Sort, Names, Dupes, Cleanup, Strip, Blocked, Developer, DeveloperPreview, Trash, Profile, Update, Backup, Theme, Download, Devices }
 
 @Composable
 fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset: Int) {
@@ -95,6 +96,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
             MenuEntry(Icons.Filled.SystemUpdate, "App-Update", "Version ${Updater.installedName(LocalContext.current)} · automatisch nach Updates suchen") { page = Page.Update }
             MenuEntry(Icons.Filled.Palette, "Design", "Hell, dunkel oder wie das System · Farbvorlagen") { page = Page.Theme }
             MenuEntry(Icons.Filled.AccountCircle, "Profil", "Name und Profilbild, die andere im Jam sehen") { page = Page.Profile }
+            MenuEntry(Icons.Filled.Computer, "Meine Geräte", "PC koppeln · Musik vom Handy am PC hören und steuern") { page = Page.Devices }
             // Im Jam sind die Bearbeiten-Werkzeuge gesperrt (außer alle erlauben es in den Developer Options)
             val locked = Jam.editLocked
             if (locked) Text(
@@ -161,6 +163,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
         Page.DeveloperPreview -> DeveloperPreviewPage(vm) { page = Page.Developer }
         Page.Trash -> TrashPage(vm) { page = Page.Menu }
         Page.Profile -> ProfilePage { page = Page.Menu }
+        Page.Devices -> DevicesPage { page = Page.Menu }
         Page.Update -> UpdatePage { page = Page.Menu }
         Page.Backup -> BackupPage { page = Page.Menu }
         Page.Theme -> ThemePage { page = Page.Menu }

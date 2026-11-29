@@ -131,6 +131,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         audiobookGrid = Store.audiobookGrid
         syncPlaylists()
         Jam.onLibraryChanged = { refresh() }
+        Devices.onMessage = { m -> viewModelScope.launch { message = m } }
+        Devices.ensure(app)
         Jam.onRemoteState = { s -> if (s != null) syncFromJam(s) else syncFromPlayer() }
         val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
         val f = MediaController.Builder(app, token).buildAsync()
@@ -150,6 +152,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             while (true) {
                 if (jamRemote) { if (isPlaying) positionMs = Jam.estimatedPosition() }
+                // „Meine Geräte“: Musik läuft auf dem PC – Stand von dort zeigen
+                else if (Devices.outIsRemote) { isPlaying = Devices.virtualPlaying; positionMs = Devices.estimatedItemPos() }
                 else controller?.let {
                     if (it.isPlaying) positionMs = it.currentPosition
                 }
@@ -163,8 +167,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         if (jamRemote) { syncFromJam(Jam.state); return }
         val c = controller ?: return
         current = c.currentMediaItem
-        isPlaying = c.isPlaying
-        positionMs = c.currentPosition
+        isPlaying = if (Devices.outIsRemote) Devices.virtualPlaying else c.isPlaying
+        positionMs = if (Devices.outIsRemote) Devices.estimatedItemPos() else c.currentPosition
         durationMs = if (c.duration > 0) c.duration else 0L
         repeat = when (c.repeatMode) {
             Player.REPEAT_MODE_ALL -> RepeatMode.All
@@ -411,11 +415,14 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** Aktuelle Abspielposition, direkt vom Player (für ruckelfreie Anzeige, jedes Bild neu abgefragt). */
-    fun livePositionMs(): Long = if (jamRemote) Jam.estimatedPosition() else controller?.currentPosition ?: positionMs
+    fun livePositionMs(): Long = if (jamRemote) Jam.estimatedPosition()
+        else if (Devices.outIsRemote) Devices.estimatedItemPos()
+        else controller?.currentPosition ?: positionMs
 
     fun togglePlay() {
         val c = controller ?: return
         if (jamRemote) { Jam.cmd(if (isPlaying) "pause" else "play"); isPlaying = !isPlaying; return }
+        if (Devices.outIsRemote) { Devices.setPlaying(!Devices.virtualPlaying); isPlaying = Devices.virtualPlaying; return }
         if (c.isPlaying) { c.pause(); return }
         // Nach einer Unterbrechung (Anruf, Video in einer anderen App) neu anstoßen, damit es sicher weitergeht
         if (c.playbackState == Player.STATE_IDLE) c.prepare()
@@ -1438,6 +1445,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         if (Jam.host === jamHost) Jam.host = null
         Jam.onLibraryChanged = null
         Jam.onRemoteState = null
+        Devices.onMessage = null
         controller?.removeListener(listener)
         controller?.release()
         super.onCleared()

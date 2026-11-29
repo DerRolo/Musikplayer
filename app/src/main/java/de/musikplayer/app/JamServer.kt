@@ -53,9 +53,10 @@ class JamServer(private val handle: (Request) -> Response) {
     @Volatile var port: Int = 0
         private set
 
-    fun start(): Int {
+    /** Startet auf [fixedPort] (0 = beliebiger freier Port). Wirft eine Ausnahme, wenn der Port belegt ist. */
+    fun start(fixedPort: Int = 0): Int {
         socket?.let { return port }
-        val s = ServerSocket(0, 32, null as InetAddress?)
+        val s = ServerSocket(fixedPort, 32, null as InetAddress?)
         socket = s
         port = s.localPort
         Thread({

@@ -60,8 +60,13 @@ object Library {
     var blocked: List<Track> = emptyList()
         private set
 
+    /** App-Kontext der letzten Ladung (für Dienste ohne eigene Oberfläche, z. B. „Meine Geräte“). */
+    @Volatile var appContext: Context? = null
+        private set
+
     @Synchronized
     fun load(ctx: Context): List<Track> {
+        appContext = ctx.applicationContext
         Store.load(ctx)
         val all = scan(ctx)
         allTracks = all

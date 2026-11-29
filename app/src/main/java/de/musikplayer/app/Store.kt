@@ -48,6 +48,10 @@ object Store {
     var autoUpdate: Boolean = true
     /** Download: nur geprüfte, legale Seiten anbieten (freie Websuche gesperrt). */
     var dlVerifiedOnly: Boolean = true
+    /** „Meine Geräte“: im Hintergrund für gekoppelte Geräte (PC-App) erreichbar sein. */
+    var devReachable: Boolean = false
+    /** „Meine Geräte“: gekoppelte Geräte mit ihrem Schlüssel. */
+    var pairedDevices: List<PairedDevice> = emptyList()
     /** Download: Zeitpunkt der letzten Suche nach neuen Dateien im Download-Ordner (ms). */
     var dlLastScan: Long = 0L
         private set
@@ -189,6 +193,8 @@ object Store {
             sortPrefs = o.optJSONObject("sortPrefs")?.let { j -> j.keys().asSequence().associateWith { j.optInt(it) } }.orEmpty()
             autoUpdate = o.optBoolean("autoUpdate", true)
             dlVerifiedOnly = o.optBoolean("dlVerifiedOnly", true)
+            devReachable = o.optBoolean("devReachable", false)
+            pairedDevices = o.optJSONArray("pairedDevices")?.let { a -> List(a.length()) { PairedDevice.from(a.getJSONObject(it)) } }.orEmpty()
             dlLastScan = o.optLong("dlLastScan", 0L)
             restoreOffered = o.optBoolean("restoreOffered", true)
             autoBackup = o.optBoolean("autoBackup", true)
@@ -288,6 +294,8 @@ object Store {
         o.put("sortPrefs", JSONObject(sortPrefs))
         o.put("autoUpdate", autoUpdate)
         o.put("dlVerifiedOnly", dlVerifiedOnly)
+        o.put("devReachable", devReachable)
+        o.put("pairedDevices", JSONArray().also { a -> pairedDevices.forEach { a.put(it.toJson()) } })
         o.put("dlLastScan", dlLastScan)
         o.put("restoreOffered", restoreOffered)
         o.put("autoBackup", autoBackup)
@@ -670,6 +678,9 @@ object Store {
     fun setSortPref(ctx: Context, key: String, value: Int) { if (sortPrefs[key] != value) { sortPrefs = sortPrefs + (key to value); save(ctx) } }
     fun setAutoUpdate(ctx: Context, on: Boolean) { autoUpdate = on; save(ctx) }
     fun setDlVerifiedOnly(ctx: Context, on: Boolean) { dlVerifiedOnly = on; save(ctx) }
+    fun setDevReachable(ctx: Context, on: Boolean) { devReachable = on; save(ctx) }
+    @Synchronized
+    fun setPairedDevices(ctx: Context, list: List<PairedDevice>) { pairedDevices = list; save(ctx) }
     fun setDlLastScan(ctx: Context, t: Long) { dlLastScan = t; save(ctx) }
 
     fun setArtistGrid(ctx: Context, grid: Boolean) {

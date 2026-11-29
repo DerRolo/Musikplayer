@@ -1158,25 +1158,35 @@ object Jam {
             }
             p.startsWith("/cover/") -> {
                 val id = p.removePrefix("/cover/").toLongOrNull() ?: return JamServer.Response.error(404)
-                val t = Library.tracks.firstOrNull { it.id == id } ?: return JamServer.Response.error(404)
-                val size = r.query["s"]?.toIntOrNull()?.coerceIn(64, 1000) ?: 300
-                val bmp = runBlocking { if (size > 400) Art.large(app, t) else Art.first(app, listOf(t), size) }
-                    ?: return JamServer.Response.error(404)
-                val out = ByteArrayOutputStream()
-                val scaled = if (maxOf(bmp.width, bmp.height) > size) {
-                    val f = size.toFloat() / maxOf(bmp.width, bmp.height)
-                    Bitmap.createScaledBitmap(bmp, maxOf(1, (bmp.width * f).toInt()), maxOf(1, (bmp.height * f).toInt()), true)
-                } else bmp
-                scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
-                JamServer.Response.image(out.toByteArray())
+                coverResponse(id, r.query["s"]?.toIntOrNull() ?: 300)
             }
             else -> JamServer.Response.error(404)
         }
     }
 
     /** Eigene Bibliothek zum Teilen: ohne gesperrte Lieder; Playlists nur mit geteilten Liedern. */
+    /** Cover eines eigenen Lieds als JPEG (auch für „Meine Geräte“). */
+    fun coverResponse(id: Long, requested: Int): JamServer.Response {
+        val ctx = Library.appContext ?: return JamServer.Response.error(503)
+        val t = Library.tracks.firstOrNull { it.id == id } ?: return JamServer.Response.error(404)
+        val size = requested.coerceIn(64, 1000)
+        val bmp = runBlocking { if (size > 400) Art.large(ctx, t) else Art.first(ctx, listOf(t), size) }
+            ?: return JamServer.Response.error(404)
+        val out = ByteArrayOutputStream()
+        val scaled = if (maxOf(bmp.width, bmp.height) > size) {
+            val f = size.toFloat() / maxOf(bmp.width, bmp.height)
+            Bitmap.createScaledBitmap(bmp, maxOf(1, (bmp.width * f).toInt()), maxOf(1, (bmp.height * f).toInt()), true)
+        } else bmp
+        scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        return JamServer.Response.image(out.toByteArray())
+    }
+
+    /** Eigene Bibliothek zum Teilen (Jam und „Meine Geräte“). */
+    fun libraryForShare(): RemoteLibrary = myLibrary()
+
     private fun myLibrary(): RemoteLibrary {
-        Library.ensureLoaded(app)
+        // Jam kann auch ungestartet sein (Aufruf über „Meine Geräte“) – dann den Kontext der Bibliothek nehmen
+        (if (::app.isInitialized) app else Library.appContext)?.let { Library.ensureLoaded(it) }
         val tracks = Library.tracks
         val byPath = tracks.associateBy { it.path }
         val lists = Store.playlists.map { pl ->

@@ -62,4 +62,6 @@ dependencies {
     implementation("androidx.media3:media3-session:$media3")
     implementation("androidx.media3:media3-common:$media3")
     implementation("com.google.guava:guava:32.1.3-android")
+    // QR-Code der PC-App scannen („Meine Geräte“)
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 }

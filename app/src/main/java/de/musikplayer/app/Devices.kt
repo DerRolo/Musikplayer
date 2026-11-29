@@ -1,0 +1,515 @@
+package de.musikplayer.app
+
+import android.content.ComponentName
+import android.content.Context
+import android.net.wifi.WifiManager
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.URL
+import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Ein gekoppeltes Gerät (z. B. ein PC mit der Musikplayer-App für Windows). [key] gilt nur zwischen diesem Handy und ihm. */
+data class PairedDevice(val id: String, val name: String, val key: String, val added: Long) {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("n", name).put("k", key).put("ad", added)
+
+    companion object {
+        fun from(o: JSONObject) = PairedDevice(o.optString("id"), o.optString("n"), o.optString("k"), o.optLong("ad"))
+    }
+}
+
+/**
+ * „Meine Geräte“ – wie Spotify Connect, aber ohne Konto und ohne Server:
+ *
+ * - Das Handy ist die Zentrale. Es hat die Musik, die Warteschlange und den Stand (Lied, Position, Zufall, Wiederholen).
+ * - Gekoppelte Geräte (die PC-App) sehen den Stand, steuern ihn und holen sich Bibliothek, Cover und Musik als Stream.
+ * - Ausgabe „PC“: Das Handy pausiert seinen eigenen Player, merkt sich aber alles weiter. Der PC spielt das aktuelle
+ *   Lied selbst (Stream vom Handy) und meldet jede Sekunde seine Position. Ist das Lied zu Ende, schaltet das Handy
+ *   weiter – Zufall, Wiederholen und „Nur dieses Lied“ gelten also genauso. Zurück aufs Handy: Es spielt an derselben Stelle weiter.
+ *
+ * Kopplung: Die PC-App zeigt einen QR-Code (oder Adresse + Code). Das Handy meldet sich damit beim PC und schickt ihm
+ * einen eigenen Schlüssel und seine Adressen (WLAN und ggf. Tailscale). Ab dann fragt der PC das Handy direkt.
+ *
+ * Erreichbar: Ein kleiner Dienst mit Benachrichtigung hält das im Hintergrund am Laufen ([DeviceService]),
+ * auch wenn die App nicht offen ist. Netz: TCP [PORT] (Abfragen, Musik), UDP [UDP_PORT] (PC sucht das Handy im WLAN).
+ *
+ * Kein Jam: keine Gruppe, keine Anfragen – nur deine eigenen, einmal gekoppelten Geräte.
+ */
+object Devices {
+    const val PORT = 47820
+    const val UDP_PORT = 47821
+    /** Port, auf dem die PC-App während der Kopplung wartet. */
+    const val PC_PORT = 47830
+
+    private lateinit var app: Context
+    private val main = Handler(Looper.getMainLooper())
+    private var server: JamServer? = null
+    private var udp: DatagramSocket? = null
+    private var controller: MediaController? = null
+    private var connecting = false
+    private var wifiLock: WifiManager.MulticastLock? = null
+
+    /** Läuft der Dienst gerade (Schalter „Für meine Geräte erreichbar“)? */
+    var running by mutableStateOf(false)
+        private set
+    /** Tatsächlicher TCP-Port (normalerweise [PORT]). */
+    @Volatile var port = 0
+        private set
+
+    // ---------- Ausgabe auf einem gekoppelten Gerät ----------
+
+    /** Id des Geräts, auf dem gerade ausgegeben wird, oder null = auf diesem Handy. */
+    @Volatile var outTarget: String? = null
+        private set
+    /** Für die Anzeige (Compose): Name des Ausgabegeräts oder null. */
+    var outName by mutableStateOf<String?>(null)
+        private set
+    /** Läuft die Musik auf dem gekoppelten Gerät (das Handy selbst ist dann pausiert)? */
+    @Volatile var virtualPlaying = false
+        private set
+    @Volatile private var pcPos = 0L
+    @Volatile private var pcAt = 0L
+    @Volatile private var lastReport = 0L
+    /** Zählt jeden Sprung (anderes Lied, Spulen, Ausgabewechsel). So merkt der PC, dass er neu ansetzen muss. */
+    @Volatile var seq = 1L
+        private set
+
+    /** Wann sich welches gekoppelte Gerät zuletzt gemeldet hat (für „verbunden“). */
+    val lastSeen = ConcurrentHashMap<String, Long>()
+    /** Für die Anzeige: Zähler, der sich bei jeder Meldung ändert. */
+    var seenTick by mutableStateOf(0)
+        private set
+
+    val outIsRemote: Boolean get() = outTarget != null
+
+    /** Meldungen für die App (z. B. „PC nicht mehr erreichbar“); setzt das ViewModel. */
+    @Volatile var onMessage: ((String) -> Unit)? = null
+
+    fun isOnline(id: String) = (lastSeen[id] ?: 0L) > System.currentTimeMillis() - 12_000
+
+    // ---------- Start / Stopp ----------
+
+    /** Beim App-Start und nach dem Neustart des Handys: Dienst wieder an, wenn der Schalter an ist. */
+    fun ensure(ctx: Context) {
+        Store.load(ctx.applicationContext)
+        if (Store.devReachable) DeviceService.start(ctx)
+    }
+
+    /** Vom [DeviceService] aufgerufen. */
+    fun start(ctx: Context) {
+        if (running) return
+        app = ctx.applicationContext
+        Store.load(app)
+        val s = JamServer { r -> route(r) }
+        port = startOn(s)
+        server = s
+        startUdp()
+        Thread({ try { Library.ensureLoaded(app) } catch (e: Exception) { } }, "DevicesLib").start()
+        try {
+            val wm = app.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            wifiLock = wm.createMulticastLock("musikplayer-devices").apply { setReferenceCounted(false); acquire() }
+        } catch (e: Exception) { }
+        main.post { connect() }
+        running = true
+    }
+
+    fun stop() {
+        if (outTarget != null) main.post { backToPhone(play = false) }
+        server?.stop(); server = null
+        try { udp?.close() } catch (e: Exception) { }
+        udp = null
+        try { wifiLock?.release() } catch (e: Exception) { }
+        wifiLock = null
+        main.post { controller?.removeListener(listener); controller?.release(); controller = null }
+        running = false
+        port = 0
+    }
+
+    /** Fester Port, damit der PC das Handy auch über Tailscale (ohne Suche im WLAN) findet; notfalls die nächsten. */
+    private fun startOn(s: JamServer): Int {
+        for (p in PORT until PORT + 10) {
+            try { return s.start(p) } catch (e: Exception) { }
+        }
+        return s.start()
+    }
+
+    private fun connect() {
+        if (controller?.isConnected == false) { controller?.release(); controller = null }
+        if (controller != null || connecting) return
+        connecting = true
+        val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
+        val f = MediaController.Builder(app, token).buildAsync()
+        f.addListener({
+            connecting = false
+            controller = try { f.get().also { it.addListener(listener) } } catch (e: Exception) { null }
+        }, ContextCompat.getMainExecutor(app))
+    }
+
+    private val listener = object : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (outTarget != null) { pcPos = clipStart(mediaItem); pcAt = System.currentTimeMillis() }
+            seq++
+        }
+
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (reason != Player.DISCONTINUITY_REASON_SEEK) return
+            if (outTarget != null) { pcPos = newPosition.positionMs + clipStart(controller?.currentMediaItem); pcAt = System.currentTimeMillis() }
+            seq++
+        }
+    }
+
+    // ---------- Ausgabe wechseln ----------
+
+    /** Geschätzte Position (im ganzen Lied, ohne Stille-Schnitt) auf dem Ausgabegerät. */
+    fun estimatedPos(): Long = if (virtualPlaying) pcPos + (System.currentTimeMillis() - pcAt) else pcPos
+
+    /** Wie [estimatedPos], aber bezogen auf das (evtl. beschnittene) Lied im Player – für die Anzeige im Handy. */
+    fun estimatedItemPos(): Long = onMain { (estimatedPos() - clipStart(controller?.currentMediaItem)).coerceAtLeast(0) } ?: 0L
+
+    /** Ausgabe auf das gekoppelte Gerät [id] legen. Das Handy pausiert, die Stelle bleibt. */
+    fun sendTo(id: String): Boolean = onMain {
+        val c = controller ?: return@onMain false
+        if (Jam.active) return@onMain false
+        val wasPlaying = c.playWhenReady
+        pcPos = c.currentPosition + clipStart(c.currentMediaItem)
+        pcAt = System.currentTimeMillis()
+        lastReport = pcAt // Zeit zum Ansetzen geben
+        outTarget = id
+        outName = Store.pairedDevices.firstOrNull { it.id == id }?.name ?: "PC"
+        virtualPlaying = wasPlaying
+        c.pause()
+        seq++
+        true
+    } ?: false
+
+    /** Ausgabe zurück auf dieses Handy: an der Stelle weiterspielen, an der das Gerät war. */
+    fun backToPhone(play: Boolean = virtualPlaying) {
+        val c = controller
+        val pos = estimatedPos()
+        outTarget = null
+        outName = null
+        virtualPlaying = false
+        seq++
+        if (c != null) {
+            c.seekTo((pos - clipStart(c.currentMediaItem)).coerceAtLeast(0))
+            if (play) { c.prepare(); c.play() }
+        }
+    }
+
+    /** Abspielen/Pausieren, während die Ausgabe auf dem gekoppelten Gerät liegt (aus App, Benachrichtigung, Kopfhörer). */
+    fun setPlaying(on: Boolean) {
+        if (on == virtualPlaying) return
+        pcPos = estimatedPos(); pcAt = System.currentTimeMillis()
+        virtualPlaying = on
+    }
+
+    /** Vom Player-Dienst: Jemand hat „Abspielen“ gedrückt, während die Ausgabe auf dem PC liegt. */
+    fun onPlayRequested() = setPlaying(true)
+
+    /** Lied auf dem gekoppelten Gerät zu Ende: wie der Player weiterschalten (Wiederholen, Zufall, Nur dieses Lied). */
+    private fun handleEnded() {
+        val c = controller ?: return
+        when {
+            c.repeatMode == Player.REPEAT_MODE_ONE -> c.seekTo(0)
+            PlayOnce.on -> virtualPlaying = false
+            c.hasNextMediaItem() -> c.seekToNextMediaItem()
+            c.repeatMode == Player.REPEAT_MODE_ALL && c.mediaItemCount > 0 -> c.seekTo(0, 0)
+            else -> { virtualPlaying = false; c.seekTo(0) }
+        }
+        pcPos = clipStart(c.currentMediaItem); pcAt = System.currentTimeMillis()
+        seq++
+    }
+
+    /** Gerät meldet sich nicht mehr (aus, WLAN weg): Ausgabe zurück aufs Handy, pausiert. */
+    private fun watchdog() {
+        val id = outTarget ?: return
+        if (System.currentTimeMillis() - lastReport > 15_000) {
+            backToPhone(play = false)
+            onMessage?.invoke("${Store.pairedDevices.firstOrNull { it.id == id }?.name ?: "PC"} nicht mehr erreichbar – Ausgabe wieder auf dem Handy")
+        }
+    }
+
+    private fun clipStart(item: MediaItem?): Long = item?.clippingConfiguration?.startPositionMs ?: 0L
+    private fun clipEnd(item: MediaItem?): Long =
+        item?.clippingConfiguration?.endPositionMs?.takeIf { it != C.TIME_END_OF_SOURCE } ?: 0L
+
+    // ---------- Kopplung ----------
+
+    /**
+     * Inhalt des QR-Codes der PC-App: `musikplayer-pair:1?h=192.168.178.20,100.101.1.2&p=47830&s=ABC123&n=Mein-PC`
+     * – oder von Hand: Adresse + Code. Meldet sich beim PC und speichert ihn als gekoppeltes Gerät.
+     */
+    data class PairInfo(val hosts: List<String>, val port: Int, val secret: String)
+
+    fun parsePair(text: String): PairInfo? {
+        val t = text.trim()
+        if (!t.startsWith("musikplayer-pair:")) return null
+        val q = t.substringAfter('?', "")
+        val m = q.split('&').mapNotNull { p -> p.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to java.net.URLDecoder.decode(it[1], "UTF-8") } }.toMap()
+        val hosts = m["h"]?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        val secret = m["s"].orEmpty()
+        if (hosts.isEmpty() || secret.isEmpty()) return null
+        return PairInfo(hosts, m["p"]?.toIntOrNull() ?: PC_PORT, secret)
+    }
+
+    /** Ergebnis der Kopplung: Name des PCs oder Fehlertext. */
+    sealed class PairResult { data class Ok(val name: String) : PairResult(); data class Fail(val msg: String) : PairResult() }
+
+    /** Läuft im Hintergrund (Netz). Der Dienst muss laufen, damit der PC das Handy danach erreicht. */
+    fun pair(ctx: Context, info: PairInfo): PairResult {
+        app = ctx.applicationContext
+        Store.load(app)
+        val key = randomKey()
+        val body = JSONObject()
+            .put("secret", info.secret)
+            .put("id", Store.deviceId)
+            .put("name", Jam.myName)
+            .put("key", key)
+            .put("port", if (port > 0) port else PORT)
+            .put("addrs", JSONArray(myAddresses()))
+            .toString()
+        var last = "PC nicht erreichbar. Sind PC und Handy im selben Netz, und ist die Kopplung am PC noch offen?"
+        for (h in info.hosts) {
+            try {
+                val res = JSONObject(httpPost("http://$h:${info.port}/pair", body))
+                if (!res.optBoolean("ok")) { last = res.optString("error").ifBlank { "Code passt nicht – am PC neuen Code anzeigen lassen." }; continue }
+                val dev = PairedDevice(res.optString("id"), res.optString("name").ifBlank { "PC" }, key, System.currentTimeMillis())
+                if (dev.id.isBlank()) { last = "Antwort vom PC unvollständig"; continue }
+                Store.setPairedDevices(app, Store.pairedDevices.filter { it.id != dev.id } + dev)
+                lastSeen[dev.id] = System.currentTimeMillis()
+                main.post { seenTick++ }
+                return PairResult.Ok(dev.name)
+            } catch (e: Exception) { }
+        }
+        return PairResult.Fail(last)
+    }
+
+    fun unpair(ctx: Context, id: String) {
+        Store.setPairedDevices(ctx.applicationContext, Store.pairedDevices.filter { it.id != id })
+        if (outTarget == id) main.post { backToPhone(play = false) }
+        lastSeen.remove(id)
+        seenTick++
+    }
+
+    private fun randomKey(): String {
+        val b = ByteArray(24); SecureRandom().nextBytes(b)
+        return b.joinToString("") { "%02x".format(it) }
+    }
+
+    /** IPv4-Adressen dieses Handys (WLAN, Hotspot, Tailscale …), ohne Loopback. */
+    fun myAddresses(): List<String> = try {
+        NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
+            .flatMap { ni -> ni.inetAddresses.toList().filterIsInstance<Inet4Address>().map { it.hostAddress ?: "" } }
+            .filter { it.isNotEmpty() }
+            .sortedBy { if (isTailscale(it)) 1 else 0 }
+    } catch (e: Exception) { emptyList() }
+
+    /** Tailscale vergibt Adressen aus 100.64.0.0/10. */
+    fun isTailscale(ip: String): Boolean {
+        val p = ip.split('.').mapNotNull { it.toIntOrNull() }
+        return p.size == 4 && p[0] == 100 && p[1] in 64..127
+    }
+
+    // ---------- Server ----------
+
+    private fun authed(r: JamServer.Request): PairedDevice? {
+        val id = r.headers["x-dev"] ?: r.query["d"] ?: return null
+        val key = r.headers["x-key"] ?: r.query["k"] ?: return null
+        val dev = Store.pairedDevices.firstOrNull { it.id == id && it.key == key } ?: return null
+        val now = System.currentTimeMillis()
+        val before = lastSeen.put(id, now) ?: 0L
+        if (now - before > 5_000) main.post { seenTick++ }
+        return dev
+    }
+
+    private fun route(r: JamServer.Request): JamServer.Response {
+        val p = r.path
+        val dev = authed(r) ?: return JamServer.Response.error(403, "nicht gekoppelt")
+        main.post { watchdog() }
+        return when {
+            p == "/c/hello" -> JamServer.Response.json(
+                JSONObject().put("id", Store.deviceId).put("name", Jam.myName).put("port", port)
+                    .put("addrs", JSONArray(myAddresses())).put("app", "musikplayer").put("v", 1).toString()
+            )
+            p == "/c/state" -> JamServer.Response.json(stateJson(dev).toString())
+            p == "/c/cmd" -> {
+                val o = try { JSONObject(r.bodyText()) } catch (e: Exception) { JSONObject() }
+                val err = onMain(5000) { command(dev, o) } ?: "Zeitüberschreitung"
+                if (err.isEmpty()) JamServer.Response.json(stateJson(dev).toString()) else JamServer.Response.error(409, err)
+            }
+            p == "/c/report" -> {
+                val o = try { JSONObject(r.bodyText()) } catch (e: Exception) { JSONObject() }
+                onMain { report(dev, o) }
+                JamServer.Response.json("{\"ok\":true}")
+            }
+            p == "/c/library" -> JamServer.Response.json(Jam.libraryForShare().toJson().toString())
+            p.startsWith("/c/file/") -> {
+                val id = p.removePrefix("/c/file/").toLongOrNull() ?: return JamServer.Response.error(404)
+                val t = Library.tracks.firstOrNull { it.id == id } ?: return JamServer.Response.error(404)
+                JamServer.Response.file(java.io.File(t.path))
+            }
+            p.startsWith("/c/cover/") -> {
+                val id = p.removePrefix("/c/cover/").toLongOrNull() ?: return JamServer.Response.error(404)
+                Jam.coverResponse(id, r.query["s"]?.toIntOrNull() ?: 300)
+            }
+            else -> JamServer.Response.error(404)
+        }
+    }
+
+    private fun trackJson(item: MediaItem?): JSONObject? {
+        item ?: return null
+        val t = Library.trackOf(item) ?: return null
+        return RemoteTrack.of(t).toJson()
+    }
+
+    /** Stand für das gekoppelte Gerät. Positionen immer im ganzen Lied (ohne Stille-Schnitt). */
+    private fun stateJson(dev: PairedDevice): JSONObject = onMain {
+        connect()
+        val c = controller
+        val o = JSONObject().put("id", Store.deviceId).put("name", Jam.myName).put("seq", seq).put("now", System.currentTimeMillis())
+        if (c == null) return@onMain o.put("ready", false)
+        val item = c.currentMediaItem
+        val remote = outTarget != null
+        val q = JSONArray()
+        val start = c.currentMediaItemIndex.coerceAtLeast(0)
+        for (i in start until minOf(c.mediaItemCount, start + 100)) trackJson(c.getMediaItemAt(i))?.let { q.put(it) }
+        o.put("ready", true)
+            .put("track", trackJson(item) ?: JSONObject.NULL)
+            .put("playing", if (remote) virtualPlaying else c.playWhenReady)
+            .put("pos", if (remote) estimatedPos() else c.currentPosition + clipStart(item))
+            .put("clipS", clipStart(item)).put("clipE", clipEnd(item))
+            .put("shuffle", Jam.host?.jamShuffleOn ?: c.shuffleModeEnabled)
+            .put("repeat", if (PlayOnce.on) 3 else c.repeatMode)
+            .put("out", outTarget ?: "phone")
+            .put("outName", outName ?: Jam.myName)
+            .put("jam", Jam.active)
+            .put("queue", q)
+            .put("addrs", JSONArray(myAddresses()))
+    } ?: JSONObject().put("ready", false)
+
+    /** Befehl vom gekoppelten Gerät. Rückgabe: "" = ok, sonst Fehlertext. Läuft auf dem Hauptthread. */
+    private fun command(dev: PairedDevice, o: JSONObject): String {
+        connect()
+        val c = controller ?: return "Player startet gerade – gleich nochmal versuchen"
+        val h = Jam.host
+        val remote = outTarget != null
+        when (o.optString("cmd")) {
+            "play" -> if (remote) setPlaying(true) else { c.prepare(); c.play() }
+            "pause" -> if (remote) setPlaying(false) else c.pause()
+            "toggle" -> if (remote) setPlaying(!virtualPlaying) else if (c.playWhenReady) c.pause() else { c.prepare(); c.play() }
+            "next" -> c.seekToNextMediaItem()
+            "prev" -> {
+                val pos = if (remote) estimatedPos() - clipStart(c.currentMediaItem) else c.currentPosition
+                if (pos > 3000 || !c.hasPreviousMediaItem()) c.seekTo(0) else c.seekToPreviousMediaItem()
+            }
+            "seek" -> {
+                val abs = o.optLong("ms")
+                c.seekTo((abs - clipStart(c.currentMediaItem)).coerceAtLeast(0))
+                if (remote) { pcPos = abs; pcAt = System.currentTimeMillis() }
+            }
+            "jump" -> {
+                val i = c.currentMediaItemIndex + o.optInt("i")
+                if (i in 0 until c.mediaItemCount) c.seekTo(i, 0)
+            }
+            "shuffle" -> if (h != null) h.jamShuffle() else c.shuffleModeEnabled = !c.shuffleModeEnabled
+            "repeat" -> if (h != null) h.jamRepeat() else c.repeatMode = (c.repeatMode + 1) % 3
+            "playList" -> {
+                val ids = o.optJSONArray("ids") ?: return "Keine Lieder"
+                val byId = Library.tracks.associateBy { it.id }
+                val tracks = List(ids.length()) { ids.optLong(it) }.mapNotNull { byId[it] }
+                if (tracks.isEmpty()) return "Lieder nicht gefunden"
+                val index = o.optInt("index").coerceIn(0, tracks.lastIndex)
+                val items = tracks.map { Library.mediaItem(it, "pc") }
+                if (h != null) h.jamPlay(items, index)
+                else { c.setMediaItems(items, index, 0L); c.prepare(); c.play() }
+                if (remote) { virtualPlaying = true; pcAt = System.currentTimeMillis() }
+            }
+            "out" -> {
+                val to = o.optString("to")
+                if (to == "phone") { if (remote) backToPhone() }
+                else {
+                    if (Jam.active) return "Während eines Jams geht die Ausgabe nicht auf den PC"
+                    if (outTarget != dev.id) { if (remote) outTarget = null; sendTo(dev.id) }
+                }
+            }
+            else -> return "Unbekannter Befehl"
+        }
+        return ""
+    }
+
+    /** Meldung des Ausgabegeräts: Position, und ob das Lied zu Ende ist. */
+    private fun report(dev: PairedDevice, o: JSONObject) {
+        if (outTarget != dev.id) return
+        lastReport = System.currentTimeMillis()
+        if (o.optLong("seq") != seq) return // gehört noch zum vorigen Lied / Sprung
+        if (o.optBoolean("ended")) { handleEnded(); return }
+        if (o.has("pos")) { pcPos = o.optLong("pos"); pcAt = System.currentTimeMillis() }
+    }
+
+    // ---------- Suche im WLAN (UDP) ----------
+
+    /** Die PC-App ruft „MUSIKPLAYER?“ ins Netz; gekoppelte Handys antworten mit Id und Port. So klappt es auch nach IP-Wechsel. */
+    private fun startUdp() {
+        Thread({
+            val s = try { DatagramSocket(null).apply { reuseAddress = true; broadcast = true; bind(InetSocketAddress(UDP_PORT)) } } catch (e: Exception) { null }
+                ?: return@Thread
+            udp = s
+            val buf = ByteArray(512)
+            while (!s.isClosed) {
+                try {
+                    val pk = DatagramPacket(buf, buf.size)
+                    s.receive(pk)
+                    val msg = String(pk.data, 0, pk.length, Charsets.UTF_8)
+                    if (!msg.startsWith("MUSIKPLAYER?")) continue
+                    val asker = msg.substringAfter(' ', "").trim()
+                    // Nur gekoppelten Geräten antworten
+                    if (Store.pairedDevices.none { it.id == asker }) continue
+                    val ans = JSONObject().put("id", Store.deviceId).put("name", Jam.myName).put("port", port).toString().toByteArray()
+                    s.send(DatagramPacket(ans, ans.size, pk.address, pk.port))
+                } catch (e: Exception) { if (s.isClosed) break }
+            }
+        }, "DevicesUdp").apply { isDaemon = true }.start()
+    }
+
+    // ---------- Hilfen ----------
+
+    private fun <T> onMain(timeoutMs: Long = 3000, block: () -> T): T? {
+        if (Looper.myLooper() == Looper.getMainLooper()) return block()
+        val latch = CountDownLatch(1)
+        var result: T? = null
+        main.post { try { result = block() } finally { latch.countDown() } }
+        latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        return result
+    }
+
+    private fun httpPost(url: String, body: String): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 4000; c.readTimeout = 6000
+        try {
+            c.requestMethod = "POST"; c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val stream = if (c.responseCode in 200..299) c.inputStream else c.errorStream
+            return stream?.use { String(it.readBytes(), Charsets.UTF_8) } ?: "{}"
+        } finally { c.disconnect() }
+    }
+}

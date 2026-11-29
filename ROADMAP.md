@@ -32,6 +32,20 @@ Abhakliste für alle geplanten Updates. Wird bei jedem Update mitgepflegt.
 
 ---
 
+## Update 21 – Meine Geräte (Handy-Teil) *(umgesetzt, Test erst mit der PC-App aus Update 22)*
+
+Wie Spotify Connect, aber ohne Konto und ohne Server. Kein Jam: keine Gruppe, nur deine eigenen, einmal gekoppelten Geräte.
+
+- [~] **Optionen → Meine Geräte**: Schalter **„Für meine Geräte erreichbar“**. Ein kleiner Dienst mit Benachrichtigung hält das Handy im Hintergrund erreichbar, auch wenn die App zu ist, und startet nach einem Neustart des Handys wieder.
+- [~] **Koppeln:** „PC koppeln“ scannt den QR-Code der PC-App. Ohne Kamera: „Code eingeben“ (Adresse + Code). Das Handy schickt dem PC dabei einen eigenen Schlüssel und seine Adressen. Entkoppeln über den Mülleimer.
+- [~] **Für gekoppelte Geräte freigegeben:** Was gerade läuft (Lied, Position, Warteschlange, Zufall, Wiederholen), Steuerung (Play/Pause, Weiter, Zurück, Spulen, Springen, Liste abspielen), Bibliothek mit Playlists, Cover, Musik als Stream. Gesperrte Lieder bleiben verborgen.
+- [~] **Ausgabe auf dem PC:** Das Handy pausiert seinen Player und merkt sich alles weiter, der PC spielt per Stream. Ist ein Lied zu Ende, schaltet das Handy weiter – Zufall, Wiederholen und „Nur dieses Lied“ gelten also wie gewohnt. Play/Pause am Handy (App, Benachrichtigung, Kopfhörer) steuert dann den PC.
+  - Auswahl auch am Handy: Ausgabe-Knopf → „Meine Geräte“ → PC. Zurück: ein Handy-Ausgabegerät wählen.
+  - Meldet sich der PC 15 Sekunden nicht, geht die Ausgabe pausiert zurück aufs Handy.
+  - Im Jam geht die Ausgabe nicht auf den PC.
+- [~] Akku-Hinweis mit Knöpfen „Akku-Optimierung aus“ und „App-Einstellungen“ (Xiaomi: Autostart erlauben).
+- Technik: TCP-Port 47820 (Abfragen, Stream), UDP 47821 (der PC sucht das Handy im Netz), PC wartet beim Koppeln auf 47830. Zugriff nur mit dem Schlüssel aus der Kopplung.
+
 ## Fix – App-Update „Installation abgebrochen“ *(umgesetzt, Gerätetest offen)*
 
 - [~] Auf Xiaomi/HyperOS brach die Installation nach „Quelle vertrauen“ ab. Ursache: Seit Update 17 lief das Update über eine PackageInstaller-Sitzung im Hintergrund, und die bricht Xiaomis Sicherheits-Installer ab.

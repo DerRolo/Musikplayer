@@ -39,6 +39,12 @@ Die App ist nicht nur ein Player, sondern auch ein Aufräumwerkzeug für eine un
 - **Torrents** öffnet eine Torrent-App. Ist keine installiert, schlägt die App LibreTorrent vor (kostenlos, Open Source).
 - Heruntergeladenes landet im Download-Ordner. Beim Zurückkehren findet die App neue Lieder und zeigt sie unter **Neue Lieder**.
 
+## Meine Geräte (Musik vom Handy am PC)
+
+- **Optionen → Meine Geräte**: „Für meine Geräte erreichbar“ einschalten, dann **PC koppeln** (QR-Code der PC-App scannen, oder Adresse + Code eingeben).
+- Der PC sieht, was auf dem Handy läuft, kann es steuern und die Bibliothek durchsuchen. Mit **Ausgabe** wechselst du zwischen Handy und PC; die Musik wird vom Handy gestreamt.
+- Das Handy muss an sein, die App aber nicht offen (Benachrichtigung „Für meine Geräte erreichbar“). PC und Handy müssen im selben Netz sein (Kabel und WLAN am selben Router geht).
+
 ## Jam (zusammen hören im WLAN)
 
 Im eigenen Reiter **Jam** unten, oder über das Pop-up, sobald jemand mit der App im selben WLAN ist.

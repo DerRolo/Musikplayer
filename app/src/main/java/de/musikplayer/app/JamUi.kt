@@ -1,5 +1,7 @@
 package de.musikplayer.app
 
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.SortByAlpha
@@ -620,9 +622,10 @@ fun OutputChip(modifier: Modifier = Modifier) {
             modifier = Modifier.clip(RoundedCornerShape(50)).clickable { Output.refresh(); open = true }
         ) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(outputIcon(cur?.kind), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                val remoteName = Devices.outName
+                Icon(if (remoteName != null) Icons.Filled.Computer else outputIcon(cur?.kind), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                 Text(
-                    cur?.name ?: "Automatisch",
+                    remoteName ?: cur?.name ?: "Automatisch",
                     style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 6.dp).widthIn(max = 180.dp)
                 )
@@ -635,7 +638,7 @@ fun OutputChip(modifier: Modifier = Modifier) {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
             )
             for (c in choices) {
-                val on = c.key == cur?.key
+                val on = c.key == cur?.key && !Devices.outIsRemote
                 DropdownMenuItem(
                     text = { Text(c.name + if (c.id == Output.AUTO && !inJam && cur != null && cur.id != Output.AUTO && selKey == "auto") " (${cur.name})" else "") },
                     leadingIcon = { Icon(outputIcon(c.kind), null) },
@@ -643,8 +646,24 @@ fun OutputChip(modifier: Modifier = Modifier) {
                     onClick = {
                         open = false
                         if (inJam) Jam.command(org.json.JSONObject().put("cmd", "output").put("member", c.member).put("id", c.id))
-                        else Output.select(c.id)
+                        else { if (Devices.outIsRemote) Devices.backToPhone(); Output.select(c.id) }
                     }
+                )
+            }
+            // „Meine Geräte“: gekoppelte PCs, die sich gerade melden
+            @Suppress("UNUSED_VARIABLE") val tick = Devices.seenTick
+            val pcs = if (inJam || !Devices.running) emptyList() else Store.pairedDevices.filter { Devices.isOnline(it.id) || Devices.outTarget == it.id }
+            if (pcs.isNotEmpty()) {
+                HorizontalDivider()
+                Text(
+                    "Meine Geräte", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+                for (d in pcs) DropdownMenuItem(
+                    text = { Text(d.name) },
+                    leadingIcon = { Icon(Icons.Filled.Computer, null) },
+                    trailingIcon = { if (Devices.outTarget == d.id) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                    onClick = { open = false; if (Devices.outTarget != d.id) { if (Devices.outIsRemote) Devices.backToPhone(play = false); Devices.sendTo(d.id) } }
                 )
             }
             if (choices.size <= 1) Text(
