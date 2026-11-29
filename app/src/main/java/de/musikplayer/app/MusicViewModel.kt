@@ -1525,6 +1525,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Jam.onLibraryChanged = null
         Jam.onRemoteState = null
         Devices.onMessage = null
+        // sonst schaltet der PC-Knopf über ein beendetes ViewModel (ohne Player) – dann greift die Ersatzlogik in Devices
+        Devices.onRepeat = null
         controller?.removeListener(listener)
         controller?.release()
         super.onCleared()
