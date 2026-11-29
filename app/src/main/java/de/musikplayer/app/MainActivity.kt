@@ -104,6 +104,15 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    /** Lautstärketasten: Spielt gerade der PC („Meine Geräte“), regeln sie dessen Lautstärke – wie bei Spotify. */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (Devices.outIsRemote && (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            Devices.nudgePcVolume(this, keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onResume() {
         super.onResume()
         granted = hasAccess()

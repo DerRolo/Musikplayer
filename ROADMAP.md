@@ -32,6 +32,16 @@ Abhakliste für alle geplanten Updates. Wird bei jedem Update mitgepflegt.
 
 ---
 
+## Update 27 – Eine Lautstärke für Handy und PC *(umgesetzt, Gerätetest offen)*
+
+- [~] Wie bei Spotify gibt es eine Lautstärke für die aktuelle Ausgabe:
+  - **Spielt das Handy:** Der Regler am PC stellt die Medienlautstärke des Handys (wie die Tasten am Handy). Drückst du am Handy die Tasten, wandert der Regler am PC mit.
+  - **Spielt der PC:** Der Regler stellt die PC-Lautstärke; die **Lautstärketasten am Handy** regeln dann den PC (bei offener App, mit kurzer Anzeige „PC: 60 %“). Die Handy-Lautstärke bleibt dabei unverändert.
+  - Das Handy merkt sich die PC-Lautstärke, beim nächsten Wechsel auf den PC gilt sie wieder.
+- [~] PC: Lautstärkeregler unten rechts und im großen Player, Symbol zeigt laut/leise/stumm.
+- Unterschied zum Jam: Dort stellt nur der Host die Lautstärke; bei „Meine Geräte“ dürfen beide Geräte, weil es deine eigenen sind.
+- Grenze: Bei ausgeschaltetem Bildschirm oder in einer anderen App regeln die Tasten am Handy weiter das Handy selbst, nicht den PC.
+
 ## Update 26 – PC: großer Player, App-Symbol, Abgleich mit dem Musikordner *(umgesetzt, Gerätetest offen)*
 
 - [~] **Großer Player am PC** im Stil der Handy-App: großes Cover, ohne Cover die drehende Schallplatte („If it's nice – PLAY it twice!“), mit Cover die kleine Platte unten rechts. Titel, Interpret (orange), Album, **Herz** (setzt den Lieblingssong auf dem Handy), Equalizer-Balken, Fortschritt, große Steuerung, Warteschlange daneben ein-/ausblendbar. Öffnen: Reiter „Läuft“ oder auf Cover/Titel in der unteren Leiste klicken.

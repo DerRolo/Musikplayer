@@ -50,6 +50,8 @@ data class PState(
     val jam: Boolean,
     /** Ist das laufende Lied ein Lieblingssong? */
     val fav: Boolean,
+    /** Lautstärke der aktuellen Ausgabe (0–1); -1 = ältere Handy-App ohne gemeinsame Lautstärke. */
+    val vol: Float,
     val queue: List<RTrack>,
     val seq: Long,
     val name: String,
@@ -66,7 +68,7 @@ data class PState(
                 o.optJSONObject("track")?.let { RTrack.from(it) },
                 o.optBoolean("playing"), o.optLong("pos"), o.optLong("clipS"), o.optLong("clipE"),
                 o.optBoolean("shuffle"), o.optInt("repeat"), o.optString("out", "phone"), o.optString("outName"),
-                o.optBoolean("jam"), o.optBoolean("fav"), List(q.length()) { RTrack.from(q.getJSONObject(it)) }, o.optLong("seq"),
+                o.optBoolean("jam"), o.optBoolean("fav"), o.optDouble("vol", -1.0).toFloat(), List(q.length()) { RTrack.from(q.getJSONObject(it)) }, o.optLong("seq"),
                 o.optString("name"), List(a.length()) { a.optString(it) }, System.currentTimeMillis()
             )
         }
@@ -299,7 +301,37 @@ object PhoneLink {
     fun outputToPc(): Unit = cmd(JSONObject().put("cmd", "out").put("to", "pc"))
     fun outputToPhone(): Unit = cmd(JSONObject().put("cmd", "out").put("to", "phone"))
 
-    fun setVolume(v: Float) { Prefs.volume = v; engine.volume = v; Prefs.save() }
+    // ---------- Lautstärke: eine für Handy und PC (wie bei Spotify) ----------
+
+    /** Zuletzt hier eingestellte Lautstärke, solange das Handy sie noch nicht bestätigt hat. */
+    var localVolume by mutableStateOf<Float?>(null)
+        private set
+    private var volAt = 0L
+    private var volJob: kotlinx.coroutines.Job? = null
+
+    /** Lautstärke der aktuellen Ausgabe (Handy oder dieser PC) für die Anzeige. */
+    fun volume(): Float = localVolume ?: state?.vol?.takeIf { it >= 0f } ?: Prefs.volume
+
+    /**
+     * Regler am PC: stellt die Lautstärke der aktuellen Ausgabe – spielt das Handy, dessen Medienlautstärke,
+     * spielt der PC, seine eigene. Das Handy merkt sie sich, so gilt dieselbe Lautstärke auf beiden Seiten.
+     */
+    fun setVolume(v: Float) {
+        val x = v.coerceIn(0f, 1f)
+        localVolume = x; volAt = System.currentTimeMillis()
+        if (outputIsPc || state?.vol == null || (state?.vol ?: -1f) < 0f) engine.volume = x
+        Prefs.volume = x
+        // höchstens alle 150 ms ans Handy schicken, der letzte Wert gewinnt
+        if (volJob?.isActive == true) return
+        volJob = scope.launch {
+            delay(150)
+            val send = localVolume ?: return@launch
+            val p = phone() ?: return@launch
+            val a = address ?: return@launch
+            withContext(Dispatchers.IO) { try { post(a, "/c/cmd", p, JSONObject().put("cmd", "volume").put("v", send.toDouble()).toString(), 2500) } catch (e: Exception) { null } }
+            Prefs.save()
+        }
+    }
 
     fun loadLibrary() {
         val p = phone() ?: return
@@ -342,6 +374,7 @@ object PhoneLink {
 
     /** Dem Stand des Handys folgen: Liegt die Ausgabe hier, das aktuelle Lied an der richtigen Stelle spielen. */
     private fun follow(s: PState) {
+        if (System.currentTimeMillis() - volAt > 1500) localVolume = null
         val t = s.track
         if (s.out != Prefs.pcId || t == null) {
             if (engine.active) engine.stop()
@@ -357,6 +390,11 @@ object PhoneLink {
             loadedSeq = s.seq; loadedTrack = t.id
         }
         if (engine.paused == s.playing) engine.setPaused(!s.playing)
+        // Lautstärke vom Handy übernehmen (z. B. Lautstärketasten am Handy), außer ich habe gerade selbst geregelt
+        if (System.currentTimeMillis() - volAt > 1500) {
+            localVolume = null
+            if (s.vol >= 0f) engine.volume = s.vol
+        }
     }
 
     private fun onTrackEnded(tok: Long) {

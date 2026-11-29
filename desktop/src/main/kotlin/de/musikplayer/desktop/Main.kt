@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.VolumeDown
+import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -212,7 +214,6 @@ private fun PlayerBar(onOpen: () -> Unit) {
     var tick by remember { mutableStateOf(0L) }
     LaunchedEffect(Unit) { while (true) { delay(250); tick = System.currentTimeMillis() } }
     var dragging by remember { mutableStateOf<Float?>(null) }
-    var vol by remember { mutableFloatStateOf(Prefs.volume) }
     val enabled = PhoneLink.connected && s?.ready == true
 
     Row(
@@ -265,10 +266,7 @@ private fun PlayerBar(onOpen: () -> Unit) {
         // Ausgabe + Lautstärke
         Column(Modifier.width(260.dp), horizontalAlignment = Alignment.End) {
             OutputButton(enabled)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.VolumeUp, "Lautstärke am PC", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(vol, { vol = it; PhoneLink.setVolume(it) }, Modifier.width(140.dp).height(24.dp))
-            }
+            VolumeControl(Modifier.width(170.dp))
         }
     }
 }
@@ -318,4 +316,17 @@ private fun OutputButton(enabled: Boolean) {
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
     Button(onClick = onClick, enabled = enabled, colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color(0xFF2B1700))) { Text(text) }
+}
+
+/** Lautstärke der aktuellen Ausgabe – am Handy die Medienlautstärke, am PC die eigene. Gleich wie die Lautstärketasten am Handy. */
+@Composable
+fun VolumeControl(modifier: Modifier = Modifier) {
+    val v = PhoneLink.volume()
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            when { v <= 0.001f -> Icons.Filled.VolumeOff; v < 0.5f -> Icons.Filled.VolumeDown; else -> Icons.Filled.VolumeUp },
+            "Lautstärke", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Slider(v, { PhoneLink.setVolume(it) }, Modifier.weight(1f).height(24.dp))
+    }
 }
