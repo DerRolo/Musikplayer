@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DriveFileMove
@@ -133,6 +134,17 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
             ) {
                 androidx.compose.material3.IconButton(onClick = { showSilence = true }) { Icon(Icons.Filled.Tune, "Feineinstellung") }
                 androidx.compose.material3.Switch(checked = silence, onCheckedChange = { silence = it; vm.setSkipSilence(it) })
+            }
+            var autoG by remember { mutableStateOf(Store.autoGenres) }
+            fun setAutoG(on: Boolean) { autoG = on; Store.setAutoGenres(appCtx, on); if (on) Genres.detect(appCtx) else Genres.stop(); Genres.changed() }
+            SettingRow(
+                Icons.Filled.Category, "Genres automatisch erkennen", sub = Genres.info,
+                info = "Liest das Genre aus den Dateien. Fehlt es, wird es anhand des Interpreten erkannt (online, iTunes-Suche) und gilt vorläufig – " +
+                    "erkennbar am ✦. Ändern kannst du es jederzeit im Menü eines Liedes, Albums oder Interpreten (Bearbeiten › Genres) " +
+                    "oder für mehrere Lieder in der Auswahl. Deine Wahl wird nie überschrieben.",
+                onClick = { setAutoG(!autoG) }
+            ) {
+                androidx.compose.material3.Switch(checked = autoG, onCheckedChange = { setAutoG(it) })
             }
             var quickMove by remember { mutableStateOf(Store.quickMove) }
             SettingRow(

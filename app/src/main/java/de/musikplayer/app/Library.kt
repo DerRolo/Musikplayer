@@ -270,10 +270,11 @@ object Library {
         return item.buildUpon().setUri(t.uri()).setClippingConfiguration(clipConfig(t) ?: MediaItem.ClippingConfiguration.UNSET).build()
     }
 
-    /** Liste für einen Kontext: "all", "a:<Interpret>", "p:<Playlist-ID>". */
+    /** Liste für einen Kontext: "all", "a:<Interpret>", "g:<Genre>", "p:<Playlist-ID>". */
     fun tracksFor(context: String): List<Track> = when {
         context == "all" -> sorted(tracks, SortBy.Title)
         context.startsWith("a:") -> tracks.filter { it.artist == context.substring(2) }.sortedBy { it.sortKey }
+        context.startsWith("g:") -> Genres.tracksOf(tracks, context.substring(2)).sortedBy { it.sortKey }
         context.startsWith("p:") -> {
             val byPath = allTracks.filterNot { Store.isBlocked(it) }.associateBy { it.path }
             Store.playlists.firstOrNull { it.id == context.substring(2) }?.trackPaths?.mapNotNull { byPath[it] }.orEmpty()

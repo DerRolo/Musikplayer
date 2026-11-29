@@ -66,6 +66,7 @@ fun MusicApp(vm: MusicViewModel) {
     var coverFor by remember { mutableStateOf<Track?>(null) }
     var coverMany by remember { mutableStateOf<List<Track>?>(null) }
     var normalizeFor by remember { mutableStateOf<List<Track>?>(null) }
+    var genresFor by remember { mutableStateOf<List<Track>?>(null) }
     var coverQuery by remember { mutableStateOf<String?>(null) }
     var stagedCoverUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var stagedCoverUrl by remember { mutableStateOf<String?>(null) }
@@ -126,7 +127,8 @@ fun MusicApp(vm: MusicViewModel) {
         onCoverMany = { coverMany = it },
         onNormalize = { normalizeFor = it },
         onToggleTrim = { vm.toggleTrimOff(it) },
-        onToggleJamHidden = { vm.toggleJamHidden(it) }
+        onToggleJamHidden = { vm.toggleJamHidden(it) },
+        onGenres = { genresFor = it }
     )
 
     androidx.compose.runtime.CompositionLocalProvider(LocalIsPlaying provides vm.isPlaying, LocalRowScale provides vm.rowScale, LocalPlayingId provides vm.current?.mediaId?.substringAfterLast(':')?.toLongOrNull()) {
@@ -251,6 +253,7 @@ fun MusicApp(vm: MusicViewModel) {
 
     // ---------- Dialoge ----------
     normalizeFor?.let { list -> NormalizeDialog(vm, list) { normalizeFor = null } }
+    genresFor?.let { list -> GenreDialog(vm, list) { genresFor = null } }
     JamDialogs(onOpenJam = openJam)
     UpdateDialog()
     RestoreOnFirstStart()

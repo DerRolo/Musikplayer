@@ -54,6 +54,18 @@ object Store {
     var autoUpdate: Boolean = true
     /** Download: nur geprüfte, legale Seiten anbieten (freie Websuche gesperrt). */
     var dlVerifiedOnly: Boolean = true
+    /** Genres: von dir gesetzt (Pfad → Genres; leere Liste = bewusst keins). */
+    var trackGenres: Map<String, List<String>> = emptyMap()
+        private set
+    /** Genres: Genre-Tag aus der Datei (Pfad → Rohtext, "" = keins). */
+    var tagGenres: Map<String, String> = emptyMap()
+        private set
+    /** Genres: automatisch erkannt pro Interpret (iTunes; "" = nicht gefunden). */
+    var artistGenres: Map<String, String> = emptyMap()
+        private set
+    /** Genres automatisch erkennen (Tags lesen, Interpreten nachschlagen). */
+    var autoGenres: Boolean = true
+        private set
     /** Jam: Übernehmen meiner Lieder nur nach meiner Bestätigung. Wird beim Starten/Beitreten festgelegt. */
     var jamAskDownload: Boolean = false
         private set
@@ -219,6 +231,12 @@ object Store {
             devReachable = o.optBoolean("devReachable", false)
             pcVolume = o.optDouble("pcVolume", 0.8).toFloat().coerceIn(0f, 1f)
             jamAskDownload = o.optBoolean("jamAskDownload", false)
+            autoGenres = o.optBoolean("autoGenres", true)
+            trackGenres = o.optJSONObject("trackGenres")?.let { j ->
+                j.keys().asSequence().associateWith { k -> j.optJSONArray(k)?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty() }
+            }.orEmpty()
+            tagGenres = o.optJSONObject("tagGenres")?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } }.orEmpty()
+            artistGenres = o.optJSONObject("artistGenres")?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } }.orEmpty()
             jamHiddenTracks = o.optJSONArray("jamHiddenTracks").toStringSet()
             jamHiddenArtists = o.optJSONArray("jamHiddenArtists").toStringSet()
             jamHiddenAlbums = o.optJSONArray("jamHiddenAlbums").toStringSet()
@@ -329,6 +347,10 @@ object Store {
         o.put("devReachable", devReachable)
         o.put("pcVolume", pcVolume.toDouble())
         o.put("jamAskDownload", jamAskDownload)
+        o.put("autoGenres", autoGenres)
+        o.put("trackGenres", JSONObject().also { j -> trackGenres.forEach { (k, v) -> j.put(k, JSONArray(v)) } })
+        o.put("tagGenres", JSONObject(tagGenres))
+        o.put("artistGenres", JSONObject(artistGenres))
         o.put("jamHiddenTracks", JSONArray(jamHiddenTracks.toList()))
         o.put("jamHiddenArtists", JSONArray(jamHiddenArtists.toList()))
         o.put("jamHiddenAlbums", JSONArray(jamHiddenAlbums.toList()))
@@ -664,6 +686,8 @@ object Store {
         trims = trims.mapKeys { map[it.key] ?: it.key }
         trimOff = trimOff.map { map[it] ?: it }.toHashSet()
         jamHiddenTracks = jamHiddenTracks.map { map[it] ?: it }.toHashSet()
+        trackGenres = trackGenres.mapKeys { map[it.key] ?: it.key }
+        tagGenres = tagGenres.mapKeys { map[it.key] ?: it.key }
         normInfo = normInfo.mapKeys { map[it.key] ?: it.key }
         userNamed = userNamed.map { map[it] ?: it }.toHashSet() + map.values
         playCounts = playCounts.mapKeys { map[it.key] ?: it.key }
@@ -723,6 +747,18 @@ object Store {
     fun setDevReachable(ctx: Context, on: Boolean) { devReachable = on; save(ctx) }
     fun setPcVolume(ctx: Context, v: Float) { pcVolume = v.coerceIn(0f, 1f); save(ctx) }
     fun setJamAskDownload(ctx: Context, on: Boolean) { jamAskDownload = on; save(ctx) }
+    fun setAutoGenres(ctx: Context, on: Boolean) { autoGenres = on; save(ctx) }
+    /** Genres von Hand setzen; null = wieder automatisch. */
+    @Synchronized
+    fun setTrackGenres(ctx: Context, changes: Map<String, List<String>?>) {
+        val m = trackGenres.toMutableMap()
+        for ((p, g) in changes) if (g == null) m.remove(p) else m[p] = g
+        trackGenres = m; save(ctx)
+    }
+    @Synchronized
+    fun addTagGenres(ctx: Context, found: Map<String, String>) { tagGenres = tagGenres + found; save(ctx) }
+    @Synchronized
+    fun setArtistGenre(ctx: Context, artist: String, genre: String) { artistGenres = artistGenres + (artist to genre); save(ctx) }
     fun setJamHiddenTracks(ctx: Context, paths: Collection<String>, hidden: Boolean) {
         jamHiddenTracks = if (hidden) jamHiddenTracks + paths else jamHiddenTracks - paths.toSet(); save(ctx)
     }

@@ -92,6 +92,7 @@ fun BigPlayer() {
                     Text(t?.title ?: "Nichts läuft", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(t?.artist ?: "", style = MaterialTheme.typography.titleMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (!t?.album.isNullOrBlank()) Text(t?.album ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    if (!t?.genre.isNullOrBlank()) Text(t?.genre ?: "", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (t != null) IconButton(onClick = { PhoneLink.toggleFavorite() }) {
                     Icon(if (s.fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Lieblingssong", Modifier.size(30.dp), tint = if (s.fav) HEART else MaterialTheme.colorScheme.onSurfaceVariant)

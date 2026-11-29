@@ -1,0 +1,169 @@
+package de.musikplayer.app
+
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/**
+ * Genres eines Liedes, in dieser Reihenfolge:
+ * 1. **Von dir gesetzt** ([Store.trackGenres]) – gilt immer.
+ * 2. **Aus der Datei** (Genre-Tag, [Store.tagGenres]).
+ * 3. **Automatisch nach Interpret** ([Store.artistGenres], aus iTunes) – vorläufig, bis du es änderst.
+ *
+ * Die Erkennung läuft im Hintergrund ([detect]); du musst nichts einzeln bestätigen.
+ */
+object Genres {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var job: Job? = null
+
+    /** Ändert sich bei jeder Änderung an Genres (für die Anzeige). */
+    var tick by mutableIntStateOf(0)
+        private set
+    /** Fortschritt der automatischen Erkennung, null = läuft nicht. */
+    var info by mutableStateOf<String?>(null)
+        private set
+
+    fun changed() { tick++ }
+
+    /** ID3v1-Genres (alte Tags speichern nur eine Zahl). */
+    private val ID3 = listOf(
+        "Blues", "Classic Rock", "Country", "Dance", "Disco", "Funk", "Grunge", "Hip-Hop", "Jazz", "Metal", "New Age", "Oldies",
+        "Other", "Pop", "R&B", "Rap", "Reggae", "Rock", "Techno", "Industrial", "Alternative", "Ska", "Death Metal", "Pranks",
+        "Soundtrack", "Euro-Techno", "Ambient", "Trip-Hop", "Vocal", "Jazz+Funk", "Fusion", "Trance", "Classical", "Instrumental",
+        "Acid", "House", "Game", "Sound Clip", "Gospel", "Noise", "Alternative Rock", "Bass", "Soul", "Punk", "Space", "Meditative",
+        "Instrumental Pop", "Instrumental Rock", "Ethnic", "Gothic", "Darkwave", "Techno-Industrial", "Electronic", "Pop-Folk",
+        "Eurodance", "Dream", "Southern Rock", "Comedy", "Cult", "Gangsta", "Top 40", "Christian Rap", "Pop/Funk", "Jungle",
+        "Native American", "Cabaret", "New Wave", "Psychedelic", "Rave", "Showtunes", "Trailer", "Lo-Fi", "Tribal", "Acid Punk",
+        "Acid Jazz", "Polka", "Retro", "Musical", "Rock & Roll", "Hard Rock"
+    )
+
+    /** Rohen Genre-Text aus Tag oder Eingabe in saubere Namen zerlegen („(17)Rock; Pop“ → Rock, Pop). */
+    fun parse(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.split(';', ',', '\u0000').mapNotNull { part ->
+            var p = part.trim()
+            val num = Regex("^\\((\\d+)\\)").find(p)
+            if (num != null) {
+                val rest = p.substring(num.range.last + 1).trim()
+                p = rest.ifEmpty { ID3.getOrNull(num.groupValues[1].toInt()) ?: "" }
+            } else if (p.all { it.isDigit() } && p.isNotEmpty()) p = ID3.getOrNull(p.toInt()) ?: ""
+            p.takeIf { it.isNotBlank() && !it.equals("Other", true) && !it.equals("Unknown", true) }?.let { tidy(it) }
+        }.distinctBy { it.lowercase() }
+    }
+
+    private fun tidy(s: String): String = s.trim().replace(Regex("\\s+"), " ").replaceFirstChar { it.uppercase() }
+
+    /** Genres des Liedes (siehe Reihenfolge oben). */
+    fun of(t: Track): List<String> {
+        Store.trackGenres[t.path]?.let { return it }
+        parse(Store.tagGenres[t.path]).takeIf { it.isNotEmpty() }?.let { return it }
+        return Store.artistGenres[t.artist]?.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList()
+    }
+
+    /** Von dir gesetzt (true) oder automatisch/aus der Datei (false)? */
+    fun isManual(t: Track) = t.path in Store.trackGenres
+
+    /** Alle Genres mit ihren Liedern; gleiche Namen (Groß/klein) zusammengefasst, größte zuerst. */
+    fun all(tracks: List<Track>): List<Pair<String, List<Track>>> {
+        val canon = HashMap<String, String>()
+        val map = LinkedHashMap<String, MutableList<Track>>()
+        for (t in tracks) for (g in of(t)) {
+            val name = canon.getOrPut(g.lowercase()) { g }
+            map.getOrPut(name) { ArrayList() }.add(t)
+        }
+        return map.entries.map { it.key to it.value.toList() }.sortedWith(compareByDescending<Pair<String, List<Track>>> { it.second.size }.thenBy { it.first.lowercase() })
+    }
+
+    /** Alle bekannten Genre-Namen (für die Auswahl im Dialog). */
+    fun names(tracks: List<Track>): List<String> = all(tracks).map { it.first }
+
+    /** Lieder eines Genres. */
+    fun tracksOf(tracks: List<Track>, genre: String): List<Track> = tracks.filter { t -> of(t).any { it.equals(genre, true) } }
+
+    // ---------- Automatische Erkennung ----------
+
+    /**
+     * Im Hintergrund: 1. Genre-Tags aller noch nicht gelesenen Dateien lesen. 2. Für Interpreten ohne Genre-Tag das Genre
+     * bei iTunes nachschlagen (etwa alle 3 s eins, damit iTunes nicht sperrt). Ergebnisse gelten sofort, vorläufig.
+     */
+    fun detect(ctx: Context) {
+        if (!Store.autoGenres || job?.isActive == true) return
+        val app = ctx.applicationContext
+        job = scope.launch {
+            val tracks = withContext(Dispatchers.IO) { Library.ensureLoaded(app); Library.allTracks.toList() }
+            // 1. Tags
+            val todo = tracks.filter { it.path !in Store.tagGenres }
+            if (todo.isNotEmpty()) {
+                val found = HashMap<String, String>()
+                for ((i, t) in todo.withIndex()) {
+                    if (!isActive || !Store.autoGenres) break
+                    if (i % 20 == 0) info = "Lese Genres aus Dateien … ${i + 1}/${todo.size}"
+                    found[t.path] = withContext(Dispatchers.IO) { readTag(t.path) }
+                    if (found.size >= 100) { Store.addTagGenres(app, found); found.clear(); changed() }
+                }
+                if (found.isNotEmpty()) Store.addTagGenres(app, found)
+                changed()
+            }
+            // 2. Interpreten ohne Genre (nur, wenn keins ihrer Lieder ein Genre-Tag hat)
+            val byArtist = tracks.filter { it.artist != UNKNOWN_ARTIST && it.artist.isNotBlank() }.groupBy { it.artist }
+            val artists = byArtist.filter { (a, l) -> a !in Store.artistGenres && l.none { parse(Store.tagGenres[it.path]).isNotEmpty() } }.keys.toList()
+            var fails = 0
+            for ((i, a) in artists.withIndex()) {
+                if (!isActive || !Store.autoGenres) break
+                info = "Erkenne Genres … ${i + 1}/${artists.size} Interpreten"
+                val g = withContext(Dispatchers.IO) { lookupArtist(a) }
+                if (g == null) { fails++; if (fails >= 3) break; delay(5000); continue }
+                fails = 0
+                Store.setArtistGenre(app, a, g)
+                changed()
+                delay(3200)
+            }
+            info = null
+        }
+    }
+
+    fun stop() { job?.cancel(); job = null; info = null }
+
+    private fun readTag(path: String): String {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(path)
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE).orEmpty()
+        } catch (e: Exception) { "" } finally { try { r.release() } catch (e: Exception) { } }
+    }
+
+    /** iTunes: Haupt-Genre des Interpreten. "" = nicht gefunden, null = Netzfehler (später nochmal). */
+    private fun lookupArtist(artist: String): String? = try {
+        val url = "https://itunes.apple.com/search?term=" + URLEncoder.encode(artist, "UTF-8") + "&entity=musicArtist&limit=5&country=DE"
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 8000; c.readTimeout = 10000
+        try {
+            if (c.responseCode != 200) null
+            else {
+                val arr = JSONObject(c.inputStream.use { String(it.readBytes()) }).optJSONArray("results")
+                val want = Names.fold(artist)
+                var g = ""
+                if (arr != null) for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    if (Names.fold(o.optString("artistName")) == want) { g = o.optString("primaryGenreName"); break }
+                }
+                g
+            }
+        } finally { c.disconnect() }
+    } catch (e: Exception) { null }
+}
