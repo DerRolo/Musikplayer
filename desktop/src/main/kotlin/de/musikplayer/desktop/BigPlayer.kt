@@ -134,10 +134,13 @@ fun BigPlayer() {
                     Icon(Icons.Filled.QueueMusic, "Warteschlange", Modifier.size(30.dp), tint = if (showQueue) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Text(
-                if (PhoneLink.outputIsPc) "Spielt auf diesem PC" else "Spielt auf: ${if (s.out == "phone") s.name else s.outName}",
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(Modifier.fillMaxWidth(0.8f), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (PhoneLink.outputIsPc) "Spielt auf diesem PC" else "Spielt auf: ${if (s.out == "phone") s.name else s.outName}",
+                    Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                VolumeControl(Modifier.width(220.dp))
+            }
         }
         if (showQueue) {
             Spacer(Modifier.width(24.dp))

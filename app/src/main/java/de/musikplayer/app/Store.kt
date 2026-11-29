@@ -68,6 +68,8 @@ object Store {
         private set
     /** „Meine Geräte“: im Hintergrund für gekoppelte Geräte (PC-App) erreichbar sein. */
     var devReachable: Boolean = false
+    /** „Meine Geräte“: Lautstärke des PCs (0–1), wenn er die Ausgabe hat. */
+    var pcVolume: Float = 0.8f
     /** „Meine Geräte“: gekoppelte Geräte mit ihrem Schlüssel. */
     var pairedDevices: List<PairedDevice> = emptyList()
     /** Download: Zeitpunkt der letzten Suche nach neuen Dateien im Download-Ordner (ms). */
@@ -215,6 +217,7 @@ object Store {
             autoUpdate = o.optBoolean("autoUpdate", true)
             dlVerifiedOnly = o.optBoolean("dlVerifiedOnly", true)
             devReachable = o.optBoolean("devReachable", false)
+            pcVolume = o.optDouble("pcVolume", 0.8).toFloat().coerceIn(0f, 1f)
             jamAskDownload = o.optBoolean("jamAskDownload", false)
             jamHiddenTracks = o.optJSONArray("jamHiddenTracks").toStringSet()
             jamHiddenArtists = o.optJSONArray("jamHiddenArtists").toStringSet()
@@ -324,6 +327,7 @@ object Store {
         o.put("autoUpdate", autoUpdate)
         o.put("dlVerifiedOnly", dlVerifiedOnly)
         o.put("devReachable", devReachable)
+        o.put("pcVolume", pcVolume.toDouble())
         o.put("jamAskDownload", jamAskDownload)
         o.put("jamHiddenTracks", JSONArray(jamHiddenTracks.toList()))
         o.put("jamHiddenArtists", JSONArray(jamHiddenArtists.toList()))
@@ -717,6 +721,7 @@ object Store {
     fun setAutoUpdate(ctx: Context, on: Boolean) { autoUpdate = on; save(ctx) }
     fun setDlVerifiedOnly(ctx: Context, on: Boolean) { dlVerifiedOnly = on; save(ctx) }
     fun setDevReachable(ctx: Context, on: Boolean) { devReachable = on; save(ctx) }
+    fun setPcVolume(ctx: Context, v: Float) { pcVolume = v.coerceIn(0f, 1f); save(ctx) }
     fun setJamAskDownload(ctx: Context, on: Boolean) { jamAskDownload = on; save(ctx) }
     fun setJamHiddenTracks(ctx: Context, paths: Collection<String>, hidden: Boolean) {
         jamHiddenTracks = if (hidden) jamHiddenTracks + paths else jamHiddenTracks - paths.toSet(); save(ctx)

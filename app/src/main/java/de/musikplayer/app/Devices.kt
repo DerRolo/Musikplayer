@@ -106,6 +106,35 @@ object Devices {
 
     val outIsRemote: Boolean get() = outTarget != null
 
+    // ---------- Lautstärke: eine für beide, wie bei Spotify ----------
+
+    /** Lautstärke der aktuellen Ausgabe (0–1): Handy = Medienlautstärke, PC = [Store.pcVolume]. */
+    fun volume(): Float =
+        if (outTarget != null) Store.pcVolume
+        else try {
+            val am = app.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() /
+                am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        } catch (e: Exception) { 0.5f }
+
+    /** Lautstärke der aktuellen Ausgabe setzen (vom PC-Regler). */
+    fun setVolume(v: Float) {
+        val x = v.coerceIn(0f, 1f)
+        if (outTarget != null) { Store.pcVolume = x; return }
+        try {
+            val am = app.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+            am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.round(x * max), 0)
+        } catch (e: Exception) { }
+    }
+
+    /** Lautstärketasten am Handy, während der PC spielt: PC lauter/leiser. */
+    fun nudgePcVolume(ctx: Context, up: Boolean) {
+        Store.pcVolume = (Store.pcVolume + if (up) 1f / 15 else -1f / 15).coerceIn(0f, 1f)
+        Store.setPcVolume(ctx, Store.pcVolume)
+        onMessage?.invoke("${outName ?: "PC"}: ${Math.round(Store.pcVolume * 100)} %")
+    }
+
     /** Meldungen für die App (z. B. „PC nicht mehr erreichbar“); setzt das ViewModel. */
     @Volatile var onMessage: ((String) -> Unit)? = null
 
@@ -426,6 +455,7 @@ object Devices {
             .put("jam", Jam.active)
             .put("queue", q)
             .put("addrs", JSONArray(myAddresses()))
+            .put("vol", volume().toDouble())
             .put("fav", item?.let { Library.trackOf(it) }?.let { isFav(it.path) } ?: false)
             .put("sync", DeviceSync.progress?.toJson() ?: JSONObject.NULL)
     } ?: JSONObject().put("ready", false)
@@ -455,6 +485,10 @@ object Devices {
                 if (i in 0 until c.mediaItemCount) c.seekTo(i, 0)
             }
             "shuffle" -> if (h != null) h.jamShuffle() else c.shuffleModeEnabled = !c.shuffleModeEnabled
+            "volume" -> {
+                setVolume(o.optDouble("v", 0.5).toFloat())
+                if (remote) Store.setPcVolume(app, Store.pcVolume)
+            }
             "fav" -> {
                 val t = c.currentMediaItem?.let { Library.trackOf(it) } ?: return "Kein Lied"
                 Store.toggleFavorite(app, t.path)
