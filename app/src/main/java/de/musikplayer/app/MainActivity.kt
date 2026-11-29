@@ -82,6 +82,11 @@ class MainActivity : ComponentActivity() {
 
     /** „Öffnen mit“ aus Dateimanager, Messenger usw.: genau dieses Lied abspielen, ohne es in die Bibliothek aufzunehmen. */
     private fun handleOpenIntent(intent: Intent?) {
+        // „Spiele … mit Musikplayer“ (Google-Sprachsuche / Assistant)
+        if (intent?.action == android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) {
+            vm.playFromSearch(intent.getStringExtra(android.app.SearchManager.QUERY))
+            return
+        }
         if (intent?.action != Intent.ACTION_VIEW) return
         val uri = intent.data ?: return
         // Dauerhafte Leseberechtigung, falls die liefernde App sie anbietet (sonst gilt die normale, befristete Freigabe)

@@ -565,6 +565,8 @@ fun EditTrackDialog(track: Track, artists: List<String>, onDismiss: () -> Unit, 
     var move by remember { mutableStateOf(Store.moveOnAssign) }
     val appCtx = LocalContext.current.applicationContext
     val guess = remember(track.path) { if (track.artist == UNKNOWN_ARTIST) Library.guessArtistFromName(track) else null }
+    // Gleicher Name im selben Ordner (z. B. Cover-Version eines anderen Interpreten): nicht überschreiben, nicht „(1)“ anhängen
+    val taken = remember(track.path, name) { name.isNotBlank() && name.trim() != current && Library.nameTaken(track, name.trim()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Datei bearbeiten") },
@@ -588,7 +590,10 @@ fun EditTrackDialog(track: Track, artists: List<String>, onDismiss: () -> Unit, 
                         TextButton(onClick = { name = proposal }) { Text("Übernehmen") }
                     }
                 }
-                OutlinedTextField(name, { name = it }, label = { Text("Neuer Dateiname (ohne Endung)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    name, { name = it }, label = { Text("Neuer Dateiname (ohne Endung)") }, modifier = Modifier.fillMaxWidth(),
+                    isError = taken, supportingText = if (taken) ({ Text("Name schon vergeben") }) else null
+                )
                 if (guess != null && guess != artist) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Interpret im Namen: $guess", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
@@ -599,7 +604,7 @@ fun EditTrackDialog(track: Track, artists: List<String>, onDismiss: () -> Unit, 
                 MoveCheckRow(move) { move = it }
             }
         },
-        confirmButton = { TextButton(onClick = { Store.setMoveOnAssign(appCtx, move); onConfirm(name.trim(), artist.trim(), move) }, enabled = name.isNotBlank()) { Text("Speichern", color = ORANGE) } },
+        confirmButton = { TextButton(onClick = { Store.setMoveOnAssign(appCtx, move); onConfirm(name.trim(), artist.trim(), move) }, enabled = name.isNotBlank() && !taken) { Text("Speichern", color = ORANGE) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
     )
 }

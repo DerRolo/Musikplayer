@@ -391,13 +391,27 @@ object Library {
     /** Lieder, deren Dateiname vom Namen in der App abweicht. */
     fun renameCandidates(): List<Track> = tracks.filter { File(it.path).name != proposedFileName(it) }
 
-    data class RenameResult(val renamed: Int, val failed: Int, val skipped: Int, val map: Map<String, String> = emptyMap())
+    data class RenameResult(val renamed: Int, val failed: Int, val skipped: Int, val map: Map<String, String> = emptyMap(), val taken: Int = 0)
+
+    /**
+     * Gibt es im Ordner des Liedes schon eine andere Datei mit diesem Namen? Dann wird nicht umbenannt
+     * (keine „Titel (1)“-Namen mehr) – die Oberfläche meldet „Name schon vergeben“.
+     */
+    fun nameTaken(t: Track, base: String): Boolean {
+        val src = File(t.path)
+        val dir = src.parentFile ?: return false
+        val ext = src.extension
+        val name = Names.fileBaseName(base) + if (ext.isEmpty()) "" else ".$ext"
+        if (name.equals(src.name, ignoreCase = true)) return false
+        return File(dir, name).exists()
+    }
 
     /** Benennt Dateien um (Titel, neuer Name ohne Endung). Playlists und Zuordnungen ziehen mit. */
     fun renameFiles(ctx: Context, items: List<Pair<Track, String>>): RenameResult {
         val map = LinkedHashMap<String, String>()
         var failed = 0
         var skipped = 0
+        var taken = 0
         for ((t, base) in items) {
             val src = File(t.path)
             val dir = src.parentFile
@@ -413,14 +427,16 @@ object Library {
                 val tmp = File(dir, "." + System.nanoTime() + ".tmp")
                 ok = src.renameTo(tmp) && (tmp.renameTo(target) || run { tmp.renameTo(src); false })
             } else {
-                target = uniqueTarget(dir, name)
+                target = File(dir, name)
+                // Name schon vergeben (z. B. „Interstellar“ von einem anderen Interpreten): nicht umbenennen
+                if (target.exists()) { taken++; continue }
                 ok = src.renameTo(target)
             }
             if (ok) map[t.path] = target.path else failed++
         }
         Store.remapPaths(ctx, map)
         rescan(ctx, map.keys.toList() + map.values.toList())
-        return RenameResult(map.size, failed, skipped, map)
+        return RenameResult(map.size, failed, skipped, map, taken)
     }
 
     /**

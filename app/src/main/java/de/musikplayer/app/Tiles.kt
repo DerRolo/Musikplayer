@@ -206,6 +206,13 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, 
         leadingIcon = { Icon(Icons.Filled.Search, null) },
         trailingIcon = {
             if (value.isNotEmpty()) IconButton(onClick = { onChange("") }) { Icon(Icons.Filled.Close, "Leeren") }
+            // Mikrofon: „Spiel …“ spielt direkt, alles andere wird gesucht
+            else MicButton { text ->
+                val r = if (Voice.isPlayCommand(text)) Voice.resolve(text) else null
+                val play = Voice.onPlay
+                if (r != null && play != null) play(r)
+                else { onChange(text.replace(Regex("^(bitte\\s+)?(spiele?|play)\\s+", RegexOption.IGNORE_CASE), "")); onSubmit?.invoke() }
+            }
         },
         shape = RoundedCornerShape(28.dp)
     )

@@ -133,6 +133,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Jam.onLibraryChanged = { refresh() }
         Devices.onMessage = { m -> viewModelScope.launch { message = m } }
         Devices.ensure(app)
+        // Sprachsteuerung (Mikrofon im Suchfeld): Ergebnis hier abspielen
+        Voice.onPlay = { r -> viewModelScope.launch { playVoice(r) } }
         // Genres: Tags lesen und fehlende nach Interpret erkennen – kurz nach dem Start, im Hintergrund
         viewModelScope.launch { kotlinx.coroutines.delay(12_000); Genres.detect(app) }
         Jam.onRemoteState = { s -> if (s != null) syncFromJam(s) else syncFromPlayer() }
@@ -147,6 +149,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 applyMode(keyOf(playingContext))
                 // Wurde die App über „Öffnen mit“ gestartet, bevor der Dienst verbunden war: jetzt abspielen
                 pendingExternal?.let { pendingExternal = null; playExternal(it) }
+                pendingSearch?.let { pendingSearch = null; playFromSearch(it) }
             } catch (e: Exception) {
                 message = "Wiedergabe-Dienst nicht erreichbar"
             }
@@ -658,6 +661,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     // ---------- Von außen geöffnete Dateien („Öffnen mit“) ----------
 
     private var pendingExternal: android.net.Uri? = null
+    private var pendingSearch: String? = null
     /** true = Vollbild-Player öffnen (wird von der Oberfläche zurückgesetzt). */
     var openPlayerRequest by mutableStateOf(false)
 
@@ -665,6 +669,22 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
      * Spielt genau diese eine Datei. Liegt sie in der Bibliothek, läuft der Bibliothekstitel (mit Herz, Playlist usw.),
      * sonst ein Fremdtitel, der nirgends gespeichert wird. Die bisherige Warteschlange wird ersetzt.
      */
+    /** Sprachbefehl abspielen („Spiel …“). */
+    fun playVoice(r: Voice.Result) {
+        if (jamRemote || Jam.active) { message = "Im Jam geht Sprachsteuerung nicht"; return }
+        if (r.shuffle) playShuffled(r.tracks, r.context) else play(r.tracks, r.start, r.context)
+        message = "Spielt: ${r.label}"
+    }
+
+    /** „Spiele … mit Musikplayer“ von Google bzw. dem Assistant (MEDIA_PLAY_FROM_SEARCH). */
+    fun playFromSearch(query: String?) {
+        if (controller == null) { pendingSearch = query ?: ""; return }
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.Default) { Library.ensureLoaded(app); Voice.resolve(query) }
+            if (r == null) message = "Nichts gefunden für „${query.orEmpty()}“" else playVoice(r)
+        }
+    }
+
     fun playExternal(uri: android.net.Uri) {
         if (controller == null) { pendingExternal = uri; return }
         // Eine Datei von außen lässt sich im Jam nicht mit den anderen teilen
@@ -712,7 +732,11 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             refreshFromLibrary()
             if (dupes != null) dupes = withContext(Dispatchers.Default) { Dupes.find(Library.tracks) }
             loading = false
-            message = (if (r.renamed == 1 && r.failed == 0) "Dateiname geändert" else "${r.renamed} Dateien umbenannt") + if (r.failed > 0) ", ${r.failed} fehlgeschlagen" else ""
+            message = when {
+                r.renamed == 0 && r.taken > 0 && r.failed == 0 -> "Name schon vergeben"
+                else -> (if (r.renamed == 1 && r.failed == 0 && r.taken == 0) "Dateiname geändert" else "${r.renamed} Dateien umbenannt") +
+                    (if (r.taken > 0) ", ${r.taken}× Name schon vergeben" else "") + (if (r.failed > 0) ", ${r.failed} fehlgeschlagen" else "")
+            }
         }
     }
 
@@ -736,7 +760,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             }
             refreshFromLibrary()
             if (dupes != null) dupes = withContext(Dispatchers.Default) { Dupes.find(Library.tracks) }
-            if (r.renamed == 0) { message = "Umbenennen fehlgeschlagen"; return@launch }
+            if (r.renamed == 0) { message = if (r.taken > 0) "Name schon vergeben" else "Umbenennen fehlgeschlagen"; return@launch }
             val nu = Library.tracks.firstOrNull { it.path == (movedTo ?: expected) }
             message = if (movedTo != null) "Dateiname geändert, in Interpreten-Ordner verschoben" else "Dateiname geändert"
             // Rückgängig stellt nur den Namen wieder her (Verschieben bleibt)
@@ -1071,6 +1095,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         loading = true
         viewModelScope.launch {
             var failed = 0
+            var nameTaken = false
             withContext(Dispatchers.IO) {
                 var cur = t
                 // erst Interpret (nach Pfad), dann Verschieben, dann Umbenennen (Store zieht den Pfad jeweils nach)
@@ -1083,6 +1108,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 if (nameChanged) {
                     val r = Library.renameFiles(app, listOf(cur to newBaseName))
                     failed += r.failed
+                    if (r.taken > 0) nameTaken = true
                     r.map[cur.path]?.let { cur = cur.copy(path = it) }
                 }
                 Library.load(app)
@@ -1108,7 +1134,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             refreshFromLibrary()
             if (dupes != null) dupes = withContext(Dispatchers.Default) { Dupes.find(Library.tracks) }
             loading = false
-            message = if (failed > 0) "Teilweise fehlgeschlagen" else "Gespeichert"
+            message = if (nameTaken) "Name schon vergeben – Dateiname nicht geändert" else if (failed > 0) "Teilweise fehlgeschlagen" else "Gespeichert"
         }
     }
 

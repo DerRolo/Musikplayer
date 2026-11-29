@@ -32,6 +32,33 @@ Abhakliste für alle geplanten Updates. Wird bei jedem Update mitgepflegt.
 
 ---
 
+## Update 30 – Autoplay, Sprache, Versionsverlauf, PC-Player neu *(umgesetzt, Gerätetest offen)*
+
+- [~] **Danach ähnliche Musik** (Optionen, Standard an): Ist die Liste fast zu Ende, hängt der Wiedergabe-Dienst ~10 passende Lieder an (gleiche Genres wie die letzten 5, Interpret, Favoriten, Beliebtheit, Zufall; höchstens 2 je Interpret, Hörbücher und kürzlich Vorgeschlagenes ausgenommen). In der Warteschlange mit ✦. Nicht bei Wiederholen, „Nur dieses Lied“, im Jam und bei Dateien von außen. Läuft auch bei geschlossener App und wenn der PC spielt.
+- [~] **Sprachsteuerung:**
+  - Mikrofon im Suchfeld (Google-Spracheingabe, Deutsch). „Spiel …“ spielt direkt, sonst wird gesucht.
+  - Versteht Lieblingssongs, Playlist-Namen, Genres, Interpreten, Alben, „Titel von Interpret“, Titel, „zufällig“.
+  - „Spiele … mit Musikplayer“ in der Google-App / im Assistant (MEDIA_PLAY_FROM_SEARCH) und Sprachsuche/Suche in Android Auto über die Mediensitzung.
+  - Ein eigenes Aktivierungswort („Hey Musikplayer“) gibt es nicht: Android erlaubt das Dauer-Mithören nur dem System-Assistenten. Ob Gemini den Befehl an die App weitergibt, entscheidet Google (nicht zugesagt).
+- [~] **Versionsverlauf** (Optionen › App-Update): je Version aufklappbar, mit Symbolen für Neu / Verbessert / Behoben / Entfernt. Quelle `app/src/main/assets/CHANGELOG.md`; der oberste Abschnitt wird automatisch der Text des GitHub-Releases. Versionsnummern werden – wenn online – aus den Releases zugeordnet.
+- [~] **Update-Schleife behoben:** Builds laufen nacheinander (`concurrency` im Workflow), so bekommt jeder Build eine eigene Versionsnummer. Anzeige mit Build-Nummer; wurde ein Update gestartet, aber nicht installiert, sagt die App das.
+- [~] **Umbenennen:** Gibt es den Dateinamen im Ordner schon, wird nicht umbenannt („Name schon vergeben“) – im Bearbeiten-Dialog direkt am Feld, im Player wird der Speichern-Knopf grau.
+- [~] **Equalizer** als fließende Welle direkt aus dem Fortschrittsbalken, gespielter Teil in der Akzentfarbe; in der Pause unsichtbar (keine Striche). Handy und PC; am PC mit echtem Pegel, wenn der PC spielt.
+- [~] **PC:**
+  - Großer Player klappt aus der unteren Leiste auf (Pfeil ⌄ klappt zu); der Reiter „Läuft“ entfällt. Solange er offen ist, ist die untere Leiste weg – keine doppelte Lautstärke/Steuerung.
+  - Ausgabe-Knopf und Lautstärke direkt im großen Player, „Spielt auf diesem PC“ entfällt.
+  - Darunter beim Scrollen Empfehlungen aus der Handy-Bibliothek: „Mehr wie das“ (Genre), „Mehr von …“, „Wiederentdecken“, „Neu in der Bibliothek“.
+  - Designs wie am Handy (wie Windows / hell / dunkel, 8 Farbvorlagen), am PC eigens gewählt.
+  - Cover hing beim Liedwechsel fest – behoben.
+
+**Auf dem Gerät zu prüfen**
+1. Album bis zum vorletzten Lied laufen lassen → Warteschlange zeigt ✦-Lieder mit passendem Genre.
+2. Suchfeld › Mikrofon › „Spiel Interstellar“ → spielt. „Hans Zimmer“ → sucht.
+3. Google-App: „Spiele Rock mit Musikplayer“.
+4. Optionen › App-Update: Build-Nummer, Verlauf aufklappen.
+5. Zwei Lieder gleichen Titels im selben Ordner → Umbenennen meldet „Name schon vergeben“.
+6. PC: Leiste anklicken → großer Player; runterscrollen → Empfehlungen; Optionen › Design umschalten; mehrere Lieder wechseln → Cover wechselt mit.
+
 ## Update 29 – Genres *(umgesetzt, Gerätetest offen)*
 
 - [~] **Automatische Zuordnung, sofort gültig (vorläufig):** Im Hintergrund liest die App das Genre aus den Dateien. Fehlt es, wird es anhand des Interpreten online erkannt (iTunes-Suche, etwa alle 3 s ein Interpret). Automatische Genres tragen ein ✦.

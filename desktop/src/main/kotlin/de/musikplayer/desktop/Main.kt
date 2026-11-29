@@ -77,17 +77,7 @@ import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Farben wie die Handy-App (Vorlage „Musikplayer“, dunkel). */
-val ORANGE = Color(0xFFFFB45C)
-private val scheme = darkColorScheme(
-    primary = ORANGE, onPrimary = Color(0xFF2B1700),
-    background = Color(0xFF1C1A1F), onBackground = Color(0xFFF2E6DA),
-    surface = Color(0xFF242128), onSurface = Color(0xFFF2E6DA),
-    surfaceVariant = Color(0xFF353039), onSurfaceVariant = Color(0xFFCBBFB4),
-    secondaryContainer = Color(0xFF4A3A2A), onSecondaryContainer = Color(0xFFFFDDB8)
-)
-
-enum class Page { Now, Library, Playlists, Sync, Settings }
+enum class Page { Library, Playlists, Sync, Settings }
 
 fun main() {
     Prefs.load()
@@ -99,14 +89,16 @@ fun main() {
             // gleiches Symbol wie die Handy-App
             icon = androidx.compose.ui.res.painterResource("icon.png")
         ) {
-            MaterialTheme(colorScheme = scheme) { App() }
+            AppTheme { App() }
         }
     }
 }
 
 @Composable
 fun App() {
-    var page by remember { mutableStateOf(Page.Now) }
+    var page by remember { mutableStateOf(Page.Library) }
+    // Großer Player klappt aus der unteren Leiste auf (wie bei Spotify) und wieder zu
+    var playerOpen by remember { mutableStateOf(true) }
     var pairOpen by remember { mutableStateOf(Prefs.phones.isEmpty()) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
@@ -135,15 +127,14 @@ fun App() {
             Row(Modifier.weight(1f)) {
                 NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                     Spacer(Modifier.height(8.dp))
-                    NavItem(page == Page.Now, Icons.Filled.QueueMusic, "Läuft") { page = Page.Now }
-                    NavItem(page == Page.Library, Icons.Filled.LibraryMusic, "Bibliothek") { page = Page.Library }
-                    NavItem(page == Page.Playlists, Icons.Filled.PlaylistPlay, "Playlists") { page = Page.Playlists }
-                    NavItem(page == Page.Sync, Icons.Filled.Sync, "Abgleich") { page = Page.Sync }
-                    NavItem(page == Page.Settings, Icons.Filled.Settings, "Optionen") { page = Page.Settings }
+                    // Seite wählen klappt den großen Player zu
+                    NavItem(!playerOpen && page == Page.Library, Icons.Filled.LibraryMusic, "Bibliothek") { page = Page.Library; playerOpen = false }
+                    NavItem(!playerOpen && page == Page.Playlists, Icons.Filled.PlaylistPlay, "Playlists") { page = Page.Playlists; playerOpen = false }
+                    NavItem(!playerOpen && page == Page.Sync, Icons.Filled.Sync, "Abgleich") { page = Page.Sync; playerOpen = false }
+                    NavItem(!playerOpen && page == Page.Settings, Icons.Filled.Settings, "Optionen") { page = Page.Settings; playerOpen = false }
                 }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    when (page) {
-                        Page.Now -> BigPlayer()
+                    if (playerOpen) BigPlayer(onClose = { playerOpen = false }) else when (page) {
                         Page.Library -> LibraryPage()
                         Page.Playlists -> PlaylistsPage()
                         Page.Sync -> SyncPage()
@@ -157,8 +148,13 @@ fun App() {
                     color = ORANGE
                 )
             }
-            HorizontalDivider()
-            PlayerBar(onOpen = { page = Page.Now })
+            // Untere Leiste nur bei zugeklapptem Player – sonst stünden Steuerung und Lautstärke doppelt da
+            androidx.compose.animation.AnimatedVisibility(!playerOpen) {
+                Column {
+                    HorizontalDivider()
+                    PlayerBar(onOpen = { playerOpen = true })
+                }
+            }
         }
     }
     if (pairOpen) PairDialog(onClose = { pairOpen = false })
@@ -272,7 +268,7 @@ private fun PlayerBar(onOpen: () -> Unit) {
 }
 
 @Composable
-private fun OutputButton(enabled: Boolean) {
+internal fun OutputButton(enabled: Boolean) {
     var open by remember { mutableStateOf(false) }
     val s = PhoneLink.state
     val onPc = PhoneLink.outputIsPc
@@ -315,7 +311,7 @@ private fun OutputButton(enabled: Boolean) {
 
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
-    Button(onClick = onClick, enabled = enabled, colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color(0xFF2B1700))) { Text(text) }
+    Button(onClick = onClick, enabled = enabled, colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = MaterialTheme.colorScheme.onPrimary)) { Text(text) }
 }
 
 /** Lautstärke der aktuellen Ausgabe – am Handy die Medienlautstärke, am PC die eigene. Gleich wie die Lautstärketasten am Handy. */

@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DriveFileMove
@@ -135,6 +136,14 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
                 androidx.compose.material3.IconButton(onClick = { showSilence = true }) { Icon(Icons.Filled.Tune, "Feineinstellung") }
                 androidx.compose.material3.Switch(checked = silence, onCheckedChange = { silence = it; vm.setSkipSilence(it) })
             }
+            var autoP by remember { mutableStateOf(Store.autoplay) }
+            SettingRow(
+                Icons.Filled.AllInclusive, "Danach ähnliche Musik",
+                info = "Ist eine Playlist, ein Album oder deine Auswahl zu Ende, geht es mit passenden Liedern aus deiner Bibliothek weiter – " +
+                    "ausgesucht nach Genre, Interpret, Favoriten und wie oft du sie hörst. In der Warteschlange tragen sie ein ✦. " +
+                    "Nicht bei „Wiederholen“, „Nur dieses Lied“ und im Jam.",
+                onClick = { autoP = !autoP; Store.setAutoplay(appCtx, autoP) }
+            ) { androidx.compose.material3.Switch(checked = autoP, onCheckedChange = { autoP = it; Store.setAutoplay(appCtx, it) }) }
             var autoG by remember { mutableStateOf(Store.autoGenres) }
             fun setAutoG(on: Boolean) { autoG = on; Store.setAutoGenres(appCtx, on); if (on) Genres.detect(appCtx) else Genres.stop(); Genres.changed() }
             SettingRow(

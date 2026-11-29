@@ -44,7 +44,8 @@ Die App ist nicht nur ein Player, sondern auch ein Aufräumwerkzeug für eine un
 - Im selben Release wie die APK liegt `Musikplayer-PC-1.x.msi`. Herunterladen, öffnen, fertig (keine Admin-Rechte nötig).
 - Oben rechts **Handy koppeln** → auf dem Handy unter Optionen → Meine Geräte → „PC koppeln“ den QR-Code scannen.
 - Danach: sehen, was auf dem Handy läuft, steuern, Bibliothek und Playlists durchsuchen, **Ausgabe: Dieser PC / Handy** umschalten.
-- **Großer Player:** Reiter „Läuft“ oder auf das Cover in der unteren Leiste klicken – Cover bzw. Schallplatte, Herz, große Steuerung, Warteschlange.
+- **Großer Player:** klappt beim Klick auf die untere Leiste auf (⌄ klappt zu) – Cover bzw. Schallplatte, Herz, Equalizer-Welle am Fortschritt, große Steuerung, Ausgabe, Lautstärke, Warteschlange. Darunter beim Scrollen Empfehlungen.
+- **Design:** Optionen › Design – wie Windows / hell / dunkel und dieselben Farbvorlagen wie am Handy.
 - **Abgleich:** Reiter „Abgleich“ → Musikordner am PC wählen (jedes Laufwerk) → „Mit Handy abgleichen“. Neue Lieder vom PC kommen aufs Handy, neue vom Handy in den Ordner. Gelöscht wird nie. Auch vom Handy aus startbar (Meine Geräte → Abgleichen).
 - Gebaut wird die PC-App aus dem Ordner `desktop/` (Kotlin, Compose for Desktop, FFmpeg zum Abspielen).
 
@@ -90,6 +91,10 @@ Im eigenen Reiter **Jam** unten, oder über das Pop-up, sobald jemand mit der Ap
 - Das funktioniert nur, wenn das Repository öffentlich ist.
 
 ## Bibliothek, Suche und Aufbau
+
+- **Danach ähnliche Musik:** Am Ende einer Liste geht es mit passenden Liedern weiter (✦ in der Warteschlange, abschaltbar in Optionen).
+- **Sprache:** Mikrofon im Suchfeld („Spiel …“ spielt direkt), „Spiele … mit Musikplayer“ über Google, Suche in Android Auto.
+- **Was ist neu:** Optionen › App-Update zeigt den Versionsverlauf (Quelle: `app/src/main/assets/CHANGELOG.md`, oberster Abschnitt = Release-Text). Bei jedem Update dort einen Abschnitt oben ergänzen.
 
 - Die Bibliothek hat vier Reiter: **Bibliothek** (alle Titel), **Interpreten**, **Alben** und **Genres**.
 - **Genres** kommen aus der Datei oder werden anhand des Interpreten erkannt (✦ = automatisch, vorläufig). Ändern über Bearbeiten › Genres (einzeln, Interpret/Album oder Mehrfachauswahl), eigene Genres möglich. Das Genre steht klein im großen Player (Handy und PC).

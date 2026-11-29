@@ -24,6 +24,11 @@ class AudioEngine {
         private set
     @Volatile var error: String? = null
         private set
+    /** Pegel der gerade gespielten Musik für den Equalizer, 0..1: tiefe und hohe Anteile (grob, ohne FFT). */
+    @Volatile var lowLevel: Float = 0f
+        private set
+    @Volatile var highLevel: Float = 0f
+        private set
 
     /** Wird (im Abspiel-Thread) aufgerufen, wenn das Lied zu Ende ist. [token] = Wert von [load]. */
     var onEnded: ((token: Long) -> Unit)? = null
@@ -66,6 +71,7 @@ class AudioEngine {
         thread?.let { if (it !== Thread.currentThread()) it.join(300) } // ein alter Thread beendet sich über das Token selbst
         thread = null
         active = false
+        lowLevel = 0f; highLevel = 0f
     }
 
     private fun run(url: String, startMs: Long, endMs: Long, tok: Long) {
@@ -92,6 +98,7 @@ class AudioEngine {
             var frames = 0L
             var lineRunning = true
             var bytes = ByteArray(0)
+            var lp = 0f
             // token: Ein neues load() beendet auch einen alten Thread, der noch im Netz hängt
             while (!stopFlag && token == tok) {
                 val s = seekTo
@@ -102,6 +109,7 @@ class AudioEngine {
                     base = s; frames = 0L
                 }
                 if (paused) {
+                    lowLevel = 0f; highLevel = 0f
                     if (lineRunning) { line.stop(); lineRunning = false }
                     Thread.sleep(20)
                     continue
@@ -118,6 +126,7 @@ class AudioEngine {
                 val n = if (right != null) left.remaining() else left.remaining() / ch
                 if (bytes.size < n * 4) bytes = ByteArray(n * 4)
                 var o = 0
+                var sumLow = 0.0; var sumHigh = 0.0
                 for (i in 0 until n) {
                     val l: Int; val r: Int
                     if (right != null) { l = left.get(left.position() + i).toInt(); r = right.get(right.position() + i).toInt() }
@@ -125,11 +134,19 @@ class AudioEngine {
                         val b = left.position() + i * ch
                         l = left.get(b).toInt(); r = if (ch > 1) left.get(b + 1).toInt() else l
                     }
+                    // Equalizer: einfacher Tiefpass trennt Bass von Höhen
+                    val x = (l + r) * 0.5f
+                    lp += (x - lp) * 0.04f
+                    sumLow += (lp * lp).toDouble(); val hp = x - lp; sumHigh += (hp * hp).toDouble()
                     val lv = (l * vol).toInt(); val rv = (r * vol).toInt()
                     bytes[o++] = lv.toByte(); bytes[o++] = (lv shr 8).toByte()
                     bytes[o++] = rv.toByte(); bytes[o++] = (rv shr 8).toByte()
                 }
                 line.write(bytes, 0, o)
+                if (n > 0) {
+                    lowLevel = (Math.sqrt(sumLow / n) / 9000.0).toFloat().coerceIn(0f, 1f)
+                    highLevel = (Math.sqrt(sumHigh / n) / 5000.0).toFloat().coerceIn(0f, 1f)
+                }
                 frames += n
                 val buffered = (line.bufferSize - line.available()) / 4
                 positionMs = base + ((frames - buffered).coerceAtLeast(0) * 1000L / rate)

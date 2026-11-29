@@ -49,6 +49,8 @@ class PlaybackService : MediaLibraryService() {
         PlayOnce.player = player
         player.pauseAtEndOfMediaItems = PlayOnce.on
         player.addListener(Jam.errorSkipper)
+        // Am Ende der Liste ähnliche Musik anhängen (Optionen › „Danach ähnliche Musik“)
+        Autoplay.attach(this, player)
         Output.start(this)
         // Lautstärke-Angleichung beim Abspielen (für Formate, die nicht in der Datei geändert werden können)
         // „Meine Geräte“: Liegt die Ausgabe auf dem PC, spielt dieses Handy nicht selbst. „Abspielen“ (Benachrichtigung,
@@ -257,7 +259,40 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<MutableList<MediaItem>> =
             exec.submit(Callable<MutableList<MediaItem>> {
                 Library.ensureLoaded(applicationContext)
-                mediaItems.map { resolve(it) }.toMutableList()
+                mediaItems.flatMap { m ->
+                    val q = m.requestMetadata.searchQuery
+                    if (q != null) Voice.resolve(q)?.tracks?.map { Library.mediaItem(it, "s") }.orEmpty() else listOf(resolve(m))
+                }.toMutableList()
+            })
+
+        // Suche in Android Auto (Lupe bzw. Sprachsuche im Auto)
+        override fun onSearch(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            params: LibraryParams?
+        ): ListenableFuture<LibraryResult<Void>> {
+            exec.submit {
+                Library.ensureLoaded(applicationContext)
+                val n = Voice.resolve(query)?.tracks?.size ?: 0
+                session.notifySearchResultChanged(browser, query, n, params)
+            }
+            return Futures.immediateFuture(LibraryResult.ofVoid())
+        }
+
+        override fun onGetSearchResult(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+            exec.submit(Callable<LibraryResult<ImmutableList<MediaItem>>> {
+                Library.ensureLoaded(applicationContext)
+                val items = Voice.resolve(query)?.tracks.orEmpty().map { Library.mediaItem(it, "s") }
+                val from = (page.toLong() * pageSize).coerceAtMost(items.size.toLong()).toInt()
+                LibraryResult.ofItemList(ImmutableList.copyOf(items.drop(from).take(pageSize)), params)
             })
 
         /** Tippt man im Auto auf ein einzelnes Lied, wird die ganze Liste (Interpret, Playlist, Alle) in die Warteschlange gelegt. */
@@ -270,6 +305,15 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
             exec.submit(Callable<MediaSession.MediaItemsWithStartPosition> {
                 Library.ensureLoaded(applicationContext)
+                // Sprachbefehl über Android Auto / Assistant („Spiele Interstellar“): in der Bibliothek suchen
+                val spoken = mediaItems.singleOrNull()?.requestMetadata?.searchQuery
+                if (spoken != null) {
+                    val r = Voice.resolve(spoken) ?: Voice.resolve(null)
+                    if (r != null) {
+                        val list = if (r.shuffle) r.tracks.shuffled() else r.tracks
+                        return@Callable MediaSession.MediaItemsWithStartPosition(list.map { Library.mediaItem(it, r.context) }, if (r.shuffle) 0 else r.start, 0L)
+                    }
+                }
                 if (mediaItems.size == 1) {
                     val parsed = parseId(mediaItems[0].mediaId)
                     if (parsed != null) {

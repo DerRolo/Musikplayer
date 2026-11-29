@@ -52,6 +52,10 @@ object Store {
         private set
     /** App-Updates: beim Start automatisch auf GitHub nach einer neuen Version suchen. */
     var autoUpdate: Boolean = true
+    /** „Danach ähnliche Musik“: am Ende einer Liste passende Lieder anhängen (siehe Autoplay). */
+    var autoplay: Boolean = true
+    /** Build-Nummer, deren Installation zuletzt gestartet wurde (0 = keine) – erkennt abgebrochene Installationen. */
+    var updateTried: Int = 0
     /** Download: nur geprüfte, legale Seiten anbieten (freie Websuche gesperrt). */
     var dlVerifiedOnly: Boolean = true
     /** Genres: von dir gesetzt (Pfad → Genres; leere Liste = bewusst keins). */
@@ -227,6 +231,8 @@ object Store {
             themeId = o.optString("themeId", "musikplayer")
             sortPrefs = o.optJSONObject("sortPrefs")?.let { j -> j.keys().asSequence().associateWith { j.optInt(it) } }.orEmpty()
             autoUpdate = o.optBoolean("autoUpdate", true)
+            autoplay = o.optBoolean("autoplay", true)
+            updateTried = o.optInt("updateTried", 0)
             dlVerifiedOnly = o.optBoolean("dlVerifiedOnly", true)
             devReachable = o.optBoolean("devReachable", false)
             pcVolume = o.optDouble("pcVolume", 0.8).toFloat().coerceIn(0f, 1f)
@@ -343,6 +349,8 @@ object Store {
         o.put("themeId", themeId)
         o.put("sortPrefs", JSONObject(sortPrefs))
         o.put("autoUpdate", autoUpdate)
+        o.put("autoplay", autoplay)
+        o.put("updateTried", updateTried)
         o.put("dlVerifiedOnly", dlVerifiedOnly)
         o.put("devReachable", devReachable)
         o.put("pcVolume", pcVolume.toDouble())
@@ -743,6 +751,8 @@ object Store {
     fun sortPref(key: String, default: Int): Int = sortPrefs[key] ?: default
     fun setSortPref(ctx: Context, key: String, value: Int) { if (sortPrefs[key] != value) { sortPrefs = sortPrefs + (key to value); save(ctx) } }
     fun setAutoUpdate(ctx: Context, on: Boolean) { autoUpdate = on; save(ctx) }
+    fun setAutoplay(ctx: Context, on: Boolean) { autoplay = on; save(ctx) }
+    fun setUpdateTried(ctx: Context, n: Int) { if (updateTried != n) { updateTried = n; save(ctx) } }
     fun setDlVerifiedOnly(ctx: Context, on: Boolean) { dlVerifiedOnly = on; save(ctx) }
     fun setDevReachable(ctx: Context, on: Boolean) { devReachable = on; save(ctx) }
     fun setPcVolume(ctx: Context, v: Float) { pcVolume = v.coerceIn(0f, 1f); save(ctx) }

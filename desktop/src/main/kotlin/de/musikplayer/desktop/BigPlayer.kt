@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -66,86 +70,108 @@ import kotlinx.coroutines.delay
 private val HEART = Color(0xFFE5486B)
 
 /**
- * Großer Player wie in der Handy-App: großes Cover (ohne Cover die drehende Schallplatte, mit Cover eine kleine Platte
- * in der Ecke), Titel, Interpret, Herz, Fortschritt, große Steuerung und auf Wunsch die Warteschlange daneben.
+ * Großer Player wie in der Handy-App: klappt aus der unteren Leiste auf. Oben Cover bzw. Platte, Titel, Herz,
+ * Fortschritt mit Equalizer-Welle, Steuerung, Ausgabe und Lautstärke (nur hier – die untere Leiste ist dann zu).
+ * Weiter unten (scrollen): Empfehlungen aus der Bibliothek des Handys. Warteschlange rechts ein-/ausblendbar.
  */
 @Composable
-fun BigPlayer() {
+fun BigPlayer(onClose: () -> Unit) {
     val s = PhoneLink.state
-    if (!PhoneLink.connected || s == null) { NotConnectedHint(); return }
+    if (!PhoneLink.connected || s == null) {
+        Box(Modifier.fillMaxSize()) {
+            NotConnectedHint()
+            IconButton(onClick = onClose, Modifier.align(Alignment.TopStart).padding(8.dp)) { Icon(Icons.Filled.KeyboardArrowDown, "Zuklappen") }
+        }
+        return
+    }
     val t = s.track
     var showQueue by remember { mutableStateOf(false) }
     var tick by remember { mutableStateOf(0L) }
     LaunchedEffect(Unit) { while (true) { delay(250); tick = System.currentTimeMillis() } }
     var dragging by remember { mutableStateOf<Float?>(null) }
+    val list = rememberLazyListState()
 
-    Row(Modifier.fillMaxSize().padding(24.dp)) {
-        Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-            // Cover bzw. Platte nimmt den Platz, der übrig bleibt
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val side = minOf(maxWidth, maxHeight)
-                CoverOrVinyl(t?.id, s.playing, Modifier.size(side))
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(Modifier.fillMaxWidth(0.8f), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(t?.title ?: "Nichts läuft", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(t?.artist ?: "", style = MaterialTheme.typography.titleMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!t?.album.isNullOrBlank()) Text(t?.album ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    if (!t?.genre.isNullOrBlank()) Text(t?.genre ?: "", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Row(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+            val pageH = maxHeight
+            LazyColumn(Modifier.fillMaxSize(), state = list) {
+                item(key = "player") {
+                    Column(Modifier.fillMaxWidth().height(pageH).padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Zuklappen", Modifier.size(30.dp)) }
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = { showQueue = !showQueue }) {
+                                Icon(Icons.Filled.QueueMusic, "Warteschlange", tint = if (showQueue) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        // Cover bzw. Platte nimmt den Platz, der übrig bleibt
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            val side = minOf(maxWidth, maxHeight)
+                            CoverOrVinyl(t?.id, s.playing, Modifier.size(side))
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(Modifier.fillMaxWidth(0.8f), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(t?.title ?: "Nichts läuft", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(t?.artist ?: "", style = MaterialTheme.typography.titleMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val extra = listOfNotNull(t?.album?.takeIf { it.isNotBlank() }, t?.genre?.takeIf { it.isNotBlank() }).joinToString("  ·  ")
+                                if (extra.isNotBlank()) Text(extra, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (t != null) IconButton(onClick = { PhoneLink.toggleFavorite() }) {
+                                Icon(if (s.fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Lieblingssong", Modifier.size(30.dp), tint = if (s.fav) HEART else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        // Fortschritt: der Equalizer wächst als Welle direkt aus dem Balken
+                        val dur = t?.durationMs?.takeIf { it > 0 } ?: 1L
+                        @Suppress("UNUSED_VARIABLE") val now = tick
+                        val pos = PhoneLink.displayPos().coerceIn(0, dur)
+                        Column(Modifier.fillMaxWidth(0.8f)) {
+                            EqSeekBar(
+                                pos.toFloat() / dur, s.playing, t != null, Modifier.fillMaxWidth(),
+                                levels = { if (PhoneLink.outputIsPc) PhoneLink.engine.lowLevel to PhoneLink.engine.highLevel else null },
+                                onDrag = { dragging = it }
+                            ) { PhoneLink.seek((it * dur).toLong()) }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(fmt(dragging?.let { (it * dur).toLong() } ?: pos), style = MaterialTheme.typography.bodySmall)
+                                Text(fmt(t?.durationMs ?: 0), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        // Steuerung wie am Handy
+                        Row(Modifier.fillMaxWidth(0.8f).padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { PhoneLink.shuffle() }, Modifier.size(56.dp)) {
+                                Icon(Icons.Filled.Shuffle, "Zufall", Modifier.size(30.dp), tint = if (s.shuffle) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { PhoneLink.prev() }, Modifier.size(64.dp)) { Icon(Icons.Filled.SkipPrevious, "Zurück", Modifier.size(44.dp)) }
+                            IconButton(onClick = { PhoneLink.togglePlay() }, Modifier.size(84.dp)) {
+                                Icon(if (s.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Abspielen/Pause", Modifier.size(64.dp))
+                            }
+                            IconButton(onClick = { PhoneLink.next() }, Modifier.size(64.dp)) { Icon(Icons.Filled.SkipNext, "Weiter", Modifier.size(44.dp)) }
+                            IconButton(onClick = { PhoneLink.repeat() }, Modifier.size(56.dp)) {
+                                val r = s.repeat
+                                Icon(
+                                    when (r) { 1 -> Icons.Filled.RepeatOne; 3 -> Icons.Filled.KeyboardTab; else -> Icons.Filled.Repeat },
+                                    "Wiederholen", Modifier.size(30.dp), tint = if (r == 0) MaterialTheme.colorScheme.onSurfaceVariant else ORANGE
+                                )
+                            }
+                        }
+                        // Ausgabe und die eine Lautstärke
+                        Row(Modifier.fillMaxWidth(0.8f), verticalAlignment = Alignment.CenterVertically) {
+                            OutputButton(true)
+                            Spacer(Modifier.weight(1f))
+                            VolumeControl(Modifier.width(220.dp))
+                        }
+                        // Hinweis, dass unten Empfehlungen kommen (nur ein Pfeil, kein Text)
+                        if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) Icon(
+                            Icons.Filled.KeyboardArrowDown, "Empfehlungen", Modifier.padding(top = 2.dp).size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        )
+                    }
                 }
-                if (t != null) IconButton(onClick = { PhoneLink.toggleFavorite() }) {
-                    Icon(if (s.fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Lieblingssong", Modifier.size(30.dp), tint = if (s.fav) HEART else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            EqBars(s.playing, Modifier.fillMaxWidth(0.8f).height(36.dp).padding(top = 8.dp))
-            // Fortschritt
-            val dur = t?.durationMs?.takeIf { it > 0 } ?: 1L
-            @Suppress("UNUSED_VARIABLE") val now = tick
-            val pos = PhoneLink.displayPos().coerceIn(0, dur)
-            Column(Modifier.fillMaxWidth(0.8f)) {
-                Slider(
-                    value = dragging ?: (pos.toFloat() / dur), onValueChange = { dragging = it },
-                    onValueChangeFinished = { dragging?.let { PhoneLink.seek((it * dur).toLong()) }; dragging = null },
-                    enabled = t != null
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(fmt(dragging?.let { (it * dur).toLong() } ?: pos), style = MaterialTheme.typography.bodySmall)
-                    Text(fmt(t?.durationMs ?: 0), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            // Steuerung wie am Handy
-            Row(Modifier.fillMaxWidth(0.8f).padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { PhoneLink.shuffle() }, Modifier.size(56.dp)) {
-                    Icon(Icons.Filled.Shuffle, "Zufall", Modifier.size(30.dp), tint = if (s.shuffle) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                IconButton(onClick = { PhoneLink.prev() }, Modifier.size(64.dp)) { Icon(Icons.Filled.SkipPrevious, "Zurück", Modifier.size(44.dp)) }
-                IconButton(onClick = { PhoneLink.togglePlay() }, Modifier.size(84.dp)) {
-                    Icon(if (s.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Abspielen/Pause", Modifier.size(64.dp))
-                }
-                IconButton(onClick = { PhoneLink.next() }, Modifier.size(64.dp)) { Icon(Icons.Filled.SkipNext, "Weiter", Modifier.size(44.dp)) }
-                IconButton(onClick = { PhoneLink.repeat() }, Modifier.size(56.dp)) {
-                    val r = s.repeat
-                    Icon(
-                        when (r) { 1 -> Icons.Filled.RepeatOne; 3 -> Icons.Filled.KeyboardTab; else -> Icons.Filled.Repeat },
-                        "Wiederholen", Modifier.size(30.dp), tint = if (r == 0) MaterialTheme.colorScheme.onSurfaceVariant else ORANGE
-                    )
-                }
-                IconButton(onClick = { showQueue = !showQueue }, Modifier.size(56.dp)) {
-                    Icon(Icons.Filled.QueueMusic, "Warteschlange", Modifier.size(30.dp), tint = if (showQueue) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Row(Modifier.fillMaxWidth(0.8f), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (PhoneLink.outputIsPc) "Spielt auf diesem PC" else "Spielt auf: ${if (s.out == "phone") s.name else s.outName}",
-                    Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                VolumeControl(Modifier.width(220.dp))
+                recommendations(t, s.queue)
             }
         }
         if (showQueue) {
-            Spacer(Modifier.width(24.dp))
-            Column(Modifier.width(380.dp).fillMaxHeight()) {
+            Column(Modifier.width(380.dp).fillMaxHeight().padding(top = 16.dp)) {
                 Text("Warteschlange", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
                 if (s.queue.size <= 1) Text("Danach kommt nichts mehr.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LazyColumn(Modifier.fillMaxSize()) {
@@ -153,6 +179,58 @@ fun BigPlayer() {
                 }
             }
         }
+    }
+}
+
+/** Empfehlungen unter dem Player: ähnliches Genre, mehr vom Interpreten, Meistgehört, Neu – alles aus der Handy-Bibliothek. */
+private fun androidx.compose.foundation.lazy.LazyListScope.recommendations(current: RTrack?, queue: List<RTrack>) {
+    item(key = "rec") {
+        val lib = PhoneLink.library
+        if (lib == null) { Text("Bibliothek wird geladen …", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant); return@item }
+        val rows = remember(lib, current?.id, queue.size) { Recs.build(lib, current, queue) }
+        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            for ((title, tracks) in rows) {
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 24.dp, top = 20.dp, bottom = 8.dp))
+                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    itemsIndexed(tracks, key = { _, x -> x.id }) { i, x -> RecTile(x) { PhoneLink.playList(tracks.map { it.id }, i) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecTile(t: RTrack, onClick: () -> Unit) {
+    Column(Modifier.width(150.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(4.dp)) {
+        Cover(t.id, 142)
+        Text(t.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(t.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Auswahl der Empfehlungen (rein lokal aus der Bibliothek des Handys, nichts geht ins Internet). */
+object Recs {
+    fun build(lib: RLibrary, cur: RTrack?, queue: List<RTrack>): List<Pair<String, List<RTrack>>> {
+        val skip = queue.map { it.id }.toHashSet().also { s -> cur?.let { s += it.id } }
+        val pool = lib.tracks.filter { it.id !in skip }
+        val out = ArrayList<Pair<String, List<RTrack>>>()
+        val rnd = java.util.Random((cur?.id ?: 0L) xor (System.currentTimeMillis() / 3_600_000L))
+        fun pick(l: List<RTrack>, n: Int = 14) = l.shuffled(rnd).take(n)
+        val genres = cur?.genre?.split(" · ")?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }.orEmpty()
+        if (genres.isNotEmpty()) {
+            val same = pool.filter { x -> x.artist != cur?.artist && x.genre.split(" · ").any { it.trim().lowercase() in genres } }
+            if (same.isNotEmpty()) out += "Mehr wie das · ${cur!!.genre}" to pick(same.sortedByDescending { it.plays }.take(60))
+        }
+        if (cur != null && cur.artist.isNotBlank()) {
+            val by = pool.filter { it.artist == cur.artist }
+            if (by.isNotEmpty()) out += "Mehr von ${cur.artist}" to by.sortedByDescending { it.plays }.take(14)
+        }
+        // Lange nicht im Fokus: oft gehört, aber nicht unter den Top – zum Wiederentdecken
+        val byPlays = pool.sortedByDescending { it.plays }
+        if (byPlays.size > 30) out += "Wiederentdecken" to pick(byPlays.drop(15).take(80))
+        val fresh = pool.sortedByDescending { it.added }.take(14)
+        if (fresh.isNotEmpty()) out += "Neu in der Bibliothek" to fresh
+        return out
     }
 }
 
@@ -268,25 +346,6 @@ fun Vinyl(spinning: Boolean, modifier: Modifier) {
             val sz = Size(r * 2f, r * 2f)
             drawArc(Color.White.copy(alpha = 0.07f), -50f, 30f, true, tl, sz)
             drawArc(Color.White.copy(alpha = 0.07f), 130f, 30f, true, tl, sz)
-        }
-    }
-}
-
-/** Equalizer-Balken als Zier (am PC ohne echtes Spektrum): bewegen sich, solange Musik läuft. */
-@Composable
-private fun EqBars(playing: Boolean, modifier: Modifier) {
-    var phase by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(playing) {
-        if (playing) { var last = withFrameNanos { it }; while (true) { val now = withFrameNanos { it }; phase = phase + (now - last) / 1_000_000_000f; last = now } }
-    }
-    Canvas(modifier) {
-        val n = 40
-        val w = size.width / n
-        for (i in 0 until n) {
-            val v = if (!playing) 0.08f else (0.25f + 0.75f * ((Math.sin(phase * (2.1 + i % 7 * 0.37) + i * 0.9) + 1) / 2 *
-                ((Math.sin(phase * 1.3 + i * 0.4) + 1.2) / 2.2)).toFloat()).coerceIn(0.05f, 1f)
-            val h = size.height * v
-            drawRect(ORANGE.copy(alpha = 0.75f), Offset(i * w + w * 0.15f, size.height - h), Size(w * 0.7f, h))
         }
     }
 }

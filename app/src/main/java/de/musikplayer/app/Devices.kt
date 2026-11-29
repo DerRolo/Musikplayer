@@ -399,7 +399,13 @@ object Devices {
                 onMain { report(dev, o) }
                 JamServer.Response.json("{\"ok\":true}")
             }
-            p == "/c/library" -> JamServer.Response.json(Jam.libraryForShare().toJson().toString())
+            p == "/c/library" -> {
+                // Genres mitgeben: der PC nutzt sie für Empfehlungen und die Anzeige
+                val o = Jam.libraryForShare().toJson()
+                val byId = Library.tracks.associateBy { it.id }
+                o.optJSONArray("tracks")?.let { a -> for (i in 0 until a.length()) { val x = a.getJSONObject(i); byId[x.optLong("id")]?.let { t -> x.put("g", Genres.of(t).joinToString(" · ")) } } }
+                JamServer.Response.json(o.toString())
+            }
             // Abgleich mit dem Musikordner am PC
             p == "/c/sync/check" -> {
                 val o = try { JSONObject(r.bodyText()) } catch (e: Exception) { JSONObject() }

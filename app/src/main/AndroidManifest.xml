@@ -74,6 +74,12 @@
                 <category android:name="android.intent.category.APP_MUSIC" />
             </intent-filter>
 
+            <!-- Sprachsuche: „Spiele … mit Musikplayer“ (Google-App / Assistant) -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
             <!-- „Öffnen mit“ für Audio-Dateien aus Dateimanager, Downloads, Messengern usw. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

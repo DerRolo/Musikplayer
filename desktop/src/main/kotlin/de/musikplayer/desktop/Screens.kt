@@ -83,6 +83,8 @@ private val coverMissing = ConcurrentHashMap.newKeySet<String>()
 fun rememberCover(id: Long?, px: Int): ImageBitmap? {
     val key = "$id:$px:${PhoneLink.address}"
     val img by produceState(coverCache[key], key) {
+        // Wichtig: bei jedem Liedwechsel neu ansetzen – sonst bleibt das Bild des vorigen Liedes stehen
+        value = coverCache[key]
         if (id == null || value != null || key in coverMissing) return@produceState
         val url = PhoneLink.coverUrl(id, px) ?: return@produceState
         value = withContext(Dispatchers.IO) {
@@ -90,8 +92,11 @@ fun rememberCover(id: Long?, px: Int): ImageBitmap? {
                 val c = URL(url).openConnection() as HttpURLConnection
                 c.connectTimeout = 3000; c.readTimeout = 6000
                 try {
-                    if (c.responseCode != 200) { coverMissing.add(key); null }
-                    else SkiaImage.makeFromEncoded(c.inputStream.use { it.readBytes() }).toComposeImageBitmap().also { coverCache[key] = it }
+                    when (c.responseCode) {
+                        200 -> SkiaImage.makeFromEncoded(c.inputStream.use { it.readBytes() }).toComposeImageBitmap().also { coverCache[key] = it }
+                        404 -> { coverMissing.add(key); null } // Lied hat kein Cover
+                        else -> null                           // kurz nicht erreichbar: beim nächsten Mal nochmal
+                    }
                 } finally { c.disconnect() }
             } catch (e: Exception) { null }
         }
@@ -101,22 +106,7 @@ fun rememberCover(id: Long?, px: Int): ImageBitmap? {
 
 @Composable
 fun Cover(id: Long?, sizeDp: Int) {
-    val px = if (sizeDp > 120) 600 else 160
-    val key = "$id:$px:${PhoneLink.address}"
-    val img by produceState(coverCache[key], key) {
-        if (id == null || value != null || key in coverMissing) return@produceState
-        val url = PhoneLink.coverUrl(id, px) ?: return@produceState
-        value = withContext(Dispatchers.IO) {
-            try {
-                val c = URL(url).openConnection() as HttpURLConnection
-                c.connectTimeout = 3000; c.readTimeout = 6000
-                try {
-                    if (c.responseCode != 200) { coverMissing.add(key); null }
-                    else SkiaImage.makeFromEncoded(c.inputStream.use { it.readBytes() }).toComposeImageBitmap().also { coverCache[key] = it }
-                } finally { c.disconnect() }
-            } catch (e: Exception) { null }
-        }
-    }
+    val img = rememberCover(id, if (sizeDp > 120) 600 else 160)
     Box(
         Modifier.size(sizeDp.dp).clip(RoundedCornerShape(if (sizeDp > 120) 12.dp else 6.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
@@ -309,6 +299,9 @@ fun SettingsPage(onPair: () -> Unit) {
             "Der neue Name erscheint auf dem Handy nach dem nächsten Koppeln.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        HorizontalDivider()
+        DesignSection()
 
         HorizontalDivider()
         Text("Gekoppelte Handys", style = MaterialTheme.typography.titleMedium, color = ORANGE)

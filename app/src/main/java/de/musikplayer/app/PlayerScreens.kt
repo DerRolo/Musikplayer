@@ -68,6 +68,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bedtime
@@ -103,6 +104,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -304,7 +306,11 @@ private fun PlayerFullPage(
                             MarqueeText(proposed, MaterialTheme.typography.labelLarge, Modifier.fillMaxWidth(), color = ORANGE, align = TextAlign.Start)
                             MarqueeText(base, MaterialTheme.typography.labelSmall, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, align = TextAlign.Start)
                         }
-                        IconButton(onClick = { vm.quickRename(track, proposed) }) { Icon(Icons.Filled.Save, "Dateinamen übernehmen", tint = ORANGE) }
+                        // Name schon vergeben: Knopf grau, Tippen sagt warum (statt „Titel (1)“)
+                        val taken = remember(track.path, proposed) { Library.nameTaken(track, proposed) }
+                        IconButton(onClick = { if (taken) vm.message = "Name schon vergeben" else vm.quickRename(track, proposed) }) {
+                            Icon(Icons.Filled.Save, if (taken) "Name schon vergeben" else "Dateinamen übernehmen", tint = if (taken) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else ORANGE)
+                        }
                     }
                 }
             }
@@ -470,9 +476,10 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
             }
         }
             // Equalizer sitzt direkt auf der Abspielleiste und wächst von ihr nach oben
+            // Fuß der Welle genau auf der Spur des Reglers (Mitte der 48 dp hohen Leiste, 10 dp Einzug wie die Spur)
             EqBars(
-                vm.isPlaying, micOk,
-                Modifier.fillMaxWidth().height(56.dp).offset(y = 14.dp)
+                vm.isPlaying, micOk, shown / dur.toFloat(),
+                Modifier.fillMaxWidth().height(56.dp).offset(y = 24.dp).padding(horizontal = 10.dp)
                     .clickable(enabled = !micOk) { showEqInfo = true }
                     .then(swipeMod)
                     .graphicsLayer { translationX = offset.value }
@@ -618,7 +625,7 @@ private fun Vinyl(spinning: Boolean, modifier: Modifier) {
  * Die Balken werden in jedem Bild nachgeführt: schnell hoch, sanft runter – dadurch kein Ruckeln.
  */
 @Composable
-private fun EqBars(playing: Boolean, live: Boolean, modifier: Modifier) {
+private fun EqBars(playing: Boolean, live: Boolean, fraction: Float, modifier: Modifier) {
     val n = Spectrum.BANDS
     var liveOk by remember { mutableStateOf(false) }
     DisposableEffect(playing, live) {
@@ -661,20 +668,30 @@ private fun EqBars(playing: Boolean, live: Boolean, modifier: Modifier) {
         }
     }
     val color = MaterialTheme.colorScheme.primary
+    val rest = MaterialTheme.colorScheme.onSurfaceVariant
     Canvas(modifier) {
         @Suppress("UNUSED_VARIABLE") val tick = frame // Neuzeichnen bei jedem Bild
-        val slot = size.width / n
-        val barW = slot * 0.62f
-        for (i in 0 until n) {
-            if (levels[i] <= 0.045f) continue // Ruhe: keine Striche, die Balken kommen nur bei Musik aus der Zeitleiste
-            val h = (size.height * levels[i]).coerceAtLeast(3.dp.toPx())
-            drawRoundRect(
-                color.copy(alpha = 0.85f),
-                topLeft = Offset(i * slot + (slot - barW) / 2f, size.height - h),
-                size = Size(barW, h),
-                cornerRadius = CornerRadius(barW / 2f)
-            )
+        // Fließende Welle statt Balken: wächst direkt aus der Abspielleiste, in Ruhe ist nichts zu sehen
+        if (levels.none { it > 0.05f }) return@Canvas
+        val base = size.height
+        val step = size.width / (n - 1)
+        val path = androidx.compose.ui.graphics.Path()
+        path.moveTo(0f, base)
+        var px = 0f
+        var py = base - levels[0] * size.height
+        path.lineTo(px, py)
+        for (i in 1 until n) {
+            val x = i * step
+            val y = base - levels[i] * size.height
+            path.quadraticBezierTo(px, py, (px + x) / 2f, (py + y) / 2f)
+            px = x; py = y
         }
+        path.lineTo(size.width, py); path.lineTo(size.width, base); path.close()
+        val fx = fraction.coerceIn(0f, 1f) * size.width
+        clipRect(right = fx) {
+            drawPath(path, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(color.copy(alpha = 0.15f), color.copy(alpha = 0.8f)), startY = 0f, endY = base))
+        }
+        clipRect(left = fx) { drawPath(path, rest.copy(alpha = 0.2f)) }
     }
 }
 
@@ -769,6 +786,8 @@ private fun QueueRow(vm: MusicViewModel, m: MediaItem, isQueued: Boolean, onJump
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isQueued) Text("● ", color = ORANGE, style = MaterialTheme.typography.bodyMedium)
+                // ✦ = von „Danach ähnliche Musik“ angehängt
+                if (Autoplay.isAuto(m)) Icon(Icons.Filled.AutoAwesome, "Ähnliche Musik", Modifier.padding(end = 4.dp).size(14.dp), tint = ORANGE)
                 Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
             }
             val album = t?.albumName?.takeIf { it.isNotBlank() } ?: e?.album?.takeIf { it.isNotBlank() }

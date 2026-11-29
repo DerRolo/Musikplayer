@@ -1,0 +1,112 @@
+# Was ist neu
+
+<!--
+Versionsverlauf der App. Der oberste Abschnitt wird beim Build automatisch zum Text des GitHub-Releases,
+die App zeigt alles unter Optionen › App-Update.
+Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
+-->
+
+## Update 30 · 29.11.2026
++ Danach ähnliche Musik: am Ende einer Liste geht es mit passenden Liedern weiter (✦ in der Warteschlange)
++ Sprachsteuerung: Mikrofon im Suchfeld („Spiel Interstellar“), „Spiele … mit Musikplayer“ über Google, Suche in Android Auto
++ Versionsverlauf unter Optionen › App-Update (neu, verbessert, behoben, entfernt)
++ PC: Designs wie am Handy (hell, dunkel, Farben), eigene Auswahl
++ PC: Empfehlungen unter dem großen Player (runterscrollen)
+* PC: großer Player klappt aus der unteren Leiste auf, nur noch eine Lautstärke, weniger Text
+* Equalizer wächst als fließende Welle direkt aus dem Fortschrittsbalken (Handy und PC); am PC mit echtem Pegel
+* App-Update zeigt die Build-Nummer; abgebrochene Installation wird erkannt
+! „Update bereit: 1.8“, obwohl 1.8 installiert war (gleichzeitige Builds bekamen dieselbe Version)
+! PC: Cover blieb beim Liedwechsel am alten Lied hängen
+* Umbenennen: „Name schon vergeben“ statt „Titel (1)“
+- PC: Reiter „Läuft“ (der Player klappt jetzt aus der Leiste auf)
+
+## Update 29 · 29.11.2026
++ Genres: automatisch aus den Dateien bzw. nach Interpret erkannt (✦ = vorläufig)
++ Genres bearbeiten (Lied, Album, Interpret, Mehrfachauswahl), eigene Genres anlegen
++ Bibliothek › Genres mit farbigen Kacheln; Genres in der Suche
++ Genre klein im großen Player (Handy und PC)
+
+## Update 28 · 29.11.2026
+* Ein Aktionsmenü für überall: Symbolreihe oben, Gruppen „Bearbeiten ›“ und „Dieses Lied ›“
+* Interpret-, Album- und Playlist-Menü im gleichen Aufbau
+
+## Update 27 · 29.11.2026
++ Eine Lautstärke für Handy und PC: Regler am PC, Handy-Tasten regeln den PC, wenn er spielt
+
+## Update 26 · 29.11.2026
++ PC: großer Player mit Schallplatte, Warteschlange und Herz
++ PC: Abgleich mit dem Musikordner (beide Richtungen, ohne Löschen)
+* PC: gleiches App-Symbol wie am Handy
+
+## Update 25 · 29.11.2026
++ Jam: Lieder, Alben, Interpreten und Ordner nicht teilen (für andere unsichtbar)
++ Jam: Übernehmen nur mit Nachfrage beim Besitzer
+! Build-Fehler nach überschriebener Store-Datei
+
+## Update 24 · 29.11.2026
+* Lückenlos abspielen (früher „Stille überspringen“) viel vorsichtiger, Ausnahme je Lied
+* Sanft ausklingen (früher „Ausfaden“) wie der Sleep-Timer
+* Weniger Erklärtext, Erklärungen hinter ⓘ
+- Mindestlänge für Stille
+
+## Update 23 · 29.11.2026
++ Unterwegs mit Tailscale: PC und Handy über das Internet verbinden (optional)
+
+## Update 22 · 29.11.2026
++ Musikplayer für Windows: Musik vom Handy am PC, QR-Kopplung, Ausgabe PC oder Handy
+
+## Update 21 · 29.11.2026
++ Meine Geräte: Handy für gekoppelte PCs erreichbar, Steuerung und Stream
+
+## Fix App-Update · 28.11.2026
+! „Installation abgebrochen“ auf Xiaomi: Update läuft jetzt über den Android-Installer
+
+## Update 20 · 28.11.2026
++ Reiter Jam statt Suche (Suche steckt im Suchfeld der Bibliothek)
+* Versionsnummern 1.1, 1.2, 1.3 …
+
+## Update 19 · 28.11.2026
++ Wiederholen „Nur dieses Lied“
+* Markieren statt Springen in Liedzeilen, Auswahl bleibt bis zum Bestätigen
+* Cover-Suche mit mehr Ergebnissen und Seiten
+* Zu Playlist: Playlists mit dem Lied stehen oben
+! Cover verschwand nach gleichzeitigem Umbenennen
+
+## Update 18 · 28.11.2026
++ Musik herunterladen (geprüfte Seiten, Torrent-App), neue Downloads werden gefunden
+
+## Update 17 · 28.11.2026
+* Kompakter Sortier-Knopf ⇅
+
+## Update 16 · 28.11.2026
++ Design: hell, dunkel, Farben; Profilbild drehen
+* Feste Werkzeugleiste in allen Reitern, Herz-Filter, Kachel-Bibliothek
+
+## Update 15 · 28.11.2026
++ Automatische Sicherung, Wiederherstellen nach Neuinstallation
+* Papierkorb übersteht eine Neuinstallation
+
+## Update 14 · 28.11.2026
++ App-Update direkt aus der App
+* Sortierung wird gemerkt
+! Build-Fehler in der Warteschlange
+
+## Update 13 · 28.11.2026
++ Alben-Reiter, eine Suche für alles
+* Gleicher Aufbau in allen Reitern, Standard „Meistgehört“
+
+## Update 12 · 28.11.2026
+* Jam: Unterbrechungen, erneutes Beitreten, Bearbeiten im Jam gesperrt
++ Neue Warteschlange mit „Wer hat es eingereiht“
+
+## Update 11 · 28.11.2026
++ Lautstärke angleichen (−14 LUFS), bei MP3 verlustfrei
+
+## Update 10 · 28.11.2026
++ Papierkorb mit 30 Tagen Wiederherstellen
+
+## Update 09 · 28.11.2026
++ Jam: gemeinsam hören mit gemeinsamer Ausgabe
+
+## Update 08 · 28.11.2026
++ Jam: Bibliotheken im WLAN teilen

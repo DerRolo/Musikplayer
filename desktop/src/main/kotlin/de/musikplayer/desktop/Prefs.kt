@@ -33,6 +33,9 @@ object Prefs {
     var dismissedUpdate: Int = 0
     /** Musikordner am PC für den Abgleich mit dem Handy (frei wählbar, null = noch keiner). */
     var musicDir: String? = null
+    /** Design: 0 wie Windows, 1 hell, 2 dunkel; Farbvorlage wie am Handy. */
+    var themeMode: Int = 2
+    var palette: String = "musikplayer"
 
     @Synchronized
     fun load() {
@@ -45,6 +48,9 @@ object Prefs {
         autoUpdate = o.optBoolean("autoUpdate", true)
         dismissedUpdate = o.optInt("dismissedUpdate", 0)
         musicDir = o.optString("musicDir").ifBlank { null }
+        themeMode = o.optInt("themeMode", 2)
+        palette = o.optString("palette").ifBlank { "musikplayer" }
+        Themes.mode = themeMode; Themes.paletteId = palette
         save()
     }
 
@@ -58,6 +64,7 @@ object Prefs {
             .put("autoUpdate", autoUpdate)
             .put("dismissedUpdate", dismissedUpdate)
             .put("musicDir", musicDir ?: "")
+            .put("themeMode", themeMode).put("palette", palette)
         try {
             val tmp = File(dir, "settings.json.tmp")
             tmp.writeText(o.toString(2))

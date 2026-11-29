@@ -27,6 +27,8 @@ object Updater {
     data class Release(val tag: String, val number: Int, val notes: String, val apkUrl: String, val size: Long) {
         /** Anzeige-Version, z. B. „1.3“ aus dem Tag „v1.3-build.105“ (alte Tags „v1.0.102“ bleiben „1.0.102“). */
         val name: String get() = tag.removePrefix("v").substringBefore("-build")
+        /** „1.9“ – oder „1.8 · Build 121“, wenn der Name gleich der installierten Version ist (sonst wirkt es wie dieselbe). */
+        fun label(installedName: String): String = if (name == installedName) "$name · Build $number" else name
     }
 
     /** Gefundenes neueres Update (null = keins bzw. noch nicht gesucht). */
@@ -93,8 +95,17 @@ object Updater {
         val err = r.exceptionOrNull()
         when {
             err != null -> { if (manual) status = err.message }
-            rel != null && rel.number > installedNumber(ctx) -> { available = rel; status = null }
-            else -> { available = null; if (manual) status = "Du hast die neueste Version (${installedName(ctx)})." }
+            rel != null && rel.number > installedNumber(ctx) -> {
+                available = rel
+                // Wurde genau dieses Update schon installiert, läuft aber noch die alte Version? Dann ist die Installation
+                // nicht durchgelaufen (abgebrochen, anderer Schlüssel, zu wenig Speicher) – das sagen statt still nochmal anbieten.
+                status = if (Store.updateTried == rel.number) "Die letzte Installation wurde nicht abgeschlossen – bitte nochmal „Installieren“ und im Android-Installer bis zum Ende bestätigen." else null
+            }
+            else -> {
+                available = null
+                if (Store.updateTried != 0 && Store.updateTried <= installedNumber(ctx)) Store.setUpdateTried(ctx, 0)
+                if (manual) status = "Du hast die neueste Version (${installedName(ctx)} · Build ${installedNumber(ctx)})."
+            }
         }
     }
 
@@ -138,6 +149,7 @@ object Updater {
         if (!ok) { status = "Download fehlgeschlagen – bitte nochmal versuchen."; return }
         // Wie beim Haushaltsbuch: die APK dem normalen Android-Installer geben (FileProvider + ACTION_VIEW).
         // Der frühere Weg über PackageInstaller-Sitzungen brach auf Xiaomi/HyperOS nach „Quelle vertrauen“ ab.
+        Store.setUpdateTried(app, rel.number)
         installClassic(app)
     }
 

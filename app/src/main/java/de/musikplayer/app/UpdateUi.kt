@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -38,6 +39,14 @@ private fun shortNotes(s: String): String =
     s.lines().map { it.trim().removePrefix("#").removePrefix("#").removePrefix("#").trim().removePrefix("* ").removePrefix("- ") }
         .filter { it.isNotBlank() && !it.startsWith("**Full Changelog") }.take(8).joinToString("\n").take(600)
 
+/** Release-Text: kompakt mit Symbolen (neuer Aufbau) oder grob bereinigt (alte Releases). */
+@Composable
+private fun ReleaseNotes(notes: String, modifier: Modifier = Modifier) {
+    val items = remember(notes) { Changelog.parse(notes).firstOrNull()?.items.orEmpty() }
+    if (items.isNotEmpty()) ChangeItems(items, modifier)
+    else if (notes.isNotBlank()) Text(shortNotes(notes), modifier, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
 /** Beim Start: „Update bereit“ mit Installieren / Später. */
 @Composable
 fun UpdateDialog() {
@@ -52,11 +61,9 @@ fun UpdateDialog() {
         title = { Text("Update bereit") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Neue Version ${rel.name} (installiert: ${Updater.installedName(ctx)})", style = MaterialTheme.typography.titleSmall)
-                if (rel.notes.isNotBlank()) Text(
-                    shortNotes(rel.notes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())
-                )
+                val inst = Updater.installedName(ctx)
+                Text("Neue Version ${rel.label(inst)} (installiert: $inst)", style = MaterialTheme.typography.titleSmall)
+                ReleaseNotes(rel.notes, Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()))
                 if (busy) LinearProgressIndicator(progress = { Updater.progress }, modifier = Modifier.fillMaxWidth())
                 Updater.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ORANGE) }
             }
@@ -80,7 +87,8 @@ fun UpdatePage(onBack: () -> Unit) {
                 "„Aktualisieren“ bestätigen. Beim ersten Mal fragt Android, ob die App Updates installieren darf („Apps aus dieser Quelle zulassen“). " +
                 "Deine Daten bleiben erhalten."
         )
-        Text("Installiert: Version ${Updater.installedName(ctx)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        val inst = Updater.installedName(ctx)
+        Text("Installiert: Version $inst · Build ${Updater.installedNumber(ctx)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         SettingRow(
             Icons.Filled.Autorenew, "Automatisch nach Updates suchen",
             info = "Bei jedem Start schaut die App im Hintergrund nach. Gibt es eine neue Version, erscheint „Update bereit“.",
@@ -88,13 +96,27 @@ fun UpdatePage(onBack: () -> Unit) {
         ) { Switch(checked = auto, onCheckedChange = { auto = it; Store.setAutoUpdate(ctx, it) }) }
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { scope.launch { Updater.check(ctx, manual = true) } }, enabled = Updater.progress < 0f) { Text("Jetzt suchen") }
-            if (rel != null) Button(onClick = { scope.launch { Updater.install(ctx, rel) } }, enabled = Updater.progress < 0f) { Text("Version ${rel.name} installieren") }
+            if (rel != null) Button(onClick = { scope.launch { Updater.install(ctx, rel) } }, enabled = Updater.progress < 0f) { Text("Version ${rel.label(inst)} installieren") }
         }
         if (Updater.progress >= 0f) LinearProgressIndicator(progress = { Updater.progress }, modifier = Modifier.fillMaxWidth().padding(16.dp))
         Updater.status?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ORANGE, modifier = Modifier.padding(16.dp)) }
         if (rel != null && rel.notes.isNotBlank()) {
-            Text("Neu in Version ${rel.name}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
-            Text(shortNotes(rel.notes), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            Text("Neu in Version ${rel.label(inst)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+            ReleaseNotes(rel.notes, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        }
+        // Versionsverlauf: was neu, verbessert, behoben, entfernt wurde (aus der App, Versionsnummern von GitHub)
+        val sections = remember { Changelog.bundled(ctx) }
+        var versions by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+        LaunchedEffect(Unit) { versions = Changelog.versions(ctx) }
+        if (sections.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Verlauf", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                for (k in Changelog.Kind.values()) {
+                    androidx.compose.material3.Icon(k.icon, null, Modifier.padding(start = 8.dp).size(14.dp), tint = k.color)
+                    Text(" " + k.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            ChangelogList(sections, versions, inst)
         }
     }
 }
