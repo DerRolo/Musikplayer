@@ -48,6 +48,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.MoreVert
@@ -107,8 +109,22 @@ data class TrackActions(
     /** Lautstärke angleichen (ein oder mehrere Lieder); null = in dieser Ansicht nicht angeboten. */
     val onNormalize: ((List<Track>) -> Unit)? = null,
     /** Lückenlos: bei diesem Lied Anfang/Ende nie kürzen (an/aus). */
-    val onToggleTrim: ((Track) -> Unit)? = null
+    val onToggleTrim: ((Track) -> Unit)? = null,
+    /** Jam: dieses Lied nie teilen (an/aus). */
+    val onToggleJamHidden: ((Track) -> Unit)? = null
 )
+
+/** Menüpunkt „Nicht im Jam teilen“ – in allen Lied-Menüs gleich. Über Interpret/Album/Ordner verborgen: nur Hinweis. */
+@Composable
+fun JamHideMenuItem(track: Track, actions: TrackActions, close: () -> Unit) {
+    val toggle = actions.onToggleJamHidden ?: return
+    val own = track.path in Store.jamHiddenTracks
+    if (!own && Store.isJamHidden(track)) {
+        MenuItem("Im Jam verborgen (Interpret/Album/Ordner)", Icons.Filled.VisibilityOff) { close() }
+        return
+    }
+    MenuItem(if (own) "Im Jam wieder teilen" else "Nicht im Jam teilen", if (own) Icons.Filled.Visibility else Icons.Filled.VisibilityOff) { close(); toggle(track) }
+}
 
 /** Menüpunkt „Anfang/Ende nicht kürzen“ – in allen Lied-Menüs gleich; nur sichtbar, wenn „Lückenlos“ an ist. */
 @Composable
@@ -336,6 +352,7 @@ fun TrackRow(
                             MenuItem("Cover ändern …", Icons.Filled.Image) { menu = false; actions.onCover(track) }
                         }
                         TrimMenuItem(track, actions) { menu = false }
+                        JamHideMenuItem(track, actions) { menu = false }
                         MenuItem("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { menu = false; actions.onShowFile(track) }
                         if (!jamLocked) {
                             MenuItem("Sperren", Icons.Filled.Lock, warn = true) { menu = false; actions.onBlock(track) }

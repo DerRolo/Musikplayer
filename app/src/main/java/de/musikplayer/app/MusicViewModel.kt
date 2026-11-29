@@ -1217,6 +1217,28 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun setSkipSilence(on: Boolean) { Store.setSkipSilence(app, on); if (on) startTrimSync() }
 
+    // ---------- Jam: nicht teilen ----------
+
+    fun toggleJamHidden(t: Track) {
+        val hide = t.path !in Store.jamHiddenTracks
+        Store.setJamHiddenTracks(app, listOf(t.path), hide)
+        message = if (hide) "„${t.title}“ wird im Jam nicht geteilt" else "„${t.title}“ wird im Jam wieder geteilt"
+    }
+
+    fun toggleJamHiddenArtist(artist: String) {
+        val hide = artist !in Store.jamHiddenArtists
+        Store.setJamHiddenArtist(app, artist, hide)
+        message = if (hide) "$artist wird im Jam nicht geteilt" else "$artist wird im Jam wieder geteilt"
+    }
+
+    /** [key] = „Interpret\u0000Album“. */
+    fun toggleJamHiddenAlbum(key: String) {
+        val hide = key !in Store.jamHiddenAlbums
+        Store.setJamHiddenAlbum(app, key, hide)
+        val name = key.substringAfter('\u0000')
+        message = if (hide) "Album „$name“ wird im Jam nicht geteilt" else "Album „$name“ wird im Jam wieder geteilt"
+    }
+
     /** Lückenlos: bei diesem Lied Anfang/Ende nicht (mehr) kürzen. Gilt ab dem nächsten Start des Liedes. */
     fun toggleTrimOff(t: Track) {
         val off = t.path !in Store.trimOff

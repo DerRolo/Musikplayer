@@ -2,6 +2,8 @@
 
 package de.musikplayer.app
 
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -76,7 +78,10 @@ data class GroupActions(
     val onEdit: (() -> Unit)? = null,
     val onDelete: (() -> Unit)? = null,
     val onStar: (() -> Unit)? = null,
-    val starred: Boolean = false
+    val starred: Boolean = false,
+    /** Jam: diesen Interpreten / dieses Album nie teilen (an/aus). */
+    val onJamHide: (() -> Unit)? = null,
+    val jamHidden: Boolean = false
 )
 
 @Composable
@@ -91,6 +96,9 @@ fun GroupMenu(expanded: Boolean, onDismiss: () -> Unit, a: GroupActions) {
         }
         a.onStar?.let { st -> MenuItem(if (a.starred) "Aus Favoriten-Interpreten" else "Zu Favoriten-Interpreten", if (a.starred) Icons.Filled.Star else Icons.Filled.StarBorder, warn = true) { onDismiss(); st() } }
         a.onEdit?.let { e -> MenuItem("Album bearbeiten …", Icons.Filled.Edit, warn = true) { onDismiss(); e() } }
+        a.onJamHide?.let { h ->
+            MenuItem(if (a.jamHidden) "Im Jam wieder teilen" else "Nicht im Jam teilen", if (a.jamHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff) { onDismiss(); h() }
+        }
         a.onBlock?.let { b -> MenuItem("Sperren", Icons.Filled.Lock, warn = true) { onDismiss(); b() } }
         a.onDelete?.let { d -> MenuItem("Löschen …", Icons.Filled.Delete, danger = true) { onDismiss(); d() } }
     }

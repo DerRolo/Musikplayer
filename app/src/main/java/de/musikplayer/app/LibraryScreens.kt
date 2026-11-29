@@ -124,15 +124,21 @@ fun filterTracks(all: List<Track>, query: String): List<Track> {
     }
 }
 
-fun groupActions(vm: MusicViewModel, list: List<Track>, context: String, actions: TrackActions?, onBlock: (() -> Unit)? = null): GroupActions =
-    GroupActions(
+fun groupActions(vm: MusicViewModel, list: List<Track>, context: String, actions: TrackActions?, onBlock: (() -> Unit)? = null): GroupActions {
+    // Interpret („a:Name“) oder Album („album:Interpret:Album“): im Jam verbergen
+    val artist = context.removePrefix("a:").takeIf { context.startsWith("a:") }
+    val album = context.removePrefix("album:").takeIf { context.startsWith("album:") }?.let { it.substringBefore(':') + "\u0000" + it.substringAfter(':') }
+    return GroupActions(
         onPlay = { vm.play(list, 0, context) },
         onShuffle = { vm.playShuffled(list, context) },
         onPlayNext = { vm.playNext(list) },
         onAddToQueue = { vm.addToQueue(list) },
         onAddToPlaylist = actions?.let { a -> { a.onAddManyToPlaylist(list) } },
-        onBlock = onBlock
+        onBlock = onBlock,
+        onJamHide = artist?.let { a -> { vm.toggleJamHiddenArtist(a) } } ?: album?.let { k -> { vm.toggleJamHiddenAlbum(k) } },
+        jamHidden = (artist != null && artist in Store.jamHiddenArtists) || (album != null && album in Store.jamHiddenAlbums)
     )
+}
 
 /** Auswahl-Leiste für eine Liste von Liedern (überall gleich). */
 @Composable

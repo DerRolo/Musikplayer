@@ -16,6 +16,9 @@ const val FAV_NAME = "Lieblingssongs"
 /** Lückenlos: Standard-Schwelle −60 dBFS – darunter ist es wirklich still (leise Intros bleiben). */
 const val SILENCE_DEFAULT_THR = 33
 
+private fun JSONArray?.toStringSet(): Set<String> =
+    if (this == null) emptySet() else List(length()) { getString(it) }.toHashSet()
+
 object Store {
     private const val FILE = "musikplayer.json"
 
@@ -51,6 +54,18 @@ object Store {
     var autoUpdate: Boolean = true
     /** Download: nur geprüfte, legale Seiten anbieten (freie Websuche gesperrt). */
     var dlVerifiedOnly: Boolean = true
+    /** Jam: Übernehmen meiner Lieder nur nach meiner Bestätigung. Wird beim Starten/Beitreten festgelegt. */
+    var jamAskDownload: Boolean = false
+        private set
+    /** Jam: nie teilen (für andere unsichtbar) – einzelne Lieder (Pfad), Interpreten, Alben („Interpret\u0000Album“), Ordner. */
+    var jamHiddenTracks: Set<String> = emptySet()
+        private set
+    var jamHiddenArtists: Set<String> = emptySet()
+        private set
+    var jamHiddenAlbums: Set<String> = emptySet()
+        private set
+    var jamHiddenFolders: Set<String> = emptySet()
+        private set
     /** „Meine Geräte“: im Hintergrund für gekoppelte Geräte (PC-App) erreichbar sein. */
     var devReachable: Boolean = false
     /** „Meine Geräte“: gekoppelte Geräte mit ihrem Schlüssel. */
@@ -200,6 +215,11 @@ object Store {
             autoUpdate = o.optBoolean("autoUpdate", true)
             dlVerifiedOnly = o.optBoolean("dlVerifiedOnly", true)
             devReachable = o.optBoolean("devReachable", false)
+            jamAskDownload = o.optBoolean("jamAskDownload", false)
+            jamHiddenTracks = o.optJSONArray("jamHiddenTracks").toStringSet()
+            jamHiddenArtists = o.optJSONArray("jamHiddenArtists").toStringSet()
+            jamHiddenAlbums = o.optJSONArray("jamHiddenAlbums").toStringSet()
+            jamHiddenFolders = o.optJSONArray("jamHiddenFolders").toStringSet()
             pairedDevices = o.optJSONArray("pairedDevices")?.let { a -> List(a.length()) { PairedDevice.from(a.getJSONObject(it)) } }.orEmpty()
             dlLastScan = o.optLong("dlLastScan", 0L)
             restoreOffered = o.optBoolean("restoreOffered", true)
@@ -304,6 +324,11 @@ object Store {
         o.put("autoUpdate", autoUpdate)
         o.put("dlVerifiedOnly", dlVerifiedOnly)
         o.put("devReachable", devReachable)
+        o.put("jamAskDownload", jamAskDownload)
+        o.put("jamHiddenTracks", JSONArray(jamHiddenTracks.toList()))
+        o.put("jamHiddenArtists", JSONArray(jamHiddenArtists.toList()))
+        o.put("jamHiddenAlbums", JSONArray(jamHiddenAlbums.toList()))
+        o.put("jamHiddenFolders", JSONArray(jamHiddenFolders.toList()))
         o.put("pairedDevices", JSONArray().also { a -> pairedDevices.forEach { a.put(it.toJson()) } })
         o.put("dlLastScan", dlLastScan)
         o.put("restoreOffered", restoreOffered)
@@ -634,6 +659,7 @@ object Store {
         trackCovers = trackCovers.mapKeys { map[it.key] ?: it.key }
         trims = trims.mapKeys { map[it.key] ?: it.key }
         trimOff = trimOff.map { map[it] ?: it }.toHashSet()
+        jamHiddenTracks = jamHiddenTracks.map { map[it] ?: it }.toHashSet()
         normInfo = normInfo.mapKeys { map[it.key] ?: it.key }
         userNamed = userNamed.map { map[it] ?: it }.toHashSet() + map.values
         playCounts = playCounts.mapKeys { map[it.key] ?: it.key }
@@ -691,6 +717,24 @@ object Store {
     fun setAutoUpdate(ctx: Context, on: Boolean) { autoUpdate = on; save(ctx) }
     fun setDlVerifiedOnly(ctx: Context, on: Boolean) { dlVerifiedOnly = on; save(ctx) }
     fun setDevReachable(ctx: Context, on: Boolean) { devReachable = on; save(ctx) }
+    fun setJamAskDownload(ctx: Context, on: Boolean) { jamAskDownload = on; save(ctx) }
+    fun setJamHiddenTracks(ctx: Context, paths: Collection<String>, hidden: Boolean) {
+        jamHiddenTracks = if (hidden) jamHiddenTracks + paths else jamHiddenTracks - paths.toSet(); save(ctx)
+    }
+    fun setJamHiddenArtist(ctx: Context, artist: String, hidden: Boolean) {
+        jamHiddenArtists = if (hidden) jamHiddenArtists + artist else jamHiddenArtists - artist; save(ctx)
+    }
+    fun setJamHiddenAlbum(ctx: Context, key: String, hidden: Boolean) {
+        jamHiddenAlbums = if (hidden) jamHiddenAlbums + key else jamHiddenAlbums - key; save(ctx)
+    }
+    fun setJamHiddenFolder(ctx: Context, folder: String, hidden: Boolean) {
+        jamHiddenFolders = if (hidden) jamHiddenFolders + folder else jamHiddenFolders - folder; save(ctx)
+    }
+
+    /** Wird dieses Lied im Jam nie geteilt (Lied, Interpret, Album oder Ordner verborgen)? */
+    fun isJamHidden(t: Track): Boolean =
+        t.path in jamHiddenTracks || t.artist in jamHiddenArtists || (t.artist + "\u0000" + t.albumName) in jamHiddenAlbums ||
+            (jamHiddenFolders.isNotEmpty() && jamHiddenFolders.any { t.path.startsWith("$it/") })
     @Synchronized
     fun setPairedDevices(ctx: Context, list: List<PairedDevice>) { pairedDevices = list; save(ctx) }
     fun setDlLastScan(ctx: Context, t: Long) { dlLastScan = t; save(ctx) }

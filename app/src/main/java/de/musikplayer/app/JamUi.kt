@@ -1,5 +1,11 @@
 package de.musikplayer.app
 
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Person
@@ -165,6 +171,25 @@ fun JamDialogs(onOpenJam: () -> Unit) {
         )
         return
     }
+    // Jemand möchte meine Lieder übernehmen („Übernehmen nur mit Nachfrage“ ist für diesen Jam an)
+    val dl = Jam.dlRequests.firstOrNull()
+    if (dl != null) {
+        AlertDialog(
+            onDismissRequest = {},
+            icon = { JamAvatar(dl.from, dl.name) },
+            title = { Text("${dl.name} möchte übernehmen") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(if (dl.ids.size == 1) "1 Lied von dir" else "${dl.ids.size} Lieder von dir", style = MaterialTheme.typography.titleSmall)
+                    for (t in dl.titles) Text("• $t", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (dl.ids.size > dl.titles.size) Text("… und ${dl.ids.size - dl.titles.size} weitere", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = { Jam.allowDownload(dl) }) { Text("Erlauben") } },
+            dismissButton = { TextButton(onClick = { Jam.declineDownload(dl) }) { Text("Ablehnen") } }
+        )
+        return
+    }
     val p = Jam.invite ?: return
     if (Jam.role != Jam.Role.None) return
     val hosting = p.hostingJam != null
@@ -173,10 +198,11 @@ fun JamDialogs(onOpenJam: () -> Unit) {
         icon = { JamAvatar(p.id, p.name, 48.dp) },
         title = { Text(if (hosting) "Jam in der Nähe" else "Jemand in der Nähe") },
         text = {
-            Text(
-                if (hosting) "${p.name} hat einen Jam gestartet. Beitreten? Ihr hört über eine gemeinsame Ausgabe und jeder kann mitbestimmen, was läuft."
-                else "${p.name} ist im selben WLAN und hat auch den Musikplayer. Jam erstellen? Dann kann ${p.name} beitreten."
-            )
+            Column {
+                Text(if (hosting) "${p.name} hat einen Jam gestartet." else "${p.name} ist im selben WLAN. Jam erstellen?")
+                // Vor dem Beitreten festlegen – im Jam lässt es sich nicht mehr ändern
+                AskDownloadRow(compact = true)
+            }
         },
         confirmButton = {
             TextButton(onClick = {
@@ -186,6 +212,121 @@ fun JamDialogs(onOpenJam: () -> Unit) {
         },
         dismissButton = { TextButton(onClick = { Jam.dismissInvite() }) { Text("Später") } }
     )
+}
+
+// ---------- Vor dem Jam festlegen ----------
+
+private const val HIDDEN_PAGE = "\u0000hidden"
+
+/** „Übernehmen nur mit Nachfrage“: vor dem Jam änderbar, im Jam gesperrt (gilt dann für den ganzen Jam). */
+@Composable
+fun AskDownloadRow(compact: Boolean = false) {
+    val ctx = LocalContext.current.applicationContext
+    var on by remember { mutableStateOf(Store.jamAskDownload) }
+    val locked = Jam.active
+    val shown = if (locked) Jam.askDownload else on
+    val set = { v: Boolean -> if (!locked) { on = v; Store.setJamAskDownload(ctx, v) } }
+    if (compact) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp).clickable(enabled = !locked) { set(!on) }, verticalAlignment = Alignment.CenterVertically) {
+            Text("Übernehmen nur mit Nachfrage", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Switch(checked = shown, onCheckedChange = { set(it) }, enabled = !locked)
+        }
+        return
+    }
+    SettingRow(
+        if (locked) Icons.Filled.Lock else Icons.Filled.Download, "Übernehmen nur mit Nachfrage",
+        sub = if (locked) "Für diesen Jam festgelegt" else null,
+        info = "An: Will jemand im Jam Lieder von dir übernehmen, fragt die App dich vorher – du erlaubst oder lehnst ab. " +
+            "Abspielen im Jam geht trotzdem.\n\nAus: Andere im Jam können deine Lieder ohne Nachfrage übernehmen.\n\n" +
+            "Wird beim Starten oder Beitreten festgelegt und lässt sich während des Jams nicht ändern.",
+        enabled = !locked,
+        onClick = { set(!on) }
+    ) { Switch(checked = shown, onCheckedChange = { set(it) }, enabled = !locked) }
+}
+
+private fun hiddenSummary(): String? {
+    val parts = ArrayList<String>()
+    if (Store.jamHiddenFolders.isNotEmpty()) parts += "${Store.jamHiddenFolders.size} Ordner"
+    if (Store.jamHiddenArtists.isNotEmpty()) parts += "${Store.jamHiddenArtists.size} Interpreten"
+    if (Store.jamHiddenAlbums.isNotEmpty()) parts += "${Store.jamHiddenAlbums.size} Alben"
+    if (Store.jamHiddenTracks.isNotEmpty()) parts += "${Store.jamHiddenTracks.size} Lieder"
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+/** Alles, was im Jam nie geteilt wird: Ordner zum Anhaken, darunter verborgene Interpreten, Alben und Lieder. */
+@Composable
+private fun JamHiddenPage(vm: MusicViewModel, onBack: () -> Unit) {
+    val ctx = LocalContext.current.applicationContext
+    var tick by remember { mutableStateOf(0) }
+    @Suppress("UNUSED_VARIABLE") val t0 = tick
+    val folders = remember(vm.tracks) { vm.tracks.map { it.path.substringBeforeLast('/') }.groupingBy { it }.eachCount().toSortedMap(String.CASE_INSENSITIVE_ORDER) }
+    val byPath = remember(vm.tracks) { vm.tracks.associateBy { it.path } }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            PageHeader(
+                "Nicht im Jam teilen", onBack,
+                info = "Was hier steht, sehen andere im Jam nie – weder in deiner Bibliothek noch zum Abspielen oder Übernehmen. " +
+                    "Für deine eigenen Geräte (PC) gilt das nicht.\n\nOrdner hier anhaken. Einzelne Lieder, Interpreten und Alben über ihr Drei-Punkte-Menü."
+            )
+        }
+        item { HiddenTitle("Ordner") }
+        items(folders.keys.toList(), key = { "f:$it" }) { f ->
+            val on = f in Store.jamHiddenFolders || Store.jamHiddenFolders.any { f.startsWith("$it/") }
+            Row(
+                Modifier.fillMaxWidth().clickable { Store.setJamHiddenFolder(ctx, f, !on); tick++ }.padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.Folder, null, tint = if (on) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(f.substringAfterLast('/'), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        f.removePrefix("/storage/emulated/0/") + " · ${folders[f]} Dateien", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                androidx.compose.material3.Checkbox(checked = on, onCheckedChange = { Store.setJamHiddenFolder(ctx, f, it); tick++ })
+            }
+        }
+        val arts = Store.jamHiddenArtists.sorted()
+        if (arts.isNotEmpty()) {
+            item { HiddenTitle("Interpreten") }
+            items(arts, key = { "a:$it" }) { a -> HiddenRow(Icons.Filled.Person, a, null) { Store.setJamHiddenArtist(ctx, a, false); tick++ } }
+        }
+        val albs = Store.jamHiddenAlbums.sorted()
+        if (albs.isNotEmpty()) {
+            item { HiddenTitle("Alben") }
+            items(albs, key = { "al:$it" }) { k ->
+                HiddenRow(Icons.Filled.Album, k.substringAfter('\u0000'), k.substringBefore('\u0000')) { Store.setJamHiddenAlbum(ctx, k, false); tick++ }
+            }
+        }
+        val songs = Store.jamHiddenTracks.sorted()
+        if (songs.isNotEmpty()) {
+            item { HiddenTitle("Lieder") }
+            items(songs, key = { "t:$it" }) { path ->
+                val t = byPath[path]
+                HiddenRow(Icons.Filled.MusicNote, t?.title ?: path.substringAfterLast('/'), t?.artist) { Store.setJamHiddenTracks(ctx, listOf(path), false); tick++ }
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun HiddenTitle(t: String) {
+    Text(t, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp))
+}
+
+@Composable
+private fun HiddenRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String?, onShow: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = ORANGE)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!sub.isNullOrBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        TextButton(onClick = onShow) { Text("Wieder teilen") }
+    }
 }
 
 // ---------- Jam-Seite ----------
@@ -205,6 +346,11 @@ fun JamPage(vm: MusicViewModel, onBack: (() -> Unit)? = null, reset: Int = 0) {
     // Scroll-Position der Jam-Seite bleibt erhalten, wenn man eine Bibliothek öffnet und zurückkommt
     val pageScroll = rememberScrollState()
     val owner = browse
+    if (owner == HIDDEN_PAGE) {
+        BackHandler { browse = null }
+        JamHiddenPage(vm) { browse = null }
+        return
+    }
     if (owner != null) {
         BackHandler { browse = null }
         JamLibraryPage(vm, owner) { browse = null }
@@ -224,6 +370,13 @@ fun JamPage(vm: MusicViewModel, onBack: (() -> Unit)? = null, reset: Int = 0) {
                 "Aus: Du wirst nicht gesehen und es wird auch nicht nach anderen gesucht.",
             onClick = { visible = !visible; Jam.setVisible(ctx, visible) }
         ) { Switch(checked = visible, onCheckedChange = { visible = it; Jam.setVisible(ctx, it) }) }
+        AskDownloadRow()
+        SettingRow(
+            Icons.Filled.VisibilityOff, "Nicht im Jam teilen", sub = hiddenSummary(),
+            info = "Lieder, Interpreten, Alben und Ordner, die andere im Jam nie sehen – weder in deiner Bibliothek noch zum Abspielen " +
+                "oder Übernehmen. Gut für Sprachaufnahmen und Privates. Einzelne Lieder, Interpreten und Alben auch über ihr Drei-Punkte-Menü.",
+            onClick = { browse = HIDDEN_PAGE }
+        ) { Icon(Icons.Filled.ChevronRight, null) }
 
         TransferCard()
 

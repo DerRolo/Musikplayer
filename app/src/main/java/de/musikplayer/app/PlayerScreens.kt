@@ -445,6 +445,7 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
                             MenuItem("Cover ändern …", Icons.Filled.Image) { menu = false; actions.onCover(track) }
                         }
                         TrimMenuItem(track, actions) { menu = false }
+                        JamHideMenuItem(track, actions) { menu = false }
                         MenuItem("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { menu = false; actions.onShowFile(track) }
                         if (!Jam.editLocked) {
                             MenuItem("Sperren", Icons.Filled.Block, danger = true) { menu = false; actions.onBlock(track) }
