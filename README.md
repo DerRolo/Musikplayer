@@ -1,204 +1,221 @@
-# Musikplayer
+# Haushaltsbuch und Krypto-Buch
 
-Werbefreier Android-Musikplayer für Lieder, die auf dem Handy oder der SD-Karte liegen. Er sieht aus und bedient sich ähnlich wie Spotify, braucht aber kein Konto und kein Internet. Nur die Cover-Suche greift auf das Netz zu, der Jam nur auf das eigene WLAN.
+Zwei Apps in einer: ein **Haushaltsbuch** für Einnahmen, Ausgaben, Konten und Auto, und ein **Krypto-Buch** für Coins, Wallets, Börsen und die Steuer darauf. Beide laufen als **Android-App** (APK) und als **Web-App im Browser** (PC, Mac, iPhone, jedes Handy). Beide arbeiten mit denselben Daten, wenn du sie synchronisierst.
 
-Gebaut mit Kotlin, Jetpack Compose und Media3. Die APK baut GitHub Actions.
+Es gibt kein Konto, keinen Server und keine Werbung. Deine Daten liegen in einem **privaten GitHub-Repository**, das dir gehört.
 
-## Was die App besonders macht
+## Das Wichtigste in Kürze
 
-Die App ist nicht nur ein Player, sondern auch ein Aufräumwerkzeug für eine unordentliche lokale Sammlung. Sie erkennt, was in den Dateien steckt, und hilft dir beim Ordnen.
+- **Eine App, zwei Bereiche:** Oben rechts wechselst du mit einem Tipp zwischen Haushaltsbuch und Krypto-Buch.
+- **Überall nutzbar:** Android-App, PC-Browser, iPhone-Browser. Die Web-Version lässt sich zum Home-Bildschirm hinzufügen und verhält sich dann wie eine App.
+- **Synchron auf allen Geräten:** Handy und PC sehen dieselben Daten. Ein Kopplungscode verbindet ein neues Gerät in Sekunden.
+- **Deine Daten bleiben bei dir:** Es gibt keinen fremden Server. Der Zugang wird auf dem Gerät gespeichert.
+- **Rückgängig statt Angst:** Fast jede Aktion hat ein „Rückgängig". Gelöschtes kommt mit einem Tipp zurück.
+- **Deutsch und Englisch**, umschaltbar in den Einstellungen.
+- **Datensicherung** als Datei jederzeit möglich (Einstellungen).
 
-- Namen, Interpreten, Alben und Duplikate werden erkannt und bereinigt.
-- Dateien lassen sich auf Wunsch umbenennen und in Interpreten-Ordner einsortieren.
-- Stille am Anfang und Ende eines Liedes wird übersprungen, ohne die Datei zu verändern.
-- Wiedergabe, Listen und Bedienung sind in der ganzen App gleich.
+---
 
-## Wiedergabe
+## Haushaltsbuch
 
-- **Warteschlange:** zeigt Cover, Titel, Interpret, Album und Länge. Gedrückt halten und schieben sortiert um, das Drei-Punkte-Menü bietet „Jetzt abspielen“ und „Entfernen“.
-- **Ausgabegerät wählen:** Im großen Player bei der Warteschlange rechts oben. Angezeigt werden nur verbundene Geräte (Handy, Bluetooth, Kopfhörer, USB). „Automatisch“ überlässt Android die Wahl.
+Für den Alltag: schnell buchen, übersichtlich auswerten, nichts doppelt pflegen.
 
-- Hintergrundwiedergabe mit Benachrichtigung, Warteschlange, Shuffle, Wiederholen (aus, Liste, Lied, **nur dieses Lied** →| – danach Stopp).
-- Vollbild-Player mit drehender Schallplatte, echtem Equalizer und Wischen für nächstes und voriges Lied.
-- Der Equalizer zeigt das Spektrum der gespielten Musik. Dafür verlangt Android die Berechtigung „Audio aufnehmen“. Das Mikrofon wird nicht abgehört, ohne die Berechtigung läuft eine Animation.
-- Mini-Leiste, Android Auto (Alle Titel, Interpreten, Playlists) und Cover in der Auto-Anzeige.
-- **Sleep-Timer:** stoppt nach X Minuten und blendet die letzten 20 Sekunden immer aus.
-- **Sanft ausklingen** (früher „Ausfaden“): getrennt davon. Die Lautstärke sinkt linear über 5 Minuten bis 8 Stunden auf null, auch über Liedwechsel hinweg. Die Zeit läuft nur, solange Musik spielt.
+### Buchen (Tab „Eintragen")
+- Eine Buchung hat **Datum, Betrag, Von, Nach, Info** und **genau eine Kategorie**. Dazu optional **Zusätze** (mehrere Schlagworte), eine **Steuer-Rubrik** und einen **Beleg-Hinweis**.
+- Die Kategorie wählst du in zwei Schritten: erst **Ausgabe, Einnahme oder Intern**, dann nur die passenden Kategorien dazu. Das ist auf dem Handy viel übersichtlicher.
+- Die App **merkt sich** zu jedem Empfänger die letzte Kategorie, den Zusatz und die Steuer-Rubrik. Meist tippst du nur Betrag und Empfänger.
+- Auch das zuletzt benutzte Konto und das zuletzt gewählte Datum bleiben stehen.
+- Ein schwebender **„Buchen"-Knopf** unten rechts erscheint, solange der eigentliche Knopf außerhalb des Bildschirms ist.
+- Selten gebrauchte Felder sind in Ausklappbereichen („Zusatz, Steuer, Beleg" und „Auto / Scheckheft"). Die App merkt sich, ob du sie offen gelassen hast.
+- **⛽ Tanken** legt den Tankvorgang und die Buchung in einem Schritt an. **🔁 Serie nachtragen** bucht vergessene Zahlungen von … bis … auf einmal.
+- **Am PC:** Enter springt zum nächsten Feld, Strg+Enter bucht sofort.
 
-## Als Standard-Musikplayer
+### Konten
+- Girokonto, Bargeld, PayPal, Depot: Der Stand ist die Summe aller Buchungen.
+- **Kontostand abgleichen:** Du gibst den echten Stand ein, die Differenz wird als „Ausgleich" gebucht. Ausgleich zählt weder als Einnahme noch als Ausgabe.
+- Konten lassen sich in **Gruppen** zusammenfassen, **umbenennen** (alle alten Buchungen ziehen mit), **archivieren** oder löschen.
 
-- **Öffnen mit:** Tippst du im Dateimanager, in den Downloads oder in einem Messenger auf eine Audio-Datei (MP3, FLAC, WAV, M4A, AAC, OGG, OPUS), bietet Android den Musikplayer an. Mit „Immer“ öffnen solche Dateien künftig direkt hier.
-- **Nur dieses eine Lied:** Eine von außen geöffnete Datei spielt allein, ohne Ordner-Warteschlange. Liegt sie in deiner Bibliothek, hast du alle Aktionen wie Herz und Playlist. Sonst wird sie nur abgespielt und nirgends gespeichert („Nicht in deiner Bibliothek“). Titel, Interpret und Cover kommen dann aus der Datei.
-- **Fortsetzen:** Die Play-Taste an Kopfhörer, Bluetooth oder im Auto startet das zuletzt gespielte Lied an der gemerkten Stelle, auch wenn die App gerade nicht läuft.
-- Android selbst hat keinen eigenen Schalter „Standard-Musik-App“ wie beim Browser. Die bevorzugte App wird über „Öffnen mit → Immer“ festgelegt. Manche Hersteller bieten zusätzliche Auswahlmöglichkeiten.
+### Regelmäßige Zahlungen
+- Miete, Abos, Versicherungen, Gehalt: einmal anlegen, die App bucht jede fällige Zahlung **beim Öffnen automatisch**.
+- Wahlweise mit „manuell bestätigen", dann erscheint sie als Hinweis und du bestätigst oder überspringst sie.
+- Oben siehst du, wie viel Fixkosten und feste Einnahmen pro Monat anfallen.
 
-## Musik herunterladen
+### Buchungen und Auswertung
+- **Buchungen:** durchsuchen, filtern, bearbeiten, löschen.
+- **Auswertung:** Einnahmen, Ausgaben und Übrig pro Monat, Jahr oder gesamt. „Wofür das Geld ging" nach Kategorien und die Entwicklung über die Zeit.
+- **Export:** Auswertung als PDF, alle Buchungen als CSV, Jahresübersicht als PDF.
 
-- **Optionen → Musik herunterladen** (oder ⬇ auf der Seite „Neue Lieder“) öffnet geprüfte, legale Seiten im Standard-Browser: Jamendo, Free Music Archive, Internet Archive, Bandcamp, ccMixter, Musopen.
-- **Nur geprüfte Seiten** (Standard: an) sperrt die freie Websuche. Wer sie freischaltet, bestätigt vorher den Hinweis, was erlaubt ist und was nicht.
-- **Torrents** öffnet eine Torrent-App. Ist keine installiert, schlägt die App LibreTorrent vor (kostenlos, Open Source).
-- Heruntergeladenes landet im Download-Ordner. Beim Zurückkehren findet die App neue Lieder und zeigt sie unter **Neue Lieder**.
+### Steuer (Haushaltsbuch)
+- Alles, was du beim Buchen für die Steuererklärung markierst, landet automatisch in der passenden Rubrik, mit **Summe pro Jahr**.
+- Buchungen mit Zusätzen wie Bildung, Spenden oder Versicherungen schlägt die App als Kandidaten vor.
+- **Fahrten** (zum Beispiel zur Uni) mit Kilometern und einstellbarer Pauschale pro km. Tankkosten zählen nicht doppelt.
+- **PDF** als Übersicht für das Finanzamt.
 
-## Musikplayer für Windows
+### Auto
+- Mehrere **Fahrzeuge** (Auto, Motorrad), alte lassen sich archivieren.
+- **Tankbuch** mit Verbrauch und Kosten pro 100 km, als druckbare Tabelle (PDF).
+- **Scheckheft:** Inspektion, HU/TÜV, Reparatur, Reifen mit Datum und Kilometerstand. Die App merkt sich, wann etwas wieder fällig wird.
+- **Fahrtenbuch** und **Kostenübersicht** (gesamt, pro Jahr, pro Monat).
 
-- Im selben Release wie die APK liegt `Musikplayer-PC-1.x.msi`. Herunterladen, öffnen, fertig (keine Admin-Rechte nötig).
-- Oben rechts **Handy koppeln** → auf dem Handy unter Optionen → Meine Geräte → „PC koppeln“ den QR-Code scannen.
-- Danach: sehen, was auf dem Handy läuft, steuern, Bibliothek und Playlists durchsuchen, **Ausgabe: Dieser PC / Handy** umschalten.
-- **Großer Player:** Reiter „Läuft“ oder auf das Cover in der unteren Leiste klicken – Cover bzw. Schallplatte, Herz, große Steuerung, Warteschlange.
-- **Abgleich:** Reiter „Abgleich“ → Musikordner am PC wählen (jedes Laufwerk) → „Mit Handy abgleichen“. Neue Lieder vom PC kommen aufs Handy, neue vom Handy in den Ordner. Gelöscht wird nie. Auch vom Handy aus startbar (Meine Geräte → Abgleichen).
-- Gebaut wird die PC-App aus dem Ordner `desktop/` (Kotlin, Compose for Desktop, FFmpeg zum Abspielen).
+---
 
-## Meine Geräte (Musik vom Handy am PC)
+## Krypto-Buch
 
-- **Optionen → Meine Geräte**: „Für meine Geräte erreichbar“ einschalten, dann **PC koppeln** (QR-Code der PC-App scannen, oder Adresse + Code eingeben).
-- Der PC sieht, was auf dem Handy läuft, kann es steuern und die Bibliothek durchsuchen. Mit **Ausgabe** wechselst du zwischen Handy und PC; die Musik wird vom Handy gestreamt.
-- Das Handy muss an sein, die App aber nicht offen (Benachrichtigung „Für meine Geräte erreichbar“). PC und Handy müssen im selben Netz sein (Kabel und WLAN am selben Router geht).
-- **Unterwegs:** Mit Tailscale (kostenlos) auf Handy und PC geht es auch, wenn beide nicht im selben Netz sind. Anleitung unter Meine Geräte bzw. in den Optionen der PC-App.
+Ein vollständiges Buch für deine Coins, gebaut für die deutsche Steuer, aber auch einfach als Übersicht nutzbar.
 
-## Jam (zusammen hören im WLAN)
+### Design
+In den Einstellungen beider Apps wählst du **Hell, Dunkel oder System** und ein **Farbschema**: Standard, Ozean, Wald, Sonnenuntergang, Lavendel, Rosé, Graphit, Sepia oder AMOLED-Schwarz. Jedes Schema gibt es in hell und dunkel. Die Wahl gilt für beide Apps zusammen.
 
-Im eigenen Reiter **Jam** unten, oder über das Pop-up, sobald jemand mit der App im selben WLAN ist.
+### Verbinden
+Beim ersten Start fragt jede App nach dem Daten-Repository: entweder per **Kopplungscode** von einem schon verbundenen Gerät oder **von Hand** mit GitHub-Name, Repository-Name und Zugangs-Token (leere Felder, Vorgaben als graue Platzhalter). Das Krypto-Buch kann zusätzlich den **Zugang des Haushaltsbuchs** übernehmen. Es legt dafür ein eigenes Repository `krypto-daten` an, damit sich die Apps nicht überschreiben.
 
-- **Jam erstellen oder beitreten** wie bei Spotify. Jeder im WLAN kann einem Jam ohne Bestätigung beitreten. Der Host sieht, wer dabei ist (und wer sonst noch im WLAN ist), und kann Leute wieder entfernen.
-- **Eine gemeinsame Ausgabe:** Gespielt wird an genau einer Stelle, zum Beispiel am Handy des Hosts, an der Bluetooth-Box des Hosts oder am Handy bzw. der Box eines Gasts. Jeder im Jam kann sie wählen (großer Player → Warteschlange → Ausgabe-Knopf rechts oben, oder auf der Jam-Seite). Beim Wechsel zieht die Wiedergabe samt Warteschlange und Stelle auf das neue Gerät um.
-- **Mitbestimmen:** Jeder kann mit der ganz normalen Bedienung der App starten, pausieren, spulen, weiterspringen und Lieder oder Playlists einreihen, auch Lieder, die das abspielende Handy selbst nicht hat (Streaming im WLAN).
-- **Im Jam ist Bearbeiten gesperrt**, für alle Mitglieder: keine Änderungen an Dateien, Tags, Covern, Sperren oder Löschen, damit sich nichts ändert, während andere zuhören. Nur wenn alle in den Developer Options „Allow editing in Jam“ einschalten, ist es erlaubt.
-- **Vollsperre gilt auch im Jam:** Gesperrtes teilt kein Handy. Was du selbst voll gesperrt hast, siehst du auch bei anderen nicht.
-- **Profil:** Unter Optionen → Profil stellst du Namen und Profilbild ein, die andere im Jam sehen.
-- Wurde jemand entfernt und will wieder rein, bekommt der Host eine Anfrage.
-- **Musik übernehmen:** Die Bibliothek der anderen ansehen und Lieder, Alben, Interpreten oder ganze Playlists aufs eigene Handy holen. Interpret, Album, Cover und Playlist-Zuordnung kommen mit, die Dateien landen in `Music/<Interpret>`. Lieder, die du schon hast (gleiche Regeln wie die Duplikat-Suche), werden nicht doppelt geladen. Neues erscheint in „Neue Lieder“.
-- **Sichtbarkeit:** Mit „Im WLAN sichtbar“ schaltest du das Finden und die Pop-ups ab.
-- Für das Streaming im lokalen Netz erlaubt die App unverschlüsselte Verbindungen (`http`). Das betrifft nur Verbindungen zwischen den Handys im WLAN, der Zugang ist durch einen Jam-Schlüssel geschützt.
+**Getrennte Repositories:** Haushaltsbuch und Krypto-Buch brauchen **jeweils ein eigenes** Repository. Die Apps verweigern das Verbinden mit einem Repository, das Daten der anderen App enthält (geprüft am Namen, am Inhalt und vor jedem Synchronisieren), und schreiben dort nichts. So können Haushaltsdaten nie versehentlich überschrieben werden.
 
-- **Privates verbergen:** Jam-Seite → „Nicht im Jam teilen“ (Ordner anhaken), oder im Drei-Punkte-Menü von Lied, Interpret oder Album. Andere sehen es dann gar nicht.
-- **Übernehmen nur mit Nachfrage:** vor dem Jam einschalten (Jam-Seite oder Pop-up). Dann fragt die App dich, bevor jemand deine Lieder übernimmt. Im Jam lässt sich das nicht mehr ändern.
-## Design
+### „Was ist neu“ in den Einstellungen (ab 4.22)
+- Unter „Version … Details und Updates“ steht jetzt eine kurze Änderungsliste (Neu / Besser / Behoben), die letzten drei Versionen offen, ältere unter „Ältere Versionen“. Sie ist in der App eingebaut und funktioniert offline, in APK, Web-App und Browser gleich.
+- Quelle ist `changelog.json`. `python3 gen_changelog.py` erzeugt daraus `www/changelog.js` (Anzeige) und `CHANGELOG.md`. Bei jedem Update zuerst dort die Zeilen eintragen, dann das Skript laufen lassen.
 
-- Optionen → Design: Hell, Dunkel oder wie das System. Dazu Farbvorlagen mit Vorschau, zum Beispiel „Musikplayer“ (Standard), Ozean, Wald, Beere, Lavendel, Sonnenuntergang, Graphit, Mitternacht und die Systemfarben.
+### Schwebender Knopf auch bei Schnell, kürzere Texte (ab 4.21)
+- Der schwebende Knopf unten rechts (er erscheint, sobald der Speichern-Knopf außerhalb des Bildschirms liegt) gibt es jetzt auch bei „⚡ Schnell“ (Haushaltsbuch und Krypto-Buch). Er heißt dort **Merken**. Im Krypto-Buch gibt es ihn auch im Formular „Eintragen“ („Speichern“).
+- Der Schnell-Knopf heißt kurz „Merken“ statt „Zwischenspeichern“, der Erklärtext ist auf eine Zeile gekürzt. Die Reiter im Krypto-Buch heißen „Eintragen · Schnell · Regel · Import“, damit sie in einer Zeile bleiben.
 
-## Sicherung (Neuinstallation)
+### Weniger Hinweise, Regelbuchungen in „Zuletzt“ (ab 4.20)
+- **Auffällige Buchungen** erscheinen nicht mehr in der Glocke und zählen nicht mehr im roten Zähler. Sie stehen nur noch im manuellen Prüfen (Menü). Außerdem sind sie viel strenger: nur Buchungen der letzten 45 Tage, bei Empfängern mit mindestens 8 Buchungen, mehr als das Sechsfache des üblichen Betrags und mindestens 150 € darüber. Betrag 0, negativ oder weit in der Zukunft bleiben im Prüfen. Die Glocke meldet nur noch mögliche Doppelbuchungen, ähnliche Namen und wartende Schnell-Einträge.
+- **Regelmäßige Buchungen** erscheinen jetzt in „Zuletzt“ (Sortierung „zuletzt eingetragen“), sobald sie gebucht wurden. Schon gebuchte ältere Regelbuchungen werden nach ihrem Datum einsortiert.
 
-- Die App sichert automatisch alles, was sie selbst speichert, in den Ordner `Musikplayer-Sicherung` im Handyspeicher: Playlists, Hörbücher, Lieblingssongs, Zähler, Zuordnungen, Cover, Sperrliste, Einstellungen und Profil. Der Papierkorb liegt ebenfalls dort.
-- Nach dem Neuinstallieren fragt die App beim ersten Start, ob alles wiederhergestellt werden soll.
-- Optionen → Sicherung (ganz unten): „Jetzt sichern“, Sicherungen wiederherstellen oder löschen, automatische Sicherung an/aus.
-- Wichtig: Die Musikdateien müssen an denselben Stellen liegen, denn die Zuordnungen hängen an den Pfaden.
+### Schnell-Einträge im Krypto-Buch, eigene Datei je Eintrag (ab 4.19)
+- **Krypto-Buch:** Buchen → „⚡ Schnell“. Art (Kauf, Verkauf, Tausch, Transfer, Reward), Wallet antippen (aktive Wallets, zuletzt genutzte zuerst), Coin (Vorschläge aus den letzten 120 Tagen), Menge, „Zwischenspeichern“. Gebucht wird nichts. In der Liste zeigt „fehlt noch“, was zum Buchen fehlt. „Buchen“ öffnet das normale Formular, nach dem Speichern verschwindet der Eintrag. Die Glocke meldet neue wartende Einträge.
+- **Speicherung:** In beiden Apps ist jeder Schnell-Eintrag eine eigene Datei (`hschnell/<id>` im Haushalts-Repo, `kschnell/<id>` im Krypto-Repo). So überschreiben sich Handy und PC nicht mehr. Entfernte Einträge werden als Grabstein `{i,del:1}` markiert. Schnell-Einträge aus 4.18 (in der Konfiguration) werden beim ersten Start automatisch umgezogen.
+- Ohne Verbindung zum Repo liegen die Krypto-Einträge lokal (`kb-quick`).
 
-## App-Update
+### Haushaltsbuch: Schnell-Einträge, Glocke, bessere Vorschläge (ab 4.18)
+- **Schnell-Einträge:** Eintragen → „⚡ Schnell“. Betrag eintippen, ein Konto antippen, einen vorgeschlagenen Empfänger antippen (oder tippen), „Zwischenspeichern“. Es wird nichts gebucht. Unten steht die Liste „Zwischengespeichert“. „Buchen“ übernimmt einen Eintrag ins normale Formular (alles vorausgefüllt, du ergänzt, was fehlt). Nach dem Buchen verschwindet er aus der Liste. Das ✕ entfernt einen Eintrag (mit „Rückgängig“). Die Liste wird mit deinen Einstellungen synchronisiert und gesichert.
+- **Glocke:** Wie im Krypto-Buch. Rote Zahl für Neues. Die Liste zeigt wartende Schnell-Einträge, mögliche Doppelbuchungen, ähnlich geschriebene Namen und auffällige Buchungen, jeweils mit Knöpfen zum Korrigieren („Zweite löschen“, „Alle zu …“, „Bearbeiten“, „Passt so“).
+- **Vorschläge nach Gewohnheit:** Bei Von und Nach stehen die Konten und Empfänger oben, die du in den letzten 120 Tagen am häufigsten benutzt hast. Hast du eine Seite gewählt, kommen die dazu passenden Gegenstücke zuerst. Schon der Klick ins leere Feld zeigt die Liste.
+- **Eingeklappte Bereiche:** Unter „Zusatz, Steuer, Beleg“ und „Auto / Scheckheft“ stehen die gewählten Werte als kleine Chips, auch wenn der Bereich zu ist.
 
-- Die App sucht beim Start in den GitHub-Releases nach einer neuen Version. Gibt es eine, erscheint „Update bereit“ → „Installieren“, danach kommt die Bestätigung von Android.
-- Versionen heißen 1.1, 1.2, 1.3 … (jeder Build auf GitHub zählt eins hoch). In Optionen → App-Update siehst du die installierte Version, kannst die automatische Suche abschalten oder „Jetzt suchen“ tippen.
-- Das funktioniert nur, wenn das Repository öffentlich ist.
+### Kursansicht, Börsen-API-Zugang, zuletzt benutzte App (ab 4.17)
+- **Kursansicht:** In der Übersicht bei den Beständen auf den unterstrichenen **Kurs** (oder „Kurs fehlt“) tippen. Von unten öffnet sich ein Diagramm mit 1T, 1W, 1M, 1J und Max (Quelle Binance, notfalls CoinGecko). Mit dem Finger über das Diagramm fahren zeigt den Kurs zu jedem Zeitpunkt. „Kurs von Hand ändern“ setzt den Kurs in der App.
+- **API-Zugang:** Wallets → Börse bearbeiten → „Anbindung per API“ → „Binance per API abrufen“. Außerdem im aufgeklappten Börsen-Wallet der Knopf „Per API abrufen“. Das Ziel-Wallet ist dann schon vorausgewählt.
+- **Zuletzt benutzte App:** Haushaltsbuch und Krypto-Buch merken sich, wo du zuletzt warst, und öffnen beim Start wieder diese App. Der Wechselknopf setzt das neu.
 
-## Bibliothek, Suche und Aufbau
+### Wallet-Zeile (ab 4.16)
+Adressen zeigen statt des Netzwerknamens das Coin-Symbol (Name als Tooltip). Bei mehr als drei Adressen klappt „+N weitere Adressen“ die ganze Liste aus. Das Synchronisieren ist nur noch ein Symbol (⟳, ✓ wenn synchron) direkt neben „Abfragen erlauben“.
 
-- Die Bibliothek hat drei Reiter: **Bibliothek** (alle Titel), **Interpreten** und **Alben**.
-- Das Suchfeld oben in der Bibliothek sucht überall: Titel, Interpreten, Alben, Playlists und Hörbücher, mit Vorschlägen. Einen eigenen Such-Reiter gibt es dafür nicht mehr.
-- Die gewählte Sortierung bleibt auch nach einem Neustart erhalten.
-- Alle Reiter sind gleich aufgebaut:
-  1. Suchfeld.
-  2. Oranger Knopf (Umschalter bzw. „+ Neue Playlist“).
-  3. Buchstabenleiste.
-  4. Eine feste Leiste mit Anzahl, Filter (♥ bzw. ★), Ansicht (Kachel/Liste) und Sortierung (Standard: Meistgehört).
-- Bei Playlists und Hörbüchern sucht das Feld nur in diesem Reiter.
+### Binance per API (ab 4.15)
+Buchen → Importieren → **Binance (API)**. Die App ruft Binance direkt vom Gerät ab, ohne Server dazwischen.
+- **Schlüssel:** In Binance unter Konto → API-Verwaltung einen Schlüssel mit **nur Leserechten** anlegen. Schlüssel und Secret liegen nur auf dem Gerät (`localStorage` `kb-bn`), nie im GitHub-Repository und nicht im Backup. „Schlüssel löschen“ entfernt sie.
+- **Was geholt wird (einzeln abwählbar):** Ein-/Auszahlungen (Krypto mit Hash, Euro, Karten-/Bankkäufe), Spot-Trades, Convert, Kleinstbeträge (→ BNB), Rewards/Airdrops und Simple Earn. Zusätzlich die Bestände (Spot, Funding, Earn).
+- **Vorschau statt Automatik:** Alles landet in der üblichen Import-Vorschau. Gebucht wird erst nach „Importieren“. Schon vorhandene Buchungen (auch aus der CSV) werden erkannt.
+- **Gebühren:** Auszahlungen: Betrag minus Gebühr wird übertragen, die Gebühr getrennt beim Sender gebucht. Kartenkäufe: Gebühr getrennt vom Kaufpreis.
+- **Abgleich:** Nach dem Import werden die Binance-Bestände mit dem Wallet verglichen. Abweichungen erscheinen bei den Auffälligkeiten.
+- **Trades:** Binance liefert Trades nur je Handelspaar. Die App prüft Paare zu allen Coins, die sie bei Bestand, Ein-/Auszahlungen, Convert und Rewards findet. „Weitere Coins“ und „Gründlich“ erweitern die Suche für Coins, die komplett verkauft wurden.
+- **EUR-Werte:** Aus Binance-Kursen zum Zeitpunkt (geschätzt). Mit „EUR-Werte später holen“ geht der Abruf schneller, die Werte fehlen dann zunächst.
+- **Grenzen:** Nicht getestet gegen das echte Konto (Entwicklung ohne Netzzugang). Pro Abruf werden mehrere hundert Anfragen gestellt. Delistete Paare werden evtl. nicht gefunden. Nicht-EUR-Fiat wird übersprungen.
 
-## Bibliothek und Ordnung
+### Version und Updates
+- Oben rechts steht die Version (zum Beispiel `v4.9`). Unten in den Einstellungen zeigt „Version … Details und Updates“ App-Version, Build-Nummer der APK, Plattform und Repository.
+- **Nach Update suchen** (nur sinnvoll in der Android-App) liest die neueste **Release** im öffentlichen GitHub-Repository. Gibt es eine neuere APK, erscheint „Update verfügbar“ mit **Installieren**. Die App lädt die Datei selbst herunter (mit Prozentanzeige) und startet die Installation. Du bestätigst nur noch einmal im Android-Dialog. Beim ersten Mal fragt Android, ob die App „Apps installieren“ darf. Ohne den eingebauten Installer (ältere APK) öffnet der Knopf stattdessen den Browser-Download. Optional sucht die App beim Start von selbst (höchstens alle 12 Stunden).
+- **Sicherheits-Scans:** Android und der Hersteller (z. B. Xiaomi-Sicherheit, Google Play Protect) prüfen jede Installation selbst. Das kann die App nicht abschalten. In den Einstellungen dieser Systemdienste lässt sich die Prüfung für Apps aus anderen Quellen abschwächen oder ausschalten. Die Menünamen unterscheiden sich je nach Geräteversion.
+- Updates lassen sich nur über die alte App installieren, wenn der **Signaturschlüssel gleich** bleibt. Dafür sorgt das Secret `KEYSTORE_B64`. Es darf nie geändert oder gelöscht werden.
+- Die Web-Version aktualisiert sich beim Neuladen selbst.
 
-- **Reiter unten:** Bibliothek (mit Interpreten und Alben), Playlists, Hörbücher, Jam, Optionen.
-- **Interpreten:** eigene Seite mit Profilbild, „Alle Songs abspielen“, Shuffle, Meistgehört und Alben. Mit einem Stern markierst du Favoriten-Interpreten und kannst die Liste darauf filtern.
-- **Playlists und Hörbücher/Podcasts:** getrennte Listen, ineinander umwandelbar. Alles liegt nur in der App, es werden keine Dateien kopiert. Lieblingssongs sind eine eigene Liste mit Herz.
-- **Suche:** sucht live in Titeln, Interpreten und Playlists, ohne Rücksicht auf Akzente und Groß- oder Kleinschreibung.
-- **Sperrliste mit zwei Stufen:** Orange sperrt nur aus Bibliothek und Shuffle, Rot (Vollsperre) auch aus der Suche. Gesperrt werden können Lieder, Interpreten und Ordner.
-- **Zuletzt hinzugefügt:** neue Lieder werden erkannt und separat gezeigt, damit du sie einsortieren kannst.
+### Benachrichtigungen (Glocke)
+- Oben rechts zeigt die **Glocke** mit roter Zahl, was neu ist: neue **Auffälligkeiten** nach dem Synchronisieren und Coins, die **ab jetzt steuerfrei** sind (Haltefrist von einem Jahr erreicht). Antippen öffnet die Liste, die Zahl verschwindet. Ein Eintrag führt direkt zur Buchung oder Ansicht. Die Liste gilt pro Gerät und prüft beim Öffnen der App.
+- **Einstellungen** sind in beiden Apps das **Zahnrad**. Der Wechsel zwischen Haushalt und Krypto sitzt direkt links davon.
 
-## Bedienung
+### Haushaltsbuch: Buchen-Knopf
+Der Buchen-Knopf ist grau, bis Datum, Betrag, Von, Nach und Kategorie ausgefüllt sind. Tippen zeigt, was noch fehlt. Der schwebende Knopf blendet sich aus, sobald der feste Knopf sichtbar ist oder du darunter bist.
 
-Überall dieselbe Logik, in jeder Liedliste:
+### Kurse
+- In der Übersicht lädt **„⟳ Kurse“** neben dem Gesamtwert die aktuellen Kurse (schnell). **„⟳ Verlauf“** neben 1W/1M/6M/1J/Max holt den Kursverlauf für die Grafik (dauert länger).
+- Das **„i“** mit der Erklärung steht überall ganz rechts.
 
-- Nach rechts wischen = Lieblingssong, nach links wischen = Warteschlange.
-- Lange drücken = Mehrfachauswahl.
-- Schnellsymbole in der Zeile: Wiedergaben, Herz, Zu Playlist, Sperren, dazu ein Menü.
-- Tippen auf den Interpreten öffnet ihn, die Zurück-Taste führt dorthin zurück, wo du warst.
-- Tippen auf eine Meldung wie „Zu Lieblingssongs hinzugefügt“ öffnet das Ziel.
-- Löschen und Entfernen sind farblich getrennt (Rot für Löschen, Orange für Änderungen an Dateien). In Playlists und Hörbüchern heißt die Aktion „Aus Playlist entfernen“.
-- Listengröße Small, Medium und Large mit echter Dichte.
+### Wallets und Börsen
+- Beim Anlegen wählst du **Börse** (Binance, KuCoin …) oder **Wallet** (Ledger, MetaMask, Atomic Wallet …). Jedes hat seinen eigenen Bestand.
+- Ein Wallet kann **mehrere öffentliche Adressen** in verschiedenen Netzwerken haben. Das Netzwerk wählst du aus einer Liste mit Logos.
+- Ein Wallet kann einem anderen Menschen gehören („Verwahrt bei"), zum Beispiel Familie. Anteile lassen sich ausweisen („Mit anderen geteilt").
+- **Vergleich bei ähnlichen Buchungen:** Fund aus der Blockchain und deine vorhandene Buchung stehen untereinander mit Pfeil, Menge, Datum und Hash. „Ja, dieselbe Transaktion“ verbindet beide und übernimmt Hash, Gegenadresse und Gebühr.
+- **Netzwerk automatisch erkennen:** In der Netzwerk-Auswahl einer 0x-Adresse prüft **„🔍 Netzwerk automatisch erkennen“** alle EVM-Chains (Ethereum, BNB Chain, Polygon, Arbitrum, Optimism, Base, Avalanche) auf Guthaben und Transaktionen. Aktive Netzwerke lassen sich einzeln wählen oder alle zusammen übernehmen. Ein Netzwerkname im Feld passt nur, wenn die Adresse dazu passt.
+- **Netzwerk:** Bei einer eingetragenen Adresse zeigt die Auswahl nur passende Netzwerke. BEP2-Adressen (`bnb1…`) werden erkannt, die Chain ist aber eingestellt; bitte die 0x-Adresse (BNB Chain, BEP20) nutzen.
+- **Löschen oder zusammenführen:** Im Wallet-Editor gibt es **Zusammenführen** (Buchungen wandern in ein anderes Wallet) und **Wallet löschen** (mit Rückfrage und Rückgängig; Buchungen des Wallets werden mitgelöscht).
+- **Status:** aktiv, archiviert, tot, gehackt, infiltriert. Tote und gehackte Wallets zählen nicht zum Portfolio, ihre Buchungen bleiben für die Steuer erhalten.
 
-## Was die App intern macht
+### Buchungen
+- Kauf, Verkauf, Tausch, Transfer, Gebühr, Reward/Staking, Bestand, Verlust, Euro-Ein- und -Auszahlung.
+- Ein Kauf kann auf Wunsch gleich die **Euro-Einzahlung** davor mitbuchen. Das Feld **Transaktions-Hash oder Link** ist überall verfügbar.
+- **Regelmäßig:** Sparpläne und Staking-Rewards, die sich wiederholen.
+- **Import per CSV:** Binance (Spot-Trade-History) und Atomic Wallet. Bereits vorhandene Buchungen werden erkannt und übersprungen.
 
-### Namen bereinigen (nur Anzeige und Sortierung)
+### Übersicht
+- Gesamtwert, investiertes Geld, Gewinn und Verlust, Verlauf als Grafik, Anteile pro Coin.
+- Pro Coin: Menge, Kurs, Durchschnitts-Einkaufskurs und jede einzelne Anschaffung mit **„noch X Tage bis steuerfrei"**.
+- Coins lassen sich **ausblenden**, als **verloren abschreiben** oder als **NFT / Sonstiges** markieren (zählt dann nicht in den Gesamtwert, bleibt aber für die Steuer erhalten).
+- Kurse kommen aus der öffentlichen Binance-Abfrage, bei Bedarf auch von CoinGecko. Du kannst Kurse jederzeit von Hand überschreiben.
 
-- Führende Tracknummern werden entfernt (`01 - Song`, `1. Song`, `01_Song`, `(01) Song`).
-- Namen wie `2Pac`, `50 Cent`, `10cc`, `3 Doors Down` und `1979` bleiben unangetastet. Bei Dateien ohne Trennzeichen wie `1 Song` greift die Regel nur, wenn die Mehrheit der Dateien im Ordner so aufgebaut ist.
-- Unterstriche werden zu Leerzeichen, Dateiendungen im Namen (`Song.mp3.mp3`) verschwinden.
-- Steht der Interpret schon im Titel (`Ice Cube - Titel`), wird er herausgenommen. Das funktioniert auch bei Schreibvarianten wie `AC/DC`, `AC-DC` und `ACDC`.
-- Doppelte Titelteile (`Titel - Titel`) werden zusammengefasst, eigene Wörter wie „(Official Video)“ kannst du in den Einstellungen als Filter pflegen.
+### Wallets abgleichen und Ordnung halten
+- **Abgleichen** und **Auf 0 setzen** pro Coin und für das ganze Wallet, auch für das Euro-Guthaben.
+- **Lücken und Korrekturen:** Eine eigene Ansicht zeigt, wo Bestand fehlt, und listet alle von der App oder dir eingetragenen Korrekturen mit Coin, Menge und Wallet. Einzelne oder ganze Gruppen lassen sich löschen.
+- Die App schlägt **passende Buchungen** vor (zum Beispiel eine Abschreibung hier und eine fehlende Menge dort) und macht daraus auf Wunsch einen echten Transfer.
+- **Stichtag** pro Wallet: Alles davor gilt als gesetzt und wird nicht mehr gemeldet.
+- Mehrere Geräte gleichzeitig? Die Synchronisation führt Änderungen zusammen und verhindert doppelte oder wieder auftauchende Buchungen.
 
-### Dateien umbenennen und sortieren (nur auf deinen Wunsch)
+### Synchronisieren mit der Blockchain (auf Knopfdruck)
+- Pro Wallet erlaubst du mit einer **Checkbox „Abfragen erlauben"**, dass der Stand abgefragt wird. Es wird nie dauerhaft im Hintergrund abgefragt.
+- Mit **„⟳ Synchronisieren"** holt die App den aktuellen Bestand deiner Adressen und zeigt Abweichungen zu deinen Buchungen.
+- Für Bitcoin und die Ethereum-Netzwerke (Ethereum, BNB Chain, Polygon, Arbitrum, Optimism, Base, Avalanche) schlägt sie dazu **Buchungen vor**: Transfers zwischen deinen Wallets werden als Transfer erkannt, Gebühren hängen an der Buchung. **Gebucht wird nur, was du bestätigst.**
+- Wallets, denen du vertraust, können eindeutige Fälle **gleich automatisch eintragen**. Unklares (zum Beispiel ein Ausgang an eine fremde Adresse) bleibt immer offen.
+- **Hash-Abgleich:** Stimmt der Transaktions-Hash mit einer deiner Buchungen überein, schlägt die App nichts doppelt vor, sondern fragt, ob es dieselbe Transaktion ist.
+- **Auffälligkeiten:** Alles, was beim Synchronisieren auffällt, steht nicht in der Wallet-Liste, sondern in einer eigenen Ansicht über **⋯ → Auffälligkeiten**, nach Wallet sortiert: Buchungsvorschläge, Abweichungen („Bestand weicht ab"), Lücken und passende Buchungen. In der Wallet-Zeile bleibt nur eine Kurzinfo mit Link. Offene Vorschläge bleiben pro Gerät gespeichert.
+- **Ähnliche Buchungen:** Bevor die App einen Transfer vorschlägt, sucht sie vorhandene Buchungen mit gleichem Coin, fast gleicher Menge (±2 %) und Datum (±10 Tage), zum Beispiel einen Verlust oder Bestand auf der Gegenseite. Du wählst: **„Ist dieselbe Transaktion"** (verbinden) oder **„Durch Transfer ersetzen"**. Beim Buchen eines Transfers warnt die App zusätzlich, wenn es beim Ziel-Wallet schon etwas Ähnliches gibt. So entsteht kein doppelter Abgang.
+- **Spam:** Unerwünschte Token lassen sich markieren und werden danach überall ignoriert.
+- Netzwerke mit Bestandsabfrage: Bitcoin, Ethereum, BNB Chain, Solana, Cardano, Tron, Polygon, Arbitrum, Optimism, Base, Avalanche, XRP, Celestia, Zilliqa, VeChain, Litecoin, Stellar, Cosmos, MultiversX (EGLD, früher Elrond).
+- Bei jeder Abfrage sehen die öffentlichen Dienste die Adresse und deine IP-Adresse. Seed-Phrasen und Private Keys gehören nirgends in die App.
 
-- **Datei bearbeiten:** Name und Interpret ändern, Dateinamen aus den bereinigten Namen übernehmen. Der orange Speichern-Knopf im Player macht das mit einem Tipp.
-- **Interpret zuordnen:** für einzelne Lieder oder viele auf einmal. Optional werden die Dateien in `<Speicher>/Music/<Interpret>` verschoben. Eine SD-Karte bleibt dabei eine SD-Karte.
-- **Schutz vor Chaos:** Lieder, die schon in einem Interpreten- oder Album-Ordner liegen, werden nie herausgezogen. Du kannst einstellen, ob Schnell-Speichern verschieben soll.
-- **Pfade nachziehen:** Nach jedem Verschieben oder Umbenennen werden Playlists, Favoriten, Sperren, Wiedergabezähler und Zuordnungen auf den neuen Pfad umgestellt. Nichts geht verloren.
-- **Datei zeigen:** öffnet den Ordner im Dateimanager.
-- Verändert wird nichts ohne Bestätigung. Löschen gibt es immer mit Rückfrage.
-- **Papierkorb:** Gelöschte Lieder kommen zuerst in den Papierkorb (Optionen → Papierkorb) und werden nach 30 Tagen endgültig gelöscht. Dort kannst du sie anhören (antippen), wiederherstellen (einzeln, mehrere per langem Drücken oder alle) oder endgültig löschen bzw. den Papierkorb leeren. Wiederhergestellt wird an den alten Ort, mit Playlists, Favoriten und Zuordnungen. Direkt nach dem Löschen geht auch „Rückgängig“ in der Meldung.
+### Steuer (Krypto)
+- Berechnung nach **FIFO oder LIFO**, wahlweise **je Wallet** oder **gemeinsamer Topf**.
+- **Haltefrist von einem Jahr:** Veräußerungen danach sind steuerfrei, davor steuerpflichtig. Die Freigrenze ist hinterlegt (bis 2023: 600 €, ab 2024: 1.000 €).
+- **Steuerbericht als PDF** mit großer Übersicht oben (steuerpflichtig, steuerfrei, Rewards), allen Veräußerungen, Rewards und Gebühren sowie einer **Anlage mit allen Korrekturbuchungen**.
+- **CSV-Export** der Daten für Excel oder Steuersoftware.
+- Export und Berechnungseinstellungen stehen im Steuer-Tab nebeneinander.
+- **Wichtig:** Die App ersetzt keine Steuerberatung. Prüfe Ergebnisse und offene Lücken, bevor du etwas einreichst.
 
-### Interpreten erkennen und zuordnen
+---
 
-- Interpret kommt aus dem Tag, sonst aus dem Ordnernamen. Ordner ohne Interpret prüfst du in den Einstellungen.
-- Ähnliche Schreibweisen (Tippfehler, `X feat. Y`, andere Schreibung) werden vorgeschlagen, damit ein Interpret nicht doppelt auftaucht.
+## Installation
 
-### Lautstärke angleichen (Normalisieren)
+### Android
+1. Im Repository unter **Releases** die neueste Datei `Haushaltsbuch_v1.N.apk` laden.
+2. Auf dem Handy öffnen, „Installation aus unbekannten Quellen" erlauben.
+3. Beim ersten Start mit GitHub verbinden (Kopplungscode oder Zugang von Hand).
 
-- Im Aktionsmenü jedes Liedes, im großen Player und in der Mehrfachauswahl: **„Lautstärke angleichen …“**. Das Symbol ist orange, weil die Datei geändert wird.
-- Gemessen wird die Lautheit über das ganze Lied nach EBU R128 (LUFS), so wie bei Spotify, YouTube und Apple Music. Angepasst wird gleichmäßig auf **−14 LUFS**, mit Schutz vor Übersteuern.
-- **MP3:** verlustfrei in der Datei, wie mp3gain. Nur der Lautstärkewert jedes Frames wird geändert, in Schritten von 1,5 dB. Nichts wird neu kodiert, Tags bleiben, und andere Player spielen das Lied danach ebenfalls angeglichen.
-- **WAV:** Die Samples in der Datei werden umgerechnet.
-- **FLAC, M4A, OGG, OPUS:** Diese Formate lassen sich auf dem Handy nicht ohne Qualitätsverlust ändern. Die App gleicht sie beim Abspielen an, die Datei bleibt unverändert.
-- Über denselben Menüpunkt lässt sich jederzeit die **Original-Lautstärke wiederherstellen**.
+Updates: Neue APK laden und drüberinstallieren. Das klappt nur, wenn alle APKs mit demselben Schlüssel signiert sind (Secret `KEYSTORE_B64`, siehe unten). Ändert sich der Schlüssel, meldet Android einen Konflikt und die App muss einmal neu installiert werden.
 
-### Lückenlos abspielen (früher „Stille überspringen“)
+### Web (PC, Mac, iPhone)
+- Die Web-Version läuft über **GitHub Pages**. Link im Browser öffnen, optional „Zum Home-Bildschirm hinzufügen".
+- Sie funktioniert auch auf Geräten, auf denen du keine APK installieren kannst (zum Beispiel iPhone).
+- Nach einem Update einmal neu laden (Strg+F5 am PC). Die Versionsnummer steht ganz unten in den Einstellungen.
 
-- Die App liest jedes Lied einmal durch und sucht den ersten und den letzten Ton, der lauter als eine einstellbare Schwelle ist.
-- Gespielt wird nur von „erster Ton minus Vorlauf“ bis „letzter Ton plus Nachlauf“. Der Hall bleibt dabei stehen. Pausen mitten im Lied bleiben unberührt.
-- Die Datei selbst wird nie verändert. Das Ergebnis wird pro Lied gespeichert und gilt nur für die aktuelle Schwelle.
-- Beim ersten Abspielen wird zuerst nur der Anfang untersucht, damit das Lied sofort startet. Die vollständige Analyse läuft im Hintergrund nach.
-- Streng eingestellt: Als still gilt erst, was leiser als −60 dB ist (Stufen „Nur echte Stille“ −70 dB, „Normal“ −60 dB, „Mehr kürzen“ −48 dB). Jede stumme Stelle am Anfang und Ende wird gekürzt, egal wie kurz; davor bleiben 0,3 Sekunden Vorlauf. Leise Intros (z. B. Filmmusik) gelten nicht als still und bleiben.
-- Einzelne Lieder nie kürzen: im Drei-Punkte-Menü „Anfang/Ende nicht kürzen“.
-- Stufe, Vorlauf und Hall stellst du in den Optionen über ⚙ neben „Lückenlos abspielen“ ein.
+### Synchronisation einrichten
+1. Zwei **private** GitHub-Repositories für die Daten anlegen: eines fürs Haushaltsbuch, eines fürs Krypto-Buch.
+2. In der App einen Zugangstoken eintragen, oder auf einem schon verbundenen Gerät einen **Kopplungscode** erzeugen und ihn auf dem neuen Gerät einfügen.
+3. Ab dann sind alle Geräte synchron. Oben rechts zeigt ein Punkt den Zustand („synchron", „lokal gespeichert").
 
-### Duplikate
+---
 
-- Verglichen werden ähnlicher Name, ähnliche Dateigröße und gleiche Länge, nur über Metadaten.
-- Die Seite hilft mit „Rest markieren“ und Löschen mit Bestätigung, außerdem mit Dateinamen übernehmen und Aufräumen.
+## Technik
 
-### Cover
+- Reine Web-Technik (HTML, CSS, JavaScript), kein Framework, jede App eine einzige Datei: `index.html` (Haushaltsbuch) und `krypto.html` (Krypto-Buch).
+- Android-App: dieselbe Web-App in einer **Capacitor**-Hülle, gebaut von **GitHub Actions** (`apk.yml`). Jeder Lauf erzeugt eine nummerierte APK als Release.
+- Web-Version: **GitHub Pages** (`web.yml`), läuft nach dem Android-Bau.
+- Synchronisation: `gh.js` (Haushaltsbuch) und `ghk.js` (Krypto-Buch) speichern in deine privaten Repositories und führen Änderungen von mehreren Geräten zusammen.
+- Offline-Fähigkeit über einen Service Worker (`sw.js`).
+- PDF-Erzeugung mit jsPDF (im Ordner `vendor`).
+- Netzzugriffe der Apps: GitHub (Sync), Binance und CoinGecko (Kurse), Icon-CDN (Coin-Logos, werden zwischengespeichert) und die Blockchain-Dienste, nur auf Knopfdruck.
 
-- Lieder, Interpreten, Playlists und Alben haben Cover. Fehlt eines, wird automatisch ein Bild aus den enthaltenen Liedern zusammengesetzt. Eigene Bilder gehen vor.
-- **Cover-Suche:** sucht live über iTunes, Deezer und MusicBrainz (Alben, Lieder und Interpreten-Fotos), seitenweise mit „Seite x von y“. Ein Tipp auf einen Vorschlag sucht nur nach Interpret, Album oder Titel. „Im Browser suchen“ öffnet die Bildersuche; ein gespeichertes Bild wählt man dann über „Aus meinen Bildern“.
-- **Zu Playlist hinzufügen:** Playlists, die das Lied schon enthalten, stehen oben und sind mit „schon drin“ markiert.
-- **Markieren:** Solange Lieder markiert sind, öffnet ein Tipp auf den Interpreten nicht dessen Seite. Bricht man einen Dialog ab (Playlist, Löschen, Interpret, Cover), bleibt die Auswahl erhalten.
-- Cover lassen sich einzeln und für mehrere Lieder gleichzeitig ändern.
-- Ein interner Cover-Dienst reicht die Bilder auch an Android Auto weiter.
-
-### Speicher
-
-- Alles, was die App selbst speichert (Playlists, Favoriten, Sperren, Zuordnungen, Einstellungen, Schnitt-Ergebnisse), liegt in einer JSON-Datei in den App-Daten. Deine Musikdateien bleiben unberührt, solange du nichts ausdrücklich änderst.
-- Playlist-Einträge sind Pfade, keine Kopien. Beim Hinzufügen bereits vorhandener Lieder kommt eine Warnung mit „Doppelte überspringen“.
-
-## APK über GitHub bauen
-
-1. Neues GitHub-Repository anlegen und den Inhalt dieses Ordners hochladen, auch den versteckten Ordner `.github` und die Datei `debug.keystore`.
-2. Unter **Actions** startet der Bau automatisch (ca. 3–5 Minuten).
-3. Fertige APK: **Releases → „Musikplayer (neueste Version)“ → Musikplayer.apk**, oder unter Actions → Lauf → Artifacts.
-4. APK auf dem Handy öffnen, „Installation aus unbekannten Quellen“ erlauben, installieren.
-5. Beim ersten Start „Zugriff auf alle Dateien“ erlauben.
-
-Updates: Code ändern, hochladen, neue APK laden und drüberinstallieren (gleiche Signatur).
-
-## Android Auto
-
-Die App meldet sich als Medien-App. Weil sie nicht aus dem Play Store kommt, muss in der Android-Auto-App auf dem Handy die Entwicklereinstellung **„Unbekannte Quellen“** aktiviert sein: Android Auto → Einstellungen → Version mehrfach antippen → Entwicklereinstellungen → Unbekannte Quellen.
+### Schlüssel für Updates
+Damit die APK sich über die alte installieren lässt, nutzt der Android-Bau immer denselben Signaturschlüssel. Er liegt als Secret `KEYSTORE_B64` in den Repository-Einstellungen (Settings → Secrets and variables → Actions). Die Fingerabdruck-Prüfsumme steht in den Release-Hinweisen. Sichere den Schlüssel, geht er verloren, muss die App neu installiert werden.
 
 ## Für Entwickler und KI-Helfer
 
-Die verbindlichen Arbeitsregeln stehen in [`AI_RULES.md`](AI_RULES.md). Erledigte und anstehende Updates stehen in [`ROADMAP.md`](ROADMAP.md). Kurzfassung: Änderungen gelten app-weit für vergleichbare Stellen, Funktionen und Navigation sollen einheitlich sein, und Build-Status wird ehrlich gemeldet.
+Die verbindlichen Arbeitsregeln stehen in [`AI_RULES.md`](AI_RULES.md). Kurzfassung: Änderungen gelten app-weit für vergleichbare Stellen, beide Apps sehen und bedienen sich gleich, Daten und Einstellungen werden nie unbeabsichtigt überschrieben, und der Prüfstatus wird ehrlich gemeldet.

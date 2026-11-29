@@ -1,0 +1,1579 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><script src="theme.js"></script><script>try{var _q=/[?&]a=h/.test(location.search);if(!_q&&localStorage.getItem('last-app')==='krypto'&&!/[?&]a=/.test(location.search)){location.replace('krypto.html')}else localStorage.setItem('last-app','haushalt')}catch(e){}</script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0E6B5B"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html,body{margin:0}body{font:14px/1.45 system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}#fab{position:fixed;right:16px;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:24;border-radius:999px;padding:13px 24px;font-size:16px;box-shadow:0 4px 14px rgba(0,0,0,.28)}#fab[hidden]{display:none}@media(min-width:860px){#fab{bottom:24px}.btn.pri.dis{opacity:.45;filter:grayscale(1)}}
+.ktype{display:flex;width:100%;margin-bottom:8px}.ktype button{flex:1}
+.bell{position:relative;display:inline-flex;align-items:center;padding:5px 9px}.bdg{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;border-radius:9px;background:#d93025;color:#fff;font:700 11px/18px system-ui,sans-serif;text-align:center;padding:0 4px}.bdg[hidden]{display:none}.nti{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;padding:12px 14px;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit;font:inherit;cursor:pointer}.nti.new{background:rgba(217,48,37,.07)}.nti .nd{flex:none;width:9px;height:9px;border-radius:50%;margin-top:6px;background:transparent}.nti.new .nd{background:#d93025}.nti small{display:block;color:var(--muted)}
+.dsum{display:block;margin-top:3px;font-weight:400}.dsum:empty{display:none}details[open] .dsum{display:none}.mini{display:inline-block;font-size:11px;font-weight:500;padding:1px 8px;border-radius:999px;background:rgba(14,107,91,.12);color:var(--accent,#0e6b5b);margin:0 4px 2px 0}
+.qv{display:flex;flex-wrap:wrap;gap:6px}.qd{border-top:1px solid var(--line);padding:10px 14px;display:flex;gap:10px;align-items:center}.qd .qm{flex:1;min-width:0}.qd .qm small{display:block;color:var(--muted)}.qd .qa{font-weight:700;white-space:nowrap}.qmiss{color:#b26a00;font-size:12px}
+</style>
+</head><body>
+<title>Haushaltsbuch</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: schmale Spalte (max 760px), Kopfzeile mit Vermögen, Tab-Leiste unten am Handy / oben am PC, Formulare als Bottom-Sheet */
+:root{
+  --bg:#F2F4F3; --surface:#FFFFFF; --ink:#15201C; --muted:#5E6B66; --line:#DCE2DF;
+  --accent:#0E6B5B; --accent-ink:#FFFFFF; --soft:#E4EEEB; --pos:#16794A; --neg:#B23A2E; --warn:#9A6A12;
+  --c1:#0E6B5B; --c2:#2F5FA8; --c3:#B7791F; --c4:#8A4F9E; --scrim:rgba(10,20,16,.45);
+  --f-head:'Space Grotesk',system-ui,sans-serif; --f-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0F1412; --surface:#171E1B; --ink:#E5ECE8; --muted:#97A39E; --line:#2A3430;
+  --accent:#4DBFA3; --accent-ink:#0B1411; --soft:#1F2C28; --pos:#5CCB93; --neg:#F0877B; --warn:#E0B05A;
+  --c1:#4DBFA3; --c2:#7FA6E8; --c3:#E0B05A; --c4:#C79AD8; --scrim:rgba(0,0,0,.6); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0F1412; --surface:#171E1B; --ink:#E5ECE8; --muted:#97A39E; --line:#2A3430;
+  --accent:#4DBFA3; --accent-ink:#0B1411; --soft:#1F2C28; --pos:#5CCB93; --neg:#F0877B; --warn:#E0B05A;
+  --c1:#4DBFA3; --c2:#7FA6E8; --c3:#E0B05A; --c4:#C79AD8; --scrim:rgba(0,0,0,.6); color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--f-body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 84px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--bg)}
+#app{max-width:760px;margin:0 auto}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:14px 0 10px;border-bottom:1px solid var(--line)}
+header.top h1{font:700 20px/1.1 var(--f-head);margin:0;letter-spacing:-.01em}
+header.top .sum{font:500 12px var(--f-body);color:var(--muted);margin-top:3px}
+header.top .sum b{font-family:var(--f-head);font-size:15px;color:var(--ink);font-variant-numeric:tabular-nums}
+.sync{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.sync i{width:7px;height:7px;border-radius:50%;background:var(--pos);display:inline-block}
+.sync.wait i{background:var(--warn)}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:25;background:var(--surface);border-top:1px solid var(--line);display:flex;overflow-x:auto;padding:0 max(8px,env(safe-area-inset-left,0px)) env(safe-area-inset-bottom,0px) max(8px,env(safe-area-inset-right,0px));scrollbar-width:none}
+nav.tabs button{flex:1 0 auto;min-width:76px;border:0;background:none;padding:13px 10px;font-weight:500;color:var(--muted);border-top:2px solid transparent;white-space:nowrap}
+nav.tabs button.on{color:var(--accent);border-top-color:var(--accent)}
+@media (min-width:860px){
+  nav.tabs{position:static;border:0;border-bottom:1px solid var(--line);background:none;padding:0;margin:0 auto;max-width:760px}
+  nav.tabs button{border-top:0;border-bottom:2px solid transparent;margin-bottom:-1px}
+  nav.tabs button.on{border-bottom-color:var(--accent)}
+  body{padding-block:0 40px}
+}
+main{padding:16px 0 8px;display:flex;flex-direction:column;gap:16px}
+h2{font:700 16px/1.2 var(--f-head);margin:0}
+h3{font:600 12px/1.2 var(--f-body);text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.card.flat{padding:0;gap:0;overflow:hidden}
+.muted{color:var(--muted)} .small{font-size:12px}
+.pos{color:var(--pos)} .neg{color:var(--neg)}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.big{font:700 24px/1.1 var(--f-head);font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field label{font-size:12px;color:var(--muted);font-weight:500}
+input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 11px;width:100%;min-width:0;min-height:42px}
+input[type=checkbox]{width:auto;min-height:0}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.amt-in{font:700 22px var(--f-head);font-variant-numeric:tabular-nums}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:420px){.row2.keep{grid-template-columns:1fr 1fr}}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:10px 14px;font-weight:600;min-height:42px}
+.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.dng{color:var(--neg)}
+.btn.sm{padding:6px 10px;min-height:32px;font-size:12px}
+.btn.ghost{background:none}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 11px;font-size:13px;min-height:32px}
+.chip.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.chip.tpl{background:var(--surface);text-align:left;line-height:1.2}
+.chip.tpl small{display:block;color:var(--muted);font-size:11px}
+.grp{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:2px 0 -2px}
+.list{display:flex;flex-direction:column}
+.row{display:grid;grid-template-columns:48px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 14px;min-width:0}
+.list>.row:first-child{border-top:0}
+.row .d{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.row .mid{min-width:0;display:flex;flex-direction:column}
+.row .mid b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .mid small{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .amt{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kv{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left}
+.list>.kv:first-child{border-top:0}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:var(--soft);color:var(--ink);margin-right:4px}
+.tag.st{background:var(--accent);color:var(--accent-ink)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface);flex-wrap:wrap}
+.seg button{border:0;background:none;padding:7px 12px;font-weight:500;color:var(--muted)}
+.seg button.on{background:var(--accent);color:var(--accent-ink)}
+.bar{height:6px;background:var(--soft);border-radius:3px;overflow:hidden;margin-top:5px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:7px 10px;text-align:right;border-top:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600;border-top:0}
+tr.click{cursor:pointer} tr.click:hover td{background:var(--soft)}
+tfoot td{font-weight:700}
+.bar-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.banner{background:var(--soft);border:1px solid var(--accent);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.empty{padding:22px 14px;text-align:center;color:var(--muted)}
+#modal{position:fixed;inset:0;z-index:40;background:var(--scrim);display:none;align-items:flex-end;justify-content:center}
+#modal.open{display:flex}
+#modal .sheet{background:var(--surface);width:100%;max-width:560px;max-height:92%;overflow:auto;border-radius:14px 14px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px}
+@media (min-width:700px){#modal{align-items:center}#modal .sheet{border-radius:14px}}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;z-index:50;font-weight:500;max-width:90%;display:none}
+#toast.on{display:block}
+#toast .tbtn{background:none;border:0;color:inherit;text-decoration:underline;font-weight:700;margin-left:14px;padding:4px 2px;cursor:pointer}
+.dtrow{display:flex;gap:4px;align-items:stretch}.dtrow input{flex:1;min-width:0;text-align:center;padding-left:2px;padding-right:2px;font-size:14px}.dtrow .btn{min-width:28px;padding:0 4px;min-height:0;font-size:16px}
+.dt3{display:grid;grid-template-columns:1.45fr 1fr 1fr;gap:6px}.dcol{display:flex;gap:2px;align-items:stretch;min-width:0}.dcol input{flex:1;min-width:0;width:100%;text-align:center;padding:0 2px;font-size:15px}.dcol .btn{min-width:26px;padding:0 3px;min-height:38px;font-size:17px;line-height:1}
+.lnk{background:none;border:0;color:var(--accent);font-size:12px;font-weight:600;padding:0 0 0 6px;text-decoration:underline}
+.ibtn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;border:1.5px solid var(--accent);background:transparent;color:var(--accent);font:italic 700 15px Georgia,serif;padding:0;margin-left:auto;cursor:pointer;flex:none}
+h3 .ibtn,h2 .ibtn{margin-left:8px;vertical-align:middle}h3:has(.ibtn),h2:has(.ibtn){display:flex;align-items:center;gap:6px}h3 .ibtn,h2 .ibtn{margin-left:auto}
+.tabinfo{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-bottom:8px}
+.infotxt p,.infotxt h3{margin:0 0 10px}.infotxt h3{margin-top:14px;font-size:15px}
+.ex{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0 0 12px}.exr{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px}.exv{flex:none;min-width:96px;max-width:110px;border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-weight:600;background:var(--surface)}.exa{color:var(--muted)}
+.acw{position:relative}
+.ac{position:absolute;left:0;right:0;top:100%;z-index:30;background:var(--surface);border:1px solid var(--line);border-radius:8px;margin-top:2px;box-shadow:0 6px 18px rgba(0,0,0,.18);max-height:260px;overflow:auto}
+.aci{padding:9px 12px;font-size:14px;cursor:pointer}.aci.on{background:var(--accent);color:var(--accent-ink)}
+.rwrap{display:flex;align-items:center;border-top:1px solid var(--line)}.rwrap .row{border-top:0;flex:1;min-width:0}.rwrap .btn{margin-right:10px;flex:none}
+.hint{font-size:12px;color:var(--muted);min-height:16px}
+svg text{fill:var(--muted);font:10px var(--f-body)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+details{border:1px solid var(--line);border-radius:8px;padding:9px 11px;background:var(--bg)}
+details[open]{display:flex;flex-direction:column;gap:10px}
+summary{cursor:pointer;font-weight:500}
+@media (prefers-reduced-motion:no-preference){.chip,.btn{transition:background .12s}}
+.chips .ibtn{margin-left:2px}.chips.mb .chip{padding:6px 8px;font-size:12.5px;white-space:nowrap}
+header.top .btn{white-space:nowrap}.gear{display:inline-flex;align-items:center;padding:5px 9px}header.top>div:first-child{min-width:0}
+.row .mid .sb{display:flex;flex-wrap:wrap;align-items:center;gap:2px 0;min-width:0}.row .mid .sb small{flex:0 1 auto;margin-right:6px}.row .mid .sb .tag{margin:0 4px 0 0}
+.vers{padding:14px;text-align:center;font-size:12px;color:var(--muted)}
+</style>
+
+<div id="app">
+  <header class="top">
+    <div><h1>Haushaltsbuch</h1><div class="sum" id="hsum">Lade Daten …</div></div>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+      <div class="sync wait" id="sync"><i></i><span>verbinde …</span></div>
+      <div style="display:flex;gap:6px;align-items:center"><button class="btn sm ghost bell" id="bell" data-act="bell" aria-label="Benachrichtigungen" title="Benachrichtigungen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span class="bdg" id="bdg" hidden></span></button><a class="btn sm ghost" href="krypto.html?a=k" style="text-decoration:none">Krypto ›</a><button class="btn sm ghost gear" data-act="go" data-v="einstellungen" aria-label="Einstellungen" title="Einstellungen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
+    </div>
+  </header>
+  <nav class="tabs" id="tabs"></nav>
+  <main id="main"></main>
+</div>
+<datalist id="dl-names"></datalist>
+<datalist id="dl-groups"></datalist>
+<div id="modal"><div class="sheet" id="sheet"></div></div>
+<div id="toast"></div>
+
+<script>/* Gemeinsame Übersetzungsschicht (Deutsch → Englisch) für Haushaltsbuch und Krypto-Buch.
+   Die Apps sind auf Deutsch geschrieben; im englischen Modus werden Texte beim Anzeigen ersetzt. */
+(function(){
+'use strict';
+var KEY='app-lang',L='de';
+try{L=localStorage.getItem(KEY)==='en'?'en':'de'}catch(e){}
+var D=new Map(),P=[],ORT=new WeakMap(),ORA=new WeakMap(),busy=false;
+function rx(k){return new RegExp('^'+k.replace(/[.*+?^$()|[\]\\]/g,'\\$&').replace(/\{\}/g,'([\\s\\S]*?)')+'$')}
+function add(o){for(var k in o){if(k.indexOf('{}')>=0){var n=0;P.push([rx(k),o[k].replace(/\{\}/g,function(){return'{'+(++n)+'}'})])}else D.set(k,o[k])}}
+function one(c){
+  var r=D.get(c);if(r!==undefined)return r;
+  for(var i=0;i<P.length;i++){var m=P[i][0].exec(c);if(m)return P[i][1].replace(/\{(\d)\}/g,function(_,n){var x=m[+n];return x===undefined?'':part(x)})}
+  return null}
+function part(x){var r=core(x);return r===null?x:r}
+function core(c){
+  var r=one(c);if(r!==null)return r;
+  var seps=[' · ',' – ',' | ',', ',': ','\n'];
+  for(var i=0;i<seps.length;i++){var s=seps[i];if(c.indexOf(s)>0){var ps=c.split(s),ch=false,o=ps.map(function(p){var t=lead(p);if(t!==p)ch=true;return t});if(ch)return o.join(s)}}
+  return null}
+function lead(s){var m=/^(\s*)([\s\S]*?)(\s*)$/.exec(s);if(!m[2])return s;var r=core(m[2]);return r===null?s:m[1]+r+m[3]}
+function tr(s){if(L!=='en'||typeof s!=='string'||!s)return s;return lead(s)}
+var ATT=['placeholder','title','aria-label','alt'];
+var SKIP={SCRIPT:1,STYLE:1,TEXTAREA:1,CODE:0};
+function text(n){var v=n.data,o=ORT.get(n);
+  if(L==='en'){if(o&&v===o.en)return;var t=tr(v);if(t!==v){ORT.set(n,{de:v,en:t});n.data=t}else if(o)ORT.delete(n)}
+  else if(o){if(v===o.en)n.data=o.de;ORT.delete(n)}}
+function attrs(e){var o=ORA.get(e)||{},ch=false;
+  ATT.forEach(function(a){if(!e.hasAttribute||!e.hasAttribute(a))return;var v=e.getAttribute(a),r=o[a];
+    if(L==='en'){if(r&&v===r.en)return;var t=tr(v);if(t!==v){o[a]={de:v,en:t};e.setAttribute(a,t);ch=true}}
+    else if(r){if(v===r.en)e.setAttribute(a,r.de);delete o[a]}});
+  if(ch)ORA.set(e,o)}
+function walk(root){
+  if(!root)return;
+  if(root.nodeType===3){text(root);return}
+  if(root.nodeType!==1||SKIP[root.tagName])return;
+  attrs(root);
+  for(var c=root.firstChild;c;c=c.nextSibling)walk(c)}
+var mo=null;
+function run(fn){busy=true;try{fn()}finally{busy=false}}
+function start(){
+  if(typeof MutationObserver==='undefined'||!document.body)return;
+  mo=new MutationObserver(function(ms){
+    if(busy)return;
+    run(function(){ms.forEach(function(m){
+      if(m.type==='characterData')text(m.target);
+      else if(m.type==='attributes')attrs(m.target);
+      else m.addedNodes.forEach(walk)})})
+  });
+  mo.observe(document.body,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:ATT});
+  apply()}
+function apply(){run(function(){document.documentElement.lang=L;walk(document.body);var t=document.documentElement.getAttribute('data-t0');if(!t){t=document.title;document.documentElement.setAttribute('data-t0',t)}document.title=tr(t)})}
+function set(l){L=l==='en'?'en':'de';try{localStorage.setItem(KEY,L)}catch(e){}apply();try{window.dispatchEvent(new Event('langchange'))}catch(e){}}
+['alert','confirm','prompt'].forEach(function(f){var o=window[f];if(!o)return;window[f]=function(m){var a=[].slice.call(arguments);a[0]=tr(m);return o.apply(window,a)}});
+window.I18N={add:add,tr:tr,set:set,lang:function(){return L},apply:apply};
+window.tr=tr;
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+})();
+
+I18N.add({
+"Das Daten-Repository ist öffentlich. Bitte auf „Private“ stellen, sonst kann jeder deine Finanzdaten lesen.":"The data repository is public. Please set it to “Private”, otherwise anyone can read your financial data.","Das ist kein gültiger Kopplungscode.":"This is not a valid pairing code.","Der Kopplungscode ist unvollständig.":"The pairing code is incomplete.","Der Token ist ungültig oder abgelaufen.":"The token is invalid or has expired.","Repository nicht gefunden. Name oder Token-Zugriff prüfen.":"Repository not found. Check the name or the token's access.","GitHub antwortet mit Fehler {}.":"GitHub responded with error {}.","Der Token darf in diesem Repository nicht schreiben („Contents: Read and write“ fehlt).":"The token is not allowed to write to this repository (“Contents: Read and write” is missing).","Token ungültig oder ohne Rechte":"Token invalid or without permissions","Lokaler Speicher ist voll":"Local storage is full","synchronisiere …":"syncing …","synchron":"in sync","{} Änderungen warten auf Internet":"{} changes waiting for internet","Änderungen warten auf Internet":"Changes waiting for internet","Änderungen noch nicht hochgeladen":"Changes not uploaded yet","GitHub-Fehler":"GitHub error","Speichern nicht möglich:":"Cannot save:","Speichern, öffnen oder drucken":"Save, open or print","offline":"offline"
+});
+
+I18N.add({
+/* Tabs, Kopf */
+"Haushaltsbuch":"Budget Book","Eintragen":"Enter","Buchungen":"Entries","Auswertung":"Reports","Konten":"Accounts","Regelmäßig":"Recurring","Steuer":"Tax","Auto":"Car","Einstellungen":"Settings","Krypto ›":"Crypto ›","Lade Daten …":"Loading data …","verbinde …":"connecting …","synchron":"in sync","nicht verbunden":"not connected","Daten evtl. nicht aktuell":"Data may be out of date","Synchronisiere …":"Syncing …","Fehler:":"Error:","Keine Verbindung zu GitHub. Internet prüfen.":"No connection to GitHub. Check your internet.",
+"Die Datenbank ist hier nicht verfügbar. Öffne die Seite über deinen claude.ai-Link, angemeldet mit deinem Konto.":"The database is not available here. Open the page via your claude.ai link, signed in with your account.",
+"Hilfe zu diesem Tab":"Help for this tab","Erklärung":"Explanation","Verstanden":"Got it","Schließen":"Close","Abbrechen":"Cancel","Speichern":"Save","Löschen":"Delete","Bearbeiten":"Edit","Archivieren":"Archive","Aktivieren":"Activate","Wieder aktivieren":"Reactivate","Zurück":"Back","Weiter":"Next","Rückgängig":"Undo","↩ Rückgängig":"↩ Undo","Hinzufügen":"Add","Neu":"New","Neu hinzufügen":"Add new","Zuordnen":"Assign","Überspringen":"Skip","Kopieren":"Copy","Kopiert":"Copied","Gespeichert":"Saved","Gelöscht":"Deleted","Wirklich?":"Really?","Wirklich löschen?":"Really delete?","Suche":"Search","Alle":"All","Alles":"Everything","Keine.":"None.","Info":"Info","Name":"Name","Datum":"Date","Betrag":"Amount","Betrag in €":"Amount in €","Beleg":"Receipt","Quote":"Rate","Summe":"Sum","Gesamt":"Total","Anzahl":"Count","Entwicklung":"Trend","Zuletzt":"Recent","Intern":"Internal","Einnahme":"Income","Ausgabe":"Expense","Einnahmen":"Income","Ausgaben":"Expenses","Rückerstattung":"Refund","Übrig":"Left over","Übertrag":"Transfer",
+/* Monate / Wochentage */
+"Januar":"January","Februar":"February","März":"March","April":"April","Mai":"May","Juni":"June","Juli":"July","August":"August","September":"September","Oktober":"October","November":"November","Dezember":"December","Jan":"Jan","Feb":"Feb","Mär":"Mar","Apr":"Apr","Jun":"Jun","Jul":"Jul","Aug":"Aug","Sep":"Sep","Okt":"Oct","Nov":"Nov","Dez":"Dec","So":"Sun","Mo":"Mon","Di":"Tue","Mi":"Wed","Do":"Thu","Fr":"Fri","Sa":"Sat",
+/* Eintragen */
+"Von (Konto / Quelle)":"From (account / source)","Nach (Konto / Empfänger)":"To (account / recipient)","Kategorie":"Category","Zusatz":"Extra","Zusatz (optional, mehrere möglich)":"Extra (optional, several possible)","Empfänger oder Info":"Recipient or info","Beleg / Hinweis":"Receipt / note","Buchen":"Book","Alle buchen":"Book all","Eintrag":"Entry","Neuer Eintrag":"New entry","Häufig in den letzten Monaten":"Frequent in recent months","Zuletzt gebucht: {}":"Last booked: {}","Gebucht:":"Booked:","Gebucht: {}":"Booked: {}","Buchung":"Entry","Buchung bearbeiten":"Edit entry","Buchung gelöscht":"Entry deleted","Für die Steuer":"For tax","Für die Steuererklärung":"For the tax return","– nicht für die Steuer –":"– not for tax –","Steuer-Kategorie":"Tax category","Auto / Scheckheft":"Car / service book","– keine –":"– none –","– keins –":"– none –","Kilometer":"Kilometers","Kilometerstand":"Odometer","Kilometerstand (optional)":"Odometer (optional)","km-Stand":"Odometer","Von":"From","Nach":"To","Bis":"Until","Von Datum":"From date","Bis Datum":"To date","Bis (einschließlich)":"Until (inclusive)","Datum. Mit − / + den Tag ändern, das Jahr bleibt stehen":"Date. Use − / + to change the day, the year stays","Von: aus welchem Konto das Geld geht":"From: which account the money leaves","Nach: wer das Geld bekommt":"To: who receives the money","Kategorie: wofür? (genau eine)":"Category: what for? (exactly one)","Zusatz: optionale Schlagworte (mehrere möglich)":"Extra: optional tags (several possible)","Betrag in Euro":"Amount in euros","Wofür das Geld ging":"What the money went on",
+"Bitte Betrag angeben":"Please enter an amount","Bitte einen Betrag angeben":"Please enter an amount","Bitte alle drei Felder ausfüllen.":"Please fill in all three fields.","Bitte „Von“ und „Nach“ ausfüllen":"Please fill in “From” and “To”","Bitte ein Konto wählen":"Please choose an account","Bitte ein Fahrzeug wählen":"Please choose a vehicle","Bitte Kilometer angeben":"Please enter kilometers","Bitte Literpreis und Betrag angeben":"Please enter price per liter and amount","Bitte Gesamtbetrag und Literpreis angeben":"Please enter total amount and price per liter","Bitte den Kontostand eintragen":"Please enter the account balance","Datum unvollständig":"Date incomplete","Datum unvollständig oder ungültig":"Date incomplete or invalid","Datum liegt weit in der Zukunft":"Date is far in the future","„Bis“-Datum nicht erkannt":"“Until” date not recognised","Tipp: Lege im Tab Auto zuerst ein Fahrzeug an":"Tip: first create a vehicle in the Car tab",
+"Zurückgenommen – Eingaben stehen wieder im Formular":"Undone – your input is back in the form","Entfernen und Formular wieder ausfüllen":"Remove and refill the form","Markiert, bitte von Hand kopieren":"Selected, please copy manually",
+"⛽ Tanken":"⛽ Fuel","🔁 Serie nachtragen":"🔁 Add series","🔍 Prüfen":"🔍 Check","Tanken eintragen":"Enter fueling","Tanken und Serie":"Fueling and series","Tankvorgang":"Fueling","Tankvorgang bearbeiten":"Edit fueling","Tankvorgang eintragen":"Enter fueling","Tankstelle":"Tankstelle","Tankbuch":"Fuel log","Scheckheft":"Service book","Fahrtenbuch":"Trip log","Fahrten":"Trips","Fahrzeug":"Vehicle","Neues Fahrzeug":"New vehicle","Fahrzeug anlegen":"Add vehicle","Art":"Type","Motorrad":"Motorcycle","Name (z. B. VW Golf 2018)":"Name (e.g. VW Golf 2018)","Tankvolumen in Litern":"Tank volume in liters","Liter":"Liters","Preis pro Liter in €":"Price per liter in €","Gesamtbetrag in €":"Total amount in €","Kilometerstand ":"Odometer","Bezahlt von":"Paid by","Wird abgebucht von":"Debited from","Lege zuerst ein":"First add a","Lege zuerst im Tab „Auto“ ein Fahrzeug an, dann kannst du hier tanken.":"First add a vehicle in the “Car” tab, then you can fuel here.","Legt den Tankvorgang im Tankbuch an und die Buchung „Tankstelle“ – beides auf einmal.":"Creates the fuel record in the fuel log and the “Tankstelle” entry – both at once.","Für vergessene regelmäßige Zahlungen: Es werden alle Termine von „Datum“ bis „Bis“ gebucht.":"For forgotten recurring payments: all dates from “Date” to “Until” are booked.","Serie nachtragen":"Add series","Wiederholung":"Repeat","wöchentlich":"weekly","alle 2 Wochen":"every 2 weeks","monatlich":"monthly","vierteljährlich":"quarterly","halbjährlich":"half-yearly","jährlich":"yearly","Monatlich":"Monthly","Jährlich":"Yearly","Keine Termine im Zeitraum":"No dates in this period",
+"{} Zahlung ist fällig":"{} payment is due","1 Zahlung ist fällig":"1 payment is due","{} Zahlungen sind fällig":"{} payments are due","fällige Buchung":"due entry","fällige Buchungen":"due entries","automatisch gebucht":"booked automatically","Zahlungen sind fällig":"payments are due","Fällige Buchungen werden beim Öffnen der App automatisch eingetragen. Zahlungen mit „manuell“ erscheinen als Hinweis auf dem Eintragen-Tab.":"Due payments are entered automatically when the app is opened. Payments set to “manual” appear as a notice on the Enter tab.",
+/* Buchungen */
+"Keine Buchungen für diese Filter.":"No entries for these filters.","Keine Buchungen.":"No entries.","Noch keine Buchungen.":"No entries yet.","Filter zurücksetzen":"Reset filters","Weitere anzeigen ({})":"Show more ({})","{} Einträge · {}":"{} entries · {}","Einträge":"Entries","nach Datum":"by date","Nach Kategorie":"By category","Nichts im Zeitraum.":"Nothing in this period.","Keine Daten":"No data","Keine gefunden.":"None found.","Gesamter Zeitraum":"Whole period","Alle Jahre":"All years","Jahr":"Year","Monat":"Month","Monate {}":"Months {}","Zeitraum":"Period","Alle Buchungen als CSV":"All entries as CSV","Buchungen als CSV":"Entries as CSV","Komplette Sicherung (JSON)":"Full backup (JSON)","Sicherung":"Backup","Lädt alle Daten als Datei herunter. Zum Aufbewahren oder für Excel.":"Downloads all data as a file. For safekeeping or for Excel.","PDF speichern":"Save PDF","Markierte Buchungen ({})":"Marked entries ({})","Markieren":"Mark","Noch nichts markiert.":"Nothing marked yet.","Ohne Kategorie":"No category",
+/* Auswertung */
+"Auf einen Blick":"At a glance","Ausgaben pro Kategorie und Jahr":"Expenses per category and year","Einnahmen, Ausgaben und Übrig pro Jahr":"Income, expenses and left over per year","Vermögen im Zeitverlauf":"Wealth over time","Vermögensverlauf":"Wealth trend","Vermögen Ende":"Wealth at end","Vermögen aktive Konten":"Wealth of active accounts","Einnahmen EUR":"Income EUR","Ausgaben EUR":"Expenses EUR","Übrig EUR":"Left over EUR","Summe EUR":"Sum EUR","Betrag EUR":"Amount EUR","Kosten EUR":"Costs EUR","EUR · Ausgaben":"EUR · expenses","EUR · Übrig":"EUR · left over","Ø pro Jahr":"Avg per year","Ø pro Monat":"Avg per month","Ø/Monat":"Avg/month","Ø Literpreis":"Avg price per liter","Pro Kilometer":"Per kilometer","pro Monat":"per month","{} Buchung(en) im Zeitraum ohne Kategorie, sie zählen nicht mit.":"{} entry/entries in this period without a category, they are not counted.","Monatsende, alle Konten inklusive archivierter. Start am {}.":"Month end, all accounts including archived. Starting {}.","Differenz:":"Difference:","Entwicklung ":"Trend",
+/* Konten */
+"Konto":"Account","Neues Konto":"New account","Konto bearbeiten":"Edit account","Gruppe":"Group","Gruppen":"Groups","Aktueller Stand in €":"Current balance in €","Startsaldo":"Opening balance","Startsaldo am {}":"Opening balance on {}","Stand heute. Antippen eines Kontos: Kontostand abgleichen, bearbeiten oder archivieren.":"Balance today. Tap an account: reconcile balance, edit or archive.","Archiv":"Archive","Archiv anzeigen":"Show archive","Archiv ausblenden":"Hide archive","Archiv anzeigen ({})":"Show archive ({})","{} Konten, Buchungen bleiben erhalten":"{} accounts, entries are kept","Nichts archiviert.":"Nothing archived.","archiviert":"archived","archivieren":"archive","umbenennen":"rename","löschen":"delete","Kontostand abgleichen":"Reconcile balance","Rechnerischer Kontostand":"Calculated balance","Tatsächlicher Stand in €":"Actual balance in €","Tatsächlichen Stand eintragen. Die Differenz wird als Ausgleichsbuchung gespeichert, du musst sie nicht erklären.":"Enter the actual balance. The difference is saved as an adjustment entry, you do not have to explain it.","Der Stand wird als Ausgleichsbuchung von heute angelegt.":"The balance is created as an adjustment entry dated today.","Stimmt bereits überein":"Already matches","Ausgleich buchen":"Book adjustment","Ausgleich gebucht:":"Adjustment booked:","Ausgleich: Kontostand":"Adjustment: account balance","Neuer Name":"New name","Beim Umbenennen werden alle bisherigen Buchungen und Regeln mit angepasst – nichts geht verloren.":"Renaming also updates all existing entries and rules – nothing gets lost.","Dieses Konto gibt es schon":"This account already exists","Gibt es schon":"Already exists","Löschen geht nur, wenn das Konto keine Buchungen hat.":"Deleting only works if the account has no entries.","Archivierte Konten zählen nicht mehr zum Gesamtvermögen. Der Saldo bleibt gespeichert.":"Archived accounts no longer count towards total wealth. The balance stays saved.","Archivierte Konten mit Restsaldo zählen nicht zum Gesamtvermögen (Summe {}).":"Archived accounts with a remaining balance do not count towards total wealth (sum {}).","Gesamt (aktive Konten)":"Total (active accounts)","Buchungen/Regeln verwendet. Bitte archivieren statt löschen.":"entries/rules. Please archive instead of deleting.","Buchungen/Regeln. Bitte archivieren statt löschen.":"entries/rules. Please archive instead of deleting.","Entfernen":"Remove","Konten, Buchungen bleiben erhalten":"accounts, entries are kept",
+/* Regelmäßig */
+"Regelmäßige Zahlungen":"Recurring payments","Regelmäßige Einnahmen":"Recurring income","Fixkosten und Abos":"Fixed costs and subscriptions","Feste Einnahmen pro Monat":"Fixed income per month","Fixkosten pro Monat":"Fixed costs per month","Neue Fixkosten":"New fixed cost","Neue regelmäßige Einnahme":"New recurring income","Keine Fixkosten.":"No fixed costs.","Keine regelmäßigen Einnahmen.":"No recurring income.","Pausiert":"Paused","pausiert":"paused","nächste {}":"next {}","nächste spätestens {}":"next at the latest {}","Intervall":"Interval","Rhythmus":"Interval","Regelmäßig ":"Recurring","Pausieren":"Pause","aktiv (ausschalten = pausieren)":"active (switch off = pause)","automatisch":"automatic","manuell":"manual","manuell bestätigen":"confirm manually","· manuell":"· manual","Buchung ":"Entry","Bei {}":"At {}","Info (optional)":"Info (optional)","Startdatum":"Start date",
+/* Steuer */
+"Steuer-Kategorien":"Tax categories","Steuerjahr":"Tax year","Steuerübersicht":"Tax overview","Absetzbare Kosten":"Deductible costs","Absetzbare Kosten · Fahrten":"Deductible costs · Trips","Fahrtkosten":"Travel costs","Fahrtenpauschale":"Mileage allowance","€ pro Kilometer":"€ per kilometer","€/km":"€/km","Neue Fahrt":"New trip","Fahrt bearbeiten":"Edit trip","Keine Fahrten.":"No trips.","Anlass":"Occasion","Ziel / Ort":"Destination / place","Strecke":"Distance","Kilometer (Hin und zurück)":"Kilometers (round trip)","gefahren":"driven","gefahren km":"km driven","Weitere Kosten, manuell ({})":"Other costs, manual ({})","Neue Kosten":"New cost","Kosten bearbeiten":"Edit cost","Kosten":"Costs","Kosten:":"Costs:","Was":"What","Beleg / Hinweis ":"Receipt / note","Fahrtenbuch ({})":"Trip log ({})","Fahrtenbuch als PDF":"Trip log as PDF","Steuer-Übersicht als PDF":"Tax overview as PDF","Mit dem PDF-Knopf erstellst du eine Übersicht für das Finanzamt.":"The PDF button creates an overview for the tax office.","Beim Buchen unter „Für die Steuererklärung“ eine Kategorie wählen, dann landet die Buchung hier.":"Choose a category under “For the tax return” when booking, and the entry will land here.","Gebucht mit Zusatz wie Bildung, Spenden, Arznei oder Versicherungen, aber noch nicht für die Steuer markiert.":"Booked with an extra such as education, donations, medicine or insurance, but not yet marked for tax.","Mögliche Kandidaten ({})":"Possible candidates ({})","Steuer-Tab":"Tax tab","Steuer-":"Tax-","Steuern":"Taxes","Kfz-Steuer":"Vehicle tax","Absetzbar":"Deductible","nur Steuer-relevante":"tax-relevant only","Steuer-Kategorien ":"Tax categories","Zusatz-Kategorien":"Extra categories","Kategorien":"Categories","Vorschläge zum Hinzufügen:":"Suggestions to add:","Unter „Vorschläge“ findest du weitere gebräuchliche Zusätze zum Antippen.":"Under “Suggestions” you find more common extras to tap.",
+/* Auto */
+"Kosten gesamt":"Total costs","Verbrauch":"Consumption","l/100 km":"l/100 km","Ø":"Avg","km laut Tankbuch":"km per fuel log","Kilometerstände im Tankbuch fehlen":"Odometer readings missing in the fuel log","{} km laut Tankbuch":"{} km per fuel log","Letzte HU":"Last MOT","Letzte {}":"Last {}","Inspektion":"Inspection","Reparatur":"Repair","Reifen":"Tires","Zubehör/Pflege":"Accessories/care","Parken/Maut":"Parking/tolls","Versicherung":"Insurance","Arbeitsmittel":"Work equipment","Sprit":"Fuel","Scheckheft als PDF":"Service book as PDF","Tankbuch als PDF":"Fuel log as PDF","Zum Scheckheft":"To the service book","Noch kein Fahrzeug angelegt.":"No vehicle added yet.","Alle Fahrzeuge sind archiviert.":"All vehicles are archived.","Noch keine Scheckheft-Einträge. Mit „Neuer Eintrag“ eine Inspektion, HU oder Reparatur festhalten.":"No service book entries yet. Use “New entry” to record an inspection, MOT or repair.","Keine Tankvorgänge.":"No fuel records.","noch kein Eintrag":"no entry yet","Noch keine Kosten für dieses Fahrzeug. Tankvorgänge kommen aus dem Tankbuch, alles andere aus Buchungen mit Fahrzeug und Art (Feld „Auto / Scheckheft“ beim Buchen).":"No costs for this vehicle yet. Fueling comes from the fuel log, everything else from entries with vehicle and type (field “Car / service book” when booking).","Verbrauch nach der Volltank-Methode: getankte Liter geteilt durch die Kilometer seit dem letzten Tanken. Die Tankkosten erscheinen auch in der Kostenübersicht.":"Consumption using the full-tank method: liters filled divided by the kilometers since the last fill-up. Fuel costs also appear in the cost overview.","Alle Ausgaben fürs Fahrzeug, wahlweise gesamt, pro Jahr oder pro Monat.":"All expenses for the vehicle, total, per year or per month.","Mit Zusatz „{}“, aber ohne Fahrzeug und Art.":"With extra “{}”, but without vehicle and type.","{} ältere Buchungen mit Zusatz „{}“ sind noch keinem Fahrzeug zugeordnet.":"{} older entries with extra “{}” are not yet assigned to a vehicle.","Ältere Buchungen zuordnen":"Assign older entries","Sie fehlen in dieser Übersicht. Im Scheckheft kannst du sie zuordnen.":"They are missing in this overview. You can assign them in the service book.","Legt den Tankvorgang":"Creates the fuel record",
+/* Prüfen */
+"Auffälligkeiten prüfen":"Check anomalies","Auffällige Buchungen ({})":"Unusual entries ({})","Mögliche Doppelbuchungen ({})":"Possible duplicate entries ({})","Ähnlich geschriebene Namen ({})":"Similarly spelled names ({})","Nur Hinweise. Es wird nichts automatisch geändert. „Passt so“ blendet einen Hinweis dauerhaft aus.":"Hints only. Nothing is changed automatically. “Fine as is” hides a hint permanently.","Passt so":"Fine as is","Erste löschen":"Delete first","Zweite löschen":"Delete second","Zusammenführen":"Merge","Alle zu „{}“":"All to “{}”","Keine Auffälligkeiten.":"Nothing unusual.","Auffälligkeiten":"Anomalies","Nichts Auffälliges":"Nothing unusual","Erledigt":"Done","vereinheitlicht":"unified","“ vereinheitlicht":"” unified","“ gelöscht":"” deleted","“ hat":"” has","“ wird in":"” will be in",
+/* Einstellungen / Sync */
+"Mit dem Daten-Repository verbinden":"Connect to the data repository","Einmalig pro Gerät. Deine Daten liegen in einem privaten GitHub-Repository, so sind Handy und PC synchron.":"Once per device. Your data is stored in a private GitHub repository, so phone and PC stay in sync.","GitHub-Benutzername":"GitHub username","Name des Daten-Repositorys":"Name of the data repository","Zugangs-Token":"Access token","Verbinden":"Connect","Verbinde …":"Connecting …","Verbindung":"Connection","Trennen":"Disconnect","Jetzt synchronisieren":"Sync now","Mit Code verbinden":"Connect with code","Oder von Hand":"Or manually","Kopplungscode":"Pairing code","Kopplungscode (wenn schon ein Gerät verbunden ist)":"Pairing code (if a device is already connected)","Kopplungscode für ein anderes Gerät":"Pairing code for another device","Enthält deinen Zugangs-Token. Schick ihn nur dir selbst (z. B. als Notiz oder Nachricht an dich) und lösche ihn danach. Auf dem anderen Gerät beim ersten Start einfügen.":"Contains your access token. Only send it to yourself (e.g. as a note or message to yourself) and delete it afterwards. Paste it on the other device at first start.","Wirklich trennen? Lokale Kopie wird gelöscht":"Really disconnect? The local copy will be deleted","Achtung: {} Änderungen noch nicht hochgeladen. Trotzdem trennen?":"Warning: {} changes not uploaded yet. Disconnect anyway?","Änderungen noch nicht hochgeladen. Trotzdem trennen?":"Changes not uploaded yet. Disconnect anyway?","Deine Daten liegen auf diesem Gerät und im privaten Repository":"Your data is stored on this device and in the private repository","Speichern fehlgeschlagen:":"Saving failed:","Speichern nicht möglich:":"Cannot save:","Speichern ist in dieser Ansicht nicht verfügbar":"Saving is not available in this view","PDF-Baustein konnte nicht geladen werden":"PDF module could not be loaded","Am PC":"On a PC","Sprache":"Language","Auf ein Konto tippen:":"Tap an account:","Achtung:":"Warning:",
+"Archivieren blendet aus, Löschen geht nur bei Kategorien ohne Buchungen.":"Archiving hides, deleting only works for categories without entries.","Was merkt sich die App automatisch?":"What does the app remember automatically?","So trägst du eine Buchung ein":"How to enter an entry","Von und Nach":"From and To","Beispiel: Du kaufst bei Rewe für 23,45 € ein und zahlst mit PayPal.":"Example: you buy groceries at Rewe for €23.45 and pay with PayPal.","Beispiel: Kategorie":"Example: category","Aus deinen Buchungen:":"From your entries:",
+"Häufig":"Frequent","Der Name „{}“ wird schon für ein Konto oder einen Empfänger/eine Quelle benutzt. Bitte einen anderen wählen.":"The name “{}” is already used for an account or a recipient/source. Please choose another.","“ wird schon für ein Konto oder einen Empfänger/eine Quelle benutzt. Bitte einen anderen wählen.":"” is already used for an account or a recipient/source. Please choose another.","Der Name „":"The name “",
+"Wirklich":"Really","Gruppe ":"Group","Alltag":"Alltag","oder":"or","und":"and","heute":"today","weiter":"next","zurück":"back","{} vor":"{} forward","{} zurück":"{} back","Aktive Konten":"Active accounts","(Archiv)":"(archived)","Konto ":"Account"
+});
+I18N.add({"Zusatz, Steuer, Beleg":"Extra tags, tax, receipt"});
+I18N.add({"Bitte eine Kategorie wählen":"Please choose a category"});
+
+(function(){var W=[["Mo","Mon"],["Di","Tue"],["Mi","Wed"],["Do","Thu"],["Fr","Fri"],["Sa","Sat"],["So","Sun"]],o={};W.forEach(function(w){o[w[0]+' {}']=w[1]+' {}'});I18N.add(o)})();
+I18N.add({
+"Tag zurück":"Day back","Tag vor":"Day forward","Tag":"Day","Jahr zurück":"Year back","Jahr vor":"Year forward","Monat zurück":"Month back","Monat vor":"Month forward","JJJJ":"YYYY","MM":"MM","TT":"DD","z. B. Rechnung im Ordner":"e.g. invoice in the folder","zuletzt eingetragen":"last entered","Erste Fälligkeit (Tag bestimmt den Fälligkeitstag)":"First due date (the day sets the due day)","Geht auf Konto":"Goes to account","alle":"all","HU/TÜV":"MOT/TÜV","Sonstiges":"Other",
+"{} fällige Buchungen automatisch gebucht":"{} due entries booked automatically","{} fällige Buchung automatisch gebucht":"{} due entry booked automatically","{} Konten, Buchungen bleiben erhalten":"{} account(s), entries are kept","von {}":"from {}","{} Buchungen · Saldo Ein/Aus {}":"{} entries · balance in/out {}","{} Buchungen":"{} entries","{} Einträge":"{} entries","{} km":"{} km","Auswertung {}":"Report {}","Jahresübersicht":"Annual overview","Jahresübersicht als PDF":"Annual overview as PDF","Steuerübersicht {}":"Tax overview {}","Fahrtenbuch {}":"Trip log {}","{} Fahrten":"{} trips","Tankbuch {}":"Fuel log {}","Scheckheft {}":"Service book {}","Absetzbare Kosten · Fahrten {} km × {} EUR = {} EUR":"Deductible costs · trips {} km × {} EUR = {} EUR","Einnahmen {} EUR · Ausgaben {} EUR · Übrig {} EUR":"Income {} EUR · expenses {} EUR · left over {} EUR","Einnahmen, Ausgaben und Übrig pro Jahr":"Income, expenses and left over per year","{} · Ø {} l/100 km":"{} · avg {} l/100 km","{} · {} Einträge":"{} · {} entries","Erstellt am {}":"Created on {}","Beschreibung":"Description","Ort":"Place","Werkstatt / Empfänger":"Garage / recipient","Datum ":"Date","Jahr ":"Year","EUR/l":"EUR/l","EUR/km":"EUR/km","gefahren km":"km driven","Auswertung.pdf":"Report.pdf","Jahresuebersicht.pdf":"Annual-overview.pdf","Fahrtenbuch-":"Trip-log-","Tankbuch-":"Fuel-log-","Scheckheft-":"Service-book-","Steuer-{}":"Tax-{}","Haushaltsbuch-Sicherung-":"Budget-Book-backup-","Haushaltsbuch.csv":"Budget-Book.csv","Zeit":"Time","Wochentag":"Weekday"
+});
+I18N.add({
+"Ausgleich gebucht: {}":"Adjustment booked: {}","Gebucht: {} → {}":"Booked: {} → {}","Getankt: {} · {} l":"Fueled: {} · {} l","Getankt:":"Fueled:","{} Buchungen angelegt ({})":"{} entries created ({})","Zeitraum zu groß (max. 400 Termine)":"Period too large (max. 400 dates)","Der Name „{}“ wird schon für ein Konto oder einen Empfänger/eine Quelle benutzt. Bitte einen anderen wählen.":"The name “{}” is already used for an account or a recipient/source. Please choose another.","„{}“ hat {} Buchungen/Regeln. Bitte archivieren statt löschen.":"“{}” has {} entries/rules. Please archive instead of deleting.","„{}“ wird in {} Buchungen/Regeln verwendet. Bitte archivieren statt löschen.":"“{}” is used in {} entries/rules. Please archive instead of deleting.","{} Einträge zu „{}“ vereinheitlicht":"{} entries for “{}” unified","{} fällige Buchungen automatisch gebucht":"{} due entries booked automatically",
+"sonst um {} bei „{}“":"otherwise around {} at “{}”","Betrag ist 0":"Amount is 0","Betrag ist negativ":"Amount is negative","Betrag {}":"Amount {}","Datum liegt weit in der Zukunft":"Date is far in the future",
+"Buchungen werden angepasst. Zum Bestätigen noch einmal auf Speichern tippen.":"Entries will be updated. Tap Save once more to confirm.","Durchschnitt über {} Monate seit der ersten Kostenbuchung.":"Average over {} months since the first cost entry.","Erste Buchung am":"First entry on","Erste Buchung am {}":"First entry on {}","Buchungen ·":"Entries ·","Noch nichts über dieses Formular eingetragen.":"Nothing entered through this form yet.","Noch keine Buchungen.":"No entries yet.","Einträge zu „{}“":"Entries for “{}”"
+});
+I18N.add({
+"Willkommen im Haushaltsbuch":"Welcome to the Budget Book","So legst du los:":"How to get started:","1. Konten anlegen":"1. Create accounts","2. Erste Buchung eintragen":"2. Enter your first entry","3. Regelmäßiges anlegen":"3. Set up recurring items",
+"Ein Konto ist ein Ort, an dem Geld liegt: Girokonto, Bargeld, PayPal, Depot. Beim Anlegen gibst du den":"An account is a place where money is: checking account, cash, PayPal, brokerage. When creating it you enter the","aktuellen Stand":"current balance","ein. Er wird als Ausgleichsbuchung angelegt und zählt":". It is created as an adjustment entry and counts","weder als Einnahme noch als Ausgabe":"neither as income nor as an expense",
+"Im Tab „Eintragen“: Von (woher das Geld kommt), Nach (wohin es geht), Betrag und Kategorie. Mit dem „i“ oben bekommst du eine Erklärung.":"On the “Enter” tab: From (where the money comes from), To (where it goes), amount and category. The “i” at the top gives you an explanation.","Miete, Gehalt und Abos trägst du einmal im Tab „Regelmäßig“ ein, dann bucht die App sie automatisch.":"Enter rent, salary and subscriptions once on the “Recurring” tab and the app books them automatically.",
+"Konten kannst du jederzeit umbenennen (alle alten Buchungen werden automatisch mit umbenannt) oder archivieren, wenn du das Konto nicht mehr hast: Es verschwindet aus den Listen, deine Daten bleiben erhalten.":"You can rename accounts at any time (all old entries are renamed automatically) or archive them when you no longer have the account: it disappears from the lists, your data is kept.",
+"Erstes Konto anlegen":"Create first account","Erste Buchung eintragen":"Enter first entry","Ausblenden":"Hide",
+"Tipp: Lege zuerst die Konten an, die du hast (zum Beispiel Girokonto und Bargeld). Der Stand, den du eingibst, ist dein Startsaldo und zählt nicht als Einnahme.":"Tip: first create the accounts you have (for example checking account and cash). The balance you enter is your opening balance and does not count as income."
+});
+I18N.add({"{} 1. Konten anlegen":"{} 1. Create accounts","{} 2. Erste Buchung eintragen":"{} 2. Enter your first entry","{} 3. Regelmäßiges anlegen":"{} 3. Set up recurring items"});
+I18N.add({"Design":"Design","Hell oder dunkel":"Light or dark","Farbschema":"Color scheme","System":"System","Hell":"Light","Dunkel":"Dark","Ozean":"Ocean","Wald":"Forest","Sonnenuntergang":"Sunset","Lavendel":"Lavender","Rosé":"Rosé","Graphit":"Graphite","Sepia":"Sepia","AMOLED-Schwarz":"AMOLED black"});
+I18N.add({"⚡ Schnell": "⚡ Quick", "Unterwegs schnell erfassen. Hier wird noch nichts gebucht. Die Einträge warten unten im Zwischenspeicher, bis du sie prüfst.": "Capture quickly on the go. Nothing is booked here. Entries wait in the holding area below until you review them.", "Von (Konto)": "From (account)", "Empfänger eintragen oder oben wählen": "Enter a payee or pick one above", "Zwischenspeichern": "Save for later", "Noch nichts zwischengespeichert.": "Nothing saved for later yet.", "ohne Empfänger": "no payee", "Entfernen": "Remove", "Benachrichtigungen": "Notifications", "Alles in Ordnung. Keine Hinweise.": "All good. No notices.", "Ansehen": "View", "Aus dem Zwischenspeicher. Nach dem Buchen wird der Eintrag dort entfernt.": "From the holding area. After booking, the entry is removed there.", "Zurück zu Schnell": "Back to Quick", "Konto antippen oder Empfänger eintragen. Kategorie und Zusatz kommen aus deiner letzten Buchung an denselben Empfänger.": "Tap an account or enter a payee. Category and tag come from your last entry for the same payee.", "Die Kategorie wählst du später beim Buchen.": "You choose the category later when booking.", "Lege zuerst ein Konto an.": "Create an account first.", "Bitte einen Betrag eintragen": "Please enter an amount", "Beleg": "Receipt", "auf dein Okay.": "waiting for your OK.", "Nur Hinweise. Es wird nichts automatisch geändert. „Passt so“ blendet einen Hinweis dauerhaft aus.": "Notices only. Nothing is changed automatically. “Fine as is” hides a notice for good."});
+</script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<script src="vendor/jspdf.plugin.autotable.min.js"></script>
+<script src="changelog.js"></script>
+<script src="upd.js"></script>
+<script src="gh.js"></script>
+<script>
+'use strict';
+/* ---------- Hilfsfunktionen ---------- */
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
+const nf0=new Intl.NumberFormat('de-DE',{maximumFractionDigits:0});
+const r2=n=>(Math.round(n*100)/100)||0;
+const eur=n=>nf.format(r2(n))+' €';
+const pad=n=>String(n).padStart(2,'0');
+const isoOf=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>isoOf(new Date());
+const pd=s=>{const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(s||'');return m?m[3]+'.'+m[2]+'.'+m[1]:(s||'')};
+const pds=s=>{const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(s||'');return m?m[3]+'.'+m[2]+'.':(s||'')};
+const parseNum=s=>{s=String(s==null?'':s).trim().replace(/\s/g,'').replace('€','');if(!s)return NaN;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');const v=parseFloat(s);return isFinite(v)?v:NaN};
+const numIn=n=>String(Math.round(n*100)/100).replace('.',',');
+const MON=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+const MONL=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const lc=s=>String(s||'').trim().toLowerCase();
+const sgn=(n,plus)=>{n=r2(n);return(n<0?'−':(plus&&n>0?'+':''))+nf.format(Math.abs(n))+' €'};
+function addM(iso,n,anchor){const p=iso.split('-').map(Number);const t=p[0]*12+(p[1]-1)+n;const y=Math.floor(t/12),m=t%12;const dim=new Date(y,m+1,0).getDate();return y+'-'+pad(m+1)+'-'+pad(Math.min(anchor,dim))}
+function dues(r,until){const out=[],a=+r.start.slice(8,10);for(let k=0;k<700;k++){const d=addM(r.start,r.iv*k,a);if(d>until)break;if(!r.last||d>r.last)out.push(d)}return out}
+function nextDue(r){const a=+r.start.slice(8,10);for(let k=0;k<700;k++){const d=addM(r.start,r.iv*k,a);if(!r.last||d>r.last)return d}return ''}
+function toast(msg,act){const t=$('#toast');t.textContent=msg;if(act){const b=document.createElement('button');b.type='button';b.className='tbtn';b.textContent=act.label;b.onclick=()=>{t.classList.remove('on');act.fn()};t.appendChild(b)}t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),act?8000:3200)}
+const WD=['So','Mo','Di','Mi','Do','Fr','Sa'];
+function isoAdd(iso,n){const [y,m,d]=iso.split('-').map(Number);return isoOf(new Date(y,m-1,d+n))}
+/* Datumseingabe: "5" "5.3" "5.3.25" "5.3.2025" "+1" "-2" "h"(eute) "g"(estern); Jahr bleibt das des bisherigen Datums */
+function parseDateIn(txt,base){
+  txt=String(txt||'').trim();if(!txt)return base;
+  let m=/^([+-])\s*(\d{1,4})$/.exec(txt);if(m)return isoAdd(base,(m[1]==='-'?-1:1)*(+m[2]));
+  if(/^h(eute)?$/i.test(txt))return today();if(/^g(estern)?$/i.test(txt))return isoAdd(today(),-1);
+  m=/^(\d{1,2})\.?(?:(\d{1,2})\.?(?:(\d{4}|\d{2}))?)?$/.exec(txt);if(!m)return '';
+  const d=+m[1],mo=m[2]?+m[2]:+base.slice(5,7);let y=m[3]?(m[3].length===2?2000+ +m[3]:+m[3]):+base.slice(0,4);
+  if(mo<1||mo>12||d<1||d>new Date(y,mo,0).getDate())return '';
+  return y+'-'+pad(mo)+'-'+pad(d);
+}
+const DSEL=()=>{if(S.dsel&&S.dsel.t===today())return S.dsel.d;try{const o=JSON.parse(localStorage.getItem('hb-date')||'null');if(o&&o.t===today()&&o.d)return o.d}catch(e){}return today()};
+function remember(iso){S.dsel={d:iso,t:today()};try{localStorage.setItem('hb-date',JSON.stringify(S.dsel.d?{d:iso,t:today()}:null))}catch(e){}}
+function dateIn(p,iso){
+  const [y,m,d]=iso.split('-');
+  const col=(u,v,ph,ml,lab)=>`<div class="dcol"><button type="button" class="btn sm" data-act="dstep" data-p="${p}" data-u="${u}" data-n="-1" aria-label="${lab} zurück" tabindex="-1">−</button><input id="${p}-d${u}" class="dp" data-p="${p}" data-u="${u}" value="${v}" placeholder="${ph}" maxlength="${ml}" inputmode="numeric" autocomplete="off" aria-label="${lab}"><button type="button" class="btn sm" data-act="dstep" data-p="${p}" data-u="${u}" data-n="1" aria-label="${lab} vor" tabindex="-1">+</button></div>`;
+  return `<div class="dt3" id="${p}-date" data-iso="${iso}">${col('y',y,'JJJJ',4,'Jahr')}${col('m',m,'MM',2,'Monat')}${col('d',d,'TT',2,'Tag')}</div>`;
+}
+function dateField(p,label,iso){return `<div class="field"><label for="${p}-dd">${label}${'ufmst'.includes(p)&&p!=='u'?` <button type="button" class="lnk" data-act="dtoday" data-p="${p}" tabindex="-1">heute</button>`:''}</label>${dateIn(p,iso)}</div>`}
+function readDate(p){
+  const g=u=>($('#'+p+'-d'+u).value||'').trim();let y=g('y'),m=g('m'),d=g('d');
+  if(!/^\d{1,4}$/.test(y)||!/^\d{1,2}$/.test(m)||!/^\d{1,2}$/.test(d))return '';
+  y=+y;m=+m;d=+d;if(y<100)y+=2000;
+  if(y<1990||y>2100||m<1||m>12||d<1||d>new Date(y,m,0).getDate())return '';
+  return y+'-'+pad(m)+'-'+pad(d);
+}
+function setDate(p,iso,keep){
+  const c=$('#'+p+'-date');c.dataset.iso=iso;const [y,m,d]=iso.split('-');$('#'+p+'-dy').value=y;$('#'+p+'-dm').value=m;$('#'+p+'-dd').value=d;
+  if(!keep&&'fts'.includes(p))remember(iso);
+}
+function getDate(p){const iso=readDate(p);if(!iso)return '';setDate(p,iso);return iso}
+function stepDate(p,u,n){
+  const cur=readDate(p)||$('#'+p+'-date').dataset.iso;
+  const nx=u==='d'?isoAdd(cur,n):addM(cur,(u==='m'?1:12)*n,+cur.slice(8,10));
+  setDate(p,nx);updPrev(p);if(p==='s'||p==='u')serPrev();
+}
+function updPrev(p){
+  const el=$('#'+p+'-prev');if(!el)return;
+  const iso=readDate(p);const b=parseNum(($('#'+p+'-amt')||{}).value);
+  const v=($('#'+p+'-von')||{}).value||'',n=($('#'+p+'-nach')||{}).value||'';
+  el.textContent=iso?WD[new Date(+iso.slice(0,4),+iso.slice(5,7)-1,+iso.slice(8,10)).getDay()]+' '+pd(iso)+(isNaN(b)?'':' · '+eur(b))+(v||n?' · '+(v||'?')+' → '+(n||'?'):''):'Datum unvollständig';
+}
+
+/* ---------- Hilfe (i) ---------- */
+const ib=k=>`<button type="button" class="ibtn" data-act="info" data-k="${k}" aria-label="Erklärung" title="Erklärung">i</button>`;
+const tabInfo=()=>INFO[S.view]&&S.view!=='eintragen'?`<div class="tabinfo"><span class="small muted">Hilfe zu diesem Tab</span>${ib(S.view)}</div>`:'';
+const EX=(v,t)=>`<div class="exr"><span class="exv">${v}</span><span class="exa">◀ ${t}</span></div>`;
+const INFO={
+eintragen:{t:'So trägst du eine Buchung ein',h:`<p>Beispiel: Du kaufst bei Rewe für 23,45 € ein und zahlst mit PayPal.</p>
+<div class="ex">${EX('20.11.2026','Datum. Mit − / + den Tag ändern, das Jahr bleibt stehen')}${EX('23,45','Betrag in Euro')}${EX('PayPal','Von: aus welchem Konto das Geld geht')}${EX('Rewe','Nach: wer das Geld bekommt')}${EX('Spaßkosten','Kategorie: wofür? (genau eine)')}${EX('Lebensmittel','Zusatz: optionale Schlagworte (mehrere möglich)')}</div>
+<p>Dann <b>Buchen</b>. Danach springt der Cursor wieder in den Betrag, das Datum bleibt stehen. Ein Fehler? Im Hinweis unten oder in der Liste „Zuletzt“ auf <b>↩ Rückgängig</b> tippen: Die Buchung verschwindet und steht wieder im Formular.</p>
+<h3>Von und Nach</h3><p>Ist eines der beiden eines deiner <b>Konten</b>, ändert sich dessen Stand. Das andere ist einfach Quelle oder Empfänger.<br>Gehalt: Von „Arbeitgeber“, Nach „Girokonto“, Kategorie Gehalt.<br>Geld abheben: Von „Girokonto“, Nach „Bargeld“, Kategorie Übertrag (zählt weder als Einnahme noch als Ausgabe).</p>
+<h3>Was merkt sich die App automatisch?</h3><p>Sobald du bei <b>Nach</b> einen Empfänger einträgst, den du schon kennst (zum Beispiel Rewe), füllt die App <b>Kategorie, Zusatz und Steuer-Auswahl der letzten Buchung mit diesem Empfänger</b> vor. Du musst also meist nur Betrag und Empfänger tippen. Änderst du die Auswahl, gilt beim nächsten Mal die neue.<br>Auch das zuletzt benutzte Konto bei „Von“ und das zuletzt gewählte Datum bleiben erhalten. Unter „Häufig in den letzten Monaten“ stehen deine üblichen Buchungen zum Antippen.<br>Gespeichert wird <b>jede Buchung sofort</b> auf dem Gerät und kurz danach automatisch im Daten-Speicher (oben: „synchron“).</p>
+<h3>Tanken und Serie</h3><p><b>⛽ Tanken</b> legt den Tankvorgang im Tankbuch und die Buchung „Tankstelle“ in einem Schritt an. <b>🔁 Serie nachtragen</b> bucht vergessene regelmäßige Zahlungen von … bis … (wöchentlich, monatlich, …) auf einmal.</p>
+<h3>Am PC</h3><p>Enter springt zum nächsten Feld, im letzten Feld bucht Enter, Strg+Enter bucht sofort. Im Datum ändern ↑ und ↓ den Wert. In der Vorschlagsliste wählt Enter nur den markierten Eintrag aus, es bucht nicht.</p>`},
+kats:{t:'Kategorien',h:`<p>Die <b>Kategorie</b> sagt, wofür das Geld ist. Jede Buchung hat genau eine. Die Auswertung rechnet nach Kategorien.</p>
+<p><b>Art</b> der Kategorie: <b>Einnahme</b> (Gehalt, Geschenke …), <b>Ausgabe</b> (Fixkosten, Spaßkosten …), <b>Rückerstattung</b> (Geld kommt zurück und mindert die Ausgaben) und <b>Intern</b> (Übertrag zwischen eigenen Konten und Ausgleich zählen weder als Einnahme noch als Ausgabe).</p>
+<p><b>Archivieren</b> blendet eine Kategorie bei neuen Buchungen aus, alte Buchungen behalten sie. <b>Löschen</b> geht nur, wenn sie in keiner Buchung vorkommt. „Ausgleich“ ist fest eingebaut.</p>`},
+zusatz:{t:'Zusatz-Kategorien',h:`<p>Der <b>Zusatz</b> ist ein zweites, optionales Schlagwort. Du kannst mehrere pro Buchung wählen. Er läuft quer zur Kategorie.</p>
+<p>Beispiel: Kategorie <b>Fixkosten</b>, Zusatz <b>Versicherungen</b> und <b>Auto</b>. So siehst du in der Auswertung später alles zu „Versicherungen“, egal in welcher Kategorie.</p>
+<p>Manche Zusätze helfen auch bei der Steuer: Bildung, Spenden, Versicherungen und Fahrtkosten werden im Steuer-Tab als Kandidaten vorgeschlagen. „Auto“ gehört zum Fahrzeug im Auto-Tab.</p>
+<p>Unter „Vorschläge“ findest du weitere gebräuchliche Zusätze zum Antippen.</p>`},
+st:{t:'Steuer-Kategorien',h:`<p>Das sind die Rubriken deiner Steuererklärung (zum Beispiel Arbeitsmittel, Spenden). Wenn du bei einer Buchung „Für die Steuererklärung“ auswählst, landet sie im <b>Steuer-Tab</b> automatisch in dieser Rubrik, mit Summe pro Jahr und PDF fürs Finanzamt. Du musst nichts doppelt pflegen.</p>
+<p>Ein Beleg-Hinweis (zum Beispiel „Rechnung im Ordner“) steht dann mit in der Liste.</p>`},
+konten:{t:'Konten',h:`<p>Ein <b>Konto</b> ist ein Ort, an dem Geld liegt: Girokonto, Bargeld, PayPal, Depot. Der Stand ist die Summe aller Buchungen. Negative Stände sind erlaubt.</p>
+<p>Auf ein Konto tippen: <b>Kontostand abgleichen</b> (du gibst den echten Stand ein, die Differenz wird als „Ausgleich“ gebucht), <b>umbenennen</b> (alle alten Buchungen werden mit angepasst), <b>archivieren</b> oder <b>löschen</b> (nur wenn es keine Buchungen hat).</p>
+<p><b>Archiv</b> heißt: Das Konto wird nicht mehr benutzt (zum Beispiel ein altes Studentenkonto). Es verschwindet aus Auswahl und Gesamtvermögen, die alten Buchungen bleiben erhalten. Archiviere, statt zu löschen, wenn schon Buchungen existieren.</p>
+<p><b>Gruppen</b> (zum Beispiel Alltag, Sparen) fassen Konten in der Übersicht zusammen.</p>`},
+regelmaessig:{t:'Regelmäßige Zahlungen',h:`<p>Hier legst du Dinge an, die sich wiederholen: Miete, Handyvertrag, Abos, Versicherungen, aber auch feste Einnahmen wie Gehalt.</p>
+<p>Gib Name, Betrag, Konto, Rhythmus (monatlich, vierteljährlich, jährlich …) und das Startdatum an. Die App bucht jede fällige Zahlung <b>beim Öffnen automatisch</b> in deine Buchungen. Mit „manuell bestätigen“ erscheint sie stattdessen als Hinweis auf dem Eintragen-Tab, und du bestätigst oder überspringst sie.</p>
+<p>Oben siehst du, wie viel Fixkosten und feste Einnahmen pro Monat anfallen. Zum Pausieren (zum Beispiel gekündigtes Abo) die Zahlung öffnen und deaktivieren. Vergessene Zahlungen aus der Vergangenheit trägst du mit „Serie nachtragen“ im Eintragen-Tab nach.</p>`},
+steuer:{t:'Steuer',h:`<p>Hier sammelt die App alles für deine Steuererklärung pro Jahr.</p>
+<p><b>Aus deinen Buchungen:</b> Alles, was du beim Buchen mit „Für die Steuererklärung“ markiert hast, wird nach Steuer-Kategorie gruppiert und summiert. Buchungen mit Zusätzen wie Bildung, Spenden oder Versicherungen schlägt die App als Kandidaten vor, du markierst sie mit einem Tipp.</p>
+<p><b>Fahrten</b> (zum Beispiel zur Uni) trägst du mit Kilometern ein. Die Pauschale pro km stellst du in den Einstellungen ein. Tankkosten zählen nicht doppelt.</p>
+<p>Mit dem PDF-Knopf erstellst du eine Übersicht für das Finanzamt.</p>`},
+auto:{t:'Auto',h:`<p>Lege zuerst ein <b>Fahrzeug</b> an (Auto oder Motorrad). Du kannst mehrere haben und alte archivieren.</p>
+<p><b>Tankbuch:</b> Jede Tankfüllung mit Datum, Preis pro Liter, Betrag und km-Stand. Daraus rechnet die App Verbrauch und Kosten pro 100 km und kann eine Tabelle zum Drucken erstellen. Am schnellsten tankst du im Eintragen-Tab unter „⛽ Tanken“.</p>
+<p><b>Scheckheft:</b> Inspektion, HU/TÜV, Reparatur, Reifen und mehr mit Datum und Kilometerstand. Die App merkt sich, wann etwas wieder fällig wird.</p>
+<p><b>Kosten:</b> Alle Ausgaben fürs Fahrzeug, wahlweise gesamt, pro Jahr oder pro Monat.</p>`}
+};
+const INFO_EN={
+eintragen:{t:'How to enter a transaction',h:`<p>Example: you buy groceries at Rewe for €23.45 and pay with PayPal.</p>
+<div class="ex">${EX('20.11.2026','Date. Use − / + to change the day, the year stays')}${EX('23,45','Amount in euros')}${EX('PayPal','From: which account the money leaves')}${EX('Rewe','To: who receives the money')}${EX('Spaßkosten','Category: what for? (exactly one)')}${EX('Lebensmittel','Extra: optional tags (several possible)')}</div>
+<p>Then <b>Book</b>. The cursor jumps back to the amount and the date stays. Made a mistake? Tap <b>↩ Undo</b> in the notice below or in the “Recent” list: the entry disappears and is back in the form.</p>
+<h3>From and To</h3><p>If one of the two is one of your <b>accounts</b>, its balance changes. The other is simply a source or recipient.<br>Salary: From “Employer”, To “Checking account”, category Salary.<br>Withdraw cash: From “Checking account”, To “Cash”, category Übertrag (counts neither as income nor as expense).</p>
+<h3>What does the app remember automatically?</h3><p>As soon as you enter a recipient you already know under <b>To</b> (for example Rewe), the app pre-fills <b>category, extra and tax selection of the last entry with that recipient</b>. So you usually only need to type the amount and recipient. If you change the selection, the new one applies next time.<br>The last used account under “From” and the last chosen date are also kept. Under “Frequent in recent months” your usual entries are ready to tap.<br>Every entry is saved <b>immediately</b> on the device and shortly afterwards automatically in the data store (above: “in sync”).</p>
+<h3>Fueling and series</h3><p><b>⛽ Fuel</b> creates the fuel record in the fuel log and the “Tankstelle” entry in one step. <b>🔁 Add series</b> books forgotten recurring payments from … to … (weekly, monthly, …) in one go.</p>
+<h3>On a PC</h3><p>Enter jumps to the next field, in the last field Enter books, Ctrl+Enter books immediately. In the date field ↑ and ↓ change the value. In the suggestion list Enter only selects the highlighted item, it does not book.</p>`},
+kats:{t:'Categories',h:`<p>The <b>category</b> says what the money is for. Every entry has exactly one. The reports are calculated by category.</p>
+<p><b>Type</b> of category: <b>Income</b> (salary, gifts …), <b>Expense</b> (fixed costs, fun …), <b>Refund</b> (money comes back and reduces expenses) and <b>Internal</b> (transfers between your own accounts and adjustments count neither as income nor as expense).</p>
+<p><b>Archive</b> hides a category for new entries, old entries keep it. <b>Delete</b> only works if it is not used in any entry. “Ausgleich” is built in permanently.</p>`},
+zusatz:{t:'Extra categories',h:`<p>The <b>extra</b> is a second, optional tag. You can choose several per entry. It cuts across the category.</p>
+<p>Example: category <b>Fixkosten</b>, extra <b>Versicherungen</b> and <b>Auto</b>. That way you later see everything about “Versicherungen” in the report, whatever the category.</p>
+<p>Some extras also help with tax: education, donations, insurance and travel costs are suggested as candidates in the Tax tab. “Auto” belongs to the vehicle in the Car tab.</p>
+<p>Under “Suggestions” you find more common extras to tap.</p>`},
+st:{t:'Tax categories',h:`<p>These are the headings of your tax return (for example work equipment, donations). If you choose “For the tax return” for an entry, it lands automatically under this heading in the <b>Tax tab</b>, with a sum per year and a PDF for the tax office. You do not have to keep anything twice.</p>
+<p>A receipt note (for example “invoice in the folder”) appears in the list too.</p>`},
+konten:{t:'Accounts',h:`<p>An <b>account</b> is a place where money is: checking account, cash, PayPal, brokerage. The balance is the sum of all entries. Negative balances are allowed.</p>
+<p>Tap an account: <b>reconcile balance</b> (you enter the real balance, the difference is booked as “Ausgleich”), <b>rename</b> (all old entries are updated too), <b>archive</b> or <b>delete</b> (only if it has no entries).</p>
+<p><b>Archive</b> means: the account is no longer used (for example an old student account). It disappears from the selection and from total wealth, the old entries are kept. Archive instead of deleting if entries already exist.</p>
+<p><b>Groups</b> (for example everyday, savings) combine accounts in the overview.</p>`},
+regelmaessig:{t:'Recurring payments',h:`<p>Here you create things that repeat: rent, phone contract, subscriptions, insurance, but also fixed income such as salary.</p>
+<p>Enter name, amount, account, interval (monthly, quarterly, yearly …) and the start date. The app books every due payment <b>automatically when opened</b> into your entries. With “confirm manually” it appears as a notice on the Enter tab instead, and you confirm or skip it.</p>
+<p>At the top you see how much fixed costs and fixed income arise per month. To pause (for example a cancelled subscription) open the payment and deactivate it. Forgotten payments from the past can be added with “Add series” on the Enter tab.</p>`},
+steuer:{t:'Tax',h:`<p>Here the app collects everything for your tax return per year.</p>
+<p><b>From your entries:</b> everything you marked “For the tax return” when booking is grouped and summed by tax category. Entries with extras such as education, donations or insurance are suggested as candidates, you mark them with a tap.</p>
+<p><b>Trips</b> (for example to university) are entered with kilometers. You set the rate per km in the settings. Fuel costs do not count twice.</p>
+<p>With the PDF button you create an overview for the tax office.</p>`},
+auto:{t:'Car',h:`<p>First create a <b>vehicle</b> (car or motorcycle). You can have several and archive old ones.</p>
+<p><b>Fuel log:</b> every fill-up with date, price per liter, amount and odometer. From this the app calculates consumption and cost per 100 km and can create a printable table. The fastest way to refuel is on the Enter tab under “⛽ Fuel”.</p>
+<p><b>Service book:</b> inspection, MOT, repair, tires and more with date and odometer. The app remembers when something is due again.</p>
+<p><b>Costs:</b> all expenses for the vehicle, either total, per year or per month.</p>`}
+};
+
+/* ---------- Standardwerte ---------- */
+function defCfg(){return{stichtag:today(),konten:[],pausch:0.30,regeln:[],fahrzeuge:[],
+ kats:[...['Gehalt','Nebeneinkommen','Geschenke'].map(n=>({n,typ:'ein',a:true})),{n:'Rückerstattung',typ:'rue',a:true},{n:'Übertrag',typ:'int',a:true},{n:'Ausgleich',typ:'int',a:true},...['Fixkosten','Spaßkosten','Andere','Investieren'].map(n=>({n,typ:'aus',a:true}))],
+ zusatz:['Auto','Abos','Versicherungen','Bildung','Steuern'].map(n=>({n,a:true})),
+ steuerKats:['Studium/Bildung','Fahrtkosten','Arbeitsmittel','Spenden','Versicherungen'].map(n=>({n,a:true}))}}
+const SUGG={kats:[{n:'Taschengeld',typ:'ein'},{n:'Dividenden',typ:'ein'},{n:'Provision',typ:'ein'}],zusatz:['Lebensmittel','Fahrtkosten','Arznei','Spenden','Kontoführungsgebühren'].map(n=>({n})),steuerKats:['Krankheitskosten','Sonstiges'].map(n=>({n}))};
+const TYP_LABEL={ein:'Einnahme',aus:'Ausgabe',rue:'Rückerstattung',int:'Intern'};
+
+/* ---------- Zustand ---------- */
+const S={cfg:null,months:new Map(),sprit:new Map(),steuer:new Map(),asc:[],all:[],byId:new Map(),
+ got:{c:false,m:false},fresh:{c:false,m:false},view:'eintragen',
+ bf:{from:'',to:'',q:'',konto:'',cat:'',st:false,lim:150},
+ av:{mode:'kat',range:'month',y:new Date().getFullYear(),m:new Date().getMonth(),yy:new Date().getFullYear(),grp:'all'},
+ sy:new Date().getFullYear(),sv:{id:'',year:'all',arch:false,tab:'ueb',mode:'ges',art:''},kArch:false,booted:false};
+let db=null;
+const dirty={m:new Map(),c:0,s:new Map(),t:new Map()};
+let chain=Promise.resolve();
+const enqueue=fn=>{chain=chain.then(fn).catch(e=>toast('Speichern fehlgeschlagen: '+((e&&(e.message||e.code))||e)));return chain};
+function mark(map,key){map.set(key,(map.get(key)||0)+1)}
+function unmark(map,key){const n=(map.get(key)||1)-1;if(n<=0)map.delete(key);else map.set(key,n)}
+const CFG=()=>S.cfg||(S.cfg=defCfg());
+function saveMonth(key){mark(dirty.m,key);enqueue(()=>db.doc('monate/'+key).set({e:S.months.get(key)||[]}).finally(()=>unmark(dirty.m,key)))}
+function saveCfg(){dirty.c++;enqueue(()=>db.doc('config/main').set(clone(CFG())).finally(()=>{dirty.c--}))}
+function saveSprit(id){mark(dirty.s,id);enqueue(()=>db.doc('sprit/'+id).set({f:S.sprit.get(id)||[]}).finally(()=>unmark(dirty.s,id)))}
+function saveSteuer(y){mark(dirty.t,y);enqueue(()=>db.doc('steuer/'+y).set(S.steuer.get(y)||{fahrten:[],kosten:[]}).finally(()=>unmark(dirty.t,y)))}
+
+/* ---------- Abgeleitete Daten ---------- */
+function rebuild(){
+  const all=[];S.months.forEach(a=>a.forEach(e=>all.push(e)));
+  all.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+  S.asc=all;S.all=[...all].reverse();S.byId=new Map(all.map(e=>[e.i,e]));
+  const fr=new Map();
+  for(const e of all){for(const n of [e.v,e.n]){if(n)fr.set(n,(fr.get(n)||0)+1)}}
+  S.names=[...fr.entries()].sort((a,b)=>b[1]-a[1]).slice(0,400).map(x=>x[0]);
+  const lb=new Map();for(const e of all){lb.set(lc(isKonto(e.n)?e.v:e.n),e)}S.lastBy=lb;
+}
+const konten=()=>CFG().konten;
+const kMap=()=>{const m=new Map();konten().forEach(k=>m.set(lc(k.n),k));return m};
+const isKonto=n=>kMap().has(lc(n));
+const katOf=n=>CFG().kats.find(k=>k.n===n);
+const typOf=e=>{const k=katOf(e.k);return k?k.typ:(e.k?'aus':'none')};
+function eff(e){if(typOf(e)!=='aus')return e.k||'Ohne Kategorie';const z=e.z||[];if(z.length){const order=CFG().zusatz.map(x=>x.n);let best=z[0],bi=1e9;for(const x of z){const i=order.indexOf(x);if(i>=0&&i<bi){bi=i;best=x}}return best}return e.k}
+/* Sind alle Startsalden 0 (neues Haushaltsbuch), zählen ALLE Buchungen. Sonst gilt der Stichtag. */
+const isFrei=()=>konten().every(k=>!(+k.start));
+function stEff(){return isFrei()&&S.asc.length?isoAdd(S.asc[0].d,-1):CFG().stichtag}
+function balances(until){
+  const st=stEff(),t=until||today(),m=kMap(),bal={};
+  konten().forEach(k=>bal[lc(k.n)]=+k.start||0);
+  for(const e of S.asc){if(e.d<=st||e.d>t)continue;const n=lc(e.n),v=lc(e.v);if(m.has(n))bal[n]+=e.b;if(m.has(v))bal[v]-=e.b}
+  return bal;
+}
+function totals(list){
+  let ein=0,aus=0,rue=0;const cats=new Map();
+  for(const e of list){const ty=typOf(e);if(ty==='int'||ty==='none')continue;const c=eff(e);const o=cats.get(c)||{sum:0,n:0,typ:ty};
+    if(ty==='ein'){ein+=e.b;o.sum+=e.b}else if(ty==='rue'){rue+=e.b;o.sum+=e.b}else{aus+=e.b;o.sum+=e.b}o.n++;cats.set(c,o)}
+  return{ein,aus:aus-rue,rue,cats};
+}
+function history(){
+  const st=stEff(),t=today(),ks=konten(),m=kMap(),cum={};
+  ks.forEach(k=>cum[lc(k.n)]=+k.start||0);
+  const groups=[...new Set(ks.map(k=>k.g||'Sonstige'))];
+  const out=[];let i=0;const asc=S.asc.filter(e=>e.d>st&&e.d<=t);
+  let [y,mo]=st.slice(0,7).split('-').map(Number);const [ey,em]=t.slice(0,7).split('-').map(Number);
+  while(y<ey||(y===ey&&mo<=em)){
+    const key=y+'-'+pad(mo);
+    while(i<asc.length&&asc[i].d.slice(0,7)<=key){const e=asc[i++],n=lc(e.n),v=lc(e.v);if(m.has(n))cum[n]+=e.b;if(m.has(v))cum[v]-=e.b}
+    const g={};groups.forEach(x=>g[x]=0);let tot=0;
+    ks.forEach(k=>{const b=cum[lc(k.n)];g[k.g||'Sonstige']+=b;tot+=b});
+    out.push({m:key,tot,g});mo++;if(mo>12){mo=1;y++}
+  }
+  return{pts:out,groups};
+}
+
+/* ---------- Formulare ---------- */
+const FC={};
+const activeKats=sel=>{const l=CFG().kats.filter(k=>k.a!==false||k.n===sel);return l};
+const activeZus=sel=>CFG().zusatz.filter(k=>k.a!==false||(sel&&sel.has(k.n)));
+const KGRP=t=>t==='rue'?'ein':t;
+function chipsK(p){
+  const sel=FC[p].k,l=activeKats(sel),cur=l.find(k=>k.n===sel),grp=cur?KGRP(cur.typ):(FC[p].t||'aus');
+  let h='<div class="seg ktype">'+[['aus','Ausgabe'],['ein','Einnahme'],['int','Intern']].map(([t,n])=>`<button type="button" class="${grp===t?'on':''}" data-act="kt" data-p="${p}" data-v="${t}">${n}</button>`).join('')+'</div>';
+  const types=grp==='ein'?['ein','rue']:[grp];
+  for(const t of types){const g=l.filter(k=>k.typ===t);if(!g.length)continue;
+    h+=(grp==='ein'&&t==='rue'?`<div class="grp">${TYP_LABEL[t]}</div>`:'')+`<div class="chips">`+g.map(k=>`<button type="button" class="chip ${k.n===sel?'on':''}" data-act="ck" data-p="${p}" data-v="${esc(k.n)}">${esc(k.n)}</button>`).join('')+'</div>'}
+  return h;
+}
+function chipsZ(p){const sel=FC[p].z;return activeZus(sel).map(k=>`<button type="button" class="chip ${sel.has(k.n)?'on':''}" data-act="cz" data-p="${p}" data-v="${esc(k.n)}">${esc(k.n)}</button>`).join('')}
+function stOpts(sel){return '<option value="">– nicht für die Steuer –</option>'+CFG().steuerKats.filter(k=>k.a!==false||k.n===sel).map(k=>`<option ${k.n===sel?'selected':''}>${esc(k.n)}</option>`).join('')}
+function keepOpen(k){try{return localStorage.getItem('hb-det-'+k)==='1'}catch(e){return false}}
+document.addEventListener('toggle',ev=>{const d=ev.target;if(d&&d.dataset&&d.dataset.keep){try{localStorage.setItem('hb-det-'+d.dataset.keep,d.open?'1':'0')}catch(e){}}setTimeout(fabUpdate,0)},true);
+function fabUpdate(){let f=document.getElementById('fab');const sb=S.view==='eintragen'?document.querySelector('#main form .btn.pri[type=submit], #main #qf [data-act=qSave]'):null;
+  if(!sb){if(f)f.hidden=true;return}
+  if(!f){f=document.createElement('button');f.id='fab';f.type='button';f.className='btn pri';f.addEventListener('click',()=>{const b=document.querySelector('#main form .btn.pri[type=submit], #main #qf [data-act=qSave]');if(b){const fm=b.closest('form');if(fm&&b.type==='submit'){if(fm.requestSubmit)fm.requestSubmit(b);else b.click()}else b.click()}});document.body.appendChild(f)}
+  f.textContent=sb.textContent.trim()||'Buchen';const r=sb.getBoundingClientRect();f.hidden=!(r.top>=window.innerHeight-(innerWidth>860?8:64));f.classList.toggle('dis',sb.classList.contains('dis'))}
+window.addEventListener('scroll',fabUpdate,{passive:true});window.addEventListener('resize',fabUpdate);
+function entryFields(p,e){
+  FC[p]={k:e.k||'',z:new Set(e.z||[]),touched:!!e.i};
+  return `${dateField(p,p==='s'?'Erste Buchung am':'Datum',e.d||DSEL())}
+  <div class="field"><label for="${p}-amt">Betrag in €</label><input id="${p}-amt" class="amt-in" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${e.b!=null?numIn(e.b):''}"></div>
+  <div class="row2"><div class="field"><label for="${p}-von">Von (Konto / Quelle)</label><input id="${p}-von" data-ac="1" autocomplete="off" value="${esc(e.v||'')}"></div>
+  <div class="field"><label for="${p}-nach">Nach (Konto / Empfänger)</label><input id="${p}-nach" data-ac="1" autocomplete="off" data-p="${p}" value="${esc(e.n||'')}"></div></div>
+  <div class="field"><label for="${p}-info">Info (optional)</label><input id="${p}-info" autocomplete="off" value="${esc(e.t||'')}"></div>
+  <div class="hint" id="${p}-prev"></div>
+  <details id="${p}-ad" data-keep="ad" ${e.fz||e.ak||keepOpen('ad')?'open':''}><summary>Auto / Scheckheft<span class="dsum" id="${p}-adsum"></span></summary>
+    <div class="row2"><div class="field"><label for="${p}-fz">Fahrzeug</label><select id="${p}-fz"><option value="">– keins –</option>${vehicles().filter(v=>v.a!==false||v.id===e.fz).map(v=>`<option value="${v.id}" ${v.id===e.fz?'selected':''}>${esc(v.n)}</option>`).join('')}</select></div>
+    <div class="field"><label for="${p}-ak">Art</label><select id="${p}-ak"><option value="">– keine –</option>${[...AK,...(e.ak==='Sprit'?['Sprit']:[])].map(a=>`<option ${a===e.ak?'selected':''}>${esc(a)}</option>`).join('')}</select></div></div>
+    <div class="field"><label for="${p}-km">Kilometerstand (optional)</label><input id="${p}-km" inputmode="numeric" autocomplete="off" value="${e.km!=null?e.km:''}"></div></details>
+  <div class="field"><label>Kategorie</label><div id="${p}-kc">${chipsK(p)}</div></div>
+  <details id="${p}-mo" data-keep="mo" ${(e.z&&e.z.length)||e.st||e.bl||keepOpen('mo')?'open':''}><summary>Zusatz, Steuer, Beleg<span class="dsum" id="${p}-mosum"></span></summary>
+  <div class="field"><label>Zusatz (optional, mehrere möglich)</label><div class="chips" id="${p}-zc">${chipsZ(p)}</div></div>
+  <div class="row2"><div class="field"><label for="${p}-st">Für die Steuererklärung</label><select id="${p}-st" data-act-change="stsel" data-p="${p}">${stOpts(e.st||'')}</select></div>
+  <div class="field"><label for="${p}-bl">Beleg / Hinweis</label><input id="${p}-bl" autocomplete="off" placeholder="z. B. Rechnung im Ordner" value="${esc(e.bl||'')}"></div></div></details>`;
+}
+function updDsum(){
+  Object.keys(FC).forEach(p=>{
+    const m=document.getElementById(p+'-mosum');
+    if(m){const parts=[...(FC[p]&&FC[p].z||[])].map(x=>`<span class="mini">${esc(x)}</span>`),st=document.getElementById(p+'-st'),bl=document.getElementById(p+'-bl');
+      if(st&&st.value)parts.push(`<span class="mini">Steuer: ${esc(st.options[st.selectedIndex].text)}</span>`);if(bl&&bl.value.trim())parts.push('<span class="mini">Beleg</span>');m.innerHTML=parts.join('')}
+    const a=document.getElementById(p+'-adsum');
+    if(a){const fz=document.getElementById(p+'-fz'),ak=document.getElementById(p+'-ak'),km=document.getElementById(p+'-km'),parts=[];
+      if(fz&&fz.value)parts.push(fz.options[fz.selectedIndex].text);if(ak&&ak.value)parts.push(ak.value);if(km&&km.value.trim())parts.push(km.value.trim()+' km');
+      a.innerHTML=parts.map(x=>`<span class="mini">${esc(x)}</span>`).join('')}
+  })
+}
+function missingF(p,id){const m=[],g=x=>{const e=document.getElementById(p+'-'+x);return e?e.value.trim():''};
+  if(!readDate(p))m.push('Datum');if(isNaN(parseNum(g('amt'))))m.push('Betrag');if(!g('von'))m.push('Von');if(!g('nach'))m.push('Nach');if(FC[p]&&!FC[p].k&&!id)m.push('Kategorie');return m}
+function btnReady(){const b=document.querySelector('#ef .btn.pri[type=submit]');if(b)b.classList.toggle('dis',missingF('f').length>0);fabUpdate()}
+['input','change','click'].forEach(ev=>document.addEventListener(ev,()=>setTimeout(()=>{btnReady();updDsum();qSync()},0),true));
+function readEntry(p,id){
+  const d=getDate(p),b=parseNum($('#'+p+'-amt').value),v=$('#'+p+'-von').value.trim(),n=$('#'+p+'-nach').value.trim();
+  const mi=missingF(p,id);if(mi.length){toast('Es fehlt noch: '+mi.join(', '));return null}
+  const e={i:id||uid('e'),d,v,n,b:Math.round(b*100)/100,t:$('#'+p+'-info').value.trim(),k:FC[p].k,ts:Date.now()};
+  if(FC[p].z.size)e.z=[...FC[p].z];
+  let fz=$('#'+p+'-fz').value;const ak=$('#'+p+'-ak').value,km=parseNum($('#'+p+'-km').value);
+  if(ak&&!fz){const dv=vehicles().find(x=>x.a!==false);if(dv)fz=dv.id;else toast('Tipp: Lege im Tab Auto zuerst ein Fahrzeug an')}
+  if(fz){e.fz=fz;if(!id&&!FC[p].touched){const zn=(vehicles().find(x=>x.id===fz)||{}).typ||'Auto';if(CFG().zusatz.some(x=>x.n===zn)&&!(e.z||[]).includes(zn))e.z=[...(e.z||[]),zn]}}
+  if(ak)e.ak=ak;if(!isNaN(km))e.km=Math.round(km);
+  const st=$('#'+p+'-st').value;if(st){e.st=st;const bl=$('#'+p+'-bl').value.trim();if(bl)e.bl=bl}
+  return e;
+}
+function fillFromKnown(p){
+  const f=FC[p];if(!f||f.touched)return;
+  const nach=$('#'+p+'-nach').value.trim();if(!nach)return;
+  const last=S.lastBy.get(lc(isKonto(nach)?$('#'+p+'-von').value:nach));if(!last)return;
+  f.k=last.k;f.z=new Set(last.z||[]);
+  $('#'+p+'-kc').innerHTML=chipsK(p);$('#'+p+'-zc').innerHTML=chipsZ(p);
+  if(last.st&&!$('#'+p+'-st').value)$('#'+p+'-st').value=last.st;
+}
+
+/* ---------- Buchungen schreiben ---------- */
+function putEntry(e){const key=e.d.slice(0,7);const a=(S.months.get(key)||[]).filter(x=>x.i!==e.i);a.push(e);a.sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:0);S.months.set(key,a);saveMonth(key)}
+function addEntry(e){putEntry(e);rebuild();refresh()}
+function updateEntry(e){const old=S.byId.get(e.i);if(old&&old.d.slice(0,7)!==e.d.slice(0,7)){const ok=old.d.slice(0,7);S.months.set(ok,(S.months.get(ok)||[]).filter(x=>x.i!==e.i));saveMonth(ok)}putEntry(e);rebuild();refresh()}
+function removeEntry(id){const old=S.byId.get(id);if(!old)return;const k=old.d.slice(0,7);S.months.set(k,(S.months.get(k)||[]).filter(x=>x.i!==id));saveMonth(k);rebuild();refresh()}
+
+/* ---------- Regelmäßige Buchungen ---------- */
+function ruleEntry(r,d){const out=r.typ==='out';const e={i:'r_'+r.id+'_'+d,d,v:out?r.konto:r.n,n:out?r.n:r.konto,b:r.b,t:r.t||'',k:r.k,ts:Date.now()};if(r.z&&r.z.length)e.z=r.z;if(r.st)e.st=r.st;return e}
+function autoBook(){
+  const cfg=CFG();let n=0,changed=false;const t=today();
+  for(const r of cfg.regeln){
+    if(r.a===false||r.auto===false)continue;
+    const ds=dues(r,t);if(!ds.length)continue;
+    for(const d of ds){if(!S.byId.has('r_'+r.id+'_'+d)){putEntry(ruleEntry(r,d));n++}}
+    r.last=ds[ds.length-1];changed=true;
+  }
+  if(changed){saveCfg();rebuild();refresh()}
+  if(n)toast(n+(n===1?' fällige Buchung':' fällige Buchungen')+' automatisch gebucht');
+}
+const manualDue=()=>CFG().regeln.filter(r=>r.a!==false&&r.auto===false&&dues(r,today()).length);
+
+/* ---------- Rendering ---------- */
+const VIEWS=[['eintragen','Eintragen'],['buchungen','Buchungen'],['auswertung','Auswertung'],['konten','Konten'],['regelmaessig','Regelmäßig'],['steuer','Steuer'],['auto','Auto']];
+const ALLV=VIEWS.concat([['einstellungen','Einstellungen']]);
+function go(v){if(location.hash!=='#'+v)location.hash=v;else route()}
+function route(){let v=(location.hash||'').slice(1);if(v==='sprit')v='auto';S.view=ALLV.some(x=>x[0]===v)?v:'eintragen';render()}
+function renderTabs(){$('#tabs').innerHTML=VIEWS.map(([id,l])=>`<button class="${S.view===id?'on':''}" data-act="go" data-v="${id}">${l}</button>`).join('')}
+function render(){
+  renderTabs();
+  const m=$('#main');
+  if(!S.booted){m.innerHTML='<div class="empty">Lade Daten …</div>';return}
+  m.innerHTML=tabInfo()+V[S.view]();
+  if(AFTER[S.view])AFTER[S.view]();
+  window.scrollTo(0,0);btnReady();updDsum();
+}
+function refresh(){
+  const act=document.activeElement;
+  const typing=act&&act.closest&&act.closest('#main')&&/^(INPUT|SELECT|TEXTAREA)$/.test(act.tagName);
+  updateHeader();updateLists();
+  if(!S.booted)return;
+  if(S.view==='eintragen'){startUpd();fillEintragen();return}
+  if(S.view==='buchungen'){fillBuchungen();return}
+  if(typing&&!$('#modal.open')){S.pending=true;return}
+  S.pending=false;
+  const y=window.scrollY;$('#main').innerHTML=tabInfo()+V[S.view]();if(AFTER[S.view])AFTER[S.view]();window.scrollTo(0,y);
+}
+function updateHeader(){
+  bellUpdate();
+  if(!S.cfg&&!S.asc.length){return}
+  const bal=balances();let tot=0;konten().forEach(k=>{if(k.a!==false)tot+=bal[lc(k.n)]});
+  $('#hsum').innerHTML='Vermögen aktive Konten <b>'+eur(tot)+'</b>';
+}
+function updateLists(){
+  $('#dl-names').innerHTML=[...konten().filter(k=>k.a!==false).map(k=>k.n),...(S.names||[])].filter((v,i,a)=>a.indexOf(v)===i).map(n=>`<option value="${esc(n)}">`).join('');
+  $('#dl-groups').innerHTML=[...new Set(konten().map(k=>k.g||'Sonstige'))].map(n=>`<option value="${esc(n)}">`).join('');
+}
+function amtCell(e){const t=typOf(e);if(t==='ein'||t==='rue')return `<span class="amt pos">${sgn(e.b,true)}</span>`;if(t==='aus')return `<span class="amt neg">${sgn(-e.b)}</span>`;return `<span class="amt">${sgn(e.b)}</span>`}
+function rowHTML(e){
+  const tags=(e.k?`<span class="tag">${esc(e.k)}</span>`:'')+(e.z||[]).map(z=>`<span class="tag">${esc(z)}</span>`).join('')+(e.ak&&e.ak!=='Sprit'?`<span class="tag">${esc(e.ak)}</span>`:'')+(e.st?`<span class="tag st">Steuer</span>`:'');
+  return `<button class="row" data-act="edit" data-id="${esc(e.i)}"><span class="d">${pds(e.d)}</span><span class="mid"><b>${esc(e.n)}</b><span class="sb"><small>von ${esc(e.v)}${e.t?' · '+esc(e.t):''}</small>${tags}</span></span>${amtCell(e)}</button>`;
+}
+const V={},AFTER={};
+
+/* --- Eintragen --- */
+V.eintragen=()=>{
+  const last=(()=>{try{return localStorage.getItem('hb-von')}catch(e){return ''}})();
+  const first=konten().find(k=>k.a!==false);
+  const e={d:DSEL(),v:last||(first?first.n:''),k:'Andere'};
+  if(S.qFill){Object.assign(e,S.qFill);S.qFill=null}
+  const t=S.emode==='t';
+  return `<div id="banner"></div>
+  <div class="chips mb" style="margin-bottom:10px;align-items:center"><button type="button" class="chip ${t||S.emode==='s'||S.emode==='q'?'':'on'}" data-act="emode" data-v="b">Buchung</button><button type="button" class="chip ${t?'on':''}" data-act="emode" data-v="t">⛽ Tanken</button><button type="button" class="chip ${S.emode==='s'?'on':''}" data-act="emode" data-v="s">🔁 Serie nachtragen</button><button type="button" class="chip ${S.emode==='q'?'on':''}" data-act="emode" data-v="q">⚡ Schnell${QK().length?' ('+QK().length+')':''}</button>${ib('eintragen')}</div>
+  ${t?tankForm():S.emode==='s'?serieForm():S.emode==='q'?quickForm():`${S.qid?'<div class="hint" style="margin:0 2px 8px">Aus dem Zwischenspeicher. Nach dem Buchen wird der Eintrag dort entfernt. <button type="button" class="lnk" data-act="qBack">Zurück zu Schnell</button></div>':''}<form class="card" id="ef" autocomplete="off">${entryFields('f',e)}
+    <div class="btns"><button class="btn pri" type="submit" style="flex:1">Buchen</button></div>
+</form>
+  <div class="card" id="tplbox" hidden><h3>Häufig in den letzten Monaten</h3><div class="chips" id="tpls"></div></div>`}
+  <div class="card flat"><div style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">Zuletzt</h3><div class="chips" id="rtog"></div></div><div class="list" id="recent"></div></div>`;
+};
+const IVS=[['w','wöchentlich'],['w2','alle 2 Wochen'],['m','monatlich'],['q','vierteljährlich'],['y','jährlich']];
+function serieDates(start,end,iv){
+  const out=[],a=+start.slice(8,10);
+  for(let k=0;k<400;k++){
+    const d=iv==='w'?isoAdd(start,7*k):iv==='w2'?isoAdd(start,14*k):addM(start,(iv==='m'?1:iv==='q'?3:12)*k,a);
+    if(d>end)break;out.push(d);
+  }
+  return out;
+}
+function serieForm(){
+  const last=(()=>{try{return localStorage.getItem('hb-von')}catch(e){return ''}})();const first=konten().find(k=>k.a!==false);
+  const e={d:DSEL(),v:last||(first?first.n:''),k:'Fixkosten'};
+  return `<form class="card" id="sf2" autocomplete="off"><div class="small muted">Für vergessene regelmäßige Zahlungen: Es werden alle Termine von „Datum“ bis „Bis“ gebucht.</div>
+  ${sel('s-iv','Wiederholung',IVS,'m')}${dateField('u','Bis (einschließlich)',today())}
+  ${entryFields('s',e)}
+  <div class="hint" id="s-cnt"></div>
+  <div class="btns"><button class="btn pri" type="submit" style="flex:1">Alle buchen</button></div></form>`;
+}
+function serPrev(){
+  const el=$('#s-cnt');if(!el)return;const a=readDate('s'),b=readDate('u'),amt=parseNum($('#s-amt').value);
+  if(!a||!b){el.textContent='';return}
+  const ds=serieDates(a,b,$('#s-iv').value);
+  el.textContent=ds.length?ds.length+' Buchungen · '+pd(ds[0])+' bis '+pd(ds[ds.length-1])+(isNaN(amt)?'':' · zusammen '+eur(amt*ds.length)):'Keine Termine im Zeitraum';
+}
+function removeMany(ids){
+  const set=new Set(ids),keys=new Set();
+  S.byId.forEach((e,i)=>{if(set.has(i))keys.add(e.d.slice(0,7))});
+  keys.forEach(k=>{S.months.set(k,(S.months.get(k)||[]).filter(x=>!set.has(x.i)));saveMonth(k)});
+  rebuild();refresh();
+}
+function tankForm(){
+  const vs=vehicles().filter(v=>v.a!==false);
+  if(!vs.length)return '<div class="card"><div class="empty">Lege zuerst im Tab „Auto“ ein Fahrzeug an, dann kannst du hier tanken.</div></div>';
+  let tv='';try{tv=localStorage.getItem('hb-tv')||''}catch(e){}if(!vs.some(v=>v.id===tv))tv=vs[0].id;
+  const lastKm=Math.max(0,...(S.sprit.get(tv)||[]).map(x=>x.km||0));
+  return `<form class="card" id="tf" autocomplete="off"><div class="field"><label for="t-fz">Fahrzeug</label><select id="t-fz">${vs.map(v=>`<option value="${v.id}" ${v.id===tv?'selected':''}>${esc(v.n)}</option>`).join('')}</select></div>
+  </div>${dateField('t','Datum',DSEL())}
+  <div class="row2">${fld('t-p','Gesamtbetrag in €','','inputmode="decimal" autocomplete="off" placeholder="0,00" class="amt-in"')}${fld('t-ppl','Preis pro Liter in €','','inputmode="decimal" autocomplete="off" placeholder="1,789"')}</div>
+  <div class="row2">${fld('t-km','Kilometerstand (optional)','','inputmode="numeric" autocomplete="off" placeholder="'+(lastKm||'')+'"')}${sel('t-konto','Bezahlt von',konten().filter(k=>k.a!==false).map(k=>k.n),defVon())}</div>
+  <div class="hint" id="t-prev"></div>
+  <div class="btns"><button class="btn pri" type="submit" style="flex:1">Tanken eintragen</button></div>
+  <div class="hint">Legt den Tankvorgang im Tankbuch an und die Buchung „Tankstelle“ – beides auf einmal.</div></form>`;
+}
+AFTER.eintragen=()=>{fillEintragen();updPrev('f');updPrev('s');serPrev();setTimeout(()=>{const a=$('#f-amt')||$('#t-p')||$('#s-amt');if(a&&innerWidth>860)a.focus()},0)};
+function recentList(){
+  if(S.rmode==='d')return S.all.slice(0,12);
+  const T=e=>e.ts||(e.i.startsWith('r_')?Date.parse(e.d+'T12:00:00')||0:0);
+  return S.all.filter(e=>T(e)&&(e.ts||e.d<=today())).sort((a,b)=>T(b)-T(a)).slice(0,12);
+}
+function fillEintragen(){
+  const r=$('#recent');if(!r)return;
+  const rm=S.rmode==='d'?'d':'t';
+  $('#rtog').innerHTML=`<button type="button" class="chip ${rm==='t'?'on':''}" data-act="rmode" data-v="t">zuletzt eingetragen</button><button type="button" class="chip ${rm==='d'?'on':''}" data-act="rmode" data-v="d">nach Datum</button>`;
+  const l=recentList();
+  r.innerHTML=l.map(e=>`<div class="rwrap">${rowHTML(e)}<button class="btn sm" data-act="undo" data-id="${esc(e.i)}" title="Entfernen und Formular wieder ausfüllen">↩ Rückgängig</button></div>`).join('')||`<div class="empty">${rm==='t'?'Noch nichts über dieses Formular eingetragen.':'Noch keine Buchungen.'}</div>`;
+  if($('#f-kc')){$('#f-kc').innerHTML=chipsK('f');$('#f-zc').innerHTML=chipsZ('f')}
+  if($('#tplbox')){
+    const cut=isoOf(new Date(Date.now()-120*864e5)),m=new Map();
+    for(const e of S.all){if(e.d<cut)break;if(typOf(e)==='int')continue;const k=e.v+'|'+e.n+'|'+e.k+'|'+(e.z||[]).join(',');const o=m.get(k)||{e,c:0};o.c++;m.set(k,o)}
+    S.tpls=[...m.values()].filter(o=>o.c>1).sort((a,b)=>b.c-a.c).slice(0,10).map(o=>o.e);
+    $('#tplbox').hidden=!S.tpls.length;
+    $('#tpls').innerHTML=S.tpls.map((e,i)=>`<button type="button" class="chip tpl" data-act="tpl" data-i="${i}">${esc(e.n)}<small>${esc(e.v)} · ${esc(e.k)}</small></button>`).join('');
+  }
+  const due=manualDue();
+  $('#banner').innerHTML=due.length?`<div class="banner"><b>${due.length===1?'1 Zahlung ist fällig':due.length+' Zahlungen sind fällig'}</b>`+due.map(r=>`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><span>${esc(r.n)} · ${eur(r.b)} · ${pd(dues(r,today())[0])}</span><span class="btns"><button class="btn sm pri" data-act="dueBook" data-id="${r.id}">Buchen</button><button class="btn sm" data-act="dueSkip" data-id="${r.id}">Überspringen</button></span></div>`).join('')+'</div>':'';
+}
+/* Formular mit einer Buchung wieder ausfüllen */
+function setForm(e){
+  const p='f';setDate(p,e.d);$('#f-amt').value=numIn(e.b);$('#f-von').value=e.v||'';$('#f-nach').value=e.n||'';$('#f-info').value=e.t||'';
+  FC.f={k:e.k||'',z:new Set(e.z||[]),touched:true};$('#f-kc').innerHTML=chipsK('f');$('#f-zc').innerHTML=chipsZ('f');
+  $('#f-st').value=e.st||'';$('#f-bl').value=e.bl||'';$('#f-fz').value=e.fz||'';
+  const ak=$('#f-ak');if(e.ak&&![...ak.options].some(o=>o.value===e.ak||o.text===e.ak)){const o=document.createElement('option');o.textContent=e.ak;ak.appendChild(o)}ak.value=e.ak||'';
+  $('#f-km').value=e.km!=null?e.km:'';$('#f-ad').open=!!(e.fz||e.ak);updPrev('f');
+}
+function undoEntry(id){
+  const e=S.byId.get(id);if(!e)return;const c=clone(e);let fill=null;
+  if(c.ak==='Sprit'&&c.fz){const l=S.sprit.get(c.fz)||[];fill=l.find(x=>x.d===c.d&&Math.abs(x.p-c.b)<.005)||null;if(fill){S.sprit.set(c.fz,l.filter(x=>x!==fill));saveSprit(c.fz)}}
+  removeEntry(id);
+  const want=fill?'t':'b';if(S.emode!==want||!($('#'+(want==='t'?'t-p':'f-amt')))){S.emode=want;render()}
+  if(fill){$('#t-fz').value=c.fz;setDate('t',c.d);$('#t-p').value=numIn(fill.p);$('#t-ppl').value=String(fill.ppl).replace('.',',');$('#t-km').value=fill.km==null?'':fill.km;if([...$('#t-konto').options].some(o=>o.value===c.v))$('#t-konto').value=c.v;tankPrev()}
+  else setForm(c);
+  window.scrollTo({top:0,behavior:'smooth'});const a=$(fill?'#t-p':'#f-amt');a.focus();a.select();
+  toast('Zurückgenommen – Eingaben stehen wieder im Formular');
+}
+function tankPrev(){const el=$('#t-prev');if(!el)return;const p=parseNum($('#t-p').value),ppl=parseNum($('#t-ppl').value);el.textContent=(!isNaN(p)&&!isNaN(ppl)&&ppl>0)?'≈ '+nf.format(p/ppl)+' Liter':''}
+
+/* Autocomplete für Von / Nach (Enter wählt nur, wenn ein Eintrag markiert ist) */
+const AC={inp:null,idx:-1,items:[]};
+/* Vorschläge nach Gewohnheit: nur die letzten 120 Tage zählen, ein Treffer mit dem schon gewählten Gegenstück zählt mehr */
+function rankScore(side,other){
+  const cut=isoOf(new Date(Date.now()-120*864e5)),ol=lc(other||''),sc=new Map(),L=S.asc.length;
+  for(let i=L-1;i>=0;i--){const e=S.asc[i];if(e.d<cut)break;const me=side==='n'?e.n:e.v,ot=side==='n'?e.v:e.n;if(!me)continue;let w=1+i/L;if(ol&&lc(ot)===ol)w+=4;sc.set(me,(sc.get(me)||0)+w)}
+  return sc;
+}
+const rankBy=(names,sc)=>names.map((n,i)=>[n,i]).sort((a,b)=>((sc.get(b[0])||0)-(sc.get(a[0])||0))||(a[1]-b[1])).map(x=>x[0]);
+function acItems(q,inp){
+  const names=[...konten().filter(k=>k.a!==false).map(k=>k.n),...(S.names||[])].filter((v,i,a)=>a.indexOf(v)===i);q=lc(q);
+  const side=inp&&/-nach$/.test(inp.id)?'n':'v',p=inp?inp.id.split('-')[0]:'f',oe=inp&&document.getElementById(p+(side==='n'?'-von':'-nach')),sc=rankScore(side,oe?oe.value.trim():(p==='q'&&S.qf?S.qf.v:''));
+  if(!q)return rankBy(names,sc).slice(0,8);
+  return [...rankBy(names.filter(n=>lc(n).startsWith(q)),sc),...rankBy(names.filter(n=>!lc(n).startsWith(q)&&lc(n).includes(q)),sc)].slice(0,8);
+}
+function acBox(inp){let b=inp.parentNode.querySelector('.ac');if(!b){inp.parentNode.classList.add('acw');b=document.createElement('div');b.className='ac';b.hidden=true;inp.parentNode.appendChild(b)}return b}
+function acShow(inp){
+  const q=inp.value.trim(),items=acItems(q,inp).filter(n=>lc(n)!==lc(q));const b=acBox(inp);
+  AC.inp=inp;AC.items=items;AC.idx=q&&items.length?0:-1;
+  if(!items.length){b.hidden=true;return}
+  b.hidden=false;acDraw();
+}
+function acDraw(){const b=acBox(AC.inp);b.innerHTML=AC.items.map((n,i)=>`<div class="aci ${i===AC.idx?'on':''}" data-v="${esc(n)}">${esc(n)}</div>`).join('')}
+function acHide(){document.querySelectorAll('.ac').forEach(b=>b.hidden=true);AC.idx=-1;AC.items=[]}
+const acOpen=()=>AC.inp&&!acBox(AC.inp).hidden&&AC.items.length;
+function acPick(v){
+  const inp=AC.inp;if(!inp)return;inp.value=v;acHide();const p=inp.id.split('-')[0];if(p==='q'){if(S.qf)S.qf.n=v;qRefresh();const i=$('#q-info');if(i)i.focus();return}
+  if(inp.id.endsWith('-nach'))fillFromKnown(p);else if(isKonto($('#'+p+'-nach').value))fillFromKnown(p);
+  updPrev(p);const nx=$('#'+p+(inp.id.endsWith('-von')?'-nach':'-info'));if(nx){nx.focus();if(nx.select)nx.select()}
+}
+const DO=['dy','dm','dd'];
+const FORM_ORDER={s:[...DO,'amt','von','nach','info'],f:[...DO,'amt','von','nach','info'],m:[...DO,'amt','von','nach','info'],t:['fz',...DO,'p','ppl','km','konto']};
+function submitForm(f){if(f.requestSubmit)f.requestSubmit();else f.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}))}
+function eKey(ev){
+  const t=ev.target,f=t.form;if(!f||!t.id||!/^(f|m|t|s|u)-/.test(t.id))return;
+  const p=t.id.split('-')[0],field=t.id.slice(p.length+1);
+  if(t.dataset.ac&&acOpen()){
+    if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){ev.preventDefault();const n=AC.items.length;AC.idx=ev.key==='ArrowDown'?(AC.idx+1)%n:(AC.idx<=0?n-1:AC.idx-1);acDraw();return}
+    if(ev.key==='Enter'&&AC.idx>=0){ev.preventDefault();ev.stopPropagation();acPick(AC.items[AC.idx]);return}
+    if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();acHide();return}
+  }else if(t.dataset.ac&&(ev.key==='ArrowDown')){ev.preventDefault();acShow(t);return}
+  if(t.classList.contains('dp')&&(ev.key==='ArrowUp'||ev.key==='ArrowDown')){ev.preventDefault();stepDate(t.dataset.p,t.dataset.u,(ev.key==='ArrowUp'?1:-1)*(ev.shiftKey&&t.dataset.u==='d'?7:1));return}
+  if(ev.key!=='Enter'||ev.isComposing)return;
+  if(ev.ctrlKey||ev.metaKey){ev.preventDefault();submitForm(f);return}
+  const order=FORM_ORDER[p];if(!order)return;
+  const i=order.indexOf(field);if(i<0)return;
+  if(i<order.length-1){
+    ev.preventDefault();
+    if(t.classList.contains('dp')&&field==='dd'){if(!getDate(p)){toast('Datum unvollständig oder ungültig');return}updPrev(p)}
+    const nx=$('#'+p+'-'+order[i+1]);if(nx){nx.focus();if(nx.select)nx.select()}
+  }else{ev.preventDefault();submitForm(f)}
+}
+
+/* --- Buchungen --- */
+V.buchungen=()=>{
+  const f=S.bf;const cats=[...new Set([...CFG().kats.map(k=>k.n),...CFG().zusatz.map(k=>k.n)])];
+  return `<div class="card"><div class="row2"><div class="field"><label for="b-q">Suche</label><input id="b-q" type="search" placeholder="Empfänger oder Info" value="${esc(f.q)}"></div>
+  <div class="field"><label for="b-konto">Konto</label><select id="b-konto"><option value="">alle</option>${konten().map(k=>`<option ${k.n===f.konto?'selected':''}>${esc(k.n)}</option>`).join('')}</select></div></div>
+  <div class="row2"><div class="field"><label for="b-cat">Kategorie</label><select id="b-cat"><option value="">alle</option>${cats.map(c=>`<option ${c===f.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
+  <div class="field"><label>&nbsp;</label><label style="display:flex;gap:8px;align-items:center;min-height:42px;font-size:14px;color:var(--ink)"><input type="checkbox" id="b-st" ${f.st?'checked':''}> nur Steuer-relevante</label></div></div>
+  <div class="row2"><div class="field"><label for="b-from">Von Datum</label><input type="date" id="b-from" value="${esc(f.from)}"></div><div class="field"><label for="b-to">Bis Datum</label><input type="date" id="b-to" value="${esc(f.to)}"></div></div>
+  <div class="bar-nav"><span class="small muted" id="b-info"></span><button class="btn sm" data-act="chk">🔍 Prüfen</button><button class="btn sm" data-act="bReset">Filter zurücksetzen</button></div></div>
+  <div class="card flat"><div class="list" id="blist"></div></div>`;
+};
+AFTER.buchungen=fillBuchungen;
+function filtered(){
+  const f=S.bf,q=lc(f.q);
+  return S.all.filter(e=>{
+    if(f.from&&e.d<f.from)return false;if(f.to&&e.d>f.to)return false;
+    if(f.konto&&lc(e.v)!==lc(f.konto)&&lc(e.n)!==lc(f.konto))return false;
+    if(f.cat&&!(eff(e)===f.cat||e.k===f.cat||(e.z||[]).includes(f.cat)))return false;
+    if(f.st&&!e.st)return false;
+    if(q&&!(lc(e.n).includes(q)||lc(e.v).includes(q)||lc(e.t).includes(q)))return false;
+    return true});
+}
+function fillBuchungen(){
+  const l=$('#blist');if(!l)return;
+  const res=filtered(),shown=res.slice(0,S.bf.lim);
+  let sum=0;res.forEach(e=>{const t=typOf(e);if(t==='ein'||t==='rue')sum+=e.b;else if(t==='aus')sum-=e.b});
+  $('#b-info').textContent=res.length+' Buchungen · Saldo Ein/Aus '+sgn(sum,true);
+  l.innerHTML=shown.map(rowHTML).join('')+(res.length>shown.length?`<button class="kv" data-act="bMore" style="color:var(--accent);font-weight:600">Weitere anzeigen (${res.length-shown.length})</button>`:'')||'<div class="empty">Keine Buchungen für diese Filter.</div>';
+}
+
+/* --- Auswertung --- */
+function rangeOf(){
+  const a=S.av;
+  if(a.range==='month'){const f=a.y+'-'+pad(a.m+1)+'-01',t=a.y+'-'+pad(a.m+1)+'-31';return{from:f,to:t,label:MONL[a.m]+' '+a.y}}
+  if(a.range==='year')return{from:a.y+'-01-01',to:a.y+'-12-31',label:'Jahr '+a.y};
+  return{from:'0000',to:'9999',label:'Gesamter Zeitraum'};
+}
+function catTable(cats,typ,total){
+  const rows=[...cats.entries()].filter(([,o])=>typ==='ein'?o.typ==='ein':o.typ!=='ein').sort((a,b)=>Math.abs(b[1].sum)-Math.abs(a[1].sum));
+  if(!rows.length)return '<div class="empty">Keine Buchungen.</div>';
+  const max=Math.max(...rows.map(r=>Math.abs(r[1].sum)),1);
+  return rows.map(([c,o])=>`<button class="kv" data-act="aCat" data-c="${esc(c)}"><span style="min-width:0"><b>${esc(c)}</b> <span class="muted small">${o.n}×</span><span class="bar" style="display:block"><i style="display:block;width:${Math.abs(o.sum)/max*100}%;${o.typ==='rue'?'background:var(--pos)':''}"></i></span></span><span class="num ${o.typ==='aus'?'':'pos'}" style="font-weight:600">${nf.format(o.sum)} €${total?` <span class="muted small">${Math.round(o.sum/total*100)}%</span>`:''}</span></button>`).join('');
+}
+V.auswertung=()=>{
+  const a=S.av;
+  let h=`<div class="seg" style="align-self:flex-start"><button class="${a.mode==='kat'?'on':''}" data-act="aMode" data-v="kat">Kategorien</button><button class="${a.mode==='ent'?'on':''}" data-act="aMode" data-v="ent">Entwicklung</button></div>`;
+  if(a.mode==='kat'){
+    const r=rangeOf();const list=S.asc.filter(e=>e.d>=r.from&&e.d<=r.to);const t=totals(list);
+    const noCat=list.filter(e=>typOf(e)==='none').length;const ausg=[...t.cats.values()].filter(o=>o.typ!=='ein').reduce((s,o)=>s+o.sum,0);
+    h+=`<div class="card"><div class="bar-nav"><div class="seg"><button class="${a.range==='month'?'on':''}" data-act="aRange" data-v="month">Monat</button><button class="${a.range==='year'?'on':''}" data-act="aRange" data-v="year">Jahr</button><button class="${a.range==='all'?'on':''}" data-act="aRange" data-v="all">Alles</button></div>
+    ${a.range!=='all'?`<div class="btns"><button class="btn sm" data-act="aPrev" aria-label="zurück">‹</button><b style="align-self:center;min-width:110px;text-align:center">${esc(r.label)}</b><button class="btn sm" data-act="aNext" aria-label="weiter">›</button></div>`:`<b>${esc(r.label)}</b>`}</div>
+    <div class="grid"><div><h3>Einnahmen</h3><div class="big pos">${eur(t.ein)}</div></div><div><h3>Ausgaben</h3><div class="big neg">${eur(t.aus)}</div></div><div><h3>Übrig</h3><div class="big">${sgn(t.ein-t.aus)}</div></div></div></div>
+    <div class="card flat"><div style="padding:12px 14px"><h3>Wofür das Geld ging</h3></div><div class="list">${catTable(t.cats,'aus',ausg)}</div></div>
+    <div class="card flat"><div style="padding:12px 14px"><h3>Einnahmen</h3></div><div class="list">${catTable(t.cats,'ein',t.ein)}</div></div>
+    ${noCat?`<div class="small muted">${noCat} Buchung(en) im Zeitraum ohne Kategorie, sie zählen nicht mit.</div>`:''}
+    <div class="btns"><button class="btn" data-act="pdfAus">PDF speichern</button><button class="btn" data-act="csvAll">Alle Buchungen als CSV</button></div>`;
+  }else{
+    h+=entwicklung();
+  }
+  return h;
+};
+function chartSVG(series,labels){
+  const W=640,H=230,L=52,R=14,T=12,B=26;const all=series.flatMap(s=>s.v);let mn=Math.min(0,...all),mx=Math.max(...all);if(mx===mn)mx=mn+1;
+  const step=(()=>{const r=(mx-mn)/4;const p=Math.pow(10,Math.floor(Math.log10(r)));const f=r/p;return(f<=1?1:f<=2?2:f<=5?5:10)*p})();
+  const lo=Math.floor(mn/step)*step,hi=Math.ceil(mx/step)*step;
+  const X=i=>L+(W-L-R)*(labels.length<2?0:i/(labels.length-1)),Y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));
+  let g='';for(let v=lo;v<=hi+1e-9;v+=step)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L-6}" y="${Y(v)+3}" text-anchor="end">${nf0.format(v)}</text>`;
+  labels.forEach((m,i)=>{if(m.endsWith('-01')||i===0){g+=`<text x="${X(i)}" y="${H-8}" text-anchor="middle">${m.slice(0,4)}</text>`}});
+  const lines=series.map(s=>{const d=s.v.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join(' ');const li=s.v.length-1;
+    return `<path d="${d}" fill="none" stroke="${s.c}" stroke-width="${s.w||1.6}" stroke-linejoin="round"/><circle cx="${X(li)}" cy="${Y(s.v[li])}" r="3.2" fill="${s.c}"/>`}).join('');
+  return `<div class="tbl"><svg viewBox="0 0 ${W} ${H}" style="width:100%;min-width:480px;height:auto" role="img" aria-label="Vermögensverlauf">${g}${lines}</svg></div>`;
+}
+function yearRows(){
+  const ys=new Map();
+  for(const e of S.asc){const y=e.d.slice(0,4);if(!ys.has(y))ys.set(y,[]);ys.get(y).push(e)}
+  return[...ys.entries()].map(([y,l])=>({y,t:totals(l),list:l}));
+}
+function entwicklung(){
+  const hist=history(),cols=['var(--c1)','var(--c2)','var(--c3)','var(--c4)'];
+  const gsel=S.av.grp;const gs=hist.groups.filter(g=>g!=='Sonstige'||hist.pts.some(p=>Math.abs(p.g[g])>1));
+  const series=[{n:'Gesamt',c:'var(--ink)',w:2.2,v:hist.pts.map(p=>p.tot)},...gs.slice(0,4).map((g,i)=>({n:g,c:cols[i],v:hist.pts.map(p=>p.g[g])}))];
+  const yr=yearRows().reverse(),sel=S.av.yy;
+  const endTot=y=>{const p=[...hist.pts].reverse().find(p=>p.m.startsWith(y));return p?p.tot:null};
+  let h=`<div class="card"><h2>Vermögen im Zeitverlauf</h2>${chartSVG(series,hist.pts.map(p=>p.m))}<div class="legend">${series.map(s=>`<span><i style="background:${s.c}"></i>${esc(s.n)}</span>`).join('')}</div><div class="small muted">Monatsende, alle Konten inklusive archivierter. Start am ${pd(CFG().stichtag)}.</div></div>`;
+  h+=`<div class="card flat"><div style="padding:12px 14px"><h3>Jahresübersicht</h3></div><div class="tbl"><table><thead><tr><th>Jahr</th><th>Einnahmen</th><th>Ausgaben</th><th>Übrig</th><th>Quote</th><th>Vermögen Ende</th></tr></thead><tbody>${yr.map(r=>{const o=r.t.ein-r.t.aus,q=r.t.ein>0?Math.round(o/r.t.ein*100)+' %':'–',v=endTot(r.y);return `<tr class="click" data-act="aYear" data-y="${r.y}" ${+r.y===sel?'style="background:var(--soft)"':''}><td>${r.y}</td><td>${nf0.format(r.t.ein)}</td><td>${nf0.format(r.t.aus)}</td><td class="${o<0?'neg':'pos'}">${nf0.format(o)}</td><td>${q}</td><td>${v==null?'–':nf0.format(v)}</td></tr>`}).join('')}</tbody></table></div></div>`;
+  const ml=S.asc.filter(e=>e.d.startsWith(String(sel)));
+  const rows=[];for(let m=1;m<=12;m++){const l=ml.filter(e=>+e.d.slice(5,7)===m);if(!l.length)continue;const t=totals(l);rows.push(`<tr><td>${MON[m-1]}</td><td>${nf0.format(t.ein)}</td><td>${nf0.format(t.aus)}</td><td class="${t.ein-t.aus<0?'neg':'pos'}">${nf0.format(t.ein-t.aus)}</td></tr>`)}
+  h+=`<div class="card flat"><div style="padding:12px 14px"><h3>Monate ${sel}</h3></div><div class="tbl"><table><thead><tr><th>Monat</th><th>Einnahmen</th><th>Ausgaben</th><th>Übrig</th></tr></thead><tbody>${rows.join('')||'<tr><td colspan="4" class="muted">Keine Daten</td></tr>'}</tbody></table></div></div>`;
+  const yrs=yr.map(r=>r.y).slice(0,8).reverse();const cm=new Map();
+  for(const r of yr){if(!yrs.includes(r.y))continue;r.t.cats.forEach((o,c)=>{if(o.typ==='aus'){const x=cm.get(c)||{};x[r.y]=(x[r.y]||0)+o.sum;cm.set(c,x)}})}
+  const crow=[...cm.entries()].sort((a,b)=>Object.values(b[1]).reduce((s,x)=>s+x,0)-Object.values(a[1]).reduce((s,x)=>s+x,0));
+  h+=`<div class="card flat"><div style="padding:12px 14px"><h3>Ausgaben pro Kategorie und Jahr</h3></div><div class="tbl"><table><thead><tr><th>Kategorie</th>${yrs.map(y=>`<th>${y}</th>`).join('')}</tr></thead><tbody>${crow.map(([c,x])=>`<tr><td>${esc(c)}</td>${yrs.map(y=>`<td>${x[y]?nf0.format(x[y]):'–'}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
+  <div class="btns"><button class="btn" data-act="pdfJahr">Jahresübersicht als PDF</button></div>`;
+  return h;
+}
+
+/* --- Konten --- */
+function kontoRow(k,bal,arch){
+  const b=bal[lc(k.n)];
+  return `<button class="kv" data-act="kEdit" data-n="${esc(k.n)}"><span><b>${esc(k.n)}</b>${k.g?` <span class="muted small">${esc(k.g)}</span>`:''}</span><span class="num" style="font-weight:600;${b<0&&!arch?'color:var(--neg)':''}">${eur(b)}</span></button>`;
+}
+V.konten=()=>{
+  const bal=balances(),act=konten().filter(k=>k.a!==false),arch=konten().filter(k=>k.a===false);
+  const groups=[...new Set(act.map(k=>k.g||'Sonstige'))];let tot=0;act.forEach(k=>tot+=bal[lc(k.n)]);
+  const archSum=arch.reduce((s,k)=>s+bal[lc(k.n)],0);
+  let h=`<div class="card"><h3>Gesamt (aktive Konten)</h3><div class="big">${eur(tot)}</div><div class="small muted">Stand heute. Antippen eines Kontos: Kontostand abgleichen, bearbeiten oder archivieren.</div></div>`;
+  for(const g of groups){const l=act.filter(k=>(k.g||'Sonstige')===g);const s=l.reduce((a,k)=>a+bal[lc(k.n)],0);
+    h+=`<div class="card flat"><div style="padding:12px 14px;display:flex;justify-content:space-between"><h3>${esc(g)}</h3><span class="num small muted">${eur(s)}</span></div><div class="list">${l.map(k=>kontoRow(k,bal)).join('')}</div></div>`}
+  h+=`<div class="btns"><button class="btn pri" data-act="kNew">Neues Konto</button></div>`;
+  h+=`<div class="card flat"><button class="kv" data-act="kArch"><span><b>Archiv</b> <span class="muted small">${arch.length} Konten, Buchungen bleiben erhalten</span></span><span>${S.kArch?'−':'+'}</span></button>${S.kArch?`<div class="list">${arch.map(k=>kontoRow(k,bal,true)).join('')||'<div class="empty">Nichts archiviert.</div>'}</div>`:''}</div>`;
+  if(arch.some(k=>Math.abs(bal[lc(k.n)])>0.005)&&S.kArch)h+=`<div class="small muted">Archivierte Konten mit Restsaldo zählen nicht zum Gesamtvermögen (Summe ${eur(archSum)}).</div>`;
+  return h;
+};
+function ausgleichEntry(konto,ist,soll,d){
+  const diff=Math.round((ist-soll)*100)/100;if(!diff)return null;
+  const e={i:uid('e'),d,t:'Ausgleich: Kontostand '+numIn(ist)+' € statt '+numIn(soll)+' €',k:'Ausgleich',ts:Date.now()};
+  if(diff>0){e.v='Ausgleich';e.n=konto;e.b=diff}else{e.v=konto;e.n='Ausgleich';e.b=-diff}
+  return e;
+}
+
+/* --- Regelmäßig --- */
+const AK=['Inspektion','HU/TÜV','Reparatur','Reifen','Versicherung','Kfz-Steuer','Zubehör/Pflege','Parken/Maut','Sonstiges'];
+const SERVICE=['Inspektion','HU/TÜV','Reparatur','Reifen'];
+const IV={1:'monatlich',3:'vierteljährlich',6:'halbjährlich',12:'jährlich'};
+function ruleRow(r){
+  const n=nextDue(r);const paused=r.a===false;
+  return `<button class="kv" data-act="rEdit" data-id="${r.id}"><span style="min-width:0"><b>${esc(r.n)}</b> <span class="muted small">${esc(r.t||'')}</span><br><span class="muted small">${IV[r.iv]||r.iv+' Mon.'} · ${paused?'pausiert':'nächste '+pd(n)} · ${esc(r.konto)}${r.auto===false?' · manuell':''}</span></span><span class="num ${r.typ==='in'?'pos':''}" style="font-weight:600">${r.typ==='in'?'+':''}${eur(r.b)}</span></button>`;
+}
+V.regelmaessig=()=>{
+  const rs=CFG().regeln,act=rs.filter(r=>r.a!==false),pa=rs.filter(r=>r.a===false);
+  const out=act.filter(r=>r.typ==='out').sort((a,b)=>nextDue(a)<nextDue(b)?-1:1),inn=act.filter(r=>r.typ==='in');
+  const mo=x=>x.reduce((s,r)=>s+r.b*12/r.iv/12,0);
+  return `<div class="card"><div class="grid"><div><h3>Fixkosten pro Monat</h3><div class="big neg">${eur(mo(out))}</div></div><div><h3>Feste Einnahmen pro Monat</h3><div class="big pos">${eur(mo(inn))}</div></div></div>
+  <div class="small muted">Fällige Buchungen werden beim Öffnen der App automatisch eingetragen. Zahlungen mit „manuell“ erscheinen als Hinweis auf dem Eintragen-Tab.</div></div>
+  <div class="card flat"><div style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center"><h3>Fixkosten und Abos</h3><button class="btn sm" data-act="rNew" data-t="out">Neu</button></div><div class="list">${out.map(ruleRow).join('')||'<div class="empty">Keine Fixkosten.</div>'}</div></div>
+  <div class="card flat"><div style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center"><h3>Regelmäßige Einnahmen</h3><button class="btn sm" data-act="rNew" data-t="in">Neu</button></div><div class="list">${inn.map(ruleRow).join('')||'<div class="empty">Keine regelmäßigen Einnahmen.</div>'}</div></div>
+  ${pa.length?`<div class="card flat"><div style="padding:12px 14px"><h3>Pausiert</h3></div><div class="list">${pa.map(ruleRow).join('')}</div></div>`:''}`;
+};
+
+/* --- Steuer --- */
+function stDoc(y){if(!S.steuer.has(y))S.steuer.set(y,{fahrten:[],kosten:[]});return S.steuer.get(y)}
+function steuerData(y){
+  const ent=S.asc.filter(e=>e.st&&e.d.startsWith(y));
+  const d=S.steuer.get(y)||{fahrten:[],kosten:[]};
+  return{ent,fahrten:[...d.fahrten].sort((a,b)=>a.d<b.d?-1:1),kosten:[...d.kosten].sort((a,b)=>a.d<b.d?-1:1)};
+}
+const STMAP={Bildung:'Studium/Bildung',Spenden:'Spenden',Arznei:'Krankheitskosten',Versicherungen:'Versicherungen',Fahrtkosten:'Fahrtkosten'};
+V.steuer=()=>{
+  const y=String(S.sy),yrs=new Set([String(new Date().getFullYear())]);
+  S.asc.forEach(e=>yrs.add(e.d.slice(0,4)));S.steuer.forEach((_,k)=>yrs.add(k));
+  const d=steuerData(y),pa=CFG().pausch;
+  const byK=new Map();d.ent.forEach(e=>byK.set(e.st,(byK.get(e.st)||0)+e.b));d.kosten.forEach(k=>byK.set('Altliste / manuell',(byK.get('Altliste / manuell')||0)+k.b));
+  const km=d.fahrten.reduce((s,f)=>s+(+f.km||0),0);const sumK=[...byK.values()].reduce((a,b)=>a+b,0);
+  const cand=S.asc.filter(e=>!e.st&&e.d.startsWith(y)&&typOf(e)==='aus'&&(e.z||[]).some(z=>STMAP[z])&&!(e.z||[]).includes('Fahrtkosten'));
+  return `<div class="card"><div class="bar-nav"><h2>Steuerjahr</h2><select id="sy" style="width:auto">${[...yrs].sort().reverse().map(x=>`<option ${x===y?'selected':''}>${x}</option>`).join('')}</select></div>
+  <div class="grid"><div><h3>Absetzbare Kosten</h3><div class="big">${eur(sumK)}</div></div><div><h3>Fahrten</h3><div class="big">${nf0.format(km)} km</div><div class="small muted">× ${nf.format(pa)} € = ${eur(km*pa)}</div></div></div>
+  <div class="small muted">Beim Buchen unter „Für die Steuererklärung“ eine Kategorie wählen, dann landet die Buchung hier.</div></div>
+  <div class="card flat"><div style="padding:12px 14px"><h3>Nach Kategorie</h3></div><div class="list">${[...byK.entries()].map(([k,v])=>`<div class="kv"><span>${esc(k)}</span><span class="num" style="font-weight:600">${eur(v)}</span></div>`).join('')||'<div class="empty">Noch nichts markiert.</div>'}</div></div>
+  <div class="card flat"><div style="padding:12px 14px"><h3>Markierte Buchungen (${d.ent.length})</h3></div><div class="list">${d.ent.slice().reverse().map(rowHTML).join('')||'<div class="empty">Keine.</div>'}</div></div>
+  ${cand.length?`<div class="card flat"><div style="padding:12px 14px"><h3>Mögliche Kandidaten (${cand.length})</h3><div class="small muted">Gebucht mit Zusatz wie Bildung, Spenden, Arznei oder Versicherungen, aber noch nicht für die Steuer markiert.</div></div><div class="list">${cand.slice().reverse().map(e=>`<div class="row" style="grid-template-columns:48px 1fr auto auto"><span class="d">${pds(e.d)}</span><span class="mid"><b>${esc(e.n)}</b><small>${esc(e.t||'')}</small></span><span class="amt num">${eur(e.b)}</span><button class="btn sm" data-act="stMark" data-id="${esc(e.i)}">Markieren</button></div>`).join('')}</div></div>`:''}
+  <div class="card flat"><div style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center"><h3>Fahrtenbuch (${d.fahrten.length})</h3><button class="btn sm" data-act="fNew">Neue Fahrt</button></div><div class="list">${d.fahrten.slice().reverse().map(f=>`<button class="row" data-act="fEdit" data-id="${f.i}"><span class="d">${pds(f.d)}</span><span class="mid"><b>${esc(f.o)}</b><small>${esc(f.t||'')}</small></span><span class="amt">${nf0.format(f.km)} km</span></button>`).join('')||'<div class="empty">Keine Fahrten.</div>'}</div></div>
+  <div class="card flat"><div style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center"><h3>Weitere Kosten, manuell (${d.kosten.length})</h3><button class="btn sm" data-act="kosNew">Neu</button></div><div class="list">${d.kosten.slice().reverse().map(k=>`<button class="row" data-act="kosEdit" data-id="${k.i}"><span class="d">${pds(k.d)}</span><span class="mid"><b>${esc(k.t)}</b><small>${esc(k.m||'')}</small></span><span class="amt">${eur(k.b)}</span></button>`).join('')||'<div class="empty">Keine.</div>'}</div></div>
+  <div class="btns"><button class="btn pri" data-act="pdfSteuer">Steuer-Übersicht als PDF</button><button class="btn" data-act="pdfFahrten">Fahrtenbuch als PDF</button></div>`;
+};
+
+/* --- Sprit --- */
+const vehicles=()=>CFG().fahrzeuge;
+function curVeh(){const l=vehicles().filter(v=>v.a!==false||S.sv.arch);let v=vehicles().find(x=>x.id===S.sv.id&&(x.a!==false||S.sv.arch));if(!v)v=l[0];return v}
+function spritCalc(vid){
+  const f=[...(S.sprit.get(vid)||[])].sort((a,b)=>a.d<b.d?-1:1),out=[];
+  f.forEach((x,i)=>{const p=f[i-1],liter=x.p/x.ppl;let dk=null,days=null;
+    if(p){days=Math.round((new Date(x.d)-new Date(p.d))/864e5);if(x.km!=null&&p.km!=null&&x.km>p.km)dk=x.km-p.km}
+    out.push({...x,liter,dk,days,l100:dk?liter/dk*100:null,ekm:dk?x.p/dk:null})});
+  return out;
+}
+function vehItems(v){
+  const items=[];(S.sprit.get(v.id)||[]).forEach(f=>items.push({d:f.d,art:'Sprit',b:f.p}));
+  S.asc.forEach(e=>{if(e.fz===v.id&&e.ak!=='Sprit'&&typOf(e)==='aus')items.push({d:e.d,art:e.ak||'Sonstiges',b:e.b})});
+  return items;
+}
+const svEntries=v=>S.asc.filter(e=>e.fz===v.id&&e.ak!=='Sprit'&&typOf(e)==='aus');
+function monthsSpan(items,sel){
+  const n=new Date();
+  if(sel!=='all'){return +sel===n.getFullYear()?n.getMonth()+1:12}
+  if(!items.length)return 1;const f=items.reduce((m,i)=>i.d<m?i.d:m,items[0].d);
+  return Math.max(1,(n.getFullYear()-+f.slice(0,4))*12+n.getMonth()-(+f.slice(5,7)-1)+1);
+}
+V.auto=()=>{
+  const v=curVeh();const sv=S.sv;const archN=vehicles().filter(x=>x.a===false).length;
+  if(!v)return `<div class="card"><h2>Auto</h2><div class="muted">${vehicles().length?'Alle Fahrzeuge sind archiviert.':'Noch kein Fahrzeug angelegt.'}</div><div class="btns"><button class="btn pri" data-act="vNew">Fahrzeug anlegen</button>${archN?'<button class="btn" data-act="vArch">Archiv anzeigen</button>':''}</div></div>`;
+  const items=vehItems(v);
+  const years=[...new Set([...items.map(i=>i.d.slice(0,4)),String(new Date().getFullYear())])].sort().reverse();
+  if(sv.year!=='all'&&!years.includes(sv.year))sv.year='all';
+  let h=`<div class="card"><div class="bar-nav"><select id="sv-v" style="flex:1;min-width:140px" aria-label="Fahrzeug">${vehicles().filter(x=>x.a!==false||sv.arch).map(x=>`<option value="${x.id}" ${x.id===v.id?'selected':''}>${esc(x.n)}${x.a===false?' (Archiv)':''}</option>`).join('')}</select>
+  <select id="sv-y" style="width:auto" aria-label="Jahr"><option value="all">Alle Jahre</option>${years.map(y=>`<option ${y===sv.year?'selected':''}>${y}</option>`).join('')}</select></div>
+  <div class="seg" style="align-self:flex-start">${[['ueb','Kosten'],['scheck','Scheckheft'],['tank','Tankbuch']].map(([k,l])=>`<button class="${sv.tab===k?'on':''}" data-act="vTab" data-v="${k}">${l}</button>`).join('')}</div>
+  <div class="btns"><button class="btn sm" data-act="vNew">Neues Fahrzeug</button><button class="btn sm" data-act="vToggle" data-id="${v.id}">${v.a===false?'Wieder aktivieren':'Archivieren'}</button>${archN||sv.arch?`<button class="btn sm ghost" data-act="vArch">${sv.arch?'Archiv ausblenden':'Archiv anzeigen ('+archN+')'}</button>`:''}</div></div>`;
+  return h+(sv.tab==='scheck'?autoScheck(v):sv.tab==='tank'?autoTank(v):autoUeb(v,items));
+};
+function autoUeb(v,items){
+  const sv=S.sv,sel=sv.year,mode=sv.mode;
+  const inY=items.filter(i=>sel==='all'||i.d.startsWith(sel));
+  const order=['Sprit',...AK],tot=inY.reduce((s,i)=>s+i.b,0);
+  const sumBy=l=>{const m=new Map();l.forEach(i=>m.set(i.art,(m.get(i.art)||0)+i.b));return m};
+  const km=spritCalc(v.id).filter(r=>(sel==='all'||r.d.startsWith(sel))&&r.dk).reduce((s,r)=>s+r.dk,0);
+  const months=monthsSpan(inY,sel),nYears=sel==='all'?Math.max(1,new Set(inY.map(i=>i.d.slice(0,4))).size):1;
+  const big=mode==='ges'?['Kosten gesamt',tot]:mode==='jaehr'?['Ø pro Jahr',tot/nYears]:['Ø pro Monat',tot/months];
+  const vt=v.typ||'Auto';
+  const unassigned=S.asc.filter(e=>!e.fz&&(e.z||[]).includes(vt)&&typOf(e)==='aus'&&!(e.z||[]).includes('Fahrtkosten')&&lc(e.n)!=='tankstelle').length;
+  let h=`<div class="card"><div class="seg" style="align-self:flex-start"><button class="${mode==='ges'?'on':''}" data-act="vMode" data-v="ges">Gesamt</button><button class="${mode==='jaehr'?'on':''}" data-act="vMode" data-v="jaehr">Jährlich</button><button class="${mode==='mon'?'on':''}" data-act="vMode" data-v="mon">Monatlich</button></div>
+  <div class="grid"><div><h3>${big[0]}</h3><div class="big">${eur(big[1])}</div></div><div><h3>Pro Kilometer</h3><div class="big">${km?nf.format(tot/km)+' €':'–'}</div><div class="small muted">${km?nf0.format(km)+' km laut Tankbuch':'Kilometerstände im Tankbuch fehlen'}</div></div></div></div>`;
+  const arts=order.filter(a=>items.some(i=>i.art===a));
+  if(!items.length)return h+'<div class="card empty">Noch keine Kosten für dieses Fahrzeug. Tankvorgänge kommen aus dem Tankbuch, alles andere aus Buchungen mit Fahrzeug und Art (Feld „Auto / Scheckheft“ beim Buchen).</div>';
+  if(mode==='ges'){
+    const m=sumBy(inY),mx=Math.max(...m.values(),1),cnt=a=>inY.filter(i=>i.art===a).length;
+    h+=`<div class="card flat"><div class="list">${order.filter(a=>m.has(a)).map(a=>`<div class="kv"><span style="min-width:0"><b>${esc(a)}</b> <span class="muted small">${cnt(a)}×</span><span class="bar" style="display:block"><i style="display:block;width:${m.get(a)/mx*100}%"></i></span></span><span class="num" style="font-weight:600">${eur(m.get(a))} <span class="muted small">${tot?Math.round(m.get(a)/tot*100):0}%</span></span></div>`).join('')||'<div class="empty">Nichts im Zeitraum.</div>'}</div></div>`;
+  }else if(mode==='jaehr'){
+    const ys=[...new Set(items.map(i=>i.d.slice(0,4)))].sort().reverse().slice(0,8).reverse();
+    const by=new Map(ys.map(y=>[y,sumBy(items.filter(i=>i.d.startsWith(y)))]));
+    h+=`<div class="card flat"><div class="tbl"><table><thead><tr><th>Art</th>${ys.map(y=>`<th>${y}</th>`).join('')}</tr></thead><tbody>${arts.map(a=>`<tr><td>${esc(a)}</td>${ys.map(y=>`<td>${by.get(y).has(a)?nf0.format(by.get(y).get(a)):'–'}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><td>Summe</td>${ys.map(y=>`<td>${nf0.format([...by.get(y).values()].reduce((s,x)=>s+x,0))}</td>`).join('')}</tr></tfoot></table></div></div>`;
+  }else if(sel==='all'){
+    const m=sumBy(inY);
+    h+=`<div class="card flat"><div class="list">${order.filter(a=>m.has(a)).map(a=>`<div class="kv"><span><b>${esc(a)}</b></span><span class="num" style="font-weight:600">${eur(m.get(a)/months)} <span class="muted small">pro Monat</span></span></div>`).join('')}</div></div><div class="small muted">Durchschnitt über ${months} Monate seit der ersten Kostenbuchung.</div>`;
+  }else{
+    const by=[];for(let i=1;i<=12;i++)by.push(sumBy(inY.filter(x=>+x.d.slice(5,7)===i)));
+    h+=`<div class="card flat"><div class="tbl"><table><thead><tr><th>Art</th>${MON.map(x=>`<th>${x}</th>`).join('')}<th>Summe</th><th>Ø/Monat</th></tr></thead><tbody>${arts.map(a=>{const t=by.reduce((s,m)=>s+(m.get(a)||0),0);return `<tr><td>${esc(a)}</td>${by.map(m=>`<td>${m.has(a)?nf0.format(m.get(a)):'–'}</td>`).join('')}<td>${nf0.format(t)}</td><td>${nf.format(t/months)}</td></tr>`}).join('')}</tbody><tfoot><tr><td>Summe</td>${by.map(m=>`<td>${nf0.format([...m.values()].reduce((s,x)=>s+x,0))}</td>`).join('')}<td>${nf0.format(tot)}</td><td>${nf.format(tot/months)}</td></tr></tfoot></table></div></div>`;
+  }
+  if(unassigned)h+=`<div class="banner"><b>${unassigned} ältere Buchungen mit Zusatz „${esc(vt)}“ sind noch keinem Fahrzeug zugeordnet.</b><div class="small muted">Sie fehlen in dieser Übersicht. Im Scheckheft kannst du sie zuordnen.</div><div class="btns"><button class="btn sm" data-act="vTab" data-v="scheck">Zum Scheckheft</button></div></div>`;
+  return h;
+}
+function autoScheck(v){
+  const sv=S.sv,sel=sv.year,all=svEntries(v);
+  const list=all.filter(e=>(sel==='all'||e.d.startsWith(sel))&&(!sv.art||(e.ak||'Sonstiges')===sv.art)).reverse();
+  const last=a=>{const l=all.filter(e=>(e.ak||'Sonstiges')===a);return l[l.length-1]};
+  const lastBox=SERVICE.map(a=>{const e=last(a);const nx=a==='HU/TÜV'&&e?addM(e.d,24,+e.d.slice(8,10)):'';
+    return `<div class="kv"><span><b>${a==='HU/TÜV'?'Letzte HU':'Letzte '+a}</b>${nx?`<br><span class="muted small">nächste spätestens ${pd(nx)}</span>`:''}</span><span class="num">${e?pd(e.d)+(e.km?' · '+nf0.format(e.km)+' km':''):'<span class="muted">noch kein Eintrag</span>'}</span></div>`}).join('');
+  const present=[...new Set(all.map(e=>e.ak||'Sonstiges'))];
+  const vt=v.typ||'Auto';
+  const cand=S.asc.filter(e=>!e.fz&&(e.z||[]).includes(vt)&&typOf(e)==='aus'&&!(e.z||[]).includes('Fahrtkosten')&&lc(e.n)!=='tankstelle').reverse().slice(0,25);
+  const sum=list.reduce((s,e)=>s+e.b,0);
+  return `<div class="card flat"><div style="padding:12px 14px"><h3>Auf einen Blick</h3></div><div class="list">${lastBox}</div></div>
+  <div class="btns"><button class="btn pri" data-act="svNew">Neuer Eintrag</button><button class="btn" data-act="pdfSchein">Scheckheft als PDF</button></div>
+  <div class="card"><div class="chips"><button class="chip ${sv.art?'':'on'}" data-act="svArt" data-v="">Alle</button>${present.map(a=>`<button class="chip ${sv.art===a?'on':''}" data-act="svArt" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div>
+  <div class="small muted">${list.length} Einträge · ${eur(sum)}</div></div>
+  <div class="card flat"><div class="list">${list.map(e=>`<button class="row" data-act="edit" data-id="${esc(e.i)}"><span class="d">${pds(e.d)}<br>${e.d.slice(0,4)}</span><span class="mid"><b>${esc(e.ak||'Sonstiges')} · ${esc(e.n)}</b><small>${e.km?nf0.format(e.km)+' km':''}${e.km&&e.t?' · ':''}${esc(e.t||'')}</small></span><span class="amt neg">${sgn(-e.b)}</span></button>`).join('')||'<div class="empty">Noch keine Scheckheft-Einträge. Mit „Neuer Eintrag“ eine Inspektion, HU oder Reparatur festhalten.</div>'}</div></div>
+  ${cand.length?`<div class="card flat"><div style="padding:12px 14px"><h3>Ältere Buchungen zuordnen</h3><div class="small muted">Mit Zusatz „${esc(vt)}“, aber ohne Fahrzeug und Art.</div></div><div class="list">${cand.map(e=>`<div class="row" style="grid-template-columns:48px 1fr auto auto"><span class="d">${pds(e.d)}</span><span class="mid"><b>${esc(e.n)}</b><small>${esc(e.t||'')}</small></span><span class="amt num">${eur(e.b)}</span><button class="btn sm" data-act="svAssign" data-id="${esc(e.i)}">Zuordnen</button></div>`).join('')}</div></div>`:''}`;
+}
+function autoTank(v){
+  const rows=spritCalc(v.id),sel=S.sv.year,vis=rows.filter(r=>sel==='all'||r.d.startsWith(sel));
+  const sp=vis.reduce((s,r)=>s+r.p,0),li=vis.reduce((s,r)=>s+r.liter,0),wk=vis.filter(r=>r.dk),kmS=wk.reduce((s,r)=>s+r.dk,0),liW=wk.reduce((s,r)=>s+r.liter,0);
+  return `<div class="card"><div class="grid"><div><h3>Kosten</h3><div class="big">${eur(sp)}</div></div><div><h3>Verbrauch</h3><div class="big">${kmS?nf.format(liW/kmS*100):'–'} <span class="small muted">l/100 km</span></div></div><div><h3>Strecke</h3><div class="big">${nf0.format(kmS)} km</div></div><div><h3>Ø Literpreis</h3><div class="big">${li?nf.format(sp/li):'–'} €</div></div></div>
+  <div class="btns"><button class="btn pri" data-act="sNew">Tankvorgang eintragen</button><button class="btn" data-act="pdfSprit">Tankbuch als PDF</button></div></div>
+  <div class="card flat"><div class="tbl"><table><thead><tr><th>Datum</th><th>€/l</th><th>Betrag</th><th>Liter</th><th>km-Stand</th><th>gefahren</th><th>l/100</th><th>€/km</th></tr></thead><tbody>${vis.slice().reverse().map(r=>`<tr class="click" data-act="sEdit" data-d="${r.d}"><td>${pds(r.d)}${r.d.slice(2,4)}</td><td>${nf.format(r.ppl)}</td><td>${nf.format(r.p)}</td><td>${nf.format(r.liter)}</td><td>${r.km!=null?nf0.format(r.km):'–'}</td><td>${r.dk?nf0.format(r.dk):'–'}</td><td>${r.l100?nf.format(r.l100):'–'}</td><td>${r.ekm?nf.format(r.ekm):'–'}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">Keine Tankvorgänge.</td></tr>'}</tbody></table></div></div>
+  <div class="small muted">Verbrauch nach der Volltank-Methode: getankte Liter geteilt durch die Kilometer seit dem letzten Tanken. Die Tankkosten erscheinen auch in der Kostenübersicht.</div>`;
+}
+
+/* --- Einstellungen --- */
+const PROT={kats:['Ausgleich']};
+function catUse(list,n){
+  if(list==='kats')return S.asc.filter(e=>e.k===n).length+CFG().regeln.filter(r=>r.k===n).length;
+  if(list==='zusatz')return S.asc.filter(e=>(e.z||[]).includes(n)).length+CFG().regeln.filter(r=>(r.z||[]).includes(n)).length;
+  return S.asc.filter(e=>e.st===n).length+CFG().regeln.filter(r=>r.st===n).length;
+}
+function catList(list,key,withTyp){
+  const have=new Set(CFG()[list].map(k=>lc(k.n))),sg=(SUGG[list]||[]).filter(x=>!have.has(lc(x.n)));
+  return `<div class="list">${CFG()[list].map(k=>`<div class="kv"><span>${esc(k.n)} ${withTyp?`<span class="muted small">${TYP_LABEL[k.typ]}</span>`:''}${k.a===false?' <span class="tag">archiviert</span>':''}</span><span class="btns" style="flex-wrap:nowrap"><button class="btn sm" data-act="catTog" data-l="${list}" data-n="${esc(k.n)}">${k.a===false?'Aktivieren':'Archivieren'}</button>${(PROT[list]||[]).includes(k.n)?'':`<button class="btn sm dng" data-act="catDel" data-confirm="1" data-l="${list}" data-n="${esc(k.n)}">Löschen</button>`}</span></div>`).join('')}
+  <form class="kv" data-form="catAdd" data-l="${list}" style="grid-template-columns:1fr ${withTyp?'auto ':''}auto"><input name="n" placeholder="Neu hinzufügen" aria-label="Neuer Name" required>${withTyp?`<select name="typ" aria-label="Art" style="width:auto">${Object.entries(TYP_LABEL).map(([k,v])=>`<option value="${k}" ${k==='aus'?'selected':''}>${v}</option>`).join('')}</select>`:''}<button class="btn sm pri" type="submit">Hinzufügen</button></form>
+  ${sg.length?`<div style="padding:10px 14px"><div class="small muted" style="margin-bottom:6px">Vorschläge zum Hinzufügen:</div><div class="chips">${sg.map(x=>`<button type="button" class="chip" data-act="catSug" data-l="${list}" data-n="${esc(x.n)}" data-typ="${x.typ||'aus'}">+ ${esc(x.n)}</button>`).join('')}</div></div>`:''}</div>`;
+}
+const introDone=()=>{try{return localStorage.getItem('hb-intro')==='1'}catch(e){return false}};
+function startCard(){
+  const nk=konten().filter(k=>k.a!==false).length,ne=S.asc.filter(e=>e.k!=='Ausgleich').length;
+  if(introDone()&&nk>0)return'';if(nk>0&&ne>0)return'';
+  const ck=d=>d?'✓':'•';
+  return`<div class="card"><h3>Willkommen im Haushaltsbuch</h3><div class="small muted">So legst du los:</div>
+  <div class="small"><b>${ck(nk>0)} 1. Konten anlegen</b><br>Ein Konto ist ein Ort, an dem Geld liegt: Girokonto, Bargeld, PayPal, Depot. Beim Anlegen gibst du den <b>aktuellen Stand</b> ein. Er wird als Ausgleichsbuchung angelegt und zählt <b>weder als Einnahme noch als Ausgabe</b>.</div>
+  <div class="small"><b>${ck(ne>0)} 2. Erste Buchung eintragen</b><br>Im Tab „Eintragen“: Von (woher das Geld kommt), Nach (wohin es geht), Betrag und Kategorie. Mit dem „i“ oben bekommst du eine Erklärung.</div>
+  <div class="small"><b>• 3. Regelmäßiges anlegen</b><br>Miete, Gehalt und Abos trägst du einmal im Tab „Regelmäßig“ ein, dann bucht die App sie automatisch.</div>
+  <div class="small muted">Konten kannst du jederzeit umbenennen (alle alten Buchungen werden automatisch mit umbenannt) oder archivieren, wenn du das Konto nicht mehr hast: Es verschwindet aus den Listen, deine Daten bleiben erhalten.</div>
+  <div class="btns">${nk===0?'<button class="btn pri" data-act="kNew">Erstes Konto anlegen</button>':'<button class="btn pri" data-act="go" data-v="eintragen">Erste Buchung eintragen</button>'}${nk>0?'<button class="btn ghost" data-act="introX">Ausblenden</button>':''}</div></div>`}
+const startUpd=()=>{const sc=$('#startcard');if(sc)sc.innerHTML=startCard()};
+const _ve=V.eintragen;V.eintragen=()=>'<div id="startcard">'+startCard()+'</div>'+_ve();
+const _vk=V.konten;V.konten=()=>startCard()+_vk();
+const APP_VER='4.22',APP_DATE='29.11.2026';
+const verCard=()=>(window.UPD||{html:()=>'',setVer(){}}).html('Haushaltsbuch',APP_VER,APP_DATE);(window.UPD||{setVer(){}}).setVer('Haushaltsbuch',APP_VER);
+const langCard=()=>`<div class="card flat"><div style="padding:12px 14px"><h3>Sprache</h3><div class="btns" style="margin-top:8px">${[['de','Deutsch'],['en','English']].map(([k,l])=>`<button class="btn sm ${(window.I18N&&I18N.lang())===k?'pri':'ghost'}" data-act="lang" data-v="${k}">${l}</button>`).join('')}</div></div></div>`;
+V.einstellungen=()=>`${ghCard()}${langCard()}${window.THEME?THEME.html():''}${verCard()}<div class="card flat"><div style="padding:12px 14px"><h3>Kategorien ${ib('kats')}</h3><div class="small muted">Archivieren blendet aus, Löschen geht nur bei Kategorien ohne Buchungen.</div></div>${catList('kats','kats',true)}</div>
+<div class="card flat"><div style="padding:12px 14px"><h3>Zusatz-Kategorien ${ib('zusatz')}</h3></div>${catList('zusatz','zusatz',false)}</div>
+<div class="card flat"><div style="padding:12px 14px"><h3>Steuer-Kategorien ${ib('st')}</h3></div>${catList('steuerKats','st',false)}</div>
+<form class="card" data-form="pausch"><h3>Fahrtenpauschale</h3><div class="row2"><div class="field"><label for="pa">€ pro Kilometer</label><input id="pa" inputmode="decimal" value="${numIn(CFG().pausch)}"></div><div class="field"><label>&nbsp;</label><button class="btn" type="submit">Speichern</button></div></div></form>
+<div class="card"><h3>Sicherung</h3><div class="small muted">Lädt alle Daten als Datei herunter. Zum Aufbewahren oder für Excel.</div><div class="btns"><button class="btn" data-act="csvAll">Buchungen als CSV</button><button class="btn" data-act="backup">Komplette Sicherung (JSON)</button></div></div>`;
+
+/* ---------- Modale Fenster ---------- */
+function openModal(html){$('#sheet').innerHTML=html;$('#modal').classList.add('open');updDsum()}
+function closeModal(){$('#modal').classList.remove('open');$('#sheet').innerHTML='';if(S.pending){S.pending=false;refresh()}}
+const btnRow=(del,extra)=>`<div class="btns"><button class="btn pri" type="submit" style="flex:1">Speichern</button><button class="btn" type="button" data-act="close">Abbrechen</button>${del?`<button class="btn dng" type="button" data-act="${del}" data-confirm="1">Löschen</button>`:''}${extra||''}</div>`;
+function fld(id,label,val,attrs){return `<div class="field"><label for="${id}">${label}</label><input id="${id}" value="${esc(val==null?'':val)}" ${attrs||''}></div>`}
+function sel(id,label,opts,cur){return `<div class="field"><label for="${id}">${label}</label><select id="${id}">${opts.map(o=>{const [v,l]=Array.isArray(o)?o:[o,o];return `<option value="${esc(v)}" ${String(v)===String(cur)?'selected':''}>${esc(l)}</option>`}).join('')}</select></div>`}
+function modalEntry(id,over){
+  const e=Object.assign({},S.byId.get(id),over||{});if(!S.byId.get(id))return;
+  openModal(`<h2>Buchung bearbeiten</h2><form data-form="entryEdit" data-id="${esc(id)}" style="display:flex;flex-direction:column;gap:12px">${entryFields('m',e)}${btnRow('entryDel')}</form>`);
+}
+function modalRule(id,typ){
+  const r=id?CFG().regeln.find(x=>x.id===id):{typ,n:'',b:'',iv:1,start:today(),t:'',konto:(konten().find(k=>k.a!==false)||{}).n||'',k:typ==='in'?'Nebeneinkommen':'Fixkosten',z:[],auto:true};
+  const ks=CFG().kats.filter(k=>(k.typ===(r.typ==='in'?'ein':'aus'))&&(k.a!==false||k.n===r.k)).map(k=>k.n);
+  openModal(`<h2>${id?'Bearbeiten':r.typ==='in'?'Neue regelmäßige Einnahme':'Neue Fixkosten'}</h2><form data-form="ruleSave" data-id="${id||''}" data-typ="${r.typ}" style="display:flex;flex-direction:column;gap:12px">
+  ${fld('r-n','Name',r.n,'required')}
+  <div class="row2">${fld('r-b','Betrag in €',r.b===''?'':numIn(r.b),'inputmode="decimal" required')}${sel('r-iv','Intervall',Object.entries(IV).map(([k,v])=>[k,v]),r.iv)}</div>
+  <div class="row2">${fld('r-start','Erste Fälligkeit (Tag bestimmt den Fälligkeitstag)',r.start,'type="date" required')}${sel('r-konto',r.typ==='in'?'Geht auf Konto':'Wird abgebucht von',konten().filter(k=>k.a!==false||k.n===r.konto).map(k=>k.n),r.konto)}</div>
+  ${fld('r-t','Info (optional)',r.t)}
+  <div class="row2">${sel('r-k','Kategorie',ks,r.k)}${sel('r-z','Zusatz',['',...CFG().zusatz.filter(z=>z.a!==false||(r.z||[]).includes(z.n)).map(z=>z.n)],(r.z||[])[0]||'')}</div>
+  <div class="row2">${sel('r-st','Für die Steuer',['',...CFG().steuerKats.map(k=>k.n)],r.st||'')}${sel('r-auto','Buchung',[['1','automatisch'],['0','manuell bestätigen']],r.auto===false?'0':'1')}</div>
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="r-act" ${r.a===false?'':'checked'}> aktiv (ausschalten = pausieren)</label>
+  ${r.last?`<div class="small muted">Zuletzt gebucht: ${pd(r.last)}</div>`:''}
+  ${btnRow(id?'ruleDel':'')}</form>`);
+}
+function modalKonto(name){
+  const k=name?konten().find(x=>x.n===name):null;const bal=k?balances()[lc(k.n)]:0;
+  if(k){
+    openModal(`<h2>${esc(k.n)}</h2><div class="small muted">Rechnerischer Kontostand</div><div class="big">${eur(bal)}</div>
+    <form data-form="abgleich" data-n="${esc(k.n)}" style="display:flex;flex-direction:column;gap:12px" class="card"><h3>Kontostand abgleichen</h3><div class="small muted">Tatsächlichen Stand eintragen. Die Differenz wird als Ausgleichsbuchung gespeichert, du musst sie nicht erklären.</div>
+    <div class="row2">${fld('ab-ist','Tatsächlicher Stand in €','','inputmode="decimal" placeholder="'+numIn(bal)+'" required')}${fld('ab-d','Datum',today(),'type="date"')}</div><div id="ab-diff" class="small muted"></div>
+    <button class="btn pri" type="submit">Ausgleich buchen</button></form>
+    <form data-form="kontoSave" data-n="${esc(k.n)}" style="display:flex;flex-direction:column;gap:12px"><h3>Konto bearbeiten</h3>
+    ${fld('ko-name','Name',k.n,'autocomplete="off"')}<div class="small muted" id="ko-warn">Beim Umbenennen werden alle bisherigen Buchungen und Regeln mit angepasst – nichts geht verloren.</div>
+    <div class="row2">${fld('ko-g','Gruppe',k.g||'','list="dl-groups"')}${isFrei()?'':fld('ko-s','Startsaldo am '+pd(CFG().stichtag),numIn(k.start||0),'inputmode="decimal"')}</div>
+    <div class="btns"><button class="btn" type="submit">Speichern</button><button class="btn" type="button" data-act="kTog" data-n="${esc(k.n)}">${k.a===false?'Wieder aktivieren':'Archivieren'}</button><button class="btn dng" type="button" data-act="kDel" data-confirm="1" data-n="${esc(k.n)}">Löschen</button><button class="btn ghost" type="button" data-act="close">Schließen</button></div><div class="small muted">Löschen geht nur, wenn das Konto keine Buchungen hat.</div>${k.a!==false&&Math.abs(bal)>0.005?'<div class="small muted">Archivierte Konten zählen nicht mehr zum Gesamtvermögen. Der Saldo bleibt gespeichert.</div>':''}</form>`);
+  }else{
+    openModal(`<h2>Neues Konto</h2>${konten().length?'':'<div class="small muted">Tipp: Lege zuerst die Konten an, die du hast (zum Beispiel Girokonto und Bargeld). Der Stand, den du eingibst, ist dein Startsaldo und zählt nicht als Einnahme.</div>'}<form data-form="kontoNew" style="display:flex;flex-direction:column;gap:12px">${fld('ko-n','Name','','required')}<div class="row2">${fld('ko-g','Gruppe','Alltag','list="dl-groups"')}${fld('ko-s','Aktueller Stand in €','0','inputmode="decimal"')}</div><div class="small muted">Der Stand wird als Ausgleichsbuchung von heute angelegt.</div>${btnRow()}</form>`);
+  }
+}
+function modalFahrt(id){
+  const y=String(S.sy);const f=id?(steuerData(y).fahrten.find(x=>x.i===id)):{d:today(),km:'',o:'',t:''};if(!f)return;
+  openModal(`<h2>${id?'Fahrt bearbeiten':'Neue Fahrt'}</h2><form data-form="fahrtSave" data-id="${id||''}" style="display:flex;flex-direction:column;gap:12px"><div class="row2">${fld('fa-d','Datum',f.d,'type="date" required')}${fld('fa-km','Kilometer (Hin und zurück)',f.km,'inputmode="decimal" required')}</div>${fld('fa-o','Ziel / Ort',f.o,'required')}${fld('fa-t','Anlass',f.t)}${btnRow(id?'fahrtDel':'')}</form>`);
+}
+function modalKosten(id){
+  const y=String(S.sy);const k=id?(steuerData(y).kosten.find(x=>x.i===id)):{d:today(),b:'',t:'',m:''};if(!k)return;
+  openModal(`<h2>${id?'Kosten bearbeiten':'Neue Kosten'}</h2><form data-form="kosSave" data-id="${id||''}" style="display:flex;flex-direction:column;gap:12px"><div class="row2">${fld('ks-d','Datum',k.d,'type="date" required')}${fld('ks-b','Betrag in €',k.b===''?'':numIn(k.b),'inputmode="decimal" required')}</div>${fld('ks-t','Was',k.t,'required')}${fld('ks-m','Beleg / Hinweis',k.m)}${btnRow(id?'kosDel':'')}</form>`);
+}
+function modalFill(d){
+  const v=curVeh();if(!v)return;const f=d?(S.sprit.get(v.id)||[]).find(x=>x.d===d):{d:today(),ppl:'',p:'',km:''};if(!f)return;
+  const lastKm=Math.max(0,...(S.sprit.get(v.id)||[]).map(x=>x.km||0));
+  openModal(`<h2>${d?'Tankvorgang bearbeiten':'Tankvorgang'} · ${esc(v.n)}</h2><form data-form="fillSave" data-d="${d||''}" style="display:flex;flex-direction:column;gap:12px"><div class="row2">${fld('sf-d','Datum',f.d,'type="date" required')}${fld('sf-ppl','Preis pro Liter in €',f.ppl===''?'':String(f.ppl).replace('.',','),'inputmode="decimal" required')}</div><div class="row2">${fld('sf-p','Gesamtbetrag in €',f.p===''?'':numIn(f.p),'inputmode="decimal" required')}${fld('sf-km','Kilometerstand',f.km==null?'':f.km,'inputmode="numeric" placeholder="'+(lastKm||'')+'"')}</div>
+  ${d?'':`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="sf-buch" checked> auch als Buchung eintragen, von</label>${sel('sf-konto','Konto',konten().filter(k=>k.a!==false).map(k=>k.n),(S.cfgLastVon||''))}`}
+  ${btnRow(d?'fillDel':'')}</form>`);
+}
+function renameKonto(old,nw){
+  const o=lc(old),keys=new Set();
+  S.months.forEach((arr,key)=>{let ch=false;arr.forEach(e=>{if(lc(e.v)===o){e.v=nw;ch=true}if(lc(e.n)===o){e.n=nw;ch=true}});if(ch)keys.add(key)});
+  const k=konten().find(x=>lc(x.n)===o);k.n=nw;
+  CFG().regeln.forEach(r=>{if(lc(r.konto)===o)r.konto=nw;if(lc(r.n)===o)r.n=nw});
+  try{if(lc(localStorage.getItem('hb-von'))===o)localStorage.setItem('hb-von',nw)}catch(x){}
+  keys.forEach(saveMonth);rebuild();
+}
+function defVon(){let l='';try{l=localStorage.getItem('hb-von')}catch(x){}const f=konten().find(k=>k.a!==false);return l||(f?f.n:'')}
+function modalNewEntry(over){openModal(`<h2>Neuer Eintrag</h2><form data-form="entryNew" style="display:flex;flex-direction:column;gap:12px">${entryFields('m',Object.assign({d:today(),v:defVon(),k:'Andere'},over||{}))}${btnRow()}</form>`)}
+function modalVehicle(){openModal(`<h2>Neues Fahrzeug</h2><form data-form="vehNew" style="display:flex;flex-direction:column;gap:12px">${fld('ve-n','Name (z. B. VW Golf 2018)','','required')}${sel('ve-typ','Art',['Auto','Motorrad'],'Auto')}${fld('ve-t','Tankvolumen in Litern','','inputmode="numeric"')}${btnRow()}</form>`)}
+
+/* ---------- Prüfen: Doppelbuchungen, ähnliche Schreibweisen, Auffälliges ---------- */
+const normN=s=>lc(s).replace(/ä/g,'a').replace(/ö/g,'o').replace(/ü/g,'u').replace(/ß/g,'ss').replace(/[^a-z0-9]/g,'');
+function lev(a,b){if(a===b)return 0;if(Math.abs(a.length-b.length)>2)return 9;let p=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[b.length]}
+function simNorm(x,y){if(!x||!y)return false;if(x===y)return true;const m=Math.min(x.length,y.length);return m>=4&&Math.abs(x.length-y.length)<=2&&lev(x,y)<=(m>=9?2:1)}
+function simName(a,b){return simNorm(normN(a),normN(b))}
+const ignSet=()=>new Set(CFG().ign||[]);
+function runChecks(){
+  const ign=ignSet(),asc=S.asc.filter(e=>typOf(e)!=='int');
+  const dups=[],byAmt=new Map(),habit=new Map();
+  for(const e of asc){const k=normN(e.v)+'|'+normN(e.n)+'|'+Math.round(e.b*100);habit.set(k,(habit.get(k)||0)+1)}
+  for(const e of asc){const k=Math.round(e.b*100);(byAmt.get(k)||byAmt.set(k,[]).get(k)).push(e)}
+  const dayN=d=>Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))/864e5;
+  byAmt.forEach(l=>{
+    for(let i=0;i<l.length;i++)for(let j=i+1;j<l.length;j++){
+      const a=l[i],b=l[j];if(Math.abs(dayN(a.d)-dayN(b.d))>3)continue;
+      if(a.i.startsWith('r_')&&b.i.startsWith('r_'))continue;
+      if(!(simName(a.v,b.v)&&simName(a.n,b.n)))continue;
+      // Gewohnheitsbuchungen (gleicher Betrag/Konto/Empfänger oft vorhanden, z. B. Nachhilfe 15 €) sind keine Doppelbuchungen
+      if(normN(a.n)===normN(b.n)&&normN(a.v)===normN(b.v)&&(habit.get(normN(a.v)+'|'+normN(a.n)+'|'+Math.round(a.b*100))||0)>=4)continue;
+      const key='d:'+[a.i,b.i].sort().join('|');if(ign.has(key))continue;dups.push({a,b,key})
+    }});
+  dups.sort((x,y)=>(y.a.d>x.a.d?1:-1));
+  // ähnliche Namen
+  const cnt=new Map();for(const e of S.asc){for(const n of [e.v,e.n]){if(n&&!isKonto(n))cnt.set(n,(cnt.get(n)||0)+1)}}
+  const names=[...cnt.keys()],nn=names.map(normN),sims=[],seen=new Set();
+  for(let i=0;i<names.length;i++)for(let j=i+1;j<names.length;j++){
+    const a=names[i],b=names[j];if(!simNorm(nn[i],nn[j]))continue;
+    const [hi,lo]=cnt.get(a)>=cnt.get(b)?[a,b]:[b,a];const key='n:'+[normN(a),normN(b)].sort().join('|');
+    if(ign.has(key)||seen.has(lo))continue;seen.add(lo);sims.push({from:lo,to:hi,nf:cnt.get(lo),nt:cnt.get(hi),key});
+  }
+  sims.sort((x,y)=>y.nf+y.nt-x.nf-x.nt);
+  // auffällige Buchungen
+  const outs=[],grp=new Map(),t=today();
+  for(const e of asc){if(e.i.startsWith('r_'))continue;const k=lc(e.n);(grp.get(k)||grp.set(k,[]).get(k)).push(e)}
+  grp.forEach(l=>{
+    if(l.length<8)return;const v=l.map(e=>e.b).sort((a,b)=>a-b),med=v[Math.floor(v.length/2)],cut=isoAdd(t,-45);
+    for(const e of l){if(e.d>=cut&&e.b>6*med&&e.b-med>=150&&!ign.has('o:'+e.i))outs.push({e,why:'sonst um '+eur(med)+' bei „'+e.n+'“',key:'o:'+e.i})}
+  });
+  for(const e of asc){
+    if(ign.has('o:'+e.i)||outs.some(o=>o.e===e))continue;
+    if(e.b<=0)outs.push({e,why:'Betrag '+(e.b===0?'ist 0':'ist negativ'),key:'o:'+e.i});
+    else if(e.d>isoAdd(t,60))outs.push({e,why:'Datum liegt weit in der Zukunft',key:'o:'+e.i});
+  }
+  outs.sort((x,y)=>y.e.d>x.e.d?1:-1);
+  return{dups:dups.slice(0,40),sims:sims.slice(0,40),outs:outs.slice(0,40)};
+}
+const chkRow=e=>`<div class="small" style="padding:4px 0">${pd(e.d)} · <b>${esc(e.v)} → ${esc(e.n)}</b> · ${eur(e.b)}${e.t?' · '+esc(e.t):''}</div>`;
+function modalCheck(){
+  const r=runChecks();openModal('<h2>Auffälligkeiten prüfen</h2><div class="small muted">Nur Hinweise. Es wird nichts automatisch geändert. „Passt so“ blendet einen Hinweis dauerhaft aus.</div>'+checkSections(r)+'<div class="btns" style="margin-top:12px"><button class="btn ghost" data-act="close">Schließen</button></div>');
+}
+/* ---------- Schnelle Einträge (Zwischenspeicher) ---------- */
+/* Jeder Schnell-Eintrag ist eine eigene Datei (hschnell/<id>), damit sich Geräte nicht überschreiben. Gelöscht = Grabstein {i,del:1}. */
+S.qmap=new Map();
+const QK=()=>[...S.qmap.values()];
+function qPut(d){S.qmap.set(d.i,d);if(db)db.doc('hschnell/'+d.i).set(d)}
+function qRemove(id){S.qmap.delete(id);if(db)db.doc('hschnell/'+id).set({i:id,del:1})}
+function qMigrate(){const c=S.cfg;if(!c||!c.quick||!db||S.qmig)return;S.qmig=true;if(c.quick.length){c.quick.forEach(d=>{if(d&&d.i&&!S.qmap.has(d.i))qPut(d)})}delete c.quick;saveCfg()}
+S.qf=S.qf||{v:'',n:''};
+function qKonten(){const names=konten().filter(k=>k.a!==false).map(k=>k.n);return rankBy(names,rankScore('v',''))}
+function qNames(){const sc=rankScore('n',S.qf.v),names=[...konten().filter(k=>k.a!==false).map(k=>k.n),...(S.names||[])].filter((v,i,a)=>a.indexOf(v)===i&&lc(v)!==lc(S.qf.v||''));return rankBy(names,sc).filter(n=>sc.get(n)>0).slice(0,8)}
+const qVc=()=>qKonten().map(n=>`<button type="button" class="chip ${lc(n)===lc(S.qf.v||'')?'on':''}" data-act="qv" data-v="${esc(n)}">${esc(n)}</button>`).join('')||'<span class="small muted">Lege zuerst ein Konto an.</span>';
+const qNc=()=>qNames().map(n=>`<button type="button" class="chip ${lc(n)===lc(S.qf.n||'')?'on':''}" data-act="qn" data-v="${esc(n)}">${esc(n)}</button>`).join('');
+function qKat(){const v=S.qf.v||'',n=(S.qf.n||'').trim();if(!v&&!n)return 'Konto antippen oder Empfänger eintragen. Kategorie und Zusatz kommen aus deiner letzten Buchung an denselben Empfänger.';const last=n||v?S.lastBy.get(lc(isKonto(n)?v:n)):null;return last?'Kategorie: <b>'+esc(last.k)+'</b> (aus deiner letzten Buchung)':'Die Kategorie wählst du später beim Buchen.'}
+function qSync(){const i=$('#q-nach');if(i&&document.activeElement===i&&S.qf.n!==i.value.trim()){S.qf.n=i.value.trim();const k=$('#q-kat'),c=$('#q-nc');if(k)k.innerHTML=qKat();if(c)c.innerHTML=qNc()}}
+function qMiss(d){const m=[];if(!d.v)m.push('Von');if(!d.n)m.push('Nach');if(!d.k)m.push('Kategorie');return m}
+function qListHtml(){const a=QK().slice().sort((x,y)=>x.d<y.d?1:x.d>y.d?-1:(y.c||0)-(x.c||0));
+  return `<div class="card flat" id="q-list"><div style="padding:12px 14px"><h3 style="margin:0">Zwischengespeichert (${a.length})</h3></div>`+(a.map(d=>{const m=qMiss(d);return `<div class="qd"><div class="qm"><b>${esc(d.n||'ohne Empfänger')}</b><small>${pd(d.d)} · von ${esc(d.v||'?')}${d.k?' · '+esc(d.k):''}${d.t?' · '+esc(d.t):''}</small>${m.length?`<span class="qmiss">fehlt noch: ${m.join(', ')}</span>`:''}</div><div class="qa">${eur(d.b)}</div><button class="btn sm pri" data-act="qEdit" data-id="${esc(d.i)}">Buchen</button><button class="btn sm ghost" data-act="qDel" data-id="${esc(d.i)}" aria-label="Entfernen" title="Entfernen">✕</button></div>`}).join('')||'<div class="empty">Noch nichts zwischengespeichert.</div>')+'</div>'}
+function quickForm(){
+  if(!S.qf.v)S.qf.v=defVon();
+  return `<div class="card" id="qf"><div class="small muted" style="margin-bottom:8px">Nur merken, noch nicht gebucht.</div>
+  ${dateField('q','Datum',DSEL())}
+  <div class="field"><label for="q-amt">Betrag in €</label><input id="q-amt" class="amt-in" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>
+  <div class="field"><label>Von (Konto)</label><div class="qv" id="q-vc">${qVc()}</div></div>
+  <div class="field"><label for="q-nach">Nach</label><div class="qv" id="q-nc">${qNc()}</div><input id="q-nach" data-ac="1" autocomplete="off" placeholder="Empfänger" style="margin-top:8px" value="${esc(S.qf.n||'')}"></div>
+  <div class="hint" id="q-kat">${qKat()}</div>
+  <div class="field"><label for="q-info">Info (optional)</label><input id="q-info" autocomplete="off"></div>
+  <div class="btns"><button type="button" class="btn pri" data-act="qSave" style="flex:1">Merken</button></div></div>${qListHtml()}`}
+function qRefresh(){const a=$('#q-vc'),b=$('#q-nc'),c=$('#q-kat'),l=$('#q-list');if(a)a.innerHTML=qVc();if(b)b.innerHTML=qNc();if(c)c.innerHTML=qKat();if(l)l.outerHTML=qListHtml();const t=document.querySelector('[data-act="emode"][data-v="q"]');if(t)t.textContent='⚡ Schnell'+(QK().length?' ('+QK().length+')':'')}
+function qSave(){
+  const b=parseNum($('#q-amt').value);if(isNaN(b)||b<=0){toast('Bitte einen Betrag eintragen');$('#q-amt').focus();return}
+  const d={i:uid('q'),d:getDate('q')||today(),b:Math.round(b*100)/100,v:S.qf.v||'',n:($('#q-nach').value||'').trim(),t:$('#q-info').value.trim(),c:Date.now()};
+  const last=(d.n||d.v)?S.lastBy.get(lc(isKonto(d.n)?d.v:d.n)):null;
+  if(last){d.k=last.k;if(last.z&&last.z.length)d.z=[...last.z];if(last.st)d.st=last.st}
+  qPut(d);bellUpdate();
+  S.qf.n='';$('#q-amt').value='';$('#q-nach').value='';$('#q-info').value='';qRefresh();$('#q-amt').focus();
+  toast('Zwischengespeichert: '+eur(d.b)+(d.n?' → '+d.n:''),{label:'Rückgängig',fn:()=>{qRemove(d.i);bellUpdate();qRefresh()}});
+}
+
+/* ---------- Glocke: Ungereimtheiten und wartende Einträge ---------- */
+const NTH=()=>{try{return JSON.parse(localStorage.getItem('hb-notif')||'{}')||{}}catch(e){return{}}};
+let bellT=null;
+function bellKeys(){const r=runChecks();return{r,keys:[...r.dups.map(x=>x.key),...r.sims.map(x=>x.key),...QK().map(d=>'q:'+d.i)]}}
+function bellUpdate(){clearTimeout(bellT);bellT=setTimeout(()=>{if(!S.booted)return;let n=0;try{const seen=new Set(NTH().seen||[]);n=bellKeys().keys.filter(k=>!seen.has(k)).length}catch(e){}const el=$('#bdg');if(el){el.textContent=n>99?'99+':n;el.hidden=!n}},300)}
+function checkSections(r){
+  let h=`<h3>Mögliche Doppelbuchungen (${r.dups.length})</h3>`+(r.dups.map(x=>`<div class="card" style="padding:10px">${chkRow(x.a)}${chkRow(x.b)}<div class="btns"><button class="btn sm dng" data-act="chkDel" data-id="${esc(x.b.i)}">Zweite löschen</button><button class="btn sm" data-act="chkDel" data-id="${esc(x.a.i)}">Erste löschen</button><button class="btn sm" data-act="chkOk" data-k="${esc(x.key)}">Passt so</button></div></div>`).join('')||'<div class="small muted">Keine gefunden.</div>');
+  h+=`<h3>Ähnlich geschriebene Namen (${r.sims.length})</h3>`+(r.sims.map(x=>`<div class="card" style="padding:10px"><div class="small"><b>${esc(x.from)}</b> (${x.nf}×) ≈ <b>${esc(x.to)}</b> (${x.nt}×)</div><div class="btns" style="margin-top:6px"><button class="btn sm pri" data-act="chkMerge" data-f="${esc(x.from)}" data-t="${esc(x.to)}">Alle zu „${esc(x.to)}“</button><button class="btn sm" data-act="chkMerge" data-f="${esc(x.to)}" data-t="${esc(x.from)}">Alle zu „${esc(x.from)}“</button><button class="btn sm" data-act="chkOk" data-k="${esc(x.key)}">Passt so</button></div></div>`).join('')||'<div class="small muted">Keine gefunden.</div>');
+  h+=`<h3>Auffällige Buchungen (${r.outs.length})</h3>`+(r.outs.map(x=>`<div class="card" style="padding:10px">${chkRow(x.e)}<div class="small muted">${esc(x.why)}</div><div class="btns" style="margin-top:6px"><button class="btn sm" data-act="chkEdit" data-id="${esc(x.e.i)}">Bearbeiten</button><button class="btn sm" data-act="chkOk" data-k="${esc(x.key)}">Passt so</button></div></div>`).join('')||'<div class="small muted">Keine gefunden.</div>');
+  return h}
+function bellOpen(){
+  const b=bellKeys();try{localStorage.setItem('hb-notif',JSON.stringify({seen:b.keys.slice(-3000)}))}catch(e){}
+  b.r=Object.assign({},b.r,{outs:[]});const n=b.r.dups.length+b.r.sims.length,q=QK().length;
+  let h='<h2>Benachrichtigungen</h2><div class="small muted">Nur Hinweise. Es wird nichts automatisch geändert. „Passt so“ blendet einen Hinweis dauerhaft aus.</div>';
+  if(q)h+=`<div class="card" style="padding:10px;margin-top:10px"><div class="small"><b>⚡ ${q===1?'1 schneller Eintrag wartet':q+' schnelle Einträge warten'}</b> auf dein Okay.</div><div class="btns" style="margin-top:6px"><button class="btn sm pri" data-act="qGo">Ansehen</button></div></div>`;
+  if(!n&&!q)h+='<div class="empty" style="margin-top:10px">Alles in Ordnung. Keine Hinweise.</div>';
+  else h+=checkSections(b.r);
+  h+='<div class="btns" style="margin-top:12px"><button class="btn ghost" data-act="close">Schließen</button></div>';
+  openModal(h);bellUpdate();
+}
+function mergeNames(from,to){
+  const o=lc(from),keys=new Set();let n=0;
+  S.months.forEach((arr,key)=>{let ch=false;arr.forEach(e=>{if(lc(e.v)===o){e.v=to;ch=true;n++}if(lc(e.n)===o){e.n=to;ch=true;n++}});if(ch)keys.add(key)});
+  let rc=false;CFG().regeln.forEach(r=>{if(lc(r.n)===o){r.n=to;rc=true}});if(rc)saveCfg();
+  keys.forEach(saveMonth);rebuild();refresh();return n;
+}
+
+/* ---------- PDF / CSV ---------- */
+async function saveFile(name,data){
+  if(!window.claude)return HBX.saveFile(name,data,toast);
+  try{const d=await window.claude.use('downloads');if(!d){toast('Speichern ist in dieser Ansicht nicht verfügbar');return}await d.save({filename:name,data})}
+  catch(e){if(!e||e.code!=='declined')toast('Speichern nicht möglich: '+((e&&(e.code||e.message))||e))}
+}
+function pdf(title,sub,head,body,foot,name){
+  if(!(window.jspdf&&window.jspdf.jsPDF)){toast('PDF-Baustein konnte nicht geladen werden');return}
+  const T=window.tr||(x=>x);title=T(title);sub=T(sub);head=head.map(T);if(foot)foot=foot.map(T);
+  const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:head.length>7?'landscape':'portrait'});
+  doc.setFontSize(16);doc.text(title,14,16);doc.setFontSize(9);doc.setTextColor(90);doc.text(sub,14,22);
+  doc.autoTable({head:[head],body,foot:foot?[foot]:undefined,startY:27,styles:{fontSize:8,cellPadding:1.6},headStyles:{fillColor:[14,107,91]},footStyles:{fillColor:[230,238,235],textColor:20},margin:{left:14,right:14},didDrawPage:()=>{doc.setFontSize(8);doc.setTextColor(120);doc.text(T('Erstellt am '+pd(today())),14,doc.internal.pageSize.getHeight()-8)}});
+  saveFile(name,doc.output('arraybuffer'));
+}
+const pn=n=>nf.format(n);
+function csv(rows){return '﻿'+rows.map(r=>r.map(c=>{c=String(c==null?'':c);return /[;"\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(';')).join('\r\n')}
+function pdfSteuer(){
+  const y=String(S.sy),d=steuerData(y);const body=[];let sum=0;
+  d.ent.forEach(e=>{body.push([pd(e.d),e.st,e.n+(e.t?' – '+e.t:''),e.bl||'',pn(e.b)]);sum+=e.b});
+  d.kosten.forEach(k=>{body.push([pd(k.d),'manuell',k.t,k.m||'',pn(k.b)]);sum+=k.b});
+  body.sort((a,b)=>a[0].split('.').reverse().join('')<b[0].split('.').reverse().join('')?-1:1);
+  const km=d.fahrten.reduce((s,f)=>s+(+f.km||0),0);
+  pdf('Steuerübersicht '+y,'Absetzbare Kosten · Fahrten '+nf0.format(km)+' km × '+pn(CFG().pausch)+' EUR = '+pn(km*CFG().pausch)+' EUR',['Datum','Kategorie','Beschreibung','Beleg','Betrag EUR'],body,['','','','Summe',pn(sum)],'Steuer-'+y+'.pdf');
+}
+function pdfFahrten(){
+  const y=String(S.sy),d=steuerData(y);const km=d.fahrten.reduce((s,f)=>s+(+f.km||0),0);
+  pdf('Fahrtenbuch '+y,d.fahrten.length+' Fahrten',['Datum','Ort','Anlass','Kilometer'],d.fahrten.map(f=>[pd(f.d),f.o,f.t||'',nf0.format(f.km)]),['','','Summe',nf0.format(km)+' km'],'Fahrtenbuch-'+y+'.pdf');
+}
+function pdfSprit(){
+  const v=curVeh();if(!v)return;const rows=spritCalc(v.id).filter(r=>S.sv.year==='all'||r.d.startsWith(S.sv.year));
+  const sp=rows.reduce((s,r)=>s+r.p,0),li=rows.reduce((s,r)=>s+r.liter,0);const wk=rows.filter(r=>r.dk),k=wk.reduce((s,r)=>s+r.dk,0),lw=wk.reduce((s,r)=>s+r.liter,0);
+  pdf('Tankbuch '+v.n,(S.sv.year==='all'?'Alle Jahre':S.sv.year)+(k?' · Ø '+pn(lw/k*100)+' l/100 km':''),['Datum','EUR/l','Betrag EUR','Liter','km-Stand','gefahren km','l/100 km','EUR/km'],rows.map(r=>[pd(r.d),pn(r.ppl),pn(r.p),pn(r.liter),r.km!=null?nf0.format(r.km):'',r.dk?nf0.format(r.dk):'',r.l100?pn(r.l100):'',r.ekm?pn(r.ekm):'']),['Summe','',pn(sp),pn(li),'',nf0.format(k),'',''],'Tankbuch-'+v.n.replace(/[^\w]+/g,'_')+'.pdf');
+}
+function pdfSchein(){
+  const v=curVeh();if(!v)return;const l=svEntries(v).filter(e=>S.sv.year==='all'||e.d.startsWith(S.sv.year));const sum=l.reduce((s,e)=>s+e.b,0);
+  pdf('Scheckheft '+v.n,(S.sv.year==='all'?'Alle Jahre':S.sv.year)+' · '+l.length+' Einträge',['Datum','Art','Werkstatt / Empfänger','km-Stand','Info','Kosten EUR'],l.map(e=>[pd(e.d),e.ak||'Sonstiges',e.n,e.km?nf0.format(e.km):'',e.t||'',pn(e.b)]),['','','','','Summe',pn(sum)],'Scheckheft-'+v.n.replace(/[^\w]+/g,'_')+'.pdf');
+}
+function pdfAus(){
+  const r=rangeOf(),t=totals(S.asc.filter(e=>e.d>=r.from&&e.d<=r.to));
+  const rows=[...t.cats.entries()].sort((a,b)=>b[1].sum-a[1].sum).map(([c,o])=>[c,TYP_LABEL[o.typ],o.n,pn(o.sum)]);
+  pdf('Auswertung '+r.label,'Einnahmen '+pn(t.ein)+' EUR · Ausgaben '+pn(t.aus)+' EUR · Übrig '+pn(t.ein-t.aus)+' EUR',['Kategorie','Art','Anzahl','Summe EUR'],rows,null,'Auswertung.pdf');
+}
+function pdfJahr(){
+  const yr=yearRows().reverse();
+  pdf('Jahresübersicht','Einnahmen, Ausgaben und Übrig pro Jahr',['Jahr','Einnahmen EUR','Ausgaben EUR','Übrig EUR'],yr.map(r=>[r.y,pn(r.t.ein),pn(r.t.aus),pn(r.t.ein-r.t.aus)]),null,'Jahresuebersicht.pdf');
+}
+function csvAll(){saveFile('Haushaltsbuch.csv',csv([['Datum','Von','Nach','Betrag','Info','Kategorie','Zusatz','Steuer','Beleg','Fahrzeug','Art','km'],...S.asc.map(e=>[pd(e.d),e.v,e.n,String(e.b).replace('.',','),e.t,e.k,(e.z||[]).join(', '),e.st||'',e.bl||'',((vehicles().find(x=>x.id===e.fz)||{}).n)||'',e.ak||'',e.km||''])]))}
+function backup(){const o={config:CFG(),schnell:QK(),buchungen:S.asc,sprit:Object.fromEntries(S.sprit),steuer:Object.fromEntries(S.steuer),stand:new Date().toISOString()};saveFile('Haushaltsbuch-Sicherung-'+today()+'.json',JSON.stringify(o))}
+
+/* ---------- Aktionen ---------- */
+const A={
+  go:t=>go(t.dataset.v),
+  close:()=>closeModal(),
+  kt:t=>{const p=t.dataset.p,v=t.dataset.v,cur=activeKats(FC[p].k).find(k=>k.n===FC[p].k);FC[p].t=v;if(cur&&KGRP(cur.typ)!==v)FC[p].k='';FC[p].touched=true;$('#'+p+'-kc').innerHTML=chipsK(p)},
+  ck:t=>{const p=t.dataset.p;FC[p].k=t.dataset.v;FC[p].touched=true;$('#'+p+'-kc').innerHTML=chipsK(p)},
+  cz:t=>{const p=t.dataset.p,s=FC[p].z,v=t.dataset.v;s.has(v)?s.delete(v):s.add(v);FC[p].touched=true;$('#'+p+'-zc').innerHTML=chipsZ(p)},
+  tpl:t=>{const e=S.tpls[+t.dataset.i];FC.f={k:e.k,z:new Set(e.z||[]),touched:true};$('#f-von').value=e.v;$('#f-nach').value=e.n;if(e.st)$('#f-st').value=e.st;$('#f-kc').innerHTML=chipsK('f');$('#f-zc').innerHTML=chipsZ('f');$('#f-amt').focus()},
+  edit:t=>modalEntry(t.dataset.id),
+  emode:t=>{S.emode=t.dataset.v;S.qid=null;S.qFill=null;render()},
+  bell:()=>bellOpen(),
+  qv:t=>{S.qf.v=t.dataset.v;qRefresh()},
+  qn:t=>{S.qf.n=t.dataset.v;const i=$('#q-nach');if(i)i.value=S.qf.n;qRefresh()},
+  qSave:()=>qSave(),
+  qEdit:t=>{const d=QK().find(x=>x.i===t.dataset.id);if(!d)return;S.qFill=Object.assign({},d);S.qid=d.i;S.emode='b';render()},
+  qDel:t=>{const a=QK(),i=a.findIndex(x=>x.i===t.dataset.id);if(i<0)return;const d=a[i];qRemove(d.i);bellUpdate();qRefresh();toast('Entfernt: '+eur(d.b),{label:'Rückgängig',fn:()=>{qPut(d);bellUpdate();render()}})},
+  qBack:()=>{S.qid=null;S.qFill=null;S.emode='q';render()},
+  qGo:()=>{closeModal();S.emode='q';S.qid=null;if(S.view==='eintragen')render();else go('eintragen')},
+  rmode:t=>{S.rmode=t.dataset.v;fillEintragen()},
+  undo:t=>undoEntry(t.dataset.id),
+  chk:()=>modalCheck(),
+  chkOk:t=>{const c=CFG();c.ign=(c.ign||[]).concat(t.dataset.k);saveCfg();modalCheck()},
+  chkDel:t=>{removeEntry(t.dataset.id);toast('Gelöscht');modalCheck()},
+  chkMerge:t=>{const n=mergeNames(t.dataset.f,t.dataset.t);toast(n+' Einträge zu „'+t.dataset.t+'“ vereinheitlicht');modalCheck()},
+  chkEdit:t=>modalEntry(t.dataset.id),
+  dstep:t=>stepDate(t.dataset.p,t.dataset.u,+t.dataset.n),
+  dtoday:t=>{setDate(t.dataset.p,today());updPrev(t.dataset.p);if(t.dataset.p==='s')serPrev()},
+  entryDel:t=>{if(t.dataset.confirm==='1'){t.dataset.confirm='2';t.textContent='Wirklich löschen?';return}removeEntry($('[data-form=entryEdit]').dataset.id);closeModal();toast('Buchung gelöscht')},
+  bMore:()=>{S.bf.lim+=150;fillBuchungen()},
+  bReset:()=>{S.bf={from:'',to:'',q:'',konto:'',cat:'',st:false,lim:150};render()},
+  aMode:t=>{S.av.mode=t.dataset.v;render()},
+  aRange:t=>{S.av.range=t.dataset.v;render()},
+  aPrev:()=>{const a=S.av;if(a.range==='month'){a.m--;if(a.m<0){a.m=11;a.y--}}else a.y--;render()},
+  aNext:()=>{const a=S.av;if(a.range==='month'){a.m++;if(a.m>11){a.m=0;a.y++}}else a.y++;render()},
+  aCat:t=>{const r=rangeOf();S.bf={from:r.from.length===10?r.from:'',to:r.to.length===10?r.to.replace(/-31$/,'-'+pad(new Date(+r.to.slice(0,4),+r.to.slice(5,7),0).getDate())):'',q:'',konto:'',cat:t.dataset.c,st:false,lim:150};go('buchungen')},
+  aYear:t=>{S.av.yy=+t.dataset.y;render()},
+  kEdit:t=>modalKonto(t.dataset.n),kNew:()=>modalKonto(null),kArch:()=>{S.kArch=!S.kArch;render()},
+  kTog:t=>{const k=konten().find(x=>x.n===t.dataset.n);k.a=k.a===false?true:false;saveCfg();closeModal();refresh()},
+  rEdit:t=>modalRule(t.dataset.id),rNew:t=>modalRule(null,t.dataset.t),
+  ruleDel:t=>{if(t.dataset.confirm==='1'){t.dataset.confirm='2';t.textContent='Wirklich löschen?';return}const id=$('[data-form=ruleSave]').dataset.id;CFG().regeln=CFG().regeln.filter(r=>r.id!==id);saveCfg();closeModal();refresh()},
+  dueBook:t=>{const r=CFG().regeln.find(x=>x.id===t.dataset.id);const ds=dues(r,today());ds.forEach(d=>putEntry(ruleEntry(r,d)));r.last=ds[ds.length-1];saveCfg();rebuild();refresh();toast(r.n+' gebucht')},
+  dueSkip:t=>{const r=CFG().regeln.find(x=>x.id===t.dataset.id);const ds=dues(r,today());r.last=ds[ds.length-1];saveCfg();refresh()},
+  stMark:t=>{const e=clone(S.byId.get(t.dataset.id));const z=(e.z||[]).find(x=>STMAP[x]);e.st=STMAP[z];if(!CFG().steuerKats.some(k=>k.n===e.st)){CFG().steuerKats.push({n:e.st,a:true});saveCfg()}updateEntry(e)},
+  fNew:()=>modalFahrt(null),fEdit:t=>modalFahrt(t.dataset.id),
+  kosNew:()=>modalKosten(null),kosEdit:t=>modalKosten(t.dataset.id),
+  fahrtDel:t=>delSt(t,'fahrten','fahrtSave'),kosDel:t=>delSt(t,'kosten','kosSave'),
+  sNew:()=>modalFill(null),sEdit:t=>modalFill(t.dataset.d),vNew:()=>modalVehicle(),vArch:()=>{S.sv.arch=!S.sv.arch;render()},
+  vToggle:t=>{const v=vehicles().find(x=>x.id===t.dataset.id);v.a=v.a===false?true:false;saveCfg();S.sv.id='';render()},
+  fillDel:t=>{if(t.dataset.confirm==='1'){t.dataset.confirm='2';t.textContent='Wirklich löschen?';return}const v=curVeh(),d=$('[data-form=fillSave]').dataset.d;S.sprit.set(v.id,(S.sprit.get(v.id)||[]).filter(x=>x.d!==d));saveSprit(v.id);closeModal();refresh()},
+  introX:()=>{try{localStorage.setItem('hb-intro','1')}catch(e){}render()},
+  lang:t=>{I18N.set(t.dataset.v);render()},
+  info:t=>{const i=(window.I18N&&I18N.lang()==='en'&&INFO_EN[t.dataset.k])||INFO[t.dataset.k];if(i)openModal(`<h2>${esc(i.t)}</h2><div class="infotxt">${i.h}</div><div class="btns" style="margin-top:14px"><button class="btn pri" data-act="close" style="flex:1">Verstanden</button></div>`)},
+  catDel:t=>{
+    const l=t.dataset.l,n=t.dataset.n,u=catUse(l,n);
+    if(u){toast('„'+n+'“ wird in '+u+' Buchungen/Regeln verwendet. Bitte archivieren statt löschen.');return}
+    if(t.dataset.confirm==='1'){t.dataset.confirm='2';t.textContent='Wirklich?';return}
+    CFG()[l]=CFG()[l].filter(x=>x.n!==n);saveCfg();refresh();toast('„'+n+'“ gelöscht')},
+  catSug:t=>{const l=t.dataset.l,n=t.dataset.n;if(CFG()[l].some(x=>lc(x.n)===lc(n)))return;const o={n,a:true};if(l==='kats')o.typ=t.dataset.typ||'aus';CFG()[l].push(o);saveCfg();refresh()},
+  kDel:t=>{
+    const k=konten().find(x=>x.n===t.dataset.n);if(!k)return;
+    const c=S.asc.filter(e=>lc(e.v)===lc(k.n)||lc(e.n)===lc(k.n)).length;
+    if(c||CFG().regeln.some(r=>lc(r.konto)===lc(k.n))){toast('„'+k.n+'“ hat '+c+' Buchungen/Regeln. Bitte archivieren statt löschen.');return}
+    if(t.dataset.confirm==='1'){t.dataset.confirm='2';t.textContent='Wirklich löschen?';return}
+    CFG().konten=konten().filter(x=>x!==k);saveCfg();closeModal();refresh()},
+  catTog:t=>{const k=CFG()[t.dataset.l].find(x=>x.n===t.dataset.n);k.a=k.a===false?true:false;saveCfg();refresh()},
+  vTab:t=>{S.sv.tab=t.dataset.v;render()},vMode:t=>{S.sv.mode=t.dataset.v;render()},svArt:t=>{S.sv.art=t.dataset.v;render()},
+  svNew:()=>modalNewEntry({fz:curVeh().id,ak:'Inspektion',z:[curVeh().typ||'Auto']}),
+  svAssign:t=>modalEntry(t.dataset.id,{fz:curVeh().id}),
+  pdfSteuer,pdfFahrten,pdfSprit,pdfSchein,pdfAus,pdfJahr,csvAll,backup
+};
+function delSt(t,kind,formName){
+  if(t.dataset.confirm==='1'){t.dataset.confirm='2';t.textContent='Wirklich löschen?';return}
+  const id=$('[data-form='+formName+']').dataset.id;
+  S.steuer.forEach((d,y)=>{if(d[kind].some(x=>x.i===id)){d[kind]=d[kind].filter(x=>x.i!==id);saveSteuer(y)}});
+  closeModal();refresh();
+}
+function putSt(kind,obj,oldId){
+  S.steuer.forEach((d,y)=>{if(d[kind].some(x=>x.i===oldId)){d[kind]=d[kind].filter(x=>x.i!==oldId);saveSteuer(y)}});
+  const y=obj.d.slice(0,4);const d=stDoc(y);d[kind].push(obj);saveSteuer(y);
+}
+const FORMS={
+  ef:()=>{
+    const e=readEntry('f');if(!e)return;
+    try{localStorage.setItem('hb-von',e.v)}catch(x){}
+    addEntry(e);
+    if(S.qid){const d=QK().find(x=>x.i===S.qid)||null;if(d){qRemove(d.i);bellUpdate()}S.qid=null;S.emode='q';render();toast('Gebucht: '+eur(e.b)+' → '+e.n,{label:'Rückgängig',fn:()=>{undoEntry(e.i);if(d){qPut(d);bellUpdate()}}});return}
+    $('#f-amt').value='';$('#f-info').value='';$('#f-nach').value='';$('#f-bl').value='';$('#f-st').value='';$('#f-fz').value='';$('#f-ak').value='';$('#f-km').value='';
+    FC.f.touched=false;FC.f.z=new Set();$('#f-zc').innerHTML=chipsZ('f');acHide();updPrev('f');
+    toast('Gebucht: '+eur(e.b)+' → '+e.n,{label:'Rückgängig',fn:()=>undoEntry(e.i)});$('#f-amt').focus();
+  },
+  sf2:()=>{
+    const e=readEntry('s');if(!e)return;const b=getDate('u');if(!b){toast('„Bis“-Datum nicht erkannt');return}
+    const ds=serieDates(e.d,b,$('#s-iv').value);if(!ds.length){toast('Keine Termine im Zeitraum');return}
+    if(ds.length>=400){toast('Zeitraum zu groß (max. 400 Termine)');return}
+    const gid=uid('s'),ids=[],ts=Date.now();
+    ds.forEach((d,k)=>{const x=clone(e);x.i=gid+'_'+k;x.d=d;x.ts=ts;ids.push(x.i);putEntry(x)});
+    try{localStorage.setItem('hb-von',e.v)}catch(x){}
+    rebuild();refresh();render();
+    toast(ds.length+' Buchungen angelegt ('+eur(e.b*ds.length)+')',{label:'Rückgängig',fn:()=>removeMany(ids)});
+  },
+  tf:()=>{
+    const v=vehicles().find(x=>x.id===$('#t-fz').value),d=getDate('t'),p=parseNum($('#t-p').value),ppl=parseNum($('#t-ppl').value),km=parseNum($('#t-km').value),konto=$('#t-konto').value;
+    if(!v){toast('Bitte ein Fahrzeug wählen');return}
+    if(!d){toast('Datum unvollständig oder ungültig');return}
+    if(isNaN(p)||p<=0||isNaN(ppl)||ppl<=0){toast('Bitte Gesamtbetrag und Literpreis angeben');return}
+    if(!konto){toast('Bitte ein Konto wählen');return}
+    const o={d,ppl:Math.round(ppl*1000)/1000,p:Math.round(p*100)/100,km:isNaN(km)?null:Math.round(km)};
+    const l=(S.sprit.get(v.id)||[]).slice();l.push(o);S.sprit.set(v.id,l);saveSprit(v.id);
+    const z=['Auto','Fahrtkosten'].filter(x=>CFG().zusatz.some(y=>y.n===x));
+    const e={i:uid('e'),d,v:konto,n:'Tankstelle',b:o.p,t:'Tanken '+v.n,k:'Andere',z,fz:v.id,ak:'Sprit',ts:Date.now()};
+    if(o.km!=null)e.km=o.km;
+    try{localStorage.setItem('hb-tv',v.id);localStorage.setItem('hb-von',konto)}catch(x){}
+    addEntry(e);
+    $('#t-p').value='';$('#t-ppl').value='';$('#t-km').value='';tankPrev();$('#t-km').placeholder=String(Math.max(0,...(S.sprit.get(v.id)||[]).map(x=>x.km||0))||'');
+    toast('Getankt: '+eur(o.p)+' · '+nf.format(o.p/o.ppl)+' l',{label:'Rückgängig',fn:()=>undoEntry(e.i)});$('#t-p').focus();
+  },
+  entryNew:()=>{const e=readEntry('m');if(!e)return;try{localStorage.setItem('hb-von',e.v)}catch(x){}addEntry(e);closeModal();toast('Gebucht: '+eur(e.b))},
+  entryEdit:f=>{const e=readEntry('m',f.dataset.id);if(!e)return;updateEntry(e);closeModal();toast('Gespeichert')},
+  ruleSave:f=>{
+    const id=f.dataset.id,typ=f.dataset.typ,b=parseNum($('#r-b').value);if(isNaN(b)){toast('Bitte einen Betrag angeben');return}
+    const old=id?CFG().regeln.find(r=>r.id===id):null;
+    const r={id:id||uid('r'),typ,n:$('#r-n').value.trim(),b,iv:+$('#r-iv').value,start:$('#r-start').value,t:$('#r-t').value.trim(),konto:$('#r-konto').value,k:$('#r-k').value,z:$('#r-z').value?[$('#r-z').value]:[],auto:$('#r-auto').value==='1',a:$('#r-act').checked,last:old?old.last:null};
+    if($('#r-st').value)r.st=$('#r-st').value;
+    if(!old){const d=dues({...r,last:null},today());r.last=d.length?d[d.length-1]:addM(r.start,-r.iv,+r.start.slice(8,10));
+      // neue Regel: vergangene Fälligkeiten werden nicht nachgebucht, ab heute läuft sie automatisch
+      CFG().regeln.push(r)}else CFG().regeln[CFG().regeln.indexOf(old)]=r;
+    saveCfg();closeModal();refresh();
+  },
+  abgleich:f=>{
+    const n=f.dataset.n,ist=parseNum($('#ab-ist').value);if(isNaN(ist)){toast('Bitte den Kontostand eintragen');return}
+    const soll=balances()[lc(n)];const e=ausgleichEntry(n,ist,soll,$('#ab-d').value||today());
+    if(!e){toast('Stimmt bereits überein');closeModal();return}
+    addEntry(e);closeModal();toast('Ausgleich gebucht: '+sgn(e.v==='Ausgleich'?e.b:-e.b,true));
+  },
+  kontoSave:f=>{const k=konten().find(x=>x.n===f.dataset.n);
+    const nn=$('#ko-name').value.trim();
+    if(nn&&nn!==k.n){
+      if(lc(nn)!==lc(k.n)&&(isKonto(nn)||(S.names||[]).some(x=>lc(x)===lc(nn)))){toast('Der Name „'+nn+'“ wird schon für ein Konto oder einen Empfänger/eine Quelle benutzt. Bitte einen anderen wählen.');return}
+      const cnt=S.asc.filter(e=>lc(e.v)===lc(k.n)||lc(e.n)===lc(k.n)).length;
+      if(f.dataset.ren!==nn){f.dataset.ren=nn;$('#ko-warn').innerHTML='<b>„'+esc(k.n)+'“ → „'+esc(nn)+'“:</b> '+cnt+' Buchungen werden angepasst. Zum Bestätigen noch einmal auf Speichern tippen.';return}
+      renameKonto(k.n,nn);
+    }
+    k.g=$('#ko-g').value.trim();const s=$('#ko-s')?parseNum($('#ko-s').value):NaN;if(!isNaN(s))k.start=s;saveCfg();closeModal();refresh()},
+  kontoNew:()=>{
+    const n=$('#ko-n').value.trim();if(!n)return;if(isKonto(n)){toast('Dieses Konto gibt es schon');return}
+    const s=parseNum($('#ko-s').value)||0;konten().push({n,start:0,g:$('#ko-g').value.trim()||'Sonstige',a:true});saveCfg();
+    if(s){const e=ausgleichEntry(n,s,0,today());e.t='Startsaldo';addEntry(e)}
+    closeModal();refresh();
+  },
+  fahrtSave:f=>{const km=parseNum($('#fa-km').value);if(isNaN(km)){toast('Bitte Kilometer angeben');return}putSt('fahrten',{i:f.dataset.id||uid('f'),d:$('#fa-d').value,km,o:$('#fa-o').value.trim(),t:$('#fa-t').value.trim()},f.dataset.id);S.sy=+$('#fa-d').value.slice(0,4);closeModal();refresh()},
+  kosSave:f=>{const b=parseNum($('#ks-b').value);if(isNaN(b)){toast('Bitte Betrag angeben');return}putSt('kosten',{i:f.dataset.id||uid('k'),d:$('#ks-d').value,b,t:$('#ks-t').value.trim(),m:$('#ks-m').value.trim()},f.dataset.id);S.sy=+$('#ks-d').value.slice(0,4);closeModal();refresh()},
+  fillSave:f=>{
+    const v=curVeh(),ppl=parseNum($('#sf-ppl').value),p=parseNum($('#sf-p').value),km=parseNum($('#sf-km').value);
+    if(isNaN(ppl)||isNaN(p)||ppl<=0){toast('Bitte Literpreis und Betrag angeben');return}
+    const o={d:$('#sf-d').value,ppl:Math.round(ppl*1000)/1000,p:Math.round(p*100)/100,km:isNaN(km)?null:Math.round(km)};
+    const old=f.dataset.d;let l=(S.sprit.get(v.id)||[]).filter(x=>x.d!==old);l.push(o);S.sprit.set(v.id,l);saveSprit(v.id);
+    if(!old&&$('#sf-buch')&&$('#sf-buch').checked){const z=['Auto','Fahrtkosten'].filter(x=>CFG().zusatz.some(y=>y.n===x));addEntry({i:uid('e'),d:o.d,v:$('#sf-konto').value,n:'Tankstelle',b:o.p,t:'Tanken '+v.n,k:'Andere',z,fz:v.id,ak:'Sprit',ts:Date.now()})}
+    closeModal();refresh();
+  },
+  vehNew:()=>{const n=$('#ve-n').value.trim();if(!n)return;const v={id:uid('v'),n,typ:$('#ve-typ').value,tank:parseNum($('#ve-t').value)||0,a:true};vehicles().push(v);S.sv.id=v.id;saveCfg();closeModal();refresh()},
+  catAdd:f=>{const l=f.dataset.l,n=f.elements.n.value.trim();if(!n)return;if(CFG()[l].some(x=>lc(x.n)===lc(n))){toast('Gibt es schon');return}const o={n,a:true};if(l==='kats')o.typ=f.elements.typ.value;CFG()[l].push(o);saveCfg();refresh()},
+  pausch:()=>{const v=parseNum($('#pa').value);if(!isNaN(v)){CFG().pausch=v;saveCfg();toast('Gespeichert')}}
+};
+
+document.addEventListener('click',ev=>{
+  const t=ev.target.closest('[data-act]');
+  if(ev.target.id==='modal'){closeModal();return}
+  if(t&&A[t.dataset.act]){if(t.tagName==='TR'||t.tagName==='BUTTON'||t.tagName==='DIV'||true)A[t.dataset.act](t,ev)}
+});
+document.addEventListener('submit',ev=>{
+  ev.preventDefault();const f=ev.target;const id=(f.id==='ef'||f.id==='tf'||f.id==='sf2')?f.id:f.dataset.form;if(FORMS[id])FORMS[id](f);
+});
+document.addEventListener('change',ev=>{
+  const t=ev.target;
+  if(t.id==='f-nach'||t.id==='m-nach')fillFromKnown(t.dataset.p);
+  if(t.id==='f-von'||t.id==='m-von'){const p=t.id[0];if(isKonto($('#'+p+'-nach').value))fillFromKnown(p)}
+  if(t.classList&&t.classList.contains('dp')){const p=t.dataset.p;if(!getDate(p)){toast('Datum unvollständig oder ungültig');const c=$('#'+p+'-date');if(c.dataset.iso)setDate(p,c.dataset.iso,true)}updPrev(p);if(p==='s'||p==='u')serPrev()}
+  if(t.id==='s-iv')setTimeout(serPrev,0);
+  if(t.id==='t-fz'){const l=Math.max(0,...(S.sprit.get(t.value)||[]).map(x=>x.km||0));$('#t-km').placeholder=l?String(l):''}
+  if(t.id==='sy'){S.sy=+t.value;render()}
+  if(t.id==='sv-v'){S.sv.id=t.value;render()}
+  if(t.id==='sv-y'){S.sv.year=t.value;render()}
+  if(S.view==='buchungen'){const m={'b-konto':'konto','b-cat':'cat','b-from':'from','b-to':'to'}[t.id];if(m){S.bf[m]=t.value;S.bf.lim=150;fillBuchungen()}if(t.id==='b-st'){S.bf.st=t.checked;fillBuchungen()}}
+});
+document.addEventListener('input',ev=>{
+  const t=ev.target;
+  if(t.dataset&&t.dataset.ac){acShow(t)}
+  if(t.classList&&t.classList.contains('dp')){
+    const p=t.dataset.p,u=t.dataset.u,v=t.value.replace(/\D/g,'');if(v!==t.value)t.value=v;
+    const iso=readDate(p);if(iso){$('#'+p+'-date').dataset.iso=iso;if('fts'.includes(p))remember(iso)}
+    updPrev(p);if(p==='s'||p==='u')serPrev();
+    if(ev.inputType&&ev.inputType.startsWith('insert')){const nx=(u==='y'&&v.length>=4)?'m':(u==='m'&&(v.length>=2||+v>1))?'d':'';if(nx){const n=$('#'+p+'-d'+nx);n.focus();n.select()}}
+  }
+  if(/^[fms]-(amt|von|nach)$/.test(t.id))updPrev(t.id[0]);if(/^[su]-amt$/.test(t.id))serPrev();
+  if(t.id==='t-p'||t.id==='t-ppl')tankPrev();
+  if(t.id==='b-q'){S.bf.q=t.value;S.bf.lim=150;fillBuchungen()}
+  if(t.id==='ab-ist'){const k=$('[data-form=abgleich]');if(!k)return;const ist=parseNum(t.value),soll=balances()[lc(k.dataset.n)];$('#ab-diff').textContent=isNaN(ist)?'':'Differenz: '+sgn(ist-soll,true)}
+});
+document.addEventListener('keydown',ev=>{if(ev.defaultPrevented)return;if(ev.key==='Escape'&&!acOpen()){closeModal();return}eKey(ev)},true);
+document.addEventListener('mousedown',ev=>{const a=ev.target.closest&&ev.target.closest('.aci');if(a){ev.preventDefault();acPick(a.dataset.v)}});
+document.addEventListener('focusin',ev=>{const t=ev.target;if(t.classList&&t.classList.contains('dp')&&t.select)setTimeout(()=>t.select(),0);if(t.dataset&&t.dataset.ac)acShow(t)});
+document.addEventListener('focusout',ev=>{const i=ev.target;if(i.dataset&&i.dataset.ac)setTimeout(()=>{if(document.activeElement===i)return;const b=i.parentNode.querySelector('.ac');if(b)b.hidden=true;if(AC.inp===i){AC.idx=-1;AC.items=[]}},120)});
+document.addEventListener('focusout',()=>{setTimeout(()=>{if(S.pending&&!$('#modal.open')&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#main')&&/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName))){refresh()}},150)});
+window.addEventListener('hashchange',route);
+
+/* ---------- Start: Datenbank verbinden ---------- */
+function setSync(ok,txt){const s=$('#sync');s.className='sync'+(ok?'':' wait');s.querySelector('span').textContent=txt}
+function maybeBoot(){
+  if(!S.got.c||!S.got.m)return;
+  if(!S.booted){S.booted=true;rebuild();updateHeader();updateLists();route()}
+  if(S.fresh.c&&S.fresh.m&&!S.auto){S.auto=true;autoBook()}
+  if(S.fresh.c&&S.fresh.m)qMigrate();
+  if(S.fresh.c&&S.fresh.m&&!window.GH_MODE)setSync(true,'synchron')
+}
+async function start(){
+  renderTabs();
+  if(window.claude){try{db=await window.claude.use('db')}catch(e){db=null}}
+  else{const c=HBX.ghLoad();if(!c){renderSetup();return}window.GH_MODE=true;window.GH_CFG=c;db=HBX.ghMake(c,onGhStatus)}
+  if(!db){$('#main').innerHTML='<div class="empty">Die Datenbank ist hier nicht verfügbar. Öffne die Seite über deinen claude.ai-Link, angemeldet mit deinem Konto.</div>';$('#hsum').textContent='';setSync(false,'offline');return}
+  const timer=setTimeout(()=>{if(!(S.fresh.c&&S.fresh.m)){setSync(false,'Daten evtl. nicht aktuell');if(!S.booted){S.got.c=S.got.m=true;maybeBoot()}}},10000);
+  const err=e=>{setSync(false,'Fehler: '+(e&&e.code||'unbekannt'))};
+  db.doc('config/main').onSnapshot(s=>{
+    if(!dirty.c){S.cfg=s.exists?s.data():null;if(S.cfg)S.cfg=clone(S.cfg);const c=CFG();for(const k of['kats','zusatz','steuerKats','konten','fahrzeuge','regeln']){if(!c[k])c[k]=defCfg()[k]}if(c.pausch==null)c.pausch=0.30;if(!c.stichtag)c.stichtag=today()}
+    S.got.c=true;if(!s.metadata.fromCache)S.fresh.c=true;
+    if(S.booted){rebuild();refresh()}maybeBoot();
+  },err);
+  db.collection('monate').onSnapshot(s=>{
+    s.docChanges().forEach(ch=>{const id=ch.doc.id;if(dirty.m.has(id))return;if(ch.type==='removed')S.months.delete(id);else S.months.set(id,clone(ch.doc.data().e||[]))});
+    S.got.m=true;if(!s.metadata.fromCache)S.fresh.m=true;
+    if(S.booted){rebuild();refresh()}maybeBoot();
+  },err);
+  try{db.collection('hschnell').onSnapshot(s=>{S.qmap=new Map(s.docs.map(d=>d.data()).filter(x=>x&&x.i&&!x.del).map(x=>[x.i,x]));if(S.booted){bellUpdate();if(S.view==='eintragen'&&S.emode==='q'&&!(document.activeElement&&/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)))qRefresh()}},err)}catch(e){}
+  db.collection('sprit').onSnapshot(s=>{
+    s.docChanges().forEach(ch=>{const id=ch.doc.id;if(dirty.s.has(id))return;if(ch.type==='removed')S.sprit.delete(id);else S.sprit.set(id,clone(ch.doc.data().f||[]))});
+    if(S.booted)refresh();
+  },err);
+  db.collection('steuer').onSnapshot(s=>{
+    s.docChanges().forEach(ch=>{const id=ch.doc.id;if(dirty.t.has(id))return;if(ch.type==='removed')S.steuer.delete(id);else{const d=clone(ch.doc.data());S.steuer.set(id,{fahrten:d.fahrten||[],kosten:d.kosten||[]})}});
+    if(S.booted)refresh();
+  },err);
+  if(window.GH_MODE)db.startSync();
+}
+
+/* ===== Zusatz für die eigenständige App ===== */
+function onGhStatus(s){setSync(s.state==='ok'||s.state==='busy',s.msg||'');window.GH_STATE=s;const e=$('#ghstate');if(e)e.textContent=s.msg||''}
+function ghCard(){
+  if(!window.GH_MODE)return '';const c=window.GH_CFG;
+  return `<div class="card"><h3>Verbindung</h3><div class="small muted">Deine Daten liegen auf diesem Gerät und im privaten Repository <b>${esc(c.owner)}/${esc(c.repo)}</b>.</div><div class="small" id="ghstate">${esc((window.GH_STATE||{}).msg||'')}</div><div class="btns"><button class="btn" data-act="ghSync">Jetzt synchronisieren</button><button class="btn" data-act="ghCode">Kopplungscode für ein anderes Gerät</button><button class="btn dng" data-act="ghOut" data-confirm="1">Trennen</button></div><div class="small muted" style="margin-top:8px">🔒 Haushaltsbuch und Krypto-Buch nutzen getrennte Repositories. Die App schreibt nie in ein Repository mit Daten der anderen App.</div></div>`;
+}
+A.ghSync=()=>{db.sync();toast('Synchronisiere …')};
+A.ghCode=()=>{openModal(`<h2>Kopplungscode</h2><div class="small muted">Enthält deinen Zugangs-Token. Schick ihn nur dir selbst (z. B. als Notiz oder Nachricht an dich) und lösche ihn danach. Auf dem anderen Gerät beim ersten Start einfügen.</div><textarea id="gc" rows="5" readonly style="font:12px monospace">${esc(HBX.makeCode(window.GH_CFG))}</textarea><div class="btns"><button class="btn pri" data-act="ghCopy">Kopieren</button><button class="btn" data-act="close">Schließen</button></div>`)};
+A.ghCopy=async()=>{const t=$('#gc');t.select();try{await navigator.clipboard.writeText(t.value);toast('Kopiert')}catch(e){toast('Markiert, bitte von Hand kopieren')}};
+A.ghOut=t=>{if(t.dataset.confirm==='1'){t.dataset.confirm='2';const n=db.pending();t.textContent=n?'Achtung: '+n+' Änderungen noch nicht hochgeladen. Trotzdem trennen?':'Wirklich trennen? Lokale Kopie wird gelöscht';return}HBX.ghClear();location.reload()};
+function renderSetup(){
+  setSync(false,'nicht verbunden');$('#hsum').textContent='';$('#tabs').innerHTML='';
+  $('#main').innerHTML=`<div class="card"><h2>Mit dem Daten-Repository verbinden</h2><div class="small muted">Einmalig pro Gerät. Deine Daten liegen in einem privaten GitHub-Repository, so sind Handy und PC synchron.</div>
+  <form data-form="ghCode" style="display:flex;flex-direction:column;gap:10px"><div class="field"><label for="gh-code">Kopplungscode (wenn schon ein Gerät verbunden ist)</label><textarea id="gh-code" rows="3" placeholder="HB1.…"></textarea></div><button class="btn pri" type="submit">Mit Code verbinden</button></form></div>
+  <form class="card" data-form="ghManual"><h3>Oder von Hand</h3><div class="field"><label for="gh-o">GitHub-Benutzername</label><input id="gh-o" autocapitalize="none" autocomplete="off"></div><div class="field"><label for="gh-r">Name des Daten-Repositorys</label><input id="gh-r" autocapitalize="none" autocomplete="off" placeholder="haushaltsbuch-daten"></div><div class="field"><label for="gh-t">Zugangs-Token</label><input id="gh-t" type="password" autocapitalize="none" autocomplete="off" placeholder="github_pat_…"></div><button class="btn pri" type="submit">Verbinden</button></form>
+  <div class="card"><div class="small muted" style="margin:0">🔒 <b>Haushaltsbuch und Krypto-Buch bleiben streng getrennt:</b> Jede App braucht ein <b>eigenes</b> Repository. Die App verweigert das Verbinden mit einem Repository, das Daten der anderen App enthält, und schreibt dort nie. Ein gemeinsames Repository ist vielleicht später möglich.</div></div>
+  <div id="gh-err" class="small neg"></div>`;
+}
+async function ghDo(c){const err=$('#gh-err');err.textContent='Verbinde …';try{await HBX.ghConnect(c);err.textContent='';await start()}catch(e){err.textContent=(e&&e.message)||String(e);if(String(e&&e.message).startsWith('Failed')||e instanceof TypeError)err.textContent='Keine Verbindung zu GitHub. Internet prüfen.'}}
+FORMS.ghCode=()=>{try{ghDo(HBX.parseCode($('#gh-code').value))}catch(e){$('#gh-err').textContent=e.message}};
+FORMS.ghManual=()=>{const o=$('#gh-o').value.trim(),r=$('#gh-r').value.trim()||'haushaltsbuch-daten',t=$('#gh-t').value.trim();if(!o||!t){$('#gh-err').textContent='Bitte Benutzername und Token ausfüllen.';return}ghDo({owner:o,repo:r,token:t})};
+if(window.HBX&&HBX.isNative()){try{const AP=Capacitor.registerPlugin('App');AP.addListener('backButton',()=>{if($('#modal.open'))closeModal();else if(S.view!=='eintragen')go('eintragen');else AP.exitApp()})}catch(e){}}
+if('serviceWorker' in navigator&&window.HBX&&!HBX.isNative()&&location.protocol.indexOf('http')===0){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+start();
+</script>
+
+</body></html>
