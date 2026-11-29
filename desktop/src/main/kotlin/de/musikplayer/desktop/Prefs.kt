@@ -31,6 +31,8 @@ object Prefs {
     var volume: Float = 0.8f
     var autoUpdate: Boolean = true
     var dismissedUpdate: Int = 0
+    /** Musikordner am PC für den Abgleich mit dem Handy (frei wählbar, null = noch keiner). */
+    var musicDir: String? = null
 
     @Synchronized
     fun load() {
@@ -42,6 +44,7 @@ object Prefs {
         volume = o.optDouble("volume", 0.8).toFloat().coerceIn(0f, 1f)
         autoUpdate = o.optBoolean("autoUpdate", true)
         dismissedUpdate = o.optInt("dismissedUpdate", 0)
+        musicDir = o.optString("musicDir").ifBlank { null }
         save()
     }
 
@@ -54,6 +57,7 @@ object Prefs {
             .put("volume", volume.toDouble())
             .put("autoUpdate", autoUpdate)
             .put("dismissedUpdate", dismissedUpdate)
+            .put("musicDir", musicDir ?: "")
         try {
             val tmp = File(dir, "settings.json.tmp")
             tmp.writeText(o.toString(2))

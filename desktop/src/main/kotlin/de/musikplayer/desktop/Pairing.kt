@@ -8,23 +8,22 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
-import com.sun.net.httpserver.HttpServer
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.InetSocketAddress
 import java.net.URLEncoder
 import java.security.SecureRandom
 import javax.swing.SwingUtilities
 
 /**
  * Kopplung: Der PC zeigt einen QR-Code mit seinen Adressen und einem Einmal-Code. Das Handy scannt ihn und meldet
- * sich hier (HTTP, Port [PORT]) mit Id, Name, Schlüssel und seinen Adressen. Der Server läuft nur, solange das
+ * sich hier (HTTP, Port [PORT]) mit Id, Name, Schlüssel und seinen Adressen. „/pair“ wird nur beantwortet, solange das
  * Kopplungsfenster offen ist. Windows fragt beim ersten Mal, ob die App ins Netz darf → „Zulassen“ (privates Netz).
  */
 object Pairing {
     const val PORT = 47830
 
-    private var server: HttpServer? = null
+    /** Kopplungsfenster offen? Nur dann wird „/pair“ beantwortet. */
+    @Volatile private var active = false
     var secret by mutableStateOf("")
         private set
     var error by mutableStateOf<String?>(null)
@@ -36,28 +35,22 @@ object Pairing {
     fun open() {
         paired = null; error = null
         secret = newSecret()
-        if (server != null) return
-        try {
-            val s = HttpServer.create(InetSocketAddress(PORT), 8)
-            s.createContext("/pair") { ex ->
-                val body = try { String(ex.requestBody.readBytes(), Charsets.UTF_8) } catch (e: Exception) { "" }
-                val res = handle(body)
-                val bytes = res.toString().toByteArray(Charsets.UTF_8)
-                ex.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
-                ex.sendResponseHeaders(200, bytes.size.toLong())
-                ex.responseBody.use { it.write(bytes) }
-            }
-            s.executor = null
-            s.start()
-            server = s
-        } catch (e: Exception) {
-            error = "Port $PORT ist belegt oder gesperrt (${e.message}). Läuft die App zweimal?"
-        }
+        active = true
+        // Der Server läuft dauerhaft (PcSync) – hier nur sicherstellen, dass er an ist
+        PcSync.startServer()
+        PcSync.error?.let { error = it }
     }
 
-    fun close() {
-        server?.stop(0)
-        server = null
+    fun close() { active = false }
+
+    /** Vom Server ([PcSync]) für „/pair“ aufgerufen. */
+    fun handleExchange(ex: com.sun.net.httpserver.HttpExchange) {
+        val body = try { String(ex.requestBody.readBytes(), Charsets.UTF_8) } catch (e: Exception) { "" }
+        val res = if (active) handle(body) else JSONObject().put("ok", false).put("error", "Am PC ist „Handy koppeln“ gerade nicht offen.")
+        val bytes = res.toString().toByteArray(Charsets.UTF_8)
+        ex.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+        ex.sendResponseHeaders(200, bytes.size.toLong())
+        ex.responseBody.use { it.write(bytes) }
     }
 
     private fun handle(body: String): JSONObject {

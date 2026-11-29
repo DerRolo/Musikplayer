@@ -65,6 +65,8 @@ compose.desktop {
             windows {
                 // Gleich lassen! Daran erkennt Windows, dass ein neues MSI die alte Version ersetzt.
                 upgradeUuid = "6f1d2c8e-5b7a-4f3e-9c41-2a8d7e5b9f10"
+                // Gleiches Symbol wie die Handy-App
+                iconFile.set(project.file("icon.ico"))
                 menuGroup = "Musikplayer"
                 shortcut = true
                 menu = true

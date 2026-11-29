@@ -95,6 +95,11 @@ object Devices {
 
     /** Wann sich welches gekoppelte Gerät zuletzt gemeldet hat (für „verbunden“). */
     val lastSeen = ConcurrentHashMap<String, Long>()
+    /** Letzte Adresse, von der sich das Gerät gemeldet hat (für den Abgleich vom Handy aus). */
+    private val lastAddr = ConcurrentHashMap<String, String>()
+
+    /** IP des gekoppelten Geräts, wenn es sich in der letzten Minute gemeldet hat. */
+    fun addressOf(id: String): String? = lastAddr[id]?.takeIf { (lastSeen[id] ?: 0L) > System.currentTimeMillis() - 60_000 }
     /** Für die Anzeige: Zähler, der sich bei jeder Meldung ändert. */
     var seenTick by mutableStateOf(0)
         private set
@@ -248,6 +253,9 @@ object Devices {
         }
     }
 
+    private fun isFav(path: String): Boolean =
+        Store.playlists.firstOrNull { it.id == FAV_ID }?.trackPaths?.any { Store.resolve(it) == Store.resolve(path) } == true
+
     private fun clipStart(item: MediaItem?): Long = item?.clippingConfiguration?.startPositionMs ?: 0L
     private fun clipEnd(item: MediaItem?): Long =
         item?.clippingConfiguration?.endPositionMs?.takeIf { it != C.TIME_END_OF_SOURCE } ?: 0L
@@ -336,6 +344,7 @@ object Devices {
         val key = r.headers["x-key"] ?: r.query["k"] ?: return null
         val dev = Store.pairedDevices.firstOrNull { it.id == id && it.key == key } ?: return null
         val now = System.currentTimeMillis()
+        if (r.remote.isNotBlank()) lastAddr[id] = r.remote
         val before = lastSeen.put(id, now) ?: 0L
         if (now - before > 5_000) main.post { seenTick++ }
         return dev
@@ -362,6 +371,19 @@ object Devices {
                 JamServer.Response.json("{\"ok\":true}")
             }
             p == "/c/library" -> JamServer.Response.json(Jam.libraryForShare().toJson().toString())
+            // Abgleich mit dem Musikordner am PC
+            p == "/c/sync/check" -> {
+                val o = try { JSONObject(r.bodyText()) } catch (e: Exception) { JSONObject() }
+                JamServer.Response.json(DeviceSync.checkFromPc(app, o).toString())
+            }
+            p == "/c/sync/pull" -> {
+                val o = try { JSONObject(r.bodyText()) } catch (e: Exception) { JSONObject() }
+                val a = o.optJSONArray("ids") ?: JSONArray()
+                val ids = List(a.length()) { a.optLong(it) }
+                val base = "http://${r.remote}:${o.optInt("port", PC_PORT)}"
+                main.post { DeviceSync.pullFromPc(app, dev, base, ids) }
+                JamServer.Response.json("{\"ok\":true}")
+            }
             p.startsWith("/c/file/") -> {
                 val id = p.removePrefix("/c/file/").toLongOrNull() ?: return JamServer.Response.error(404)
                 val t = Library.tracks.firstOrNull { it.id == id } ?: return JamServer.Response.error(404)
@@ -404,6 +426,8 @@ object Devices {
             .put("jam", Jam.active)
             .put("queue", q)
             .put("addrs", JSONArray(myAddresses()))
+            .put("fav", item?.let { Library.trackOf(it) }?.let { isFav(it.path) } ?: false)
+            .put("sync", DeviceSync.progress?.toJson() ?: JSONObject.NULL)
     } ?: JSONObject().put("ready", false)
 
     /** Befehl vom gekoppelten Gerät. Rückgabe: "" = ok, sonst Fehlertext. Läuft auf dem Hauptthread. */
@@ -431,6 +455,11 @@ object Devices {
                 if (i in 0 until c.mediaItemCount) c.seekTo(i, 0)
             }
             "shuffle" -> if (h != null) h.jamShuffle() else c.shuffleModeEnabled = !c.shuffleModeEnabled
+            "fav" -> {
+                val t = c.currentMediaItem?.let { Library.trackOf(it) } ?: return "Kein Lied"
+                Store.toggleFavorite(app, t.path)
+                Jam.onLibraryChanged?.invoke()
+            }
             "repeat" -> if (h != null) h.jamRepeat() else c.repeatMode = (c.repeatMode + 1) % 3
             "playList" -> {
                 val ids = o.optJSONArray("ids") ?: return "Keine Lieder"

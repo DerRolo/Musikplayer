@@ -28,6 +28,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -85,6 +86,44 @@ object Jam {
     /** Host: Beitrittsanfragen von Leuten, die vorher entfernt wurden. */
     var requests by mutableStateOf<List<JamRequest>>(emptyList())
         private set
+
+    // ---------- Übernehmen nur mit Nachfrage ----------
+
+    /** Anfrage eines anderen, meine Lieder zu übernehmen (erscheint als Dialog bei mir). */
+    data class DlRequest(val id: String, val from: String, val name: String, val ids: List<Long>, val titles: List<String>)
+    var dlRequests by mutableStateOf<List<DlRequest>>(emptyList())
+        private set
+    /** Gilt für den ganzen Jam: beim Starten/Beitreten aus [Store.jamAskDownload] übernommen, danach nicht änderbar. */
+    @Volatile var askDownload = false
+        private set
+    /** Freigaben: wer welche meiner Lieder übernehmen darf (bis zum Ende des Jams). */
+    private val dlGrants = ConcurrentHashMap<String, MutableSet<Long>>()
+    /** Status meiner Anfragen bei anderen: Anfrage-Id → "pending" / "ok" / "declined". */
+    private val dlState = ConcurrentHashMap<String, String>()
+
+    private fun lockSessionSettings() {
+        askDownload = Store.jamAskDownload
+        dlGrants.clear(); dlState.clear(); dlRequests = emptyList()
+    }
+
+    /** Ich erlaube [r]: Die Lieder dürfen übernommen werden. */
+    fun allowDownload(r: DlRequest) {
+        dlGrants.getOrPut(r.from) { java.util.Collections.newSetFromMap(ConcurrentHashMap()) }.addAll(r.ids)
+        dlState[r.id] = "ok"
+        dlRequests = dlRequests.filter { it.id != r.id }
+    }
+
+    fun declineDownload(r: DlRequest) {
+        dlState[r.id] = "declined"
+        dlRequests = dlRequests.filter { it.id != r.id }
+    }
+
+    /** Im Jam nie geteilte eigene Lieder herausnehmen (mit Hinweis). */
+    private fun shared(list: List<Track>): List<Track> {
+        val keep = list.filter { !Store.isJamHidden(it) }
+        if (keep.size < list.size) message = if (keep.isEmpty()) "Nicht im Jam geteilt" else "${list.size - keep.size} Lieder sind nicht im Jam geteilt"
+        return keep
+    }
     /** Gast: Name des Hosts, solange die Verbindung aufgebaut wird. */
     var waitingFor by mutableStateOf<String?>(null)
         private set
@@ -348,6 +387,7 @@ object Jam {
         key = UUID.randomUUID().toString().replace("-", "")
         members.clear(); kicked.clear(); declined.clear()
         requests = emptyList()
+        lockSessionSettings()
         role = Role.Host
         invite = null
         speakerId = myId
@@ -674,6 +714,7 @@ object Jam {
                         bestRtt = Long.MAX_VALUE
                         withContext(Dispatchers.Main) {
                             waitingFor = null
+                            lockSessionSettings()
                             role = Role.Guest
                             message = "Du bist im Jam von ${peer.name}"
                             // Es gibt nur eine Ausgabe (beim Host): die eigene Wiedergabe anhalten
@@ -807,8 +848,13 @@ object Jam {
         message = "Zur Jam-Warteschlange hinzugefügt"
     }
 
-    fun playOwn(list: List<Track>, index: Int) = playEntries(list.map { JamEntry.of(myId, it) }, index)
-    fun addOwn(list: List<Track>) = addEntries(list.map { JamEntry.of(myId, it) })
+    fun playOwn(list: List<Track>, index: Int) {
+        val start = list.getOrNull(index)
+        val keep = shared(list)
+        if (keep.isEmpty()) return
+        playEntries(keep.map { JamEntry.of(myId, it) }, keep.indexOf(start).coerceAtLeast(0))
+    }
+    fun addOwn(list: List<Track>) { val keep = shared(list); if (keep.isNotEmpty()) addEntries(keep.map { JamEntry.of(myId, it) }) }
 
     // ---------- Adressen und Player-Einträge ----------
 
@@ -829,6 +875,8 @@ object Jam {
     private fun q(s: String) = URLEncoder.encode(s, "UTF-8")
 
     fun fileUrl(owner: String, id: Long): String? = urlOf(owner)?.let { "$it/file/$id?k=${q(key ?: "")}&id=$myId" }
+    /** Wie [fileUrl], aber als Download gekennzeichnet (der Besitzer prüft dann seine Freigabe). */
+    private fun downloadUrl(owner: String, id: Long): String? = fileUrl(owner, id)?.let { "$it&dl=1" }
     fun coverUrl(owner: String, id: Long, size: Int = 300): String? = urlOf(owner)?.let { "$it/cover/$id?k=${q(key ?: "")}&id=$myId&s=$size" }
 
     /** Player-Eintrag für ein Jam-Lied: eigenes Lied lokal, fremdes per Streaming vom Besitzer. */
@@ -971,6 +1019,32 @@ object Jam {
 
     private suspend fun setTransfer(t: Transfer?) { withContext(Dispatchers.Main) { transfer = t } }
 
+    /**
+     * Beim Besitzer um Erlaubnis fragen. Hat er „nur mit Nachfrage“ nicht an, kommt sofort ein Ja.
+     * Ältere App-Versionen kennen die Anfrage nicht – dann wird wie früher direkt geladen.
+     */
+    private suspend fun askOwner(j: Job2, tracks: List<RemoteTrack>): Boolean {
+        val base = urlOf(j.owner) ?: return true
+        val body = JSONObject().put("from", myId).put("name", myName)
+            .put("ids", JSONArray(tracks.map { it.id })).put("titles", JSONArray(tracks.take(5).map { it.title }))
+        val first = try { JSONObject(http("$base/jam/dlreq?k=${q(key ?: "")}&id=$myId", body.toString())) }
+            catch (e: HttpError) { return e.code == 404 } catch (e: Exception) { return false }
+        if (first.optString("status") == "ok") return true
+        val req = first.optString("req")
+        setTransfer(Transfer(tracks.size, 0, 0, 0, "Warte auf Freigabe von ${j.ownerName} …", false))
+        val end = System.currentTimeMillis() + 3 * 60_000
+        while (System.currentTimeMillis() < end) {
+            kotlinx.coroutines.delay(2000)
+            val st = try { JSONObject(http("$base/jam/dlstatus?k=${q(key ?: "")}&id=$myId&req=${q(req)}")).optString("status") } catch (e: Exception) { "pending" }
+            when (st) {
+                "ok" -> return true
+                "declined" -> { withContext(Dispatchers.Main) { message = "${j.ownerName} möchte das nicht teilen" }; return false }
+            }
+        }
+        withContext(Dispatchers.Main) { message = "${j.ownerName} hat nicht geantwortet" }
+        return false
+    }
+
     private suspend fun runImport(j: Job2) {
         val ctx = app
         Library.ensureLoaded(ctx)
@@ -980,11 +1054,14 @@ object Jam {
         var skipped = 0
         var failed = 0
         val total = j.tracks.size
+        // Was schon da ist, wird nicht geladen – nur für den Rest beim Besitzer nachfragen
+        val missing = j.tracks.filter { matcher.find(it.asProbe()) == null }
+        if (missing.isNotEmpty() && !askOwner(j, missing)) { setTransfer(null); return }
         for ((n, rt) in j.tracks.withIndex()) {
             setTransfer(Transfer(total, n, skipped, failed, rt.title, false))
             val have = matcher.find(rt.asProbe())
             if (have != null) { pathOf[rt.id] = have.path; skipped++; continue }
-            val url = fileUrl(j.owner, rt.id)
+            val url = downloadUrl(j.owner, rt.id)
             val target = url?.let { download(it, rt) }
             if (target != null) { pathOf[rt.id] = target.path; fresh += target.path to rt } else failed++
         }
@@ -1027,6 +1104,9 @@ object Jam {
         val t = s.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.')
         return if (t.isEmpty()) "_" else t
     }
+
+    /** Für den Abgleich mit dem PC: gleiche Ablage wie beim Übernehmen. */
+    fun downloadTo(url: String, rt: RemoteTrack): File? = download(url, rt)
 
     /** Lädt die Datei nach „<Speicher>/Music/<Interpret>/“ (wie beim Einsortieren). */
     private fun download(url: String, rt: RemoteTrack): File? {
@@ -1150,14 +1230,32 @@ object Jam {
                 done.await(3, TimeUnit.SECONDS)
                 JamServer.Response.json("{\"ok\":true}")
             }
-            p == "/library" -> JamServer.Response.json(myLibrary().toJson().toString())
+            p == "/library" -> JamServer.Response.json(myLibrary(forJam = true).toJson().toString())
+            p == "/jam/dlreq" && r.method == "POST" -> {
+                val o = JSONObject(r.bodyText())
+                val from = o.optString("from").ifBlank { r.query["id"].orEmpty() }
+                val idsA = o.optJSONArray("ids") ?: JSONArray()
+                val ids = List(idsA.length()) { idsA.optLong(it) }
+                if (!askDownload) return JamServer.Response.json("{\"status\":\"ok\"}")
+                val tA = o.optJSONArray("titles") ?: JSONArray()
+                val req = DlRequest(UUID.randomUUID().toString().take(8), from, o.optString("name").ifBlank { memberName(from) }, ids, List(tA.length()) { tA.optString(it) })
+                dlState[req.id] = "pending"
+                main.post { dlRequests = dlRequests + req }
+                JamServer.Response.json(JSONObject().put("status", "pending").put("req", req.id).toString())
+            }
+            p == "/jam/dlstatus" -> JamServer.Response.json(JSONObject().put("status", dlState[r.query["req"].orEmpty()] ?: "declined").toString())
             p.startsWith("/file/") -> {
                 val id = p.removePrefix("/file/").toLongOrNull() ?: return JamServer.Response.error(404)
                 val t = Library.tracks.firstOrNull { it.id == id } ?: return JamServer.Response.error(404)
+                if (Store.isJamHidden(t)) return JamServer.Response.error(404)
+                // Übernehmen (dl=1) nur mit Freigabe, wenn „nur mit Nachfrage“ für diesen Jam an ist; Abspielen geht immer
+                if (r.query["dl"] == "1" && askDownload && dlGrants[r.query["id"].orEmpty()]?.contains(id) != true)
+                    return JamServer.Response.error(403, "nicht freigegeben")
                 JamServer.Response.file(File(t.path))
             }
             p.startsWith("/cover/") -> {
                 val id = p.removePrefix("/cover/").toLongOrNull() ?: return JamServer.Response.error(404)
+                if (Library.tracks.firstOrNull { it.id == id }?.let { Store.isJamHidden(it) } == true) return JamServer.Response.error(404)
                 coverResponse(id, r.query["s"]?.toIntOrNull() ?: 300)
             }
             else -> JamServer.Response.error(404)
@@ -1181,13 +1279,14 @@ object Jam {
         return JamServer.Response.image(out.toByteArray())
     }
 
-    /** Eigene Bibliothek zum Teilen (Jam und „Meine Geräte“). */
-    fun libraryForShare(): RemoteLibrary = myLibrary()
+    /** Eigene Bibliothek für „Meine Geräte“ (eigene Geräte sehen auch, was im Jam verborgen ist). */
+    fun libraryForShare(): RemoteLibrary = myLibrary(forJam = false)
 
-    private fun myLibrary(): RemoteLibrary {
+    /** [forJam]: ohne die im Jam verborgenen Lieder, Interpreten, Alben und Ordner. */
+    private fun myLibrary(forJam: Boolean = true): RemoteLibrary {
         // Jam kann auch ungestartet sein (Aufruf über „Meine Geräte“) – dann den Kontext der Bibliothek nehmen
         (if (::app.isInitialized) app else Library.appContext)?.let { Library.ensureLoaded(it) }
-        val tracks = Library.tracks
+        val tracks = if (forJam) Library.tracks.filter { !Store.isJamHidden(it) } else Library.tracks
         val byPath = tracks.associateBy { it.path }
         val lists = Store.playlists.map { pl ->
             RemotePlaylist(pl.id, pl.name, pl.audio, pl.id == FAV_ID, pl.trackPaths.mapNotNull { byPath[Store.resolve(it)]?.id })

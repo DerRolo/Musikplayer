@@ -18,6 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -152,9 +154,14 @@ fun DevicesPage(onBack: () -> Unit) {
                         color = if (online) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                // Abgleich mit dem Musikordner am PC (PC-App muss offen sein)
+                if (online) TextButton(onClick = { DeviceSync.check(ctx, d) }, enabled = !DeviceSync.checking) {
+                    Icon(Icons.Filled.Sync, null, Modifier.size(18.dp)); Text(" Abgleichen")
+                }
                 IconButton(onClick = { remove = d }) { Icon(Icons.Filled.Delete, "Entkoppeln") }
             }
         }
+        SyncStatus()
 
         // ---------- Akku ----------
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
@@ -273,5 +280,70 @@ private fun DevSection(title: String, info: String? = null) {
     Row(Modifier.padding(start = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         if (info != null) InfoButton(title, info)
+    }
+}
+
+/** Abgleich mit dem PC: Prüfen läuft, Vorschau zum Bestätigen, Fortschritt in beide Richtungen. */
+@Composable
+private fun SyncStatus() {
+    val ctx = LocalContext.current.applicationContext
+    if (DeviceSync.checking) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(18.dp)); Text("  Vergleiche mit dem PC …", style = MaterialTheme.typography.bodySmall)
+    }
+    DeviceSync.error?.let { Text(it, color = ORANGE, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+    DeviceSync.progress?.let { SyncLine("Aufs Handy", it) }
+    DeviceSync.pcProgress?.let { SyncLine("Auf den PC", it) }
+    DeviceSync.plan?.let { p ->
+        var toPhone by remember(p) { mutableStateOf(p.toPhone.isNotEmpty()) }
+        var toPc by remember(p) { mutableStateOf(p.toPcIds.isNotEmpty()) }
+        val nothing = p.toPhone.isEmpty() && p.toPcIds.isEmpty()
+        AlertDialog(
+            onDismissRequest = { DeviceSync.clearPlan() },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Abgleich mit ${p.device.name}", Modifier.weight(1f))
+                    InfoButton(
+                        "Abgleich",
+                        "Neue Lieder aus dem Musikordner am PC kommen nach Music/<Interpret>/<Album>; Lieder ohne Interpret erscheinen " +
+                            "unter „Neue Lieder“. Neue Lieder vom Handy kommen in den Musikordner am PC. " +
+                            "Was es auf der anderen Seite schon gibt, wird übersprungen. Gelöscht wird nie."
+                    )
+                }
+            },
+            text = {
+                if (nothing) Text("Alles gleich – nichts zu kopieren.")
+                else Column {
+                    SyncChoice("Vom PC aufs Handy", p.toPhone.size, toPhone) { toPhone = it }
+                    SyncChoice("Vom Handy auf den PC", p.toPcIds.size, toPc) { toPc = it }
+                }
+            },
+            confirmButton = {
+                if (nothing) TextButton(onClick = { DeviceSync.clearPlan() }) { Text("OK") }
+                else TextButton(onClick = { DeviceSync.run(ctx, p, toPhone, toPc) }, enabled = toPhone || toPc) { Text("Kopieren") }
+            },
+            dismissButton = { if (!nothing) TextButton(onClick = { DeviceSync.clearPlan() }) { Text("Abbrechen") } }
+        )
+    }
+}
+
+@Composable
+private fun SyncChoice(label: String, count: Int, checked: Boolean, onChecked: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(enabled = count > 0) { onChecked(!checked) }, verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = onChecked, enabled = count > 0)
+        Text("$label: $count " + if (count == 1) "Lied" else "Lieder")
+    }
+}
+
+@Composable
+private fun SyncLine(label: String, p: DeviceSync.Progress) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Text(
+            if (p.finished) "$label: fertig – ${p.done} kopiert" + (if (p.failed > 0) ", ${p.failed} fehlgeschlagen" else "")
+            else "$label: ${p.done} von ${p.total} · ${p.current}",
+            style = MaterialTheme.typography.bodySmall, maxLines = 1
+        )
+        androidx.compose.material3.LinearProgressIndicator(
+            progress = { if (p.total == 0) 1f else (p.done + p.failed).toFloat() / p.total }, modifier = Modifier.fillMaxWidth()
+        )
     }
 }

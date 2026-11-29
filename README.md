@@ -44,6 +44,8 @@ Die App ist nicht nur ein Player, sondern auch ein Aufräumwerkzeug für eine un
 - Im selben Release wie die APK liegt `Musikplayer-PC-1.x.msi`. Herunterladen, öffnen, fertig (keine Admin-Rechte nötig).
 - Oben rechts **Handy koppeln** → auf dem Handy unter Optionen → Meine Geräte → „PC koppeln“ den QR-Code scannen.
 - Danach: sehen, was auf dem Handy läuft, steuern, Bibliothek und Playlists durchsuchen, **Ausgabe: Dieser PC / Handy** umschalten.
+- **Großer Player:** Reiter „Läuft“ oder auf das Cover in der unteren Leiste klicken – Cover bzw. Schallplatte, Herz, große Steuerung, Warteschlange.
+- **Abgleich:** Reiter „Abgleich“ → Musikordner am PC wählen (jedes Laufwerk) → „Mit Handy abgleichen“. Neue Lieder vom PC kommen aufs Handy, neue vom Handy in den Ordner. Gelöscht wird nie. Auch vom Handy aus startbar (Meine Geräte → Abgleichen).
 - Gebaut wird die PC-App aus dem Ordner `desktop/` (Kotlin, Compose for Desktop, FFmpeg zum Abspielen).
 
 ## Meine Geräte (Musik vom Handy am PC)

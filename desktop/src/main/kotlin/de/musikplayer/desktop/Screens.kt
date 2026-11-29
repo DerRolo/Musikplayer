@@ -78,6 +78,27 @@ import org.jetbrains.skia.Image as SkiaImage
 private val coverCache = ConcurrentHashMap<String, ImageBitmap>()
 private val coverMissing = ConcurrentHashMap.newKeySet<String>()
 
+/** Cover eines Handy-Lieds (zwischengespeichert); null, solange es lädt oder keins gibt. */
+@Composable
+fun rememberCover(id: Long?, px: Int): ImageBitmap? {
+    val key = "$id:$px:${PhoneLink.address}"
+    val img by produceState(coverCache[key], key) {
+        if (id == null || value != null || key in coverMissing) return@produceState
+        val url = PhoneLink.coverUrl(id, px) ?: return@produceState
+        value = withContext(Dispatchers.IO) {
+            try {
+                val c = URL(url).openConnection() as HttpURLConnection
+                c.connectTimeout = 3000; c.readTimeout = 6000
+                try {
+                    if (c.responseCode != 200) { coverMissing.add(key); null }
+                    else SkiaImage.makeFromEncoded(c.inputStream.use { it.readBytes() }).toComposeImageBitmap().also { coverCache[key] = it }
+                } finally { c.disconnect() }
+            } catch (e: Exception) { null }
+        }
+    }
+    return if (id == null) null else img
+}
+
 @Composable
 fun Cover(id: Long?, sizeDp: Int) {
     val px = if (sizeDp > 120) 600 else 160
@@ -320,6 +341,13 @@ fun SettingsPage(onPair: () -> Unit) {
         }
         if (Updater.progress >= 0f) LinearProgressIndicator(progress = { Updater.progress }, modifier = Modifier.width(360.dp))
         Updater.status?.let { Text(it, color = ORANGE) }
+
+        HorizontalDivider()
+        Text("Musikordner", style = MaterialTheme.typography.titleMedium, color = ORANGE)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(Prefs.musicDir ?: "Noch keiner gewählt", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            OutlinedButton(onClick = { chooseMusicDir() }) { Text(if (Prefs.musicDir == null) "Ordner wählen" else "Ändern") }
+        }
 
         HorizontalDivider()
         TailscaleSection()

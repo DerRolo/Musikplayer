@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -84,15 +85,17 @@ private val scheme = darkColorScheme(
     secondaryContainer = Color(0xFF4A3A2A), onSecondaryContainer = Color(0xFFFFDDB8)
 )
 
-enum class Page { Now, Library, Playlists, Settings }
+enum class Page { Now, Library, Playlists, Sync, Settings }
 
 fun main() {
     Prefs.load()
     application {
         val win = rememberWindowState(width = 1120.dp, height = 740.dp)
         Window(
-            onCloseRequest = { PhoneLink.engine.stop(); Pairing.close(); exitApplication() },
-            title = "Musikplayer", state = win
+            onCloseRequest = { PhoneLink.engine.stop(); Pairing.close(); PcSync.stopServer(); exitApplication() },
+            title = "Musikplayer", state = win,
+            // gleiches Symbol wie die Handy-App
+            icon = androidx.compose.ui.res.painterResource("icon.png")
         ) {
             MaterialTheme(colorScheme = scheme) { App() }
         }
@@ -106,6 +109,8 @@ fun App() {
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         PhoneLink.start()
+        PcSync.startServer()
+        PcLibrary.start()
         if (Prefs.autoUpdate) { delay(3000); Updater.check(manual = false) }
     }
     // Meldungen nach ein paar Sekunden ausblenden
@@ -131,13 +136,15 @@ fun App() {
                     NavItem(page == Page.Now, Icons.Filled.QueueMusic, "Läuft") { page = Page.Now }
                     NavItem(page == Page.Library, Icons.Filled.LibraryMusic, "Bibliothek") { page = Page.Library }
                     NavItem(page == Page.Playlists, Icons.Filled.PlaylistPlay, "Playlists") { page = Page.Playlists }
+                    NavItem(page == Page.Sync, Icons.Filled.Sync, "Abgleich") { page = Page.Sync }
                     NavItem(page == Page.Settings, Icons.Filled.Settings, "Optionen") { page = Page.Settings }
                 }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     when (page) {
-                        Page.Now -> NowPage()
+                        Page.Now -> BigPlayer()
                         Page.Library -> LibraryPage()
                         Page.Playlists -> PlaylistsPage()
+                        Page.Sync -> SyncPage()
                         Page.Settings -> SettingsPage(onPair = { pairOpen = true })
                     }
                 }
@@ -149,7 +156,7 @@ fun App() {
                 )
             }
             HorizontalDivider()
-            PlayerBar()
+            PlayerBar(onOpen = { page = Page.Now })
         }
     }
     if (pairOpen) PairDialog(onClose = { pairOpen = false })
@@ -199,7 +206,7 @@ fun fmt(ms: Long): String {
 
 /** Untere Leiste: Lied, Steuerung, Fortschritt, Ausgabe (Handy / dieser PC), Lautstärke am PC. */
 @Composable
-private fun PlayerBar() {
+private fun PlayerBar(onOpen: () -> Unit) {
     val s = PhoneLink.state
     val t = s?.track
     var tick by remember { mutableStateOf(0L) }
@@ -213,7 +220,8 @@ private fun PlayerBar() {
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Lied
-        Row(Modifier.width(300.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Antippen öffnet den großen Player
+        Row(Modifier.width(300.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
             Cover(t?.id, 56)
             Column(Modifier.padding(start = 12.dp)) {
                 Text(t?.title ?: "Nichts läuft", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

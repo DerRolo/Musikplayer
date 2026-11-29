@@ -32,6 +32,20 @@ Abhakliste für alle geplanten Updates. Wird bei jedem Update mitgepflegt.
 
 ---
 
+## Update 26 – PC: großer Player, App-Symbol, Abgleich mit dem Musikordner *(umgesetzt, Gerätetest offen)*
+
+- [~] **Großer Player am PC** im Stil der Handy-App: großes Cover, ohne Cover die drehende Schallplatte („If it's nice – PLAY it twice!“), mit Cover die kleine Platte unten rechts. Titel, Interpret (orange), Album, **Herz** (setzt den Lieblingssong auf dem Handy), Equalizer-Balken, Fortschritt, große Steuerung, Warteschlange daneben ein-/ausblendbar. Öffnen: Reiter „Läuft“ oder auf Cover/Titel in der unteren Leiste klicken.
+- [~] **Gleiches App-Symbol** wie am Handy (violett mit weißer Note und oranger Fahne) – für Fenster, Startmenü und Installer.
+- [~] **Abgleich mit dem Musikordner am PC** (beide Richtungen, gelöscht wird nie):
+  - PC-App → Reiter „Abgleich“: Musikordner frei wählen (jedes Laufwerk). Die App liest Titel, Interpret und Album aus den Tags; fehlen sie, gelten die Ordner (Interpret\Album\Lied) bzw. „Interpret - Titel“.
+  - „Mit Handy abgleichen“ zeigt vorher „Aufs Handy: N Lieder“ und „Auf den PC: M Lieder“ (je abwählbar, Liste aufklappbar), dann „Kopieren“ mit Fortschritt für beide Richtungen.
+  - Auf dem Handy: Optionen → Meine Geräte → beim verbundenen PC „Abgleichen“ (gleiche Vorschau). Die PC-App muss dafür offen sein.
+  - Aufs Handy kommt alles nach Music/<Interpret>/<Album>/ (wie beim Übernehmen im Jam, mit Duplikat-Erkennung); ohne Interpret unter „Neue Lieder“. Auf den PC kommt es als Interpret\Album\Datei in den Musikordner.
+  - Der PC hat dafür einen kleinen, dauerhaften Server auf Port 47830 (derselbe wie beim Koppeln; nur gekoppelte Handys mit ihrem Schlüssel kommen dran).
+- Geplant (Teil 2): Lieder aus dem PC-Musikordner auf dem Handy streamen, ohne sie zu kopieren; „Offline verfügbar“ für einzelne Playlists.
+
+**Test:** PC-App → Abgleich → Ordner wählen (z. B. auf D:) → ein paar Lieder hineinlegen → „Mit Handy abgleichen“ → Kopieren → auf dem Handy erscheinen sie. Am Handy unter Meine Geräte „Abgleichen“ → neue Handy-Lieder landen im PC-Ordner. Großen Player öffnen, Herz antippen → am Handy ist das Lied in den Lieblingssongs.
+
 ## Update 25 – Jam: Privates verbergen, Übernehmen nur mit Nachfrage *(umgesetzt, Gerätetest offen)*
 
 - [~] **Nicht im Jam teilen:** Was markiert ist, sehen andere im Jam nie – nicht in deiner Bibliothek, nicht zum Abspielen, nicht zum Übernehmen (auch Datei und Cover werden nicht ausgeliefert).

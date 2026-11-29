@@ -48,6 +48,8 @@ data class PState(
     val out: String,
     val outName: String,
     val jam: Boolean,
+    /** Ist das laufende Lied ein Lieblingssong? */
+    val fav: Boolean,
     val queue: List<RTrack>,
     val seq: Long,
     val name: String,
@@ -64,7 +66,7 @@ data class PState(
                 o.optJSONObject("track")?.let { RTrack.from(it) },
                 o.optBoolean("playing"), o.optLong("pos"), o.optLong("clipS"), o.optLong("clipE"),
                 o.optBoolean("shuffle"), o.optInt("repeat"), o.optString("out", "phone"), o.optString("outName"),
-                o.optBoolean("jam"), List(q.length()) { RTrack.from(q.getJSONObject(it)) }, o.optLong("seq"),
+                o.optBoolean("jam"), o.optBoolean("fav"), List(q.length()) { RTrack.from(q.getJSONObject(it)) }, o.optLong("seq"),
                 o.optString("name"), List(a.length()) { a.optString(it) }, System.currentTimeMillis()
             )
         }
@@ -188,6 +190,10 @@ object PhoneLink {
         } finally { c.disconnect() }
     }
 
+    /** Für den Abgleich: GET/POST an das Handy mit den Kopplungs-Angaben. */
+    fun httpGet(base: String, path: String, p: Phone, timeout: Int = 4000): String = get(base, path, p, timeout)
+    fun httpPost(base: String, path: String, p: Phone, body: String, timeout: Int = 4000): Pair<Int, String> = post(base, path, p, body, timeout)
+
     /** Stand holen; findet dabei die passende Adresse (bekannt → gespeichert → Suche im Netz). */
     private fun fetchState(p: Phone): PState? {
         address?.let { a ->
@@ -288,6 +294,8 @@ object PhoneLink {
     }
     fun jump(offset: Int): Unit = cmd(JSONObject().put("cmd", "jump").put("i", offset))
     fun playList(ids: List<Long>, index: Int): Unit = cmd(JSONObject().put("cmd", "playList").put("ids", JSONArray(ids)).put("index", index))
+    /** Herz für das laufende Lied an/aus (wie am Handy). */
+    fun toggleFavorite(): Unit = cmd("fav")
     fun outputToPc(): Unit = cmd(JSONObject().put("cmd", "out").put("to", "pc"))
     fun outputToPhone(): Unit = cmd(JSONObject().put("cmd", "out").put("to", "phone"))
 
