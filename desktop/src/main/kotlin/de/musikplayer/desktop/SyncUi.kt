@@ -76,7 +76,7 @@ fun pickFolders(start: String?): List<String> {
 /** Ordner hinzufügen (öffnet die Auswahl). */
 fun chooseMusicDir() {
     val add = pickFolders(PcLibrary.folders.lastOrNull())
-    if (add.isNotEmpty()) PcLibrary.setFolders(PcLibrary.folders + add)
+    if (add.isNotEmpty()) PcLibrary.changeFolders(PcLibrary.folders + add)
 }
 
 /**
@@ -103,13 +103,13 @@ fun MusicFolders() {
         for ((i, p) in list.withIndex()) {
             val ok = java.io.File(p).isDirectory
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                IconButton(onClick = { if (i > 0) PcLibrary.setFolders(listOf(p) + list.filterIndexed { k, _ -> k != i }) }) {
+                IconButton(onClick = { if (i > 0) PcLibrary.changeFolders(listOf(p) + list.filterIndexed { k, _ -> k != i }) }) {
                     Icon(if (i == 0) Icons.Filled.Star else Icons.Filled.StarBorder, if (i == 0) "Ziel" else "Als Ziel", tint = if (i == 0) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(p, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
                 if (!ok) Text("nicht gefunden  ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                IconButton(onClick = { PcLibrary.setFolders(list.filterIndexed { k, _ -> k != i }) }) { Icon(Icons.Filled.Close, "Entfernen") }
+                IconButton(onClick = { PcLibrary.changeFolders(list.filterIndexed { k, _ -> k != i }) }) { Icon(Icons.Filled.Close, "Entfernen") }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -120,7 +120,7 @@ fun MusicFolders() {
                 trailingIcon = {
                     IconButton(onClick = {
                         val f = java.io.File(path.trim().trim('"'))
-                        if (f.isDirectory) { PcLibrary.setFolders(list + f.absolutePath); path = "" } else pathError = true
+                        if (f.isDirectory) { PcLibrary.changeFolders(list + f.absolutePath); path = "" } else pathError = true
                     }, enabled = path.isNotBlank()) { Icon(Icons.Filled.Add, "Hinzufügen") }
                 }
             )

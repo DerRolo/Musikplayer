@@ -55,7 +55,7 @@ object PcLibrary {
     /** Ziel-Ordner (der erste vorhandene). */
     val dir: File? get() = folders.firstOrNull()?.let { File(it) }?.takeIf { it.isDirectory }
 
-    fun setFolders(list: List<String>) {
+    fun changeFolders(list: List<String>) {
         // „D:\“ bleibt so (ohne Schrägstrich wäre es unter Windows der aktuelle Ordner auf D:)
         val clean = list.map { it.trim().let { t -> if (t.length > 3) t.trimEnd('\\', '/') else t } }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
         Prefs.musicDirs = clean; Prefs.save()
