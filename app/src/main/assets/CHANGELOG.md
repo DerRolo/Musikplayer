@@ -6,6 +6,10 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 39 · 30.11.2026
++ Vorschläge: Player zeigt „✨ Ähnlich wie <Playlist>“ – dorthin legt „+“ das Lied (Handy groß/klein, PC)
++ PC: Equalizer zeigt echte Musik, auch wenn das Handy spielt (Lied wird still ausgewertet, ~1–3 s)
+
 ## Update 38 · 30.11.2026
 ! Namensvorschläge: Nummer hinter dem Interpreten fällt weg („2Pac - 01 - Soldier Like Me“ → „Soldier Like Me“, „(22) …“)
 ! Namensvorschläge: „ - “ in Klammern trennt nicht mehr („Rob The Robbers (Featuring I - 20 And Young Buck)“ bleibt ganz)

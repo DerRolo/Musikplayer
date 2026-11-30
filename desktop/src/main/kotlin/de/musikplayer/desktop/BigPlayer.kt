@@ -119,6 +119,8 @@ fun BigPlayer(onClose: () -> Unit) {
                                 Text(t?.artist ?: "", style = MaterialTheme.typography.titleMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 val extra = listOfNotNull(t?.album?.takeIf { it.isNotBlank() }, t?.genre?.takeIf { it.isNotBlank() }).joinToString("  ·  ")
                                 if (extra.isNotBlank()) Text(extra, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                // Vorschläge: wonach sie kommen (dorthin legt „+“ das Lied)
+                                if (s.auto) Text(s.autoFrom?.let { "✨ Ähnlich wie „$it“" } ?: "✨ Ähnliche Musik", style = MaterialTheme.typography.bodyMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             if (t != null) IconButton(onClick = { PhoneLink.toggleFavorite() }) {
                                 Icon(if (s.fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Lieblingssong", Modifier.size(30.dp), tint = if (s.fav) HEART else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -131,7 +133,11 @@ fun BigPlayer(onClose: () -> Unit) {
                         Column(Modifier.fillMaxWidth(0.8f)) {
                             EqSeekBar(
                                 pos.toFloat() / dur, s.playing, t != null, Modifier.fillMaxWidth(),
-                                levels = { if (PhoneLink.outputIsPc) PhoneLink.engine.lowLevel to PhoneLink.engine.highLevel else null },
+                                // Spielt der PC: Pegel direkt aus der Wiedergabe. Spielt das Handy: vorab ausgewertete Pegel des Liedes (echt, nicht Zier)
+                                levels = {
+                                    if (PhoneLink.outputIsPc) PhoneLink.engine.lowLevel to PhoneLink.engine.highLevel
+                                    else LevelMap.at(t?.id, PhoneLink.displayPos()).also { s.queue.getOrNull(1)?.let { n -> LevelMap.request(n.id) } }
+                                },
                                 onDrag = { dragging = it }
                             ) { PhoneLink.seek((it * dur).toLong()) }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

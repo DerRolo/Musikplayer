@@ -26,7 +26,7 @@ import kotlin.math.exp
 /**
  * Fortschrittsbalken, aus dem der Equalizer als fließende Welle direkt nach oben wächst (keine Striche mehr).
  * Gespielter Teil in der Akzentfarbe, Rest gedämpft. In der Pause sinkt die Welle in den Balken zurück.
- * [levels] liefert – wenn der PC selbst spielt – echte Pegel (tief, hoch); sonst bewegt sich die Welle als Zier.
+ * [levels] liefert echte Pegel (tief, hoch): beim Spielen auf dem PC live, beim Handy vorab ausgewertet ([LevelMap]); null = Welle als Zier.
  * Klicken oder Ziehen spult; [onSeek] kommt erst beim Loslassen.
  */
 @Composable

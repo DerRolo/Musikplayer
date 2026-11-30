@@ -519,6 +519,7 @@ object Devices {
             // Vorschläge laufen: PC zeigt statt Zufall/Wiederholen „Gefällt mir nicht“ und „+ zur Playlist“
             .put("auto", auto)
             .put("autoPl", autoPl?.name ?: JSONObject.NULL)
+            .put("autoFrom", if (auto) sourceLabelOf(contextOf(item)) ?: JSONObject.NULL else JSONObject.NULL)
             .put("autoIn", autoPl != null && curTrack != null && Store.resolve(curTrack.path) in autoPl.trackPaths)
             .put("moreAuto", (start + 1 until c.mediaItemCount).any { Autoplay.isAuto(c.getMediaItemAt(it)) })
             .put("repeat", if (PlayOnce.on) 3 else c.repeatMode)

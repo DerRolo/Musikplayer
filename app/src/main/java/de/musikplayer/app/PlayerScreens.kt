@@ -191,6 +191,11 @@ fun MiniPlayer(vm: MusicViewModel, onAddToPlaylist: (Track) -> Unit, onEdit: (Tr
                         item.mediaMetadata.artist?.toString().orEmpty(), MaterialTheme.typography.bodySmall, Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f), align = TextAlign.Start
                     )
+                    // Vorschläge: wonach sie kommen (dorthin legt „+“ das Lied)
+                    if (vm.autoMode) MarqueeText(
+                        vm.autoSourceLabel?.let { "✨ Ähnlich wie „$it“" } ?: "✨ Ähnliche Musik", MaterialTheme.typography.labelSmall, Modifier.fillMaxWidth(),
+                        color = ORANGE, align = TextAlign.Start
+                    )
                 }
                 if (track != null) {
                     if (!Jam.editLocked) IconButton(onClick = { vm.blockTracks(listOf(track)) }, Modifier.size(36.dp)) {
@@ -459,7 +464,18 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
 
         val ctxKey = vm.playContextKey
         val fromList = if (ctxKey.startsWith("p:")) vm.playlists.firstOrNull { it.id == ctxKey.removePrefix("p:") } else null
-        if (fromList != null && nav != null && !showQueue) {
+        if (vm.autoMode && !showQueue) {
+            // Vorschläge: zeigen, wonach sie kommen – und in welche Playlist „+“ das Lied legt
+            val src = vm.autoSourcePlaylist
+            TextButton(onClick = { if (src != null && nav != null) nav.onPlaylist(src.id) }, Modifier.align(Alignment.CenterHorizontally), enabled = src != null && nav != null) {
+                Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp), tint = ORANGE)
+                Text(if (vm.autoSourceLabel != null) "  Ähnlich wie " else "  Ähnliche Musik", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                vm.autoSourceLabel?.let {
+                    Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        textDecoration = if (src != null) androidx.compose.ui.text.style.TextDecoration.Underline else null)
+                }
+            }
+        } else if (fromList != null && nav != null && !showQueue) {
             TextButton(onClick = { nav.onPlaylist(fromList.id) }, Modifier.align(Alignment.CenterHorizontally)) {
                 Text("Spielt aus ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(fromList.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)

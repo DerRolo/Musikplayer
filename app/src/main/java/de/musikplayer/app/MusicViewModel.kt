@@ -315,6 +315,11 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         return playlists.firstOrNull { it.id == src.substring(2) && !it.audio }
     }
 
+    /** Wonach die Vorschläge kommen – für die Anzeige „Ähnlich wie …“ (Playlist, Interpret, Genre, Album; null = Bibliothek). */
+    val autoSourceLabel: String? get() = sourceLabel(contextOf(current))
+
+    fun sourceLabel(src: String?): String? = sourceLabelOf(src)
+
     /** Vorschlag gefällt nicht: kommt nach dieser Liste deutlich seltener (nicht nie) – und gleich weiter. */
     fun dislikeAuto() {
         val m = current ?: return

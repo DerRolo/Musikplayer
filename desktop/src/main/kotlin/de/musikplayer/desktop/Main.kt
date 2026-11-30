@@ -230,6 +230,7 @@ private fun PlayerBar(onOpen: () -> Unit) {
             Column(Modifier.padding(start = 12.dp)) {
                 Text(t?.title ?: "Nichts läuft", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(t?.artist ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (s?.auto == true) Text(s?.autoFrom?.let { "✨ Ähnlich wie „$it“" } ?: "✨ Ähnliche Musik", style = MaterialTheme.typography.labelSmall, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         // Steuerung + Fortschritt

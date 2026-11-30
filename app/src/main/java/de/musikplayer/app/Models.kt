@@ -78,6 +78,16 @@ fun contextOf(m: androidx.media3.common.MediaItem?): String? {
     return m.mediaId.removePrefix("t:").substringBeforeLast(':')
 }
 
+/** Lesbarer Name einer Herkunft („Ähnlich wie …“): Playlist, Interpret, Genre, Album; null = Bibliothek/sonst. */
+fun sourceLabelOf(src: String?): String? = when {
+    src == null -> null
+    src.startsWith("p:") -> Store.playlists.firstOrNull { it.id == src.substring(2) }?.name
+    src.startsWith("a:") -> src.substring(2)
+    src.startsWith("g:") -> src.substring(2)
+    src.startsWith("album:") -> src.substringAfterLast(':')
+    else -> null
+}
+
 /** Unter welchem Schlüssel Zufall/Wiederholen gespeichert sind: je Playlist eigene, von außen geöffnete eigene, sonst „all“. */
 fun modeKeyOf(context: String?): String = when {
     context == null -> "all"
