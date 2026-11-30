@@ -85,6 +85,8 @@ fun sourceLabelOf(src: String?): String? = when {
     src.startsWith("a:") -> src.substring(2)
     src.startsWith("g:") -> src.substring(2)
     src.startsWith("album:") -> src.substringAfterLast(':')
+    src.startsWith("radio:") -> Library.tracks.firstOrNull { it.id == src.substring(6).toLongOrNull() }?.title?.let { "Songradio $it" }
+    src.startsWith("aradio:") -> src.substring(7)
     else -> null
 }
 

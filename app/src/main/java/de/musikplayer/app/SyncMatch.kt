@@ -123,7 +123,7 @@ object SyncMatch {
             .put("ignored", ignored)
             .put("order", JSONArray(order.groupBy { it.first.artist.ifBlank { it.second.artist } }.map { (a, l) ->
                 JSONObject().put("a", a).put("items", JSONArray(l.map { (ph, pc) ->
-                    JSONObject().put("ph", ph.orderJson("ph")).put("pc", pc.orderJson("pc"))
+                    JSONObject().put("ph", ph.orderJson("ph")).put("pc", pc.orderJson("pc")).put("rec", recommend(ph, pc))
                 }))
             }))
 
@@ -182,6 +182,17 @@ object SyncMatch {
             }
         }
         return Result(toPhone, toPc, same, maybe, better, note, order = order)
+    }
+
+    /**
+     * Welche Ordnung ist besser? 1 = Handy, 2 = PC, 0 = gleich gut. Zählt: saubere Angaben (Titel, Interpret, Album, Genre),
+     * ein Album überhaupt, und ob das Lied in einem Unterordner des Interpreten liegt (Interpret/Album/Lied).
+     */
+    fun recommend(ph: Side, pc: Side): Int {
+        fun v(x: Side) = x.score * 2 + (if (x.album.isNotBlank()) 3 else 0) + (if (x.dir.count { it == '/' } >= 1) 2 else 0) +
+            (if (x.fileName.firstOrNull()?.isDigit() == true) -1 else 0)
+        val a = v(ph); val b = v(pc)
+        return if (a > b) 1 else if (b > a) 2 else 0
     }
 
     /** Anders abgelegt oder benannt? Ordner, Dateiname, Interpret, Album, Titel (ohne Groß/klein, Akzente). */

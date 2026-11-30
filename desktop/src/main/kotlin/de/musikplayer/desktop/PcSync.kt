@@ -54,7 +54,7 @@ data class PlanBetter(val onPhone: Boolean, val phone: Brief, val pc: Brief, val
  * [toPhone] = PC-Lieder fürs Handy, [toPc] = Handy-Lieder für den PC.
  */
 /** „Ordnung“: dasselbe Lied auf beiden Seiten, aber anders abgelegt/benannt. */
-data class OrderItem(val ph: Brief, val pc: Brief)
+data class OrderItem(val ph: Brief, val pc: Brief, /** Empfehlung: 1 Handy, 2 PC, 0 gleich gut. */ val rec: Int = 0)
 /** Alle Unterschiede eines Interpreten. */
 data class OrderGroup(val artist: String, val items: List<OrderItem>)
 
@@ -79,7 +79,7 @@ data class SyncPlan(
                     List(oa.length()) { i ->
                         val g = oa.getJSONObject(i)
                         val it = g.optJSONArray("items") ?: JSONArray()
-                        OrderGroup(g.optString("a"), List(it.length()) { k -> it.getJSONObject(k).let { x -> OrderItem(Brief.from(x.optJSONObject("ph")), Brief.from(x.optJSONObject("pc"))) } })
+                        OrderGroup(g.optString("a"), List(it.length()) { k -> it.getJSONObject(k).let { x -> OrderItem(Brief.from(x.optJSONObject("ph")), Brief.from(x.optJSONObject("pc")), x.optInt("rec")) } })
                     }.sortedBy { it.artist.lowercase() }
                 }
             )

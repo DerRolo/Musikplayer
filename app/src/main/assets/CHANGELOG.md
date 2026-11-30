@@ -6,6 +6,13 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 46 · 30.11.2026
++ Genres neu suchen: Fortschritt mit Balken (x/y Lieder), danach „Fertig · …“ bzw. „Pausiert …“ – in den Optionen und im Genres-Reiter
+* Genres: erst pro Lied (MusicBrainz), Interpreten-Genre (iTunes) nur noch, wo gar nichts gefunden wurde – dadurch deutlich schneller
++ Songradio im Liedmenü (Handy und PC): dieses Lied, dann ähnliche – Interpreten-Radio im Interpreten-Menü
++ PC: „Zu Playlist“ im Liedmenü und im großen Player – Handy-Playlists, auf Wunsch zusätzlich als Playlist-Datei im PC-Musikordner (.m3u8)
++ Ordnung (Abgleich am PC): ★ zeigt die empfohlene Seite, „★ Empfehlung“ übernimmt sie für alle
+
 ## Update 45 · 30.11.2026
 + Abgleich am PC, neuer Reiter „Ordnung“: Lieder, die auf beiden Geräten liegen, aber anders abgelegt oder benannt sind – je Interpret mit Übersicht (Alben/ohne Album), aufklappbar bis zum einzelnen Lied
 + Wahl je Interpret oder Lied: ◀ so wie am Handy / so wie am PC ▶ – übernommen werden Ordner, Dateiname, Titel, Interpret und Album (bei MP3 auch in der Datei); nichts gewählt = bleibt

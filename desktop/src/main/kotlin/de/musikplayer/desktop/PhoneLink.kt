@@ -21,10 +21,14 @@ import java.net.URL
 import java.net.URLEncoder
 
 /** Ein Lied vom Handy (Felder wie RemoteTrack der Android-App). */
-data class RTrack(val id: Long, val title: String, val artist: String, val album: String, val durationMs: Long, val plays: Int, val added: Long, val genre: String = "") {
+data class RTrack(
+    val id: Long, val title: String, val artist: String, val album: String, val durationMs: Long, val plays: Int, val added: Long, val genre: String = "",
+    val fileName: String = "", val size: Long = 0L
+) {
     companion object {
         fun from(o: JSONObject) = RTrack(
-            o.optLong("id"), o.optString("t"), o.optString("a"), o.optString("al"), o.optLong("d"), o.optInt("p"), o.optLong("ad"), o.optString("g")
+            o.optLong("id"), o.optString("t"), o.optString("a"), o.optString("al"), o.optLong("d"), o.optInt("p"), o.optLong("ad"), o.optString("g"),
+            o.optString("f"), o.optLong("s")
         )
     }
 }
@@ -334,6 +338,21 @@ object PhoneLink {
     }
 
     fun cmd(name: String): Unit = cmd(JSONObject().put("cmd", name))
+
+    /** Lieder zu Handy-Playlists hinzufügen (und ggf. eine neue anlegen); danach die Bibliothek neu holen. */
+    fun addToPlaylists(ids: List<Long>, pls: List<String>, newName: String?) {
+        val p = phone() ?: return
+        val a = address ?: run { message = "Handy nicht verbunden"; return }
+        scope.launch {
+            val o = JSONObject().put("cmd", "plAdd").put("ids", JSONArray(ids)).put("pls", JSONArray(pls)).put("new", newName ?: "")
+            val res = withContext(Dispatchers.IO) { try { post(a, "/c/cmd", p, o.toString()) } catch (e: Exception) { null } }
+            message = if (res != null && res.first in 200..299) "Zur Playlist hinzugefügt" else "Handy hat es nicht angenommen"
+            loadLibrary()
+        }
+    }
+
+    /** Songradio auf dem Handy starten (dieses Lied + ähnliche). */
+    fun radio(id: Long): Unit = cmd(JSONObject().put("cmd", "radio").put("id", id))
 
     /**
      * PC wird beendet (Fenster zu, Windows fährt herunter): Liegt die Ausgabe hier, gibt der PC sie ans Handy zurück

@@ -592,6 +592,20 @@ object Devices {
                 setVolume(o.optDouble("v", 0.5).toFloat())
                 if (remote) Store.setPcVolume(app, Store.pcVolume)
             }
+            // Vom PC: Lieder zu Handy-Playlists (und ggf. neue Playlist)
+            "plAdd" -> {
+                val ids = o.optJSONArray("ids") ?: return "Keine Lieder"
+                val byId = Library.tracks.associateBy { it.id }
+                val tracks = List(ids.length()) { ids.optLong(it) }.mapNotNull { byId[it] }
+                if (tracks.isEmpty()) return "Lieder nicht gefunden"
+                val pls = o.optJSONArray("pls")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty().toMutableList()
+                o.optString("new").trim().takeIf { it.isNotEmpty() }?.let { pls += Store.createPlaylist(app, it).id }
+                for (id in pls) Store.addToPlaylist(app, id, tracks.map { it.path }, true)
+                onPlaylistsChanged?.invoke()
+                Jam.onLibraryChanged?.invoke()
+            }
+            // Vom PC: Songradio zu diesem Lied
+            "radio" -> onRadio?.invoke(o.optLong("id")) ?: return "App auf dem Handy öffnen"
             "fav" -> {
                 val t = c.currentMediaItem?.let { Library.trackOf(it) } ?: return "Kein Lied"
                 Store.toggleFavorite(app, t.path)
@@ -639,6 +653,9 @@ object Devices {
     @Volatile var onRepeat: (() -> Unit)? = null
     /** Vorschläge: „Gefällt mir nicht“ bzw. „+ zur Playlist, aus der sie kommen“ vom PC (über die App). */
     @Volatile var onDislike: (() -> Unit)? = null
+    /** Playlists vom PC geändert (App neu laden lassen) bzw. Songradio vom PC starten. */
+    @Volatile var onPlaylistsChanged: (() -> Unit)? = null
+    @Volatile var onRadio: ((Long) -> Unit)? = null
     @Volatile var onAutoAdd: (() -> Boolean)? = null
 
     /** Meldung des Ausgabegeräts: Position, und ob das Lied zu Ende ist. */

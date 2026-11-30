@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.RemoveCircleOutline
@@ -122,7 +123,9 @@ data class TrackActions(
     /** Jam: dieses Lied nie teilen (an/aus). */
     val onToggleJamHidden: ((Track) -> Unit)? = null,
     /** Genres bearbeiten (ein oder mehrere Lieder); null = nicht angeboten. */
-    val onGenres: ((List<Track>) -> Unit)? = null
+    val onGenres: ((List<Track>) -> Unit)? = null,
+    /** Songradio: dieses Lied + ähnliche (wie bei Spotify). */
+    val onRadio: ((Track) -> Unit)? = null
 )
 
 /** Ein Symbol mit kleiner Beschriftung – für die Schnellreihe oben in Menüs. */
@@ -170,6 +173,7 @@ fun TrackActionMenu(expanded: Boolean, onDismiss: () -> Unit, track: Track, acti
                     }
                 }
                 HorizontalDivider()
+                actions.onRadio?.let { r -> MenuItem("Songradio", Icons.Filled.Radio) { close(); r(track) } }
                 actions.onRemoveFromPlaylist?.let { rm -> MenuItem(actions.removeLabel, Icons.Filled.RemoveCircleOutline) { close(); rm(track) } }
                 if (!locked) MenuGroup("Bearbeiten", Icons.Filled.Edit, warn = true) { section = 1 }
                 MenuGroup("Dieses Lied", Icons.Filled.Tune) { section = 2 }

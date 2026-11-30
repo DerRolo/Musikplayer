@@ -39,6 +39,15 @@ object Genres {
     /** Fortschritt der automatischen Erkennung, null = läuft nicht. */
     var info by mutableStateOf<String?>(null)
         private set
+    /** Lieder geschafft / gesamt beim Nachschlagen (für den Fortschrittsbalken). */
+    var done by mutableIntStateOf(0)
+        private set
+    var total by mutableIntStateOf(0)
+        private set
+    /** Ergebnis des letzten Laufs („Fertig · …“ / „Pausiert …“), null = läuft oder noch keiner. */
+    var result by mutableStateOf<String?>(null)
+        private set
+    val running: Boolean get() = info != null
 
     fun changed() { tick++ }
 
@@ -146,7 +155,9 @@ object Genres {
     fun detect(ctx: Context) {
         if (!Store.autoGenres || job?.isActive == true) return
         val app = ctx.applicationContext
+        result = null
         job = scope.launch {
+            info = "Startet …"
             val tracks = withContext(Dispatchers.IO) { Library.ensureLoaded(app); Library.allTracks.toList() }
             // 1. Tags
             val todo = tracks.filter { it.path !in Store.tagGenres }
@@ -161,15 +172,34 @@ object Genres {
                 if (found.isNotEmpty()) Store.addTagGenres(app, found)
                 changed()
             }
-            // 2. Interpreten ohne Genre (nur, wenn keins ihrer Lieder ein Genre-Tag hat)
-            val byArtist = tracks.filter { it.artist != UNKNOWN_ARTIST && it.artist.isNotBlank() }.groupBy { it.artist }
-            val artists = byArtist.filter { (a, l) -> a !in Store.artistGenres && l.none { parse(Store.tagGenres[it.path]).isNotEmpty() } }.keys.toList()
-            var fails = 0
+            // 2. Pro Lied mehrere Genres aus MusicBrainz (1 Anfrage pro Sekunde – so verlangt es MusicBrainz)
             val artistCache = HashMap<String, String>()
-            for ((i, a) in artists.withIndex()) {
+            val songs = tracks.filter { it.path !in Store.webGenres && it.artist != UNKNOWN_ARTIST && it.artist.isNotBlank() }
+            val found = HashMap<String, String>()
+            var fails = 0
+            total = songs.size; done = 0; result = null
+            for ((i, t) in songs.withIndex()) {
                 if (!isActive || !Store.autoGenres) break
                 drainWanted(app, artistCache)
-                info = "Erkenne Genres … ${i + 1}/${artists.size} Interpreten"
+                done = i
+                if (t.path in Store.webGenres) continue
+                info = "Mehrere Genres je Lied … ${i + 1}/${songs.size}"
+                val g = withContext(Dispatchers.IO) { MusicBrainzGenres.forSong(t, artistCache) }
+                if (g == null) { fails++; if (fails >= 3) { result = "Pausiert – keine Verbindung zu MusicBrainz. Startet beim nächsten App-Start neu."; break }; delay(10_000); continue }
+                fails = 0
+                found[t.path] = g
+                if (found.size >= 25) { Store.addWebGenres(app, found); found.clear(); changed() }
+            }
+            if (found.isNotEmpty()) { Store.addWebGenres(app, found); changed() }
+            done = total
+            // 3. Nur wo gar nichts gefunden wurde: Haupt-Genre des Interpreten (iTunes)
+            val byArtist = tracks.filter { it.artist != UNKNOWN_ARTIST && it.artist.isNotBlank() }.groupBy { it.artist }
+            val artists = byArtist.filter { (a, l) -> a !in Store.artistGenres && l.none { parse(Store.tagGenres[it.path]).isNotEmpty() || parse(Store.webGenres[it.path]).isNotEmpty() } }.keys.toList()
+            fails = 0
+            if (result == null) for ((i, a) in artists.withIndex()) {
+                if (!isActive || !Store.autoGenres) break
+                drainWanted(app, artistCache)
+                info = "Interpreten ohne Genre … ${i + 1}/${artists.size}"
                 val g = withContext(Dispatchers.IO) { lookupArtist(a) }
                 if (g == null) { fails++; if (fails >= 3) break; delay(5000); continue }
                 fails = 0
@@ -177,22 +207,7 @@ object Genres {
                 changed()
                 delay(3200)
             }
-            // 3. Pro Lied mehrere Genres aus MusicBrainz (1 Anfrage pro Sekunde – so verlangt es MusicBrainz)
-            val songs = tracks.filter { it.path !in Store.webGenres && it.artist != UNKNOWN_ARTIST && it.artist.isNotBlank() }
-            val found = HashMap<String, String>()
-            fails = 0
-            for ((i, t) in songs.withIndex()) {
-                if (!isActive || !Store.autoGenres) break
-                drainWanted(app, artistCache)
-                if (t.path in Store.webGenres) continue
-                if (i % 5 == 0) info = "Mehrere Genres je Lied … ${i + 1}/${songs.size}"
-                val g = withContext(Dispatchers.IO) { MusicBrainzGenres.forSong(t, artistCache) }
-                if (g == null) { fails++; if (fails >= 3) break; delay(10_000); continue }
-                fails = 0
-                found[t.path] = g
-                if (found.size >= 25) { Store.addWebGenres(app, found); found.clear(); changed() }
-            }
-            if (found.isNotEmpty()) { Store.addWebGenres(app, found); changed() }
+            if (result == null && isActive) result = "Fertig · ${tracks.count { parse(Store.webGenres[it.path]).isNotEmpty() }} Lieder mit Online-Genres"
             info = null
         }
     }

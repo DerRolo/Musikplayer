@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Image
@@ -503,6 +504,16 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
                     Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         textDecoration = if (src != null) androidx.compose.ui.text.style.TextDecoration.Underline else null)
                 }
+            }
+        } else if ((ctxKey.startsWith("radio:") || ctxKey.startsWith("aradio:")) && !showQueue) {
+            // Songradio / Interpreten-Radio: zeigen, wovon es ausgeht
+            Row(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Radio, null, Modifier.size(16.dp), tint = ORANGE)
+                Text(
+                    if (ctxKey.startsWith("radio:")) "  Songradio · " + (Library.tracks.firstOrNull { it.id == ctxKey.substring(6).toLongOrNull() }?.title ?: "")
+                    else "  Interpreten-Radio · " + ctxKey.substring(7),
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
             }
         } else if (fromList != null && nav != null && !showQueue) {
             TextButton(onClick = { nav.onPlaylist(fromList.id) }, Modifier.align(Alignment.CenterHorizontally)) {

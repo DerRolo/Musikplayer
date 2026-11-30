@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.QueueMusic
@@ -94,7 +95,9 @@ data class GroupActions(
     val blocked: Boolean = false,
     val onUnblock: (() -> Unit)? = null,
     /** Album aufheben: Lieder zurück zum Interpreten. */
-    val onDissolve: (() -> Unit)? = null
+    val onDissolve: (() -> Unit)? = null,
+    /** Interpreten-Radio (nur Lieder dieses Interpreten). */
+    val onRadio: (() -> Unit)? = null
 )
 
 /** Menü für Interpret, Album oder Playlist – gleicher Aufbau wie das Lied-Menü: Schnellreihe oben, darunter Gruppen. */
@@ -111,6 +114,7 @@ fun GroupMenu(expanded: Boolean, onDismiss: () -> Unit, a: GroupActions) {
             }
             HorizontalDivider()
             a.onAddToPlaylist?.let { add -> MenuItem("Zu Playlist hinzufügen", Icons.Filled.PlaylistAdd) { onDismiss(); add() } }
+            a.onRadio?.let { r -> MenuItem("Interpreten-Radio", Icons.Filled.Radio) { onDismiss(); r() } }
             a.onStar?.let { st -> MenuItem(if (a.starred) "Aus Favoriten-Interpreten" else "Zu Favoriten-Interpreten", if (a.starred) Icons.Filled.Star else Icons.Filled.StarBorder, warn = true) { onDismiss(); st() } }
             if (a.onEdit != null || a.onGenres != null || a.onJamHide != null || a.onDissolve != null) DropdownMenuItem(
                 text = { Text("Bearbeiten", color = ORANGE) },

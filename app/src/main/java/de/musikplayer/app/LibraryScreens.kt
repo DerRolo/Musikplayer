@@ -144,7 +144,8 @@ fun groupActions(vm: MusicViewModel, list: List<Track>, context: String, actions
         blocked = if (artist != null) artist in Store.blockedArtists || artist in Store.softBlockedArtists
             else list.isNotEmpty() && list.all { vm.isBlocked(it) },
         onUnblock = if (artist != null) ({ vm.unblockArtist(artist) }) else ({ vm.unblockTracks(list.map { it.path }) }),
-        onDissolve = if (album != null) ({ vm.dissolveAlbum(list) }) else null
+        onDissolve = if (album != null) ({ vm.dissolveAlbum(list) }) else null,
+        onRadio = artist?.let { a -> { vm.startArtistRadio(a) } }
     )
 }
 

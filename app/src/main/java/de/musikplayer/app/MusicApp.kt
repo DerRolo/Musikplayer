@@ -131,7 +131,8 @@ fun MusicApp(vm: MusicViewModel) {
         onUnblock = { vm.unblockFor(it) },
         // liest blockTick mit, damit Schloss und Menü nach Sperren/Entsperren sofort stimmen
         isBlocked = { @Suppress("UNUSED_VARIABLE") val tick = vm.blockTick; vm.isBlocked(it) },
-        onGenres = { genresFor = it }
+        onGenres = { genresFor = it },
+        onRadio = { vm.startSongRadio(it) }
     )
 
     androidx.compose.runtime.CompositionLocalProvider(LocalIsPlaying provides vm.isPlaying, LocalRowScale provides vm.rowScale, LocalPlayingId provides vm.current?.mediaId?.substringAfterLast(':')?.toLongOrNull()) {

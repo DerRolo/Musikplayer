@@ -384,6 +384,7 @@ private fun OrderView(groups: List<OrderGroup>, sel: androidx.compose.runtime.sn
         OutlinedTextField(filter, { filter = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Interpret filtern") })
         TextButton(onClick = { shown.forEach { g -> g.items.forEach { sel[it] = 1 } } }) { Icon(Icons.Filled.Smartphone, null, Modifier.width(16.dp)); Text(" Alle wie Handy") }
         TextButton(onClick = { shown.forEach { g -> g.items.forEach { sel[it] = 2 } } }) { Icon(Icons.Filled.Computer, null, Modifier.width(16.dp)); Text(" Alle wie PC") }
+        TextButton(onClick = { shown.forEach { g -> g.items.forEach { if (it.rec != 0) sel[it] = it.rec } } }) { Text("★ Empfehlung", color = ORANGE) }
         TextButton(onClick = { shown.forEach { g -> g.items.forEach { sel.remove(it) } } }) { Text("Keine") }
     }
     fun summary(l: List<Brief>): String {
@@ -409,13 +410,15 @@ private fun OrderView(groups: List<OrderGroup>, sel: androidx.compose.runtime.sn
                             Text(" " + summary(g.items.map { it.pc }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                    val recPh = g.items.count { it.rec == 1 }; val recPc = g.items.count { it.rec == 2 }
+                    if (recPh + recPc > 0) Text(if (recPh >= recPc) "★ Handy  " else "★ PC  ", color = ORANGE, style = MaterialTheme.typography.labelMedium)
                     OrderChoice(all) { c -> g.items.forEach { if (c == 0) sel.remove(it) else sel[it] = c } }
                 }
                 if (isOpen) for (x in g.items) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 32.dp, top = 2.dp)) {
                         Column(Modifier.weight(1f)) {
-                            OrderSideLine(Icons.Filled.Smartphone, x.ph, x.pc, sel[x] == 1)
-                            OrderSideLine(Icons.Filled.Computer, x.pc, x.ph, sel[x] == 2)
+                            OrderSideLine(Icons.Filled.Smartphone, x.ph, x.pc, sel[x] == 1, x.rec == 1)
+                            OrderSideLine(Icons.Filled.Computer, x.pc, x.ph, sel[x] == 2, x.rec == 2)
                         }
                         OrderChoice(sel[x] ?: 0) { c -> if (c == 0) sel.remove(x) else sel[x] = c }
                     }
@@ -437,10 +440,12 @@ private fun OrderChoice(value: Int, onPick: (Int) -> Unit) {
 
 /** Eine Seite eines Liedes: Ordner/Dateiname, darunter Interpret · Album; was anders ist als drüben, ist orange. Gewählt = fett. */
 @Composable
-private fun OrderSideLine(icon: androidx.compose.ui.graphics.vector.ImageVector, me: Brief, other: Brief, chosen: Boolean) {
+private fun OrderSideLine(icon: androidx.compose.ui.graphics.vector.ImageVector, me: Brief, other: Brief, chosen: Boolean, recommended: Boolean) {
     fun diff(a: String, b: String) = a.trim().lowercase() != b.trim().lowercase()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, Modifier.width(14.dp), tint = if (chosen) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+        // ★ = empfohlene Seite (sauberere Angaben, Album, Interpret/Album-Ordner)
+        Text(if (recommended) " ★" else "", color = ORANGE, style = MaterialTheme.typography.bodySmall)
         val path = (if (me.dir.isBlank()) "" else me.dir + "/") + me.fileName
         Text(
             " $path", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,

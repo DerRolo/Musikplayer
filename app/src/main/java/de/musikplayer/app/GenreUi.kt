@@ -231,6 +231,10 @@ fun GenresTab(vm: MusicViewModel, actions: TrackActions, switch: @Composable () 
                 Icon(Icons.Filled.AutoAwesome, null, Modifier.size(14.dp), tint = ORANGE)
                 Text("  $it", style = MaterialTheme.typography.labelSmall, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (Genres.total > 0) androidx.compose.material3.LinearProgressIndicator(
+                progress = { Genres.done.toFloat() / Genres.total }, color = ORANGE,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
+            )
         }
         if (shown.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

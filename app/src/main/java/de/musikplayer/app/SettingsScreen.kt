@@ -166,10 +166,15 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
             }
             // Neu suchen: Online-Genres vergessen und von vorn (Datei-Genres und deine eigenen bleiben)
             if (autoG) SettingRow(
-                Icons.Filled.Refresh, "Genres neu suchen",
+                Icons.Filled.Refresh, "Genres neu suchen", sub = Genres.info ?: Genres.result,
                 info = "Holt die Online-Genres (MusicBrainz, iTunes) für alle Lieder neu. Genres aus den Dateien bleiben und werden ergänzt, " +
                     "selbst gesetzte bleiben unverändert. Das laufende Lied kommt immer zuerst dran.",
-                onClick = { Genres.searchAgain(appCtx); vm.message = "Genres werden neu gesucht" }
+                onClick = { Genres.searchAgain(appCtx) }
+            ) { if (Genres.running) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+            // Fortschritt: wie viele Lieder schon nachgeschlagen sind
+            if (autoG && Genres.running && Genres.total > 0) androidx.compose.material3.LinearProgressIndicator(
+                progress = { Genres.done.toFloat() / Genres.total }, color = ORANGE,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
             )
             // Songtext im großen Player – Auswahl mit Vorschau
             var lyrMode by remember { mutableStateOf(Store.lyricsMode) }

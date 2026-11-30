@@ -24,6 +24,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
@@ -136,6 +139,9 @@ private fun NotConnected() {
 
 @Composable
 private fun TrackRow(t: RTrack, active: Boolean, onClick: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    var addTo by remember { mutableStateOf(false) }
+    if (addTo) AddToPlaylistDialog(listOf(t)) { addTo = false }
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -150,6 +156,20 @@ private fun TrackRow(t: RTrack, active: Boolean, onClick: () -> Unit) {
             )
         }
         Text(fmt(t.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Aktionen wie am Handy: zu Playlist, Songradio
+        androidx.compose.foundation.layout.Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Mehr") }
+            androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("Zu Playlist …") }, leadingIcon = { Icon(Icons.Filled.PlaylistAdd, null) },
+                    onClick = { menu = false; addTo = true }
+                )
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("Songradio") }, leadingIcon = { Icon(Icons.Filled.Radio, null) },
+                    onClick = { menu = false; PhoneLink.radio(t.id) }
+                )
+            }
+        }
     }
 }
 

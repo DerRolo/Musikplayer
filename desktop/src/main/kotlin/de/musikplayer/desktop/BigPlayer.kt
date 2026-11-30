@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Block
@@ -101,6 +102,8 @@ fun BigPlayer(onClose: () -> Unit) {
     val lyr = rememberLyrics(if (lmode != 0) t else null, lyrRetry)
     var lyricsOnCover by remember { mutableStateOf(false) }
     var lyricsFull by remember { mutableStateOf(false) }
+    var addTo by remember { mutableStateOf(false) }
+    if (addTo && t != null) AddToPlaylistDialog(listOf(t)) { addTo = false }
     val coverOn = (lmode == 1 || lmode == 3) && t != null
     val cardOn = (lmode == 2 || lmode == 3) && t != null
 
@@ -144,6 +147,10 @@ fun BigPlayer(onClose: () -> Unit) {
                                 if (extra.isNotBlank()) Text(extra, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 // Vorschläge: wonach sie kommen (dorthin legt „+“ das Lied)
                                 if (s.auto) Text(s.autoFrom?.let { "✨ Ähnlich wie „$it“" } ?: "✨ Ähnliche Musik", style = MaterialTheme.typography.bodyMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            // Zu Playlist (Handy und/oder PC) – wie am Handy neben dem Herz
+                            if (t != null) IconButton(onClick = { addTo = true }) {
+                                Icon(Icons.Filled.Add, "Zu Playlist", Modifier.size(30.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (t != null) IconButton(onClick = { PhoneLink.toggleFavorite() }) {
                                 Icon(if (s.fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Lieblingssong", Modifier.size(30.dp), tint = if (s.fav) HEART else MaterialTheme.colorScheme.onSurfaceVariant)

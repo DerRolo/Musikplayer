@@ -138,6 +138,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         // PC-App: Wiederholen-Knopf schaltet genauso weiter wie hier (inkl. „Nur dieses Lied“)
         Devices.onRepeat = { cycleRepeat() }
         Devices.onDislike = { dislikeAuto() }
+        Devices.onPlaylistsChanged = { syncPlaylists() }
+        Devices.onRadio = { id -> Library.tracks.firstOrNull { it.id == id }?.let { startSongRadio(it) } }
         Devices.onAutoAdd = { current?.let { Library.trackOf(it) }?.let { toggleInAutoSource(it) } ?: false }
         // Genres: Tags lesen und fehlende nach Interpret erkennen – kurz nach dem Start, im Hintergrund
         viewModelScope.launch { kotlinx.coroutines.delay(12_000); Genres.detect(app) }
@@ -336,6 +338,26 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     val autoSourceLabel: String? get() = sourceLabel(contextOf(current))
 
     fun sourceLabel(src: String?): String? = sourceLabelOf(src)
+
+    /**
+     * Songradio (wie bei Spotify): erst dieses Lied, dann ähnliche aus deiner Bibliothek (Genres, Interpret, Lieblingssongs).
+     * Nur vorübergehend – danach geht es mit Vorschlägen weiter.
+     */
+    fun startSongRadio(t: Track) {
+        val more = Autoplay.pick(listOf(t), setOf(t.id), n = 40, source = "radio:${t.id}")
+        play(listOf(t) + more, 0, "radio:${t.id}")
+        message = "Songradio · ${t.title}"
+    }
+
+    /** Interpreten-Radio: nur Lieder dieses Interpreten, gemischt – oft gehörte etwas häufiger vorn. */
+    fun startArtistRadio(artist: String) {
+        val list = Library.tracks.filter { it.artist == artist }
+        if (list.isEmpty()) return
+        val rnd = java.util.Random()
+        val ordered = list.sortedByDescending { (1.0 + kotlin.math.ln(1.0 + (Store.playCounts[it.path] ?: 0))) * (0.3 + rnd.nextDouble()) }
+        play(ordered, 0, "aradio:$artist")
+        message = "Interpreten-Radio · $artist"
+    }
 
     /** Vorschlag gefällt nicht: kommt nach dieser Liste deutlich seltener (nicht nie) – und gleich weiter. */
     fun dislikeAuto() {
@@ -1698,6 +1720,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         // sonst schaltet der PC-Knopf über ein beendetes ViewModel (ohne Player) – dann greift die Ersatzlogik in Devices
         Devices.onRepeat = null
         Devices.onDislike = null
+        Devices.onPlaylistsChanged = null
+        Devices.onRadio = null
         Devices.onAutoAdd = null
         controller?.removeListener(listener)
         controller?.release()

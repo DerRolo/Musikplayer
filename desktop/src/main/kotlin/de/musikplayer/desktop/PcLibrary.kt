@@ -212,6 +212,16 @@ object PcLibrary {
         .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 
     /** Liegt ein Lied (vom Handy) schon im Musikordner? Gleicher Interpret+Titel bei ähnlicher Länge, oder gleicher Dateiname+Größe. */
+    /** Das passende Lied im PC-Musikordner (gleiche Regeln wie [has]). */
+    fun find(title: String, artist: String, durationMs: Long, fileName: String, size: Long): PcTrack? {
+        val t = norm(title); val a = norm(artist)
+        return tracks.firstOrNull { p -> p.fileName.equals(fileName, true) && (size <= 0 || p.size == size) }
+            ?: tracks.firstOrNull { p ->
+                norm(p.title) == t && (a.isEmpty() || norm(p.artist).isEmpty() || norm(p.artist) == a) &&
+                    (durationMs <= 0 || p.durationMs <= 0 || kotlin.math.abs(p.durationMs - durationMs) < 4000)
+            }
+    }
+
     fun has(title: String, artist: String, durationMs: Long, fileName: String, size: Long): Boolean {
         val t = norm(title); val a = norm(artist)
         return tracks.any { p ->
