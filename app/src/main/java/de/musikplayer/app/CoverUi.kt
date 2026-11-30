@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -91,8 +92,18 @@ private fun jsonArr(bytes: ByteArray?, key: String) = try { bytes?.let { JSONObj
  * iTunes (Alben + Lieder), Deezer (Alben, Lieder, Interpreten-Fotos), MusicBrainz/Cover Art Archive (auch seltene Veröffentlichungen).
  * Doppelte Bilder fallen weg; am besten passende Treffer stehen vorn.
  */
-suspend fun searchCovers(query: String): List<WebCover> = withContext(Dispatchers.IO) {
+suspend fun searchCovers(query: String, onPartial: (suspend (List<WebCover>) -> Unit)? = null): List<WebCover> = withContext(Dispatchers.IO) {
     val q = URLEncoder.encode(query, "UTF-8")
+    val partial = java.util.Collections.synchronizedList(ArrayList<List<WebCover>>())
+    val mutex = kotlinx.coroutines.sync.Mutex()
+    // Jede Quelle meldet sich, sobald sie fertig ist – die Anzeige wartet nicht auf die langsamste
+    suspend fun report(l: List<WebCover>): List<WebCover> {
+        if (onPartial != null && l.isNotEmpty()) mutex.withLock {
+            partial += l
+            onPartial(rank(query, partial.toList().flatten()))
+        }
+        return l
+    }
     val jobs = listOf(
         async { // iTunes Alben
             val out = ArrayList<WebCover>()
@@ -100,7 +111,7 @@ suspend fun searchCovers(query: String): List<WebCover> = withContext(Dispatcher
                 for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); val a = o.optString("artworkUrl100")
                     if (a.isNotEmpty()) out.add(WebCover(a, a.replace("100x100bb", "1000x1000bb"), o.optString("artistName") + " – " + o.optString("collectionName"))) }
             }
-            out
+            report(out)
         },
         async { // Deezer Alben
             val out = ArrayList<WebCover>()
@@ -109,7 +120,7 @@ suspend fun searchCovers(query: String): List<WebCover> = withContext(Dispatcher
                     val thumb = o.optString("cover_medium"); val full = o.optString("cover_xl").ifEmpty { o.optString("cover_big") }
                     if (thumb.isNotEmpty() && full.isNotEmpty()) out.add(WebCover(thumb, full, o.optJSONObject("artist")?.optString("name").orEmpty() + " – " + o.optString("title"))) }
             }
-            out
+            report(out)
         },
         async { // iTunes Lieder (findet Alben auch über den Liedtitel)
             val out = ArrayList<WebCover>()
@@ -117,7 +128,7 @@ suspend fun searchCovers(query: String): List<WebCover> = withContext(Dispatcher
                 for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); val a = o.optString("artworkUrl100")
                     if (a.isNotEmpty()) out.add(WebCover(a, a.replace("100x100bb", "1000x1000bb"), o.optString("artistName") + " – " + o.optString("trackName"))) }
             }
-            out
+            report(out)
         },
         async { // Deezer Lieder
             val out = ArrayList<WebCover>()
@@ -126,7 +137,7 @@ suspend fun searchCovers(query: String): List<WebCover> = withContext(Dispatcher
                     val thumb = al.optString("cover_medium"); val full = al.optString("cover_xl").ifEmpty { al.optString("cover_big") }
                     if (thumb.isNotEmpty() && full.isNotEmpty()) out.add(WebCover(thumb, full, o.optJSONObject("artist")?.optString("name").orEmpty() + " – " + o.optString("title"))) }
             }
-            out
+            report(out)
         },
         async { // MusicBrainz + Cover Art Archive
             val out = ArrayList<WebCover>()
@@ -136,7 +147,7 @@ suspend fun searchCovers(query: String): List<WebCover> = withContext(Dispatcher
                     out.add(WebCover("https://coverartarchive.org/release-group/$id/front-250", "https://coverartarchive.org/release-group/$id/front-1200",
                         "$artist – " + o.optString("title"), mayFail = true)) }
             }
-            out
+            report(out)
         },
         async { // Deezer Interpreten-Fotos
             val out = ArrayList<WebCover>()
@@ -146,17 +157,22 @@ suspend fun searchCovers(query: String): List<WebCover> = withContext(Dispatcher
                     // Interpreten ohne Foto haben eine leere Bild-Kennung („/artist//“)
                     if (thumb.isNotEmpty() && full.isNotEmpty() && "/artist//" !in full) out.add(WebCover(thumb, full, o.optString("name"), kind = 1)) }
             }
-            out
+            report(out)
         }
     )
-    val all = jobs.awaitAll().flatten()
+    rank(query, jobs.awaitAll().flatten())
+}
+
+/** Doppelte raus; Treffer, deren Beschriftung mehr Suchwörter enthält, nach vorn (sonst Reihenfolge der Quellen). */
+private fun rank(query: String, all: List<WebCover>): List<WebCover> {
     val seen = HashSet<String>()
     val unique = all.filter { seen.add(it.full.substringBefore('?')) }
-    // Treffer, deren Beschriftung mehr Suchwörter enthält, nach vorn (Reihenfolge der Quellen bleibt sonst erhalten)
     val words = Names.fold(query).split(' ', '-', '–').filter { it.length > 1 }
-    if (words.isEmpty()) unique
-    else unique.sortedByDescending { c -> val l = Names.fold(c.label); words.count { it in l } }
+    return if (words.isEmpty()) unique else unique.sortedByDescending { c -> val l = Names.fold(c.label); words.count { it in l } }
 }
+
+/** Zuletzt gesuchte Begriffe: beim erneuten Antippen sofort da. */
+private val searchCache = object : android.util.LruCache<String, List<WebCover>>(30) {}
 
 private val thumbCache = object : android.util.LruCache<String, ImageBitmap>(160) {}
 
@@ -164,6 +180,8 @@ private val thumbCache = object : android.util.LruCache<String, ImageBitmap>(160
 @Composable
 private fun WebThumb(url: String, modifier: Modifier, onFail: (() -> Unit)? = null) {
     val bmp by produceState<ImageBitmap?>(thumbCache.get(url), url) {
+        // Wichtig: bei neuem Bild neu ansetzen – sonst bleibt das Bild der vorigen Suche an dieser Stelle stehen
+        value = thumbCache.get(url)
         if (value != null) return@produceState
         val b = withContext(Dispatchers.IO) {
             httpGet(url)?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
@@ -214,12 +232,17 @@ fun CoverPickerDialog(
     var loading by remember { mutableStateOf(true) }
     var filter by remember { mutableIntStateOf(0) } // 0 Alle, 1 Cover, 2 Interpreten-Fotos
     val results = remember { mutableStateListOf<WebCover>() }
-    // Sucht schon beim Tippen (kurze Pause nach der letzten Eingabe)
-    LaunchedEffect(query) {
-        loading = true
-        kotlinx.coroutines.delay(450)
+    var now by remember { mutableIntStateOf(0) } // „Suchen“ auf der Tastatur: ohne Wartezeit
+    // Sucht schon beim Tippen (kurze Pause nach der letzten Eingabe). Schon gesuchte Begriffe sind sofort da;
+    // sonst bleiben die alten Treffer stehen, bis die erste Quelle antwortet, und füllen sich dann nach und nach.
+    LaunchedEffect(query, now) {
         val q = query.trim()
-        val r = if (q.isBlank()) emptyList() else searchCovers(q)
+        if (q.isBlank()) { results.clear(); loading = false; return@LaunchedEffect }
+        searchCache.get(q.lowercase())?.let { c -> results.clear(); results.addAll(c); loading = false; return@LaunchedEffect }
+        loading = true
+        if (now == 0) kotlinx.coroutines.delay(300)
+        val r = searchCovers(q) { part -> withContext(Dispatchers.Main) { results.clear(); results.addAll(part) } }
+        searchCache.put(q.lowercase(), r)
         results.clear(); results.addAll(r)
         loading = false
     }
@@ -256,7 +279,7 @@ fun CoverPickerDialog(
                         else Icon(Icons.Filled.Search, null)
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { })
+                    keyboardActions = KeyboardActions(onSearch = { now++ })
                 )
                 // Andere Suchbegriffe mit einem Tipp (z. B. nur Interpret oder Interpret + Album)
                 if (chips.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -267,9 +290,11 @@ fun CoverPickerDialog(
                         FilterChip(selected = filter == i, onClick = { filter = i }, label = { Text(l) })
                     }
                 }
+                // dünner Balken statt Kreisel, solange noch Quellen antworten
+                Box(Modifier.fillMaxWidth().height(2.dp)) { if (loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 Box(Modifier.fillMaxWidth().height(390.dp)) {
                     when {
-                        loading && results.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                        loading && results.isEmpty() -> Text("Suche …", Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         shown.isEmpty() -> Text(
                             "Nichts gefunden (Internet an?). Anderen Suchbegriff probieren – oft hilft nur der Interpret oder nur das Album.",
                             Modifier.align(Alignment.Center), style = MaterialTheme.typography.bodySmall,

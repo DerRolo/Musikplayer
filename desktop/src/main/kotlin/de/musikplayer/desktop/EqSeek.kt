@@ -47,14 +47,17 @@ fun EqSeekBar(
         val target = FloatArray(n)
         var last = withFrameNanos { it }
         var nextFake = 0L
+        var agc = 0.3f
         while (true) {
             val now = withFrameNanos { it }
             val dt = ((now - last) / 1e9f).coerceIn(0f, 0.1f); last = now
             if (playing && now >= nextFake) {
                 val real = lv?.invoke()
+                // Aussteuerung gegen Sättigung: auf den zuletzt gesehenen Spitzenwert beziehen (fällt langsam ab), max. 85 %
+                if (real != null) agc = maxOf(real.first, real.second, agc * 0.97f, 0.05f)
                 for (i in 0 until n) {
                     val x = i.toFloat() / (n - 1)
-                    val amp = if (real != null) (real.first * (1f - x) + real.second * x).coerceIn(0.05f, 1f) else 0.55f * (1f - 0.45f * x)
+                    val amp = if (real != null) ((real.first * (1f - x) + real.second * x) / agc).coerceIn(0.05f, 1f) * 0.85f else 0.55f * (1f - 0.45f * x)
                     target[i] = amp * (0.35f + 0.65f * rnd.nextFloat())
                 }
                 nextFake = now + 90_000_000L

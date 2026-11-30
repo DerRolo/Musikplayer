@@ -3,6 +3,7 @@ package de.musikplayer.app
 import android.media.audiofx.Visualizer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -113,6 +114,10 @@ object Spectrum {
         _bands.value = FloatArray(BANDS)
     }
 
+    /** Aussteuerung: zuletzt gesehener Spitzenwert (fällt langsam ab). */
+    private var agc = 0.5f
+    private val LOG_MAX = ln(1f + 128f * 2.4f)
+
     /** FFT-Bytes (Re/Im-Paare) in [BANDS] logarithmisch verteilte Bänder umrechnen. */
     private fun process(fft: ByteArray, sampleRateHz: Int) {
         val n = fft.size
@@ -131,13 +136,17 @@ object Spectrum {
                 val im = fft[2 * k + 1].toInt()
                 peak = max(peak, sqrt((re * re + im * im).toFloat()))
             }
-            // Höhen sind von Natur aus leiser: sanft anheben; dann komprimieren
+            // Höhen sind von Natur aus leiser: sanft anheben; logarithmisch wie das Ohr (laute Stellen sprengen die Skala nicht)
             val tilt = 1f + 1.4f * i / BANDS
-            val level = ((peak * tilt) / 110f).coerceIn(0f, 1f).pow(0.8f)
-            // Glättung passiert in der Anzeige (jedes Bild), hier nur die Rohwerte
-            out[i] = level
+            out[i] = (ln(1f + peak * tilt) / LOG_MAX).coerceIn(0f, 1f)
         }
-        if (out.any { it > 0.02f }) lastDataAt = System.currentTimeMillis()
+        // Automatische Aussteuerung gegen Sättigung: Spitzen folgen schnell, fallen langsam; dazu Grundrauschen abziehen.
+        // So bleibt die Welle bei lauter wie leiser Musik in Bewegung und stößt nie flach oben an (max. 90 %).
+        val frameMax = out.max()
+        if (frameMax > 0.05f) lastDataAt = System.currentTimeMillis()
+        agc = maxOf(frameMax, agc * 0.97f, 0.2f)
+        val floor = agc * 0.38f
+        for (i in out.indices) out[i] = (((out[i] - floor) / (agc - floor)).coerceIn(0f, 1f)).pow(1.3f) * 0.9f
         _bands.value = out
     }
 }

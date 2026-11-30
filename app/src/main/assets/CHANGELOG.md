@@ -6,6 +6,12 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 37 · 30.11.2026
+* Equalizer stößt nicht mehr oben an: automatische Aussteuerung, logarithmisch wie das Ohr (Handy und PC)
+! Cover-Suche: nach Ändern des Suchbegriffs blieben die alten Bilder stehen
+* Cover-Suche: Treffer erscheinen, sobald die erste Quelle antwortet; schon gesuchte Begriffe sofort; dünner Balken statt Kreisel
++ Cover-Suche: „Suchen“ auf der Tastatur sucht sofort
+
 ## Update 36 · 29.11.2026
 + Optionen › Stille prüfen: alle Lieder mit übersprungener Stille, Balken vorher/nachher, sortierbar, Karten oder Liste
 + Anhören: Anfang und Ende, jeweils vorher und nachher
