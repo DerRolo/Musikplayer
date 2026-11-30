@@ -168,6 +168,8 @@ private fun TrackRow(t: RTrack, active: Boolean, onClick: () -> Unit) {
                     text = { Text("Songradio") }, leadingIcon = { Icon(Icons.Filled.Radio, null) },
                     onClick = { menu = false; PhoneLink.radio(t.id) }
                 )
+                // Bearbeiten (Schalter „Bearbeiten“ an, Handy verbunden)
+                EditMenuItems(t) { menu = false }
             }
         }
     }
@@ -226,6 +228,8 @@ fun LibraryPage() {
                 query, { query = it }, Modifier.weight(1f), singleLine = true,
                 placeholder = { Text("Titel, Interpret oder Album suchen") }, leadingIcon = { Icon(Icons.Filled.Search, null) }
             )
+            Spacer(Modifier.width(8.dp))
+            EditToggle()
             IconButton(onClick = { PhoneLink.loadLibrary() }) { Icon(Icons.Filled.Refresh, "Neu laden") }
         }
         if (lib == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@Column }
@@ -320,6 +324,12 @@ fun SettingsPage(onPair: () -> Unit) {
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        HorizontalDivider()
+        Text("Bearbeiten", style = MaterialTheme.typography.titleMedium, color = ORANGE)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EditToggle()
+            InfoButton("Bearbeiten am PC", "Ist der Schalter an und das Handy verbunden, kannst du am PC Namen übernehmen, Interpret, Album, Genres und Cover ändern, Herz setzen und sperren – über ⋮ an jedem Lied oder durch Anklicken im großen Player.\n\nAusgeführt wird alles am Handy, genau wie dort. Geänderte Dateien kommen per Syncthing bzw. Abgleich auf den PC. Im Jam ist Bearbeiten gesperrt.")
+        }
         HorizontalDivider()
         DesignSection()
 

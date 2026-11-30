@@ -49,6 +49,8 @@ object Prefs {
     var syncthingDir: String = ""
     /** Schlüssel fürs mitgelieferte Syncthing. */
     var stKey: String = ""
+    /** Bearbeiten am PC an (sonst nur hören und steuern). */
+    var editMode: Boolean = false
 
     @Synchronized
     fun load() {
@@ -69,6 +71,7 @@ object Prefs {
         syncMode = o.optInt("syncMode", 0).coerceIn(0, 1)
         syncthingDir = o.optString("syncthingDir")
         stKey = o.optString("stKey")
+        editMode = o.optBoolean("editMode", false)
         Themes.mode = themeMode; Themes.paletteId = palette
         save()
     }
@@ -85,7 +88,7 @@ object Prefs {
             .put("musicDir", musicDir ?: "").put("musicDirs", JSONArray(musicDirs))
             .put("themeMode", themeMode).put("palette", palette).put("versionOverride", versionOverride)
             .put("lyricsMode", lyricsMode)
-            .put("syncMode", syncMode).put("syncthingDir", syncthingDir).put("stKey", stKey)
+            .put("syncMode", syncMode).put("syncthingDir", syncthingDir).put("stKey", stKey).put("editMode", editMode)
         try {
             val tmp = File(dir, "settings.json.tmp")
             tmp.writeText(o.toString(2))

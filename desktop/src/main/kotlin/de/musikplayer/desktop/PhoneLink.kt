@@ -23,12 +23,17 @@ import java.net.URLEncoder
 /** Ein Lied vom Handy (Felder wie RemoteTrack der Android-App). */
 data class RTrack(
     val id: Long, val title: String, val artist: String, val album: String, val durationMs: Long, val plays: Int, val added: Long, val genre: String = "",
-    val fileName: String = "", val size: Long = 0L
+    val fileName: String = "", val size: Long = 0L,
+    /** Bearbeiten: Namensvorschlag (null = passt), unsicher?, Name vergeben?, Herz, Genres einzeln. */
+    val proposal: String? = null, val proposalUnsure: Boolean = false, val proposalTaken: Boolean = false,
+    val fav: Boolean = false, val genres: List<String> = emptyList()
 ) {
     companion object {
         fun from(o: JSONObject) = RTrack(
             o.optLong("id"), o.optString("t"), o.optString("a"), o.optString("al"), o.optLong("d"), o.optInt("p"), o.optLong("ad"), o.optString("g"),
-            o.optString("f"), o.optLong("s")
+            o.optString("f"), o.optLong("s"),
+            o.optString("pr").ifEmpty { null }, o.optBoolean("pu"), o.optBoolean("pt"), o.optBoolean("fav"),
+            o.optJSONArray("gl")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()
         )
     }
 }
@@ -370,6 +375,37 @@ object PhoneLink {
 
     /** Adresse des Handys (ohne Port), für Syncthing. */
     fun phoneHost(): String? = address?.substringBefore(':')
+
+    /**
+     * Bearbeiten am PC – ausgeführt am Handy (gleiche Logik wie dort). Danach Bibliothek und Stand neu holen.
+     * [op]: rename, artist, album, genres, block, unblock, fav, cover.
+     */
+    fun edit(op: String, ids: List<Long>, value: String = "", values: List<String>? = null, after: (() -> Unit)? = null) {
+        val p = phone() ?: return
+        val a = address ?: run { message = "Handy nicht verbunden"; return }
+        scope.launch {
+            val o = JSONObject().put("cmd", "edit").put("op", op).put("ids", JSONArray(ids)).put("value", value)
+            if (values != null) o.put("values", JSONArray(values))
+            val res = withContext(Dispatchers.IO) { try { post(a, "/c/cmd", p, o.toString(), 15000) } catch (e: Exception) { null } }
+            message = when {
+                res == null -> "Handy nicht erreichbar"
+                res.first !in 200..299 -> try { JSONObject(res.second).optString("error").ifBlank { "Hat nicht geklappt" } } catch (e: Exception) { "Hat nicht geklappt" }
+                else -> "Erledigt"
+            }
+            loadLibrary()
+            after?.invoke()
+        }
+    }
+
+    /** Cover-Suche über das Handy (gleiche Quellen, ohne Karaoke). (Vorschau, groß, Beschriftung). */
+    fun coverSearch(q: String): List<Triple<String, String, String>> {
+        val p = phone() ?: return emptyList()
+        val a = address ?: return emptyList()
+        return try {
+            val arr = JSONArray(get(a, "/c/covers?q=" + java.net.URLEncoder.encode(q, "UTF-8"), p, 30000))
+            List(arr.length()) { arr.getJSONObject(it).let { o -> Triple(o.optString("thumb"), o.optString("full"), o.optString("label")) } }
+        } catch (e: Exception) { emptyList() }
+    }
 
     /** Songradio auf dem Handy starten (dieses Lied + ähnliche). */
     fun radio(id: Long): Unit = cmd(JSONObject().put("cmd", "radio").put("id", id))

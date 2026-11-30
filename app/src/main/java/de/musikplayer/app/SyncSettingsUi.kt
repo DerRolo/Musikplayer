@@ -130,6 +130,10 @@ private fun SyncthingStatus(ctx: android.content.Context) {
             }
         }) { Text(if (s?.connected == true) "Neu verbinden" else "Verbinden", color = ORANGE) }
     }
+    // Papierkorb wie am PC: Haken, wenn an; sonst „Einschalten“ (wird beim Verbinden schon gesetzt)
+    if (s?.folderPath != null) StepRow(3, if (s.trashDays > 0) "Papierkorb an (${s.trashDays} Tage)" else "Papierkorb: Gelöschtes 30 Tage aufheben", done = s.trashDays > 0) {
+        if (s.trashDays == 0) TextButton(onClick = { scope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SyncEngine.enableTrash() } } }) { Text("Einschalten", color = ORANGE) }
+    }
     if (Store.pairedDevices.none { Devices.isOnline(it.id) } && s?.connected != true) Text(
         "Dafür PC-App öffnen (gekoppelt unter „Meine Geräte“).", style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 46.dp)

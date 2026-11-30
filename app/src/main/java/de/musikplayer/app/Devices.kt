@@ -449,7 +449,7 @@ object Devices {
                 // Genres mitgeben: der PC nutzt sie für Empfehlungen und die Anzeige
                 val o = Jam.libraryForShare().toJson()
                 val byId = Library.tracks.associateBy { it.id }
-                o.optJSONArray("tracks")?.let { a -> for (i in 0 until a.length()) { val x = a.getJSONObject(i); byId[x.optLong("id")]?.let { t -> x.put("g", Genres.of(t).joinToString(" · ")) } } }
+                o.optJSONArray("tracks")?.let { a -> for (i in 0 until a.length()) { val x = a.getJSONObject(i); byId[x.optLong("id")]?.let { t -> editInfo(t, x.put("g", Genres.of(t).joinToString(" · "))) } } }
                 JamServer.Response.json(o.toString())
             }
             // Abgleich mit dem Musikordner am PC
@@ -486,6 +486,12 @@ object Devices {
                 val id = p.removePrefix("/c/file/").toLongOrNull() ?: return JamServer.Response.error(404)
                 val t = Library.tracks.firstOrNull { it.id == id } ?: return JamServer.Response.error(404)
                 JamServer.Response.file(java.io.File(t.path))
+            }
+            // Cover-Suche für den PC (gleiche Suche wie am Handy, ohne Karaoke & Co.)
+            p == "/c/covers" -> {
+                val q = r.query["q"].orEmpty()
+                val list = kotlinx.coroutines.runBlocking { searchCovers(q) }
+                JamServer.Response.json(JSONArray(list.take(40).map { JSONObject().put("thumb", it.thumb).put("full", it.full).put("label", it.label).put("kind", it.kind) }).toString())
             }
             // Eingebautes Syncthing: Kennung und Ordner für den PC; Einrichten durch den PC (ein Klick dort)
             p == "/c/st/info" -> {
@@ -526,7 +532,17 @@ object Devices {
         item ?: return null
         val t = Library.trackOf(item) ?: return null
         // „g“: Genres für die Anzeige im großen Player am PC
-        return RemoteTrack.of(t).toJson().put("g", Genres.of(t).joinToString(" · "))
+        return editInfo(t, RemoteTrack.of(t).toJson().put("g", Genres.of(t).joinToString(" · ")))
+    }
+
+    /** Für „Bearbeiten“ am PC: Namensvorschlag (+ unsicher?), Herz, eigene Genres, Album. */
+    private fun editInfo(t: Track, x: JSONObject): JSONObject {
+        val base = t.fileName.substringBeforeLast('.')
+        val pr = Names.fileBaseName(t.title)
+        if (pr != base) x.put("pr", pr).put("pu", Library.proposalUnsure(t)).put("pt", Library.nameTaken(t, pr))
+        x.put("fav", Store.playlists.firstOrNull { it.id == FAV_ID }?.trackPaths?.contains(Store.resolve(t.path)) == true)
+        x.put("gl", JSONArray(Genres.of(t)))
+        return x
     }
 
     /** Stand für das gekoppelte Gerät. Positionen immer im ganzen Lied (ohne Stille-Schnitt). */
@@ -624,6 +640,8 @@ object Devices {
                 onPlaylistsChanged?.invoke()
                 Jam.onLibraryChanged?.invoke()
             }
+            // Vom PC: Bearbeiten (Name, Interpret, Album, Genres, Sperren, Herz, Cover)
+            "edit" -> { val err = (onEdit ?: return "App auf dem Handy öffnen").invoke(o); if (err != null) return err; Jam.onLibraryChanged?.invoke() }
             // Vom PC: Songradio zu diesem Lied
             "radio" -> onRadio?.invoke(o.optLong("id")) ?: return "App auf dem Handy öffnen"
             "fav" -> {
@@ -675,6 +693,8 @@ object Devices {
     @Volatile var onDislike: (() -> Unit)? = null
     /** Playlists vom PC geändert (App neu laden lassen) bzw. Songradio vom PC starten. */
     @Volatile var onPlaylistsChanged: (() -> Unit)? = null
+    /** Bearbeiten vom PC (über die App ausgeführt); null = ok, sonst Fehlertext. */
+    @Volatile var onEdit: ((JSONObject) -> String?)? = null
     @Volatile var onRadio: ((Long) -> Unit)? = null
     @Volatile var onAutoAdd: (() -> Boolean)? = null
 

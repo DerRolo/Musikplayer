@@ -151,6 +151,8 @@ fun App() {
                     }
                 }
             }
+            // Bearbeiten-Dialoge (Name, Interpret, Album, Genres, Cover)
+            EditDialogHost()
             PhoneLink.message?.let {
                 Text(
                     it, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 16.dp, vertical = 6.dp),

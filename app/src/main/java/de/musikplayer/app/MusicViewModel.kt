@@ -139,6 +139,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Devices.onRepeat = { cycleRepeat() }
         Devices.onDislike = { dislikeAuto() }
         Devices.onPlaylistsChanged = { syncPlaylists() }
+        Devices.onEdit = { o -> remoteEdit(o) }
         Devices.onRadio = { id -> Library.tracks.firstOrNull { it.id == id }?.let { startSongRadio(it) } }
         Devices.onAutoAdd = { current?.let { Library.trackOf(it) }?.let { toggleInAutoSource(it) } ?: false }
         // Genres: Tags lesen und fehlende nach Interpret erkennen – kurz nach dem Start, im Hintergrund
@@ -357,6 +358,35 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         val ordered = list.sortedByDescending { (1.0 + kotlin.math.ln(1.0 + (Store.playCounts[it.path] ?: 0))) * (0.3 + rnd.nextDouble()) }
         play(ordered, 0, "aradio:$artist")
         message = "Interpreten-Radio · $artist"
+    }
+
+    /**
+     * Bearbeiten vom PC (Schalter „Bearbeiten“ in der PC-App): dieselben Funktionen wie hier, ausgeführt hier –
+     * Dateiänderungen bringt Syncthing bzw. der Abgleich auf den PC. null = erledigt, sonst Fehlertext.
+     */
+    fun remoteEdit(o: org.json.JSONObject): String? {
+        if (Jam.editLocked) return "Im Jam ist Bearbeiten gesperrt"
+        val ids = o.optJSONArray("ids")?.let { a -> List(a.length()) { a.optLong(it) } }.orEmpty()
+        val byId = Library.allTracks.associateBy { it.id }
+        val list = ids.mapNotNull { byId[it] }
+        if (list.isEmpty() && o.optString("op") != "artistCover") return "Lied nicht gefunden"
+        val v = o.optString("value").trim()
+        when (o.optString("op")) {
+            "rename" -> { if (v.isEmpty()) return "Name fehlt"; if (Library.nameTaken(list[0], v)) return "Name schon vergeben"; quickRename(list[0], v) }
+            "artist" -> { if (v.isEmpty()) return "Interpret fehlt"; assignTracks(list, v, move = o.optBoolean("move", true)) }
+            "album" -> if (v.isEmpty()) dissolveAlbum(list) else renameAlbum(list, v)
+            "genres" -> {
+                val g = o.optJSONArray("values")?.let { a -> List(a.length()) { a.optString(it) } }?.filter { it.isNotBlank() }
+                Store.setTrackGenres(app, list.associate { it.path to (if (g.isNullOrEmpty()) null else g) }); Genres.changed()
+                message = "Genres gesetzt"
+            }
+            "block" -> blockTracks(list)
+            "unblock" -> unblockTracks(list.map { it.path })
+            "fav" -> list.forEach { toggleFavorite(it.path) }
+            "cover" -> { if (v.isEmpty()) return "Bild fehlt"; setTrackCover(list, url = v) }
+            else -> return "Unbekannt"
+        }
+        return null
     }
 
     /** Vorschlag gefällt nicht: kommt nach dieser Liste deutlich seltener (nicht nie) – und gleich weiter. */
@@ -1733,6 +1763,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Devices.onRepeat = null
         Devices.onDislike = null
         Devices.onPlaylistsChanged = null
+        Devices.onEdit = null
         Devices.onRadio = null
         Devices.onAutoAdd = null
         controller?.removeListener(listener)

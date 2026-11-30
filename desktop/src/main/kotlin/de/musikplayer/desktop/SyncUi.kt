@@ -437,7 +437,8 @@ private fun SyncthingPanel() {
         }) { if (st?.installed != true) TextButton(onClick = { openUrl(Syncthing.DOWNLOAD) }) { Text("Herunterladen", color = ORANGE) } }
         val f = st?.folder
         val trashOn = f != null && f.versioning == "trashcan"
-        StepLine(f != null && prog != null, if (prog?.first == true) "Mit dem Handy verbunden" else "Mit dem Handy verbinden") {
+        // Haken nur, wenn das Handy wirklich gerade verbunden ist (wie am Handy)
+        StepLine(prog?.first == true, if (prog?.first == true) "Mit dem Handy verbunden" else if (prog != null) "Eingerichtet – wartet aufs Handy" else "Mit dem Handy verbinden") {
             PrimaryButton(if (prog != null) "Neu verbinden" else "Mit Handy verbinden", {
                 busy = true; note = "Verbinde … (das Handy startet Syncthing, kann bis zu 30 s dauern)"
                 scope.launch {

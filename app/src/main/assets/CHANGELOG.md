@@ -6,6 +6,13 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 49 · 30.11.2026
++ PC: Bearbeiten – Schalter „Bearbeiten“ (Bibliothek, großer Player, Optionen), Standard aus; geht nur, wenn das Handy verbunden ist
++ PC: im ⋮ an jedem Lied Namensvorschlag übernehmen, Umbenennen, Interpret, Album, Genres (mehrere), Cover suchen, Herz, Sperren
++ PC: im großen Player Titel, Interpret, Album, Genre und Cover anklicken zum Ändern; Namensvorschlag schwebt über der Equalizer-Welle
+* Ausgeführt wird alles am Handy (gleiche Logik); geänderte Dateien kommen per Syncthing bzw. Abgleich auf den PC, die Liste lädt danach neu
+! PC Syncthing: Haken „verbunden“ erst bei echter Verbindung; Handy: Papierkorb-Zeile mit „Einschalten“
+
 ## Update 48 · 30.11.2026
 + Syncthing in die App eingebaut (Handy) bzw. mitgeliefert (PC, falls keins installiert) – keine Syncthing-Fork-App, kein Browser mehr
 + Einrichten mit einem Klick: „Mit Handy verbinden“ (PC) bzw. „Verbinden“ (Handy) – Ordner, Geräte und Papierkorb (30 Tage) auf beiden Seiten

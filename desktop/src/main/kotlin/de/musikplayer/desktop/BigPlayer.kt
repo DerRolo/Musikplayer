@@ -116,6 +116,7 @@ fun BigPlayer(onClose: () -> Unit) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Zuklappen", Modifier.size(30.dp)) }
                             Spacer(Modifier.weight(1f))
+                            EditToggle()
                             IconButton(onClick = { showQueue = !showQueue }) {
                                 Icon(Icons.Filled.QueueMusic, "Warteschlange", tint = if (showQueue) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -141,10 +142,22 @@ fun BigPlayer(onClose: () -> Unit) {
                         Spacer(Modifier.height(12.dp))
                         Row(Modifier.fillMaxWidth(0.8f), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(t?.title ?: "Nichts läuft", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(t?.artist ?: "", style = MaterialTheme.typography.titleMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                val extra = listOfNotNull(t?.album?.takeIf { it.isNotBlank() }, t?.genre?.takeIf { it.isNotBlank() }).joinToString("  ·  ")
-                                if (extra.isNotBlank()) Text(extra, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                // Bearbeiten an: Titel → Umbenennen, Interpret → Interpret, Album/Genre → Dialoge (wie am Handy antippen)
+                                val et = if (Edit.usable && t != null) PhoneLink.library?.byId?.get(t.id) ?: t else null
+                                Text(t?.title ?: "Nichts läuft", (if (et != null) Modifier.clickable { Edit.dialog = Edit.Dialog.Text("rename", "Dateiname", et.proposal ?: et.fileName.substringBeforeLast('.').ifEmpty { et.title }, listOf(et.id), "Name") } else Modifier),
+                                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(t?.artist ?: "", (if (et != null) Modifier.clickable { Edit.dialog = Edit.Dialog.Text("artist", "Interpret", et.artist, listOf(et.id), "Interpret") } else Modifier),
+                                    style = MaterialTheme.typography.titleMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (et != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text(et.album.ifBlank { "Album …" }, Modifier.clickable { Edit.dialog = Edit.Dialog.Text("album", "Album", et.album, listOf(et.id), "Album (leer = ohne Album)") },
+                                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(et.genres.joinToString(", ").ifBlank { "Genre …" }, Modifier.clickable { Edit.dialog = Edit.Dialog.Genres(et) },
+                                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("Cover …", Modifier.clickable { Edit.dialog = Edit.Dialog.Cover(et) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else {
+                                    val extra = listOfNotNull(t?.album?.takeIf { it.isNotBlank() }, t?.genre?.takeIf { it.isNotBlank() }).joinToString("  ·  ")
+                                    if (extra.isNotBlank()) Text(extra, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                                 // Vorschläge: wonach sie kommen (dorthin legt „+“ das Lied)
                                 if (s.auto) Text(s.autoFrom?.let { "✨ Ähnlich wie „$it“" } ?: "✨ Ähnliche Musik", style = MaterialTheme.typography.bodyMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -160,7 +173,8 @@ fun BigPlayer(onClose: () -> Unit) {
                         val dur = t?.durationMs?.takeIf { it > 0 } ?: 1L
                         @Suppress("UNUSED_VARIABLE") val now = tick
                         val pos = PhoneLink.displayPos().coerceIn(0, dur)
-                        Column(Modifier.fillMaxWidth(0.8f)) {
+                        Box(Modifier.fillMaxWidth(0.8f)) {
+                        Column(Modifier.fillMaxWidth()) {
                             EqSeekBar(
                                 pos.toFloat() / dur, s.playing, t != null, Modifier.fillMaxWidth(),
                                 // Spielt der PC: Pegel direkt aus der Wiedergabe. Spielt das Handy: vorab ausgewertete Pegel des Liedes (echt, nicht Zier)
@@ -174,6 +188,9 @@ fun BigPlayer(onClose: () -> Unit) {
                                 Text(fmt(dragging?.let { (it * dur).toLong() } ?: pos), style = MaterialTheme.typography.bodySmall)
                                 Text(fmt(t?.durationMs ?: 0), style = MaterialTheme.typography.bodySmall)
                             }
+                        }
+                        // Namensvorschlag schwebt über der Equalizer-Welle (nichts verschiebt sich)
+                        t?.let { cur -> RenameChip(PhoneLink.library?.byId?.get(cur.id) ?: cur, Modifier.align(Alignment.TopCenter).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))) }
                         }
                         // Steuerung wie am Handy
                         Row(Modifier.fillMaxWidth(0.8f).padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
