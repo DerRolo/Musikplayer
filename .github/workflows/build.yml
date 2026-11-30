@@ -53,6 +53,16 @@ jobs:
         with:
           gradle-version: 8.7
 
+      - name: Syncthing fürs Handy holen (eingebaut, arm64)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/st app/src/main/jniLibs/arm64-v8a
+          gh release download --repo syncthing/syncthing --pattern 'syncthing-linux-arm64-v*.tar.gz' -D /tmp/st
+          tar -xzf /tmp/st/*.tar.gz -C /tmp/st
+          cp /tmp/st/syncthing-linux-arm64-*/syncthing app/src/main/jniLibs/arm64-v8a/libsyncthing.so
+          ls -l app/src/main/jniLibs/arm64-v8a
+
       - name: APK bauen
         run: gradle assembleRelease --no-daemon -PbuildNumber=${{ github.run_number }} -PappVersion=${{ env.APP_VERSION }} -PupdateRepo=${{ github.repository }}
 
@@ -83,6 +93,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: 8.7
+
+      - name: Syncthing für Windows holen (mitgeliefert)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p st desktop/resources/windows
+          gh release download --repo syncthing/syncthing --pattern 'syncthing-windows-amd64-v*.zip' -D st
+          unzip -q st/*.zip -d st
+          cp st/syncthing-windows-amd64-*/syncthing.exe desktop/resources/windows/syncthing.exe
+          ls -l desktop/resources/windows
 
       - name: PC-App (MSI) bauen
         shell: bash
