@@ -215,21 +215,29 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private var trimSyncRunning = false
 
     /** Misst im Hintergrund alle noch nicht untersuchten Lieder aus, damit der Schnitt beim Abspielen sofort greift. */
-    fun startTrimSync() {
-        if (trimSyncRunning || !Store.skipSilence) return
+    /** „Stille prüfen“: zählt hoch nach Zuschneiden/Bestätigen, und wie viele Lieder schon untersucht sind. */
+    var silenceTick by mutableIntStateOf(0)
+    var trimProgress by mutableStateOf<Pair<Int, Int>?>(null)
+
+    fun startTrimSync(force: Boolean = false) {
+        if (trimSyncRunning || (!Store.skipSilence && !force)) return
         trimSyncRunning = true
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 var n = 0
-                for (t in Library.tracks.toList()) {
-                    if (!Store.skipSilence) break
+                val all = Library.tracks.toList()
+                var done = all.count { Trim.known(it) }
+                for (t in all) {
+                    if (!Store.skipSilence && !force) break
                     if (Trim.known(t)) continue
                     Trim.ensure(app, t, lazy = true)
-                    if (++n % 25 == 0) Store.flushTrims(app)
+                    done++
+                    if (++n % 10 == 0) withContext(Dispatchers.Main) { trimProgress = done to all.size; silenceTick++ }
+                    if (n % 25 == 0) Store.flushTrims(app)
                     kotlinx.coroutines.yield()
                 }
                 if (n > 0) Store.flushTrims(app)
-            } finally { trimSyncRunning = false }
+            } finally { trimSyncRunning = false; withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) { trimProgress = null; silenceTick++ } }
         }
     }
 
@@ -1307,6 +1315,93 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** Lückenlos: bei diesem Lied Anfang/Ende nicht (mehr) kürzen. Gilt ab dem nächsten Start des Liedes. */
+    // ---------- Stille prüfen ----------
+
+    /** Kandidaten: untersuchte Lieder, bei denen am Anfang/Ende Stille wegfällt – mit Start und Ende in ms. */
+    fun silenceCandidates(): List<Pair<Track, Pair<Long, Long>>> =
+        Library.tracks.mapNotNull { t -> Trim.rawClip(t)?.let { t to it } }
+
+    /** „So lassen“: Überspringen bestätigt (Datei bleibt unverändert, die App überspringt weiter). */
+    fun silenceKeep(t: Track) {
+        Store.setSilenceOk(app, t.path, true)
+        if (t.path in Store.trimOff) Store.setTrimOff(app, t.path, false)
+        silenceTick++
+        message = "Bestätigt: ${t.title}"
+        undo = { Store.setSilenceOk(app, t.path, false); silenceTick++ }
+    }
+
+    /** „Nie überspringen“: dieses Lied immer ganz spielen. */
+    fun silenceNever(t: Track) {
+        Store.setTrimOff(app, t.path, true)
+        Store.setSilenceOk(app, t.path, true)
+        silenceTick++
+        message = "Wird nie gekürzt: ${t.title}"
+        undo = { Store.setTrimOff(app, t.path, false); Store.setSilenceOk(app, t.path, false); silenceTick++ }
+        prefetchNext()
+    }
+
+    /**
+     * Datei wirklich zuschneiden (verlustfrei, nur MP3): Anfang/Ende ohne Stille. Das Original kommt in den Papierkorb
+     * (30 Tage), „Rückgängig“ holt es sofort zurück. Danach wird das Lied neu untersucht – es gibt dann nichts mehr zu überspringen.
+     */
+    fun silenceCrop(t: Track) { if (editLocked()) return
+        val clip = Trim.rawClip(t) ?: return
+        if (!AudioCut.canCut(t.path)) { message = "Zuschneiden geht nur bei MP3 – hier überspringt die App weiter"; return }
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                val src = java.io.File(t.path)
+                val tmp = java.io.File(src.parentFile, ".${src.name}.cut")
+                try {
+                    if (!AudioCut.cutMp3(src, tmp, clip.first, if (clip.second >= t.durationMs - 50) 0L else clip.second)) { tmp.delete(); return@withContext null }
+                    val trashed = Trash.moveToTrash(app, listOf(t))
+                    if (trashed.isEmpty()) { tmp.delete(); return@withContext null }
+                    if (!tmp.renameTo(src)) { Trash.restore(app, trashed); tmp.delete(); return@withContext null }
+                    Store.clearTrim(app, t.path)
+                    Store.setSilenceOk(app, t.path, true)
+                    Library.rescan(app, listOf(t.path))
+                    Library.load(app)
+                    trashed
+                } catch (e: Exception) { tmp.delete(); null }
+            }
+            refreshFromLibrary()
+            silenceTick++
+            if (res == null) { message = "Zuschneiden fehlgeschlagen"; return@launch }
+            val cut = clip.first + (t.durationMs - clip.second)
+            message = "Zugeschnitten: ${t.title} (−${formatDuration(cut)})"
+            undo = {
+                viewModelScope.launch {
+                    withContext(Dispatchers.IO) {
+                        java.io.File(t.path).delete()
+                        Trash.restore(app, res)
+                        Store.clearTrim(app, t.path)
+                        Store.setSilenceOk(app, t.path, false)
+                        Library.load(app)
+                    }
+                    refreshFromLibrary(); silenceTick++
+                }
+            }
+        }
+    }
+
+    /** Reinhören: [before] = Originaldatei ohne Schnitt, sonst wie die App spielt; [atEnd] = die letzten Sekunden. */
+    fun silencePreview(t: Track, before: Boolean, atEnd: Boolean) {
+        if (jamRemote || Jam.active) { message = "Im Jam nicht möglich"; return }
+        val c = controller ?: return
+        val clip = Trim.rawClip(t)
+        val base = Library.mediaItem(t, "q")
+        val item = if (before || clip == null) base.buildUpon().setClippingConfiguration(MediaItem.ClippingConfiguration.UNSET).build()
+            else base.buildUpon().setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder().setStartPositionMs(clip.first)
+                    .setEndPositionMs(if (clip.second >= t.durationMs - 50) C.TIME_END_OF_SOURCE else clip.second).build()
+            ).build()
+        val len = if (before || clip == null) t.durationMs else clip.second - clip.first
+        val pos = if (atEnd) (len - 12_000).coerceAtLeast(0) else 0L
+        baseList = listOf(item)
+        c.shuffleModeEnabled = false
+        c.setMediaItems(listOf(item), 0, pos)
+        c.prepare(); c.play()
+    }
+
     fun toggleTrimOff(t: Track) {
         val off = t.path !in Store.trimOff
         Store.setTrimOff(app, t.path, off)

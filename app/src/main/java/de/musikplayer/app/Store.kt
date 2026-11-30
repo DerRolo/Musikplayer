@@ -66,6 +66,8 @@ object Store {
     var oldNames: Map<String, List<String>> = emptyMap()
     /** Abgleich: Einträge, die nicht mehr vorgeschlagen werden sollen („ausblenden“). */
     var syncIgnore: Set<String> = emptySet()
+    /** „Stille prüfen“: Lieder, bei denen das Überspringen bestätigt wurde („so lassen“). */
+    var silenceOk: Set<String> = emptySet()
         private set
     /** Genres: Genre-Tag aus der Datei (Pfad → Rohtext, "" = keins). */
     var tagGenres: Map<String, String> = emptyMap()
@@ -246,6 +248,7 @@ object Store {
             jamAskDownload = o.optBoolean("jamAskDownload", false)
             autoGenres = o.optBoolean("autoGenres", true)
             syncIgnore = o.optJSONArray("syncIgnore").strings().toHashSet()
+            silenceOk = o.optJSONArray("silenceOk").strings().toHashSet()
             oldNames = o.optJSONObject("oldNames")?.let { j ->
                 j.keys().asSequence().associateWith { k -> j.optJSONArray(k)?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty() }
             } ?: emptyMap()
@@ -370,6 +373,7 @@ object Store {
         o.put("autoGenres", autoGenres)
         o.put("trackGenres", JSONObject().also { j -> trackGenres.forEach { (k, v) -> j.put(k, JSONArray(v)) } })
         o.put("syncIgnore", JSONArray(syncIgnore.toList()))
+        o.put("silenceOk", JSONArray(silenceOk.toList()))
         o.put("oldNames", JSONObject().also { j -> oldNames.forEach { (k, v) -> j.put(k, JSONArray(v)) } })
         o.put("tagGenres", JSONObject(tagGenres))
         o.put("artistGenres", JSONObject(artistGenres))
@@ -534,6 +538,7 @@ object Store {
         save(ctx)
     }
 
+    fun setSilenceOk(ctx: Context, path: String, ok: Boolean) { silenceOk = if (ok) silenceOk + path else silenceOk - path; save(ctx) }
     fun addSyncIgnore(ctx: Context, keys: Collection<String>) { if (keys.isNotEmpty()) { syncIgnore = syncIgnore + keys; save(ctx) } }
     fun clearSyncIgnore(ctx: Context) { syncIgnore = emptySet(); save(ctx) }
 
@@ -718,6 +723,7 @@ object Store {
         trimOff = trimOff.map { map[it] ?: it }.toHashSet()
         jamHiddenTracks = jamHiddenTracks.map { map[it] ?: it }.toHashSet()
         trackGenres = trackGenres.mapKeys { map[it.key] ?: it.key }
+        silenceOk = silenceOk.map { map[it] ?: it }.toHashSet()
         // Umbenannt? Alten Dateinamen merken (für den Abgleich mit dem PC: „das ist dasselbe Lied“)
         oldNames = oldNames.mapKeys { map[it.key] ?: it.key }.toMutableMap().also { m ->
             for ((from, to) in map) {

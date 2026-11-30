@@ -6,6 +6,12 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 36 · 29.11.2026
++ Optionen › Stille prüfen: alle Lieder mit übersprungener Stille, Balken vorher/nachher, sortierbar, Karten oder Liste
++ Anhören: Anfang und Ende, jeweils vorher und nachher
++ ✂ Zuschneiden: Datei wirklich kürzen (verlustfrei, MP3; Tags und Cover bleiben, Original in den Papierkorb)
++ ✓ So lassen · ⊘ Nie kürzen – mit Rückgängig
+
 ## Update 35 · 29.11.2026
 + Album aufheben: Lieder zurück in den Ordner des Interpreten, kein Album mehr (mit Rückgängig)
 * Abgleich übersichtlich in Reitern: Aufs Handy · Auf den PC · Vielleicht · Bessere Angaben

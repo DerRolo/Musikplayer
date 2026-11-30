@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ContentCopy
@@ -85,7 +86,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-private enum class Page { Menu, New, Folders, Sort, Names, Dupes, Cleanup, Strip, Blocked, Developer, DeveloperPreview, Trash, Profile, Update, Backup, Theme, Download, Devices }
+private enum class Page { Menu, New, Folders, Sort, Names, Dupes, Cleanup, Silence, Strip, Blocked, Developer, DeveloperPreview, Trash, Profile, Update, Backup, Theme, Download, Devices }
 
 @Composable
 fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset: Int) {
@@ -116,6 +117,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
             MenuEntry(Icons.Filled.Edit, "Dateinamen übernehmen", "Dateien wie in der App benennen", enabled = !locked) { page = Page.Names }
             MenuEntry(Icons.Filled.ContentCopy, "Duplikate", "Ähnliche Lieder finden", enabled = !locked) { page = Page.Dupes }
             MenuEntry(Icons.Filled.Build, "Aufräumen", "Duplikate und Namen zusammen", enabled = !locked) { page = Page.Cleanup }
+            MenuEntry(Icons.Filled.ContentCut, "Stille prüfen", "Übersprungene Stille ansehen, anhören, zuschneiden", enabled = !locked) { page = Page.Silence }
             MenuEntry(Icons.Filled.FilterAlt, "Namen-Filter", "z. B. „Official Video“ entfernen", enabled = !locked) { page = Page.Strip }
             MenuEntry(Icons.Filled.DeleteOutline, "Papierkorb", "${Trash.DAYS} Tage wiederherstellbar") { page = Page.Trash }
             MenuEntry(Icons.Filled.Lock, "Gesperrt", "Ansehen und entsperren") { page = Page.Blocked }
@@ -171,6 +173,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
         Page.Names -> NamesPage(vm) { page = Page.Menu }
         Page.Dupes -> DupesPage(vm) { page = Page.Menu }
         Page.Cleanup -> CleanupPage(vm) { page = Page.Menu }
+        Page.Silence -> SilencePage(vm) { page = Page.Menu }
         Page.Strip -> StripPage(vm) { page = Page.Menu }
         Page.Blocked -> BlockedPage(vm) { page = Page.Menu }
         Page.Developer -> DeveloperOptionsPage(vm, onOpenPreview = { page = Page.DeveloperPreview }) { page = Page.Menu }

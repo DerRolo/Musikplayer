@@ -41,6 +41,20 @@ object Trim {
         return start to (if (cutEnd) end else C.TIME_END_OF_SOURCE)
     }
 
+    /**
+     * Wie [clip], aber unabhängig davon, ob „Stille überspringen“ an ist oder das Lied ausgenommen ist – für „Stille prüfen“.
+     * Ende = genaue Zeit in ms (nie C.TIME_END_OF_SOURCE); null = nichts zu schneiden oder noch nicht untersucht.
+     */
+    fun rawClip(t: Track): Pair<Long, Long>? {
+        val (first, last) = tones(t) ?: return null
+        if (first < 0 || last == -2L) return null
+        val start = (first - Store.silenceKeepMs).coerceAtLeast(0L)
+        val end = (last + Store.silenceTailMs).coerceAtMost(t.durationMs)
+        val cutEnd = t.durationMs > 0 && end < t.durationMs - 300 && end > start + 1000
+        if (start < 150 && !cutEnd) return null
+        return start to (if (cutEnd) end else t.durationMs)
+    }
+
     /** Lied untersuchen (blockiert, im Hintergrund-Thread aufrufen). */
     fun ensure(ctx: Context, t: Track, startOnly: Boolean = false, lazy: Boolean = false) {
         if (known(t) || (startOnly && tones(t) != null)) return
