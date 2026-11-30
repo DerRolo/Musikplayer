@@ -94,7 +94,7 @@ fun BigPlayer(onClose: () -> Unit) {
     Row(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
             val pageH = maxHeight
-            LazyColumn(Modifier.fillMaxSize(), state = list) {
+            ScrollColumn(Modifier.fillMaxSize(), state = list) {
                 item(key = "player") {
                     Column(Modifier.fillMaxWidth().height(pageH).padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -174,7 +174,7 @@ fun BigPlayer(onClose: () -> Unit) {
             Column(Modifier.width(380.dp).fillMaxHeight().padding(top = 16.dp)) {
                 Text("Warteschlange", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
                 if (s.queue.size <= 1) Text("Danach kommt nichts mehr.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyColumn(Modifier.fillMaxSize()) {
+                ScrollColumn(Modifier.fillMaxSize()) {
                     itemsIndexed(s.queue) { i, q -> QueueRow(q, i == 0) { if (i > 0) PhoneLink.jump(i) } }
                 }
             }

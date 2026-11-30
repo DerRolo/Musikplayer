@@ -185,7 +185,7 @@ fun NowPage() {
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Text("Warteschlange", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
             if (s.queue.isEmpty()) Text("Leer. Wähle in der Bibliothek ein Lied.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LazyColumn(Modifier.fillMaxSize()) {
+            ScrollColumn(Modifier.fillMaxSize()) {
                 itemsIndexed(s.queue) { i, q -> TrackRow(q, i == 0) { if (i > 0) PhoneLink.jump(i) } }
             }
         }
@@ -230,7 +230,7 @@ fun LibraryPage() {
             IconButton(onClick = { if (list.isNotEmpty()) play(list.shuffled(), 0) }, enabled = list.isNotEmpty()) { Icon(Icons.Filled.Shuffle, "Zufällig abspielen", tint = ORANGE) }
         }
         val cur = PhoneLink.state?.track?.id
-        LazyColumn(Modifier.fillMaxSize()) {
+        ScrollColumn(Modifier.fillMaxSize()) {
             itemsIndexed(list, key = { _, t -> t.id }) { i, t -> TrackRow(t, t.id == cur) { play(list, i) } }
         }
     }
@@ -244,7 +244,7 @@ fun PlaylistsPage() {
     val lib = PhoneLink.library ?: run { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
     var sel by remember { mutableStateOf(lib.playlists.firstOrNull()?.id) }
     Row(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.width(280.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface)) {
+        ScrollColumn(Modifier.width(280.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface)) {
             itemsIndexed(lib.playlists) { _, p ->
                 Column(
                     Modifier.fillMaxWidth().clickable { sel = p.id }
@@ -269,7 +269,7 @@ fun PlaylistsPage() {
                 IconButton(onClick = { play(tracks.shuffled(), 0) }, enabled = tracks.isNotEmpty()) { Icon(Icons.Filled.Shuffle, "Zufällig", tint = ORANGE) }
             }
             val cur = PhoneLink.state?.track?.id
-            LazyColumn(Modifier.fillMaxSize()) {
+            ScrollColumn(Modifier.fillMaxSize()) {
                 itemsIndexed(tracks) { i, t -> TrackRow(t, t.id == cur) { play(tracks, i) } }
             }
         }

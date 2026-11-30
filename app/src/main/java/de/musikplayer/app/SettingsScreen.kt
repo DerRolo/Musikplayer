@@ -278,7 +278,7 @@ private fun SortPage(vm: MusicViewModel, onBack: () -> Unit) {
                 Text(if (cands.isEmpty()) "Nichts einzusortieren" else "${cands.size} Lieder einsortieren")
             }
         }
-        LazyColumn(Modifier.fillMaxSize()) {
+        ScrollColumn(Modifier.fillMaxSize()) {
             items(cands, key = { it.path }) { t ->
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                     Text(t.fileName, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -341,7 +341,7 @@ private fun DupesPage(vm: MusicViewModel, onBack: () -> Unit) {
         if (groups != null && groups.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Keine Duplikate gefunden") }
         }
-        LazyColumn(Modifier.fillMaxSize()) {
+        ScrollColumn(Modifier.fillMaxSize()) {
             groups?.forEachIndexed { gi, g ->
                 item(key = "h$gi") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -374,8 +374,9 @@ private fun DupesPage(vm: MusicViewModel, onBack: () -> Unit) {
                             val proposed = Library.proposedFileName(t)
                             if (proposed != t.fileName) {
                                 Text(
-                                    "In der App: $proposed",
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
+                                    (if (Library.proposalUnsure(t)) "⚠ Prüfen · " else "") + "In der App: $proposed",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (Library.proposalUnsure(t)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
                                 TextButton(onClick = { renameConfirm = listOf(t to proposed.substringBeforeLast('.')) }) { Text("Dateinamen übernehmen", color = ORANGE) }
@@ -446,10 +447,15 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
     val existing = remember(vm.tracks) { vm.tracks.map { it.folder + "/" + it.fileName }.toHashSet() }
 
     fun proposals(list: List<Track>) = list.map { it to Library.proposedFileName(it).substringBeforeLast('.') }
+    // Unsichere Vorschläge (offene Klammern, viel Text weg, Strich am Anfang) gehen bei „Alle übernehmen“ nicht mit
+    val unsure = remember(cands) { cands.filter { Library.proposalUnsure(it) }.map { it.path }.toHashSet() }
+    fun sure(list: List<Track>) = list.filter { it.path !in unsure }
+    val shownSure = shownGroups.values.sumOf { l -> l.count { it.path !in unsure } }
 
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Dateinamen übernehmen", onBack, info = "Links der aktuelle Dateiname, darunter der Name, wie er in der App steht (ohne Nummern, Unterstriche usw.). " + 
-                "Geändert wird erst nach deiner Bestätigung.") { ViewToggle(listOf(VIEW_SINGLE, VIEW_LIST), if (single) 0 else 1) { single = it == 0 } }
+        PageHeader("Dateinamen übernehmen", onBack, info = "Oben der aktuelle Dateiname, darunter der Name, wie er in der App steht (ohne Nummern, Unterstriche usw.). " +
+                "Geändert wird erst nach deiner Bestätigung.\n\n⚠ Prüfen: Der Vorschlag sieht ungewöhnlich aus (z. B. offene Klammer, viel Text weggefallen). " +
+                "Solche Lieder nimmt „Alle übernehmen“ nicht mit – sieh sie dir einzeln an.") { ViewToggle(listOf(VIEW_SINGLE, VIEW_LIST), if (single) 0 else 1) { single = it == 0 } }
         if (vm.loading) {
             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         }
@@ -458,11 +464,15 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
         } else {
             LetterBar(active, available) { letter = it }
             Button(
-                onClick = { confirm = proposals(shownGroups.values.flatten()) },
-                enabled = shownCount > 0 && !vm.loading,
+                onClick = { confirm = proposals(sure(shownGroups.values.flatten())) },
+                enabled = shownSure > 0 && !vm.loading,
                 colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = androidx.compose.ui.graphics.Color.Black),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            ) { Text(if (active == null) "Alle $shownCount übernehmen …" else "Alle mit $active ($shownCount) übernehmen …") }
+            ) { Text(if (active == null) "Alle $shownSure übernehmen …" else "Alle mit $active ($shownSure) übernehmen …") }
+            if (shownSure < shownCount) Text(
+                "⚠ ${shownCount - shownSure} zum Prüfen", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
             if (single) {
                 val flat = shownGroups.values.flatten()
                 val pager = rememberPagerState { flat.size }
@@ -488,7 +498,8 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
                                 Text(t.fileName.substringBeforeLast('.'), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                                 Text("Neu", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
                                 Text(proposed.substringBeforeLast('.'), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
-                                if (clash) Text("Name gibt es schon – wird nummeriert", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                if (t.path in unsure) Text("⚠ Prüfen", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                                if (clash) Text("Name schon vergeben", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                                 Button(
                                     onClick = { confirm = proposals(listOf(t)) },
                                     colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = androidx.compose.ui.graphics.Color.Black),
@@ -500,7 +511,7 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
                     }
                 }
             } else
-            LazyColumn(Modifier.fillMaxSize()) {
+            ScrollColumn(Modifier.fillMaxSize()) {
                 shownGroups.forEach { (artist, list) ->
                     item(key = "h$artist") {
                         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -509,7 +520,8 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
                                 style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
-                            TextButton(onClick = { confirm = proposals(list) }) { Text("Alle übernehmen", color = ORANGE) }
+                            val ok = list.count { it.path !in unsure }
+                            if (ok > 0) TextButton(onClick = { confirm = proposals(sure(list)) }) { Text(if (ok < list.size) "$ok übernehmen" else "Alle übernehmen", color = ORANGE) }
                         }
                     }
                     items(list, key = { "n${it.path}" }) { t ->
@@ -520,7 +532,8 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
                             Text(t.fileName.substringBeforeLast('.'), style = MaterialTheme.typography.bodyMedium)
                             Text("Neu:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
                             Text(proposed.substringBeforeLast('.'), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                            if (clash) Text("Name gibt es schon – wird nummeriert", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                            if (t.path in unsure) Text("⚠ Prüfen", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                            if (clash) Text("Name schon vergeben", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 TextButton(onClick = { manual = t }) { Text("Ändern …", color = ORANGE) }
                                 TextButton(onClick = { confirm = proposals(listOf(t)) }) { Text("Übernehmen", color = ORANGE) }

@@ -134,7 +134,7 @@ fun GlobalSearchBody(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Nichts gefunden") }
         } else {
             val playingId = vm.current?.mediaId?.substringAfterLast(':')?.toLongOrNull()
-            LazyColumn(Modifier.fillMaxSize(), state = listState) {
+            ScrollColumn(Modifier.fillMaxSize(), state = listState) {
                 if (showSug && sugs.isNotEmpty()) {
                     item(key = "h_s") { Header("Vorschläge") }
                     items(sugs, key = { "s_" + it.kind + "_" + it.name + "_" + it.artist }) { sg ->

@@ -375,7 +375,7 @@ private fun SyncPlanDialog(p: DeviceSync.Plan) {
                     TextButton(onClick = { sel.removeAll(shown.map { it.i }.toSet()) }) { Text("Keine") }
                 }
                 Text("${shown.count { it.i in sel }} von ${shown.size} gewählt", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                ScrollColumn(Modifier.heightIn(max = 360.dp)) {
                     items(shown.size) { k ->
                         val row = shown[k]
                         val on = row.i in sel

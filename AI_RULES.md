@@ -74,6 +74,8 @@ Der Nutzer möchte nicht jede Folgeänderung einzeln aufzählen müssen. Die KI 
 - Einstellungen und Optionen sollen nicht nur in der eigentlichen Ansicht funktionieren, sondern auch in Vorschauen, alternativen Layouts und allen relevanten Zuständen korrekt berücksichtigt werden.
 - Gemeinsame UI-Komponenten bevorzugen, statt dieselbe Funktion mehrfach unabhängig und leicht unterschiedlich zu implementieren.
 - Bestehende Komponenten oder Regeln erweitern, wenn das sinnvoll ist; keine unnötigen Duplikate schaffen.
+- **Listen:** Jede Liederliste nutzt `TrackListBody` (Markieren per Gedrückthalten, Auswahlleiste, Spielt-gerade, Scrollbalken). Jede andere scrollende Liste/Kachelansicht nutzt `ScrollColumn`/`ScrollGrid` (Handy) bzw. `ScrollColumn` (PC) – nie ein nacktes `LazyColumn`/`LazyVerticalGrid` ohne Scrollbalken.
+- **Lied-Zustand im Player** nie mit `remember(mediaId)` festhalten: nach Umbenennen/Verschieben bleibt die ID, der Pfad ändert sich.
 
 ## 5.1 Bedienelemente statt Erklärtexte
 

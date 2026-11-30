@@ -121,7 +121,7 @@ fun NewSongsPage(vm: MusicViewModel, actions: TrackActions, onDownload: (() -> U
                     1 -> TrackListBody(vm, fresh, "q", actions, sel)
                     else -> {
                         val playingId = vm.current?.mediaId?.substringAfterLast(':')?.toLongOrNull()
-                        LazyVerticalGrid(GridCells.Adaptive(110.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp)) {
+                        ScrollGrid(GridCells.Adaptive(110.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp)) {
                             items(fresh, key = { it.id }) { t ->
                                 NewTile(t, actions, selected = t.id in sel.ids, playing = t.id == playingId, selectionMode = sel.active,
                                     onLong = { sel.toggle(t.id) }) {

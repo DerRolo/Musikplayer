@@ -71,7 +71,7 @@ fun TrashPage(vm: MusicViewModel, onBack: () -> Unit) {
             TextButton(onClick = { vm.restoreTrash(items) }) { Text("Alle wiederherstellen", color = ORANGE) }
         }
         val fmt = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
-        LazyColumn(Modifier.fillMaxSize()) {
+        ScrollColumn(Modifier.fillMaxSize()) {
             items(items, key = { it.id }) { i ->
                 val isSel = i.id in sel
                 Row(

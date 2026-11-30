@@ -9,7 +9,9 @@ import java.text.Normalizer
  *  - mit Trennzeichen:   "01 - Song", "1. Song", "01_Song", "01) Song", "(01) Song"
  *  - mit führender Null: "01 Song", "007 Song"
  *  - ohne Null und ohne Trennzeichen ("1 Song") nur, wenn die Mehrheit der Dateien im selben Ordner so beginnt
- * Namen wie "2Pac", "50 Cent", "10cc", "3 Doors Down", "1979" bleiben unangetastet.
+ * Namen wie "2Pac", "50 Cent", "10cc", "3 Doors Down", "1979", "96R-0709" bleiben unangetastet.
+ * Nummern hinter dem Interpreten ("2Pac - 01 - Titel") fallen auch weg; " - " in Klammern trennt nie.
+ * Ganz klein geschriebene Titel bekommen große Wortanfänge.
  */
 object Names {
 
@@ -40,13 +42,83 @@ object Names {
         val artistStartsWithDigit = !artist.isNullOrBlank() && artist.first().isDigit()
         val protectedByArtist = artistStartsWithDigit && s.startsWith(artist!!, ignoreCase = true)
         if (!protectedByArtist) s = stripNumber(s, folderNumbered)
-        s = s.replace('_', ' ').replace(SPACES, " ").trim().trim('-', '–', '—', ' ')
+        s = s.replace('_', ' ').replace(SPACES, " ").trim().trim(*SEPS)
         if (extraStrip.isNotEmpty()) {
             for (x in extraStrip) if (x.isNotBlank()) s = s.replace(x, " ", ignoreCase = true)
-            s = stripExt(s.replace(SPACES, " ").trim()).trim().trimEnd('.').trim('-', '–', '—', ' ')
+            s = stripExt(s.replace(SPACES, " ").trim()).trim().trimEnd('.').trim(*SEPS)
         }
-        s = collapseRepeat(stripArtistPrefix(s, artist))
+        val noArtist = stripArtistPrefix(s, artist)
+        // Nummer hinter dem Interpreten: „2Pac - 01 - Titel“, „16 - ludacris - 03 - Titel“
+        if (noArtist != s) s = stripNumber(noArtist, false).trim(*SEPS)
+        s = titleCase(collapseRepeat(s))
         return if (s.isEmpty()) raw.trim() else s
+    }
+
+    /** Trennzeichen, die nie am Anfang oder Ende eines Namens stehen bleiben. */
+    private val SEPS = charArrayOf('-', '–', '—', ' ', '_')
+
+    /**
+     * Nur Kleinbuchstaben („rob the robbers“) → Wortanfänge groß („Rob The Robbers“).
+     * Sobald irgendwo ein Großbuchstabe steht („M.O.B“, „iPhone“, „deine Mutter“ mit Absicht klein?) bleibt alles wie es ist.
+     */
+    fun titleCase(s: String): String {
+        if (s.none { it.isLetter() } || s.any { it.isUpperCase() }) return s
+        val b = StringBuilder(s.length)
+        var start = true
+        for (c in s) {
+            b.append(if (start && c.isLetter()) c.titlecaseChar() else c)
+            start = c.isWhitespace() || c in "([{\"/-–—&+"
+        }
+        return b.toString()
+    }
+
+    /** Teilt an „ - “, aber nur außerhalb von Klammern: „Titel (feat. I - 20)“ bleibt ein Teil. */
+    fun splitTop(s: String, sep: String = " - "): List<String> {
+        val out = ArrayList<String>()
+        var depth = 0
+        var last = 0
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            if (c == '(' || c == '[' || c == '{') depth++
+            else if ((c == ')' || c == ']' || c == '}') && depth > 0) depth--
+            else if (depth == 0 && s.startsWith(sep, i)) { out += s.substring(last, i); i += sep.length; last = i; continue }
+            i++
+        }
+        out += s.substring(last)
+        return out
+    }
+
+    /** Bindestriche in Klammern unsichtbar machen (für Muster, die an „ - “ trennen) – [unmask] macht es rückgängig. */
+    fun maskBrackets(s: String): String {
+        val b = StringBuilder(s)
+        var depth = 0
+        for (i in s.indices) {
+            val c = s[i]
+            if (c == '(' || c == '[' || c == '{') depth++
+            else if ((c == ')' || c == ']' || c == '}') && depth > 0) depth--
+            else if (depth > 0 && (c == '-' || c == '–' || c == '—')) b.setCharAt(i, MASKS[c]!!)
+        }
+        return b.toString()
+    }
+    private val MASKS = mapOf('-' to '\u0001', '–' to '\u0002', '—' to '\u0003')
+    fun unmask(s: String): String = s.replace('\u0001', '-').replace('\u0002', '–').replace('\u0003', '—')
+
+    /**
+     * Ist der Vorschlag [proposed] für [current] eher unsicher? Dann wird er bei „Alle übernehmen“ nicht mitgenommen,
+     * sondern einzeln zum Prüfen gezeigt: offene/zu viele Klammern, viel weniger Text als vorher, nur Zeichen.
+     */
+    fun unsure(current: String, proposed: String): Boolean {
+        val p = proposed.trim()
+        if (p.isEmpty() || p.first() in "-–—_,;:)]}") return true
+        var depth = 0
+        for (c in p) { if (c in "([{") depth++ else if (c in ")]}") { depth--; if (depth < 0) return true } }
+        if (depth != 0) return true
+        val kp = key(p).length
+        val kc = key(current).length
+        if (kp < 2) return true
+        // Mehr als die Hälfte der Buchstaben weg (Interpret und Nummer zusammen sind selten so lang wie der Titel)
+        return kc > 0 && kp * 2 < kc && kc - kp > 20
     }
 
     /** Leichte Bereinigung für selbst benannte Dateien: nur doppelte Endungen („x.mp3.mp3“) und Namen-Filter, Unterstriche bleiben. */
@@ -54,7 +126,7 @@ object Names {
         var s = tidy(raw).trim()
         s = stripExt(s)
         for (x in extraStrip) if (x.isNotBlank()) s = s.replace(x, " ", ignoreCase = true)
-        return stripExt(s.replace(SPACES, " ").trim()).trim().trimEnd('.').ifEmpty { raw.trim() }
+        return stripExt(s.replace(SPACES, " ").trim()).trim().trimEnd('.').trim(*SEPS).ifEmpty { raw.trim() }
     }
 
     /** Dateiendungen gehören nie in den Namen („Song.mp3“ → „Song“). */
@@ -91,7 +163,7 @@ object Names {
 
     /** „Titel - Titel“ (die letzten beiden Teile sind bis auf Leerzeichen/Satzzeichen gleich) → „Titel“. */
     private fun collapseRepeat(s: String): String {
-        val parts = s.split(" - ").map { it.trim() }
+        val parts = splitTop(s).map { it.trim() }
         if (parts.size < 2) return s
         val a = parts[parts.size - 2]
         val b = parts.last()
@@ -156,7 +228,7 @@ object Names {
 
     /** Dateiname (ohne Endung) aus einem Titel: Zeichen, die Android in Dateinamen nicht erlaubt, werden zu „-“. */
     fun fileBaseName(title: String): String =
-        stripExt(tidy(title)).replace(BAD_FILE_CHARS, "-").replace(SPACES, " ").trim().trimEnd('.').ifEmpty { "_" }
+        stripExt(tidy(title)).replace(BAD_FILE_CHARS, "-").replace(SPACES, " ").trim().trim(*SEPS).ifEmpty { "_" }
 
     /** Kleinschreibung ohne Akzente – für Sortierung und Suche. */
     fun fold(s: String): String =

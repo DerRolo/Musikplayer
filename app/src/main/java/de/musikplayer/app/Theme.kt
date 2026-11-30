@@ -156,7 +156,7 @@ fun ThemePage(onBack: () -> Unit) {
         }
         Text("Farben", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
         val choices = (if (Build.VERSION.SDK_INT >= 31) listOf<Palette?>(null) else emptyList()) + AppThemes.palettes
-        LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)) {
+        ScrollGrid(GridCells.Adaptive(104.dp), Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)) {
             items(choices, key = { it?.id ?: AppThemes.SYSTEM_COLORS }) { p ->
                 val id = p?.id ?: AppThemes.SYSTEM_COLORS
                 val selected = ThemePrefs.paletteId == id

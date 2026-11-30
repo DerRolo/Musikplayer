@@ -6,6 +6,17 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 38 · 30.11.2026
+! Namensvorschläge: Nummer hinter dem Interpreten fällt weg („2Pac - 01 - Soldier Like Me“ → „Soldier Like Me“, „(22) …“)
+! Namensvorschläge: „ - “ in Klammern trennt nicht mehr („Rob The Robbers (Featuring I - 20 And Young Buck)“ bleibt ganz)
+! Namensvorschläge: nie mehr ein Strich am Anfang des Namens
+* Ganz klein geschriebene Titel bekommen große Wortanfänge („rob the robbers“ → „Rob The Robbers“)
++ ⚠ Prüfen: ungewöhnliche Vorschläge sind rot markiert und gehen bei „Alle übernehmen“ nicht mit
+! Großer Player: nach „Dateinamen übernehmen“ verschwand das Genre (und ggf. das Cover) bis zum Liedwechsel
+! Genres: Lieder lassen sich wieder markieren (gedrückt halten), Kopf wie bei Interpret/Album
+* Scrollbalken in allen langen Listen und Kacheln (Genres, Suche, Warteschlange, Neue Lieder, Ordner, Aufräumen, Papierkorb, Jam, Optionen …), auch am PC
+! „Name gibt es schon – wird nummeriert“ stimmte nicht mehr → „Name schon vergeben“
+
 ## Update 37 · 30.11.2026
 * Equalizer stößt nicht mehr oben an: automatische Aussteuerung, logarithmisch wie das Ohr (Handy und PC)
 ! Cover-Suche: nach Ändern des Suchbegriffs blieben die alten Bilder stehen

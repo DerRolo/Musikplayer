@@ -73,7 +73,7 @@ internal fun BlockedPage(vm: MusicViewModel, onBack: () -> Unit) {
             else -> folders.map { f -> val soft = f in Store.softBlockedFolders; Entry(f, File(f).name.ifEmpty { f }, f, soft, { vm.unblockFolder(f) }, if (soft) ({ vm.hardBlockFolder(f) }) else null) }
         }.sortedBy { Names.fold(it.title) }.let { if (sort == 1) it.reversed() else it }
         if (entries.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Nichts gesperrt") }
-        else LazyColumn(Modifier.fillMaxSize()) {
+        else ScrollColumn(Modifier.fillMaxSize()) {
             items(entries, key = { kind.toString() + it.key }) { e ->
                 val eNow by androidx.compose.runtime.rememberUpdatedState(e)
                 val state = androidx.compose.material3.rememberSwipeToDismissBoxState(
@@ -156,7 +156,7 @@ internal fun StripPage(vm: MusicViewModel, onBack: () -> Unit) {
             info = "Texte, die aus Titeln entfernt werden (z. B. Markierungen von YouTube-Downloads). " +
                 "Gilt nur für die Anzeige. Mit „Dateinamen übernehmen“ kannst du die Dateien danach auch so umbenennen."
         )
-        LazyColumn(Modifier.fillMaxSize()) {
+        ScrollColumn(Modifier.fillMaxSize()) {
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(input, { input = it }, label = { Text("Text entfernen") }, singleLine = true, modifier = Modifier.weight(1f))

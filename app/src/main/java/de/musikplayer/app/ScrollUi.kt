@@ -256,3 +256,35 @@ fun rememberSortChoice(vm: MusicViewModel, key: String, defaults: List<Boolean>,
 /** Sortier-Knopf für eine [SortChoice]. */
 @Composable
 fun SortMenu(options: List<SortOpt>, choice: SortChoice) = SortMenu(options, choice.index, choice.desc) { choice.pick(it) }
+
+/**
+ * Liste mit Scrollbalken – überall dieselbe, damit keine lange Liste ohne Balken bleibt.
+ * Der Balken liegt über der Liste (matchParentSize), die Größe bestimmt allein die Liste.
+ */
+@Composable
+fun ScrollColumn(
+    modifier: Modifier = Modifier,
+    state: LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(0.dp),
+    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit
+) {
+    Box(modifier) {
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth(), state = state, contentPadding = contentPadding, content = content)
+        Box(Modifier.matchParentSize()) { ListScrollbar(state, Modifier.align(Alignment.CenterEnd)) }
+    }
+}
+
+/** Kacheln mit Scrollbalken (Gegenstück zu [ScrollColumn]). */
+@Composable
+fun ScrollGrid(
+    columns: androidx.compose.foundation.lazy.grid.GridCells,
+    modifier: Modifier = Modifier,
+    state: LazyGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(0.dp),
+    content: androidx.compose.foundation.lazy.grid.LazyGridScope.() -> Unit
+) {
+    Box(modifier) {
+        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(columns, Modifier.fillMaxWidth(), state = state, contentPadding = contentPadding, content = content)
+        Box(Modifier.matchParentSize()) { GridScrollbar(state, Modifier.align(Alignment.CenterEnd)) }
+    }
+}

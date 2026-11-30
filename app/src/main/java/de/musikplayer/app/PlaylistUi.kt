@@ -369,7 +369,7 @@ fun AddToPlaylistDialog(vm: MusicViewModel, tracks: List<Track>, onDismiss: () -
                     TextButton(onClick = { creating = true }) { Icon(Icons.Filled.Add, null, Modifier.size(20.dp)); Text(" Neu", maxLines = 1, softWrap = false) }
                 }
                 SearchField(q, { q = it }, if (showAudio) "Hörbuch suchen" else "Playlist suchen")
-                LazyColumn(Modifier.height(320.dp)) {
+                ScrollColumn(Modifier.height(320.dp)) {
                     items(ordered, key = { it.id }) { p ->
                         val on = p.id in checked
                         Row(

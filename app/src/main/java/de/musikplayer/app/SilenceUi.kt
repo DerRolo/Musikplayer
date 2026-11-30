@@ -114,7 +114,7 @@ fun SilencePage(vm: MusicViewModel, onBack: () -> Unit) {
                 val (t, clip) = list[page]
                 SilenceCard(vm, t, clip)
             }
-        } else LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        } else ScrollColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(list, key = { it.first.path }) { (t, clip) -> SilenceRow(vm, t, clip) }
         }
     }

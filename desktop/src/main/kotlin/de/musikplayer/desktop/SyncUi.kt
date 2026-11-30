@@ -190,7 +190,7 @@ private fun Direction(
         Text("  $label: $count " + if (count == 1) "Lied" else "Lieder", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
         if (count > 0) TextButton(onClick = { open = !open }) { Text(if (open) "Weniger" else "Anzeigen") }
     }
-    if (open) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp).padding(start = 48.dp)) {
+    if (open) ScrollColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp).padding(start = 48.dp)) {
         items(items) { (t, a) ->
             Text(if (a.isBlank()) t else "$t · $a", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -298,7 +298,7 @@ private fun SyncPlanView(plan: SyncPlan) {
                 TextButton(onClick = { sel.removeAll(shown.map { it.i }.toSet()) }) { Text("Keine") }
                 Text("${shown.count { it.i in sel }} von ${shown.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+            ScrollColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                 items(shown.size) { k ->
                     val l = shown[k]
                     val on = l.i in sel

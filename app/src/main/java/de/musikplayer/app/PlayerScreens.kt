@@ -227,15 +227,16 @@ fun MiniPlayer(vm: MusicViewModel, onAddToPlaylist: (Track) -> Unit, onEdit: (Tr
 
 /** Eine „Seite“ des Players: Platte, Titel, Interpret. Beim Wischen sind drei davon nebeneinander zu sehen. */
 @Composable
-private fun PlayerPage(item: MediaItem?, spinning: Boolean, modifier: Modifier, onTitle: (() -> Unit)? = null, onArtist: (() -> Unit)? = null, onCover: (() -> Unit)? = null, onGenre: (() -> Unit)? = null) {
+private fun PlayerPage(item: MediaItem?, t: Track?, spinning: Boolean, modifier: Modifier, onTitle: (() -> Unit)? = null, onArtist: (() -> Unit)? = null, onCover: (() -> Unit)? = null, onGenre: (() -> Unit)? = null) {
     val title = item?.mediaMetadata?.title?.toString() ?: "Nichts ausgewählt"
     val artist = item?.mediaMetadata?.artist?.toString().orEmpty()
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val t = remember(item?.mediaId) { trackOf(item) }
+    // Lied kommt frisch von außen (nicht mit remember auf mediaId festhalten): nach Umbenennen/Verschieben
+    // bleibt die ID gleich, der Pfad ändert sich – sonst fehlten Genre und Cover bis zum Liedwechsel.
     val ver = Art.version
     val coverTag = t?.let { Store.trackCovers[it.path] }
     val art by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(
-        initialValue = t?.let { Art.peekLarge(it)?.asImageBitmap() }, item?.mediaId, ver, coverTag
+        initialValue = t?.let { Art.peekLarge(it)?.asImageBitmap() }, item?.mediaId, t?.path, ver, coverTag
     ) {
         // altes Bild bleibt stehen, bis das neue geladen ist (kein Aufblitzen/Leerlauf)
         t?.let { Art.large(ctx, it)?.asImageBitmap() }?.let { value = it } ?: run { if (t == null) value = null }
@@ -287,7 +288,7 @@ private fun PlayerFullPage(
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         key(item?.mediaId) {
             PlayerPage(
-                item, vm.isPlaying, Modifier.weight(1f).fillMaxWidth(),
+                item, track, vm.isPlaying, Modifier.weight(1f).fillMaxWidth(),
                 onTitle = if (track != null && nav != null) ({ nav.onLocate(track) }) else null,
                 onArtist = if (track != null && nav != null && track.artist != UNKNOWN_ARTIST) ({ nav.onArtist(track.artist) }) else null,
                 onCover = if (track != null && !Jam.editLocked) ({ actions.onCover(track) }) else null,
@@ -309,7 +310,9 @@ private fun PlayerFullPage(
                 if (proposed != null && base != null && proposed != base && !Jam.editLocked) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            MarqueeText(proposed, MaterialTheme.typography.labelLarge, Modifier.fillMaxWidth(), color = ORANGE, align = TextAlign.Start)
+                            // Ungewöhnlicher Vorschlag (offene Klammer, viel Text weg): rot mit ⚠ – erst prüfen
+                            val unsure = remember(track.path, proposed) { Library.proposalUnsure(track) }
+                            MarqueeText(if (unsure) "⚠ $proposed" else proposed, MaterialTheme.typography.labelLarge, Modifier.fillMaxWidth(), color = if (unsure) MaterialTheme.colorScheme.error else ORANGE, align = TextAlign.Start)
                             MarqueeText(base, MaterialTheme.typography.labelSmall, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, align = TextAlign.Start)
                         }
                         // Name schon vergeben: Knopf grau, Tippen sagt warum (statt „Titel (1)“)
@@ -748,7 +751,7 @@ private fun QueueList(vm: MusicViewModel, modifier: Modifier) {
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 2.dp)
         )
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState) {
+        ScrollColumn(Modifier.fillMaxWidth().weight(1f), state = listState) {
             itemsIndexed(order, key = { _, e -> "${e.first}:${e.second.mediaId}" }) { i, (qi, m) ->
                 val pos by androidx.compose.runtime.rememberUpdatedState(i)
                 val isDrag = rs.dragging == i

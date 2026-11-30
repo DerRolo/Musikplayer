@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -177,15 +178,21 @@ fun GenresTab(vm: MusicViewModel, actions: TrackActions, switch: @Composable () 
         val close = { genre = null; onClosed() }
         BackHandler { close() }
         val list = remember(all, g) { all.firstOrNull { it.first.equals(g, true) }?.second.orEmpty().sortedBy { it.sortKey } }
+        val sel = remember(g) { Selection() }
+        var menu by remember { mutableStateOf(false) }
+        // Gleicher Aufbau wie Interpret/Album: „‹ Zurück“, Name, Zufällig, ⋮ – darunter die Liederliste mit Auswahl und Scrollbalken
         Column(Modifier.fillMaxSize()) {
-            PageHeader(g, close) {
-                IconButton(onClick = { vm.play(list, 0, "g:$g") }, enabled = list.isNotEmpty()) { Icon(Icons.Filled.PlayArrow, "Abspielen", tint = ORANGE) }
-                IconButton(onClick = { vm.playShuffled(list, "g:$g") }, enabled = list.isNotEmpty()) { Icon(Icons.Filled.Shuffle, "Zufällig", tint = ORANGE) }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = close) { Text("‹ Zurück") }
+                Text("$g · ${list.size} Lieder", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconButton(onClick = { vm.playShuffled(list, "g:$g") }, enabled = list.isNotEmpty()) { Icon(Icons.Filled.Shuffle, "Zufällig") }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Alle Lieder …") }
+                    GroupMenu(menu, { menu = false }, groupActions(vm, list, "g:$g", actions))
+                }
             }
-            Text("${list.size} Lieder", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
-            LazyColumn(Modifier.fillMaxSize()) {
-                itemsIndexed(list, key = { _, t -> t.id }) { i, t -> TrackRow(t, actions) { vm.play(list, i, "g:$g") } }
-            }
+            if (list.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Keine Lieder") }
+            else TrackListBody(vm, list, "g:$g", actions, sel)
         }
         return
     }
@@ -237,9 +244,9 @@ fun GenresTab(vm: MusicViewModel, actions: TrackActions, switch: @Composable () 
             }
             return@Column
         }
-        if (grid) LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), state = gridState, contentPadding = PaddingValues(8.dp)) {
+        if (grid) ScrollGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), state = gridState, contentPadding = PaddingValues(8.dp)) {
             items(shown, key = { it.first }) { (name, list) -> GenreTile(vm, name, list, actions) { genre = name } }
-        } else LazyColumn(Modifier.fillMaxSize(), state = listState) {
+        } else ScrollColumn(Modifier.fillMaxSize(), state = listState) {
             items(shown, key = { it.first }) { (name, list) ->
                 GroupRow(name, list, list.size, false, groupActions(vm, list, "g:$name", actions)) { genre = name }
             }

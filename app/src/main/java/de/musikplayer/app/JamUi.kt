@@ -261,7 +261,7 @@ private fun JamHiddenPage(vm: MusicViewModel, onBack: () -> Unit) {
     @Suppress("UNUSED_VARIABLE") val t0 = tick
     val folders = remember(vm.tracks) { vm.tracks.map { it.path.substringBeforeLast('/') }.groupingBy { it }.eachCount().toSortedMap(String.CASE_INSENSITIVE_ORDER) }
     val byPath = remember(vm.tracks) { vm.tracks.associateBy { it.path } }
-    LazyColumn(Modifier.fillMaxSize()) {
+    ScrollColumn(Modifier.fillMaxSize()) {
         item {
             PageHeader(
                 "Nicht im Jam teilen", onBack,
@@ -633,7 +633,7 @@ private fun JamLibraryPage(vm: MusicViewModel, owner: String, onBack: () -> Unit
             }
             LetterBar(active, avail) { if (it == null) letters.remove(tab) else letters[tab] = it }
             ListToolbar("${list.size} Lieder · ${owned.size} hast du schon", sort = { SortMenu(opts, sort) })
-            LazyColumn(Modifier.fillMaxSize(), state = listState) {
+            ScrollColumn(Modifier.fillMaxSize(), state = listState) {
                 items(list, key = { it.id }) { t -> RemoteTrackRow(owner, t, owned[t.id] != null, onPlay = { Jam.playEntries(list.map { JamEntry.of(owner, it) }, list.indexOf(t)) }) }
             }
         } else {
@@ -668,7 +668,7 @@ private fun JamLibraryPage(vm: MusicViewModel, owner: String, onBack: () -> Unit
             }
             LetterBar(active, avail) { if (it == null) letters.remove(tab) else letters[tab] = it }
             ListToolbar("${shown.size} " + tab.label, sort = { SortMenu(opts, sort) })
-            LazyColumn(Modifier.fillMaxSize(), state = listState) {
+            ScrollColumn(Modifier.fillMaxSize(), state = listState) {
                 items(shown, key = { it.key }) { gr ->
                     Row(Modifier.fillMaxWidth().clickable { openGroup = gr }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         val first = gr.tracks.firstOrNull()
@@ -715,7 +715,7 @@ private fun GroupPage(owner: String, g: RemoteGroup, owned: Map<Long, Track>, on
                 }
             )
         }
-        LazyColumn(Modifier.fillMaxSize().padding(top = 4.dp)) {
+        ScrollColumn(Modifier.fillMaxSize().padding(top = 4.dp)) {
             // Index als Schlüssel: in Playlists kann ein Lied mehrfach vorkommen
             itemsIndexed(g.tracks, key = { i, _ -> i }) { i, t ->
                 RemoteTrackRow(owner, t, owned[t.id] != null, onPlay = { Jam.playEntries(g.tracks.map { JamEntry.of(owner, it) }, i) })

@@ -112,7 +112,7 @@ fun CleanupPage(vm: MusicViewModel, onBack: () -> Unit) {
                 }
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize()) {
+            ScrollColumn(Modifier.fillMaxSize()) {
                 groups?.forEachIndexed { gi, g ->
                     item(key = "h$gi") {
                         Text(
@@ -199,7 +199,13 @@ private fun VersionCard(vm: MusicViewModel, t: Track, choice: MutableMap<String,
             Text("Interpret: ${t.artist}", style = MaterialTheme.typography.bodySmall, color = dim, textAlign = align)
         }
         if (t.albumName.isNotBlank()) Text("Album: ${t.albumName}", style = MaterialTheme.typography.bodySmall, color = dim, textAlign = align)
-        if (hasProposal) Text("Name in der App: $proposed", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, textAlign = align)
+        if (hasProposal) {
+            val unsure = remember(t.path, proposed) { Library.proposalUnsure(t) }
+            Text(
+                (if (unsure) "⚠ Prüfen · " else "") + "Name in der App: $proposed", style = MaterialTheme.typography.bodySmall,
+                color = if (unsure) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, textAlign = align
+            )
+        }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Choice("Behalten", c == null || c == KEEP, MaterialTheme.colorScheme.primary) { choice.remove(t.path) }
             if (hasProposal) Choice("Name übernehmen", c == KEEP_RENAME, ORANGE) { if (c == KEEP_RENAME) choice.remove(t.path) else choice[t.path] = KEEP_RENAME }

@@ -158,7 +158,8 @@ object Library {
 
     /** „Interpret (1993) - Album - Titel“ oder „Interpret - Album - 01 - Titel“ → (Album, Titel); nur wenn der Interpret stimmt. */
     fun albumPattern(path: String, artist: String): Pair<String, String>? {
-        val base = Names.tidy(File(path).nameWithoutExtension).replace('_', ' ')
+        // „ - “ in Klammern trennt nie („Titel (featuring I - 20 and Young Buck)“ ist kein Album)
+        val base = Names.maskBrackets(Names.tidy(File(path).nameWithoutExtension).replace('_', ' '))
         val ar = Names.fold(artist).filter { it.isLetterOrDigit() }
         if (ar.isEmpty()) return null
         fun same(x: String): Boolean {
@@ -166,10 +167,10 @@ object Library {
             return a.isNotEmpty() && (a == ar || a.contains(ar) || ar.contains(a))
         }
         ALBUM_IN_NAME.find(base)?.let { m ->
-            if (same(m.groupValues[1])) return (m.groupValues[3].trim() + " (" + m.groupValues[2] + ")") to m.groupValues[4].trim()
+            if (same(m.groupValues[1])) return Names.unmask(m.groupValues[3].trim() + " (" + m.groupValues[2] + ")") to Names.unmask(m.groupValues[4].trim())
         }
         ALBUM_NUMBERED.find(base)?.let { m ->
-            if (same(m.groupValues[1])) return m.groupValues[2].trim() to m.groupValues[3].trim()
+            if (same(m.groupValues[1])) return Names.unmask(m.groupValues[2].trim()) to Names.unmask(m.groupValues[3].trim())
         }
         return null
     }
@@ -433,6 +434,10 @@ object Library {
     }
 
     /** Lieder, deren Dateiname vom Namen in der App abweicht. */
+    /** Vorschlag sieht ungewöhnlich aus (offene Klammer, Strich am Anfang, viel Text weg) → „⚠ Prüfen“, nicht bei „Alle übernehmen“. */
+    fun proposalUnsure(t: Track): Boolean =
+        Names.unsure(t.fileName.substringBeforeLast('.'), proposedFileName(t).substringBeforeLast('.'))
+
     fun renameCandidates(): List<Track> = tracks.filter { File(it.path).name != proposedFileName(it) }
 
     data class RenameResult(val renamed: Int, val failed: Int, val skipped: Int, val map: Map<String, String> = emptyMap(), val taken: Int = 0)

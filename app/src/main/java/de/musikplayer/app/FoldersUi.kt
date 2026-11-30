@@ -91,7 +91,7 @@ fun FoldersPage(vm: MusicViewModel, actions: TrackActions, onBack: () -> Unit) {
                     SortMenu("Sortierung: " + FOLDER_SORTS[sortIdx], FOLDER_SORTS, sortIdx) { sortIdx = it; vm.saveSort("folders", it) }
                 }
                 if (view == 1) {
-                    LazyColumn(Modifier.fillMaxSize()) {
+                    ScrollColumn(Modifier.fillMaxSize()) {
                         items(folders, key = { it.path }) { f -> FolderRow(f) { openPath = f.path } }
                     }
                 } else {
