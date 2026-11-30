@@ -42,6 +42,8 @@ object Prefs {
     var palette: String = "musikplayer"
     /** „Trotzdem nutzen“ trotz unterschiedlicher Versionen – nur für genau dieses Paar („Handy|PC“). */
     var versionOverride: String = ""
+    /** Songtext im großen Player: 0 aus, 1 Cover anklicken, 2 Karte unter dem Player, 3 beides (wie am Handy). */
+    var lyricsMode: Int = 3
 
     @Synchronized
     fun load() {
@@ -58,6 +60,7 @@ object Prefs {
         themeMode = o.optInt("themeMode", 2)
         palette = o.optString("palette").ifBlank { "musikplayer" }
         versionOverride = o.optString("versionOverride")
+        lyricsMode = o.optInt("lyricsMode", 3).coerceIn(0, 3)
         Themes.mode = themeMode; Themes.paletteId = palette
         save()
     }
@@ -73,6 +76,7 @@ object Prefs {
             .put("dismissedUpdate", dismissedUpdate)
             .put("musicDir", musicDir ?: "").put("musicDirs", JSONArray(musicDirs))
             .put("themeMode", themeMode).put("palette", palette).put("versionOverride", versionOverride)
+            .put("lyricsMode", lyricsMode)
         try {
             val tmp = File(dir, "settings.json.tmp")
             tmp.writeText(o.toString(2))

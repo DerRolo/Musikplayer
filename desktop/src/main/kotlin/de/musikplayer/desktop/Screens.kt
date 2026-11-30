@@ -304,6 +304,9 @@ fun SettingsPage(onPair: () -> Unit) {
         DesignSection()
 
         HorizontalDivider()
+        LyricsSection()
+
+        HorizontalDivider()
         Text("Gekoppelte Handys", style = MaterialTheme.typography.titleMedium, color = ORANGE)
         if (phones.isEmpty()) Text("Noch keins.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         for (p in phones) Row(verticalAlignment = Alignment.CenterVertically) {

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,6 +49,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Image
@@ -97,6 +99,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -238,7 +241,11 @@ fun MiniPlayer(vm: MusicViewModel, onAddToPlaylist: (Track) -> Unit, onEdit: (Tr
 
 /** Eine „Seite“ des Players: Platte, Titel, Interpret. Beim Wischen sind drei davon nebeneinander zu sehen. */
 @Composable
-private fun PlayerPage(item: MediaItem?, t: Track?, spinning: Boolean, modifier: Modifier, onTitle: (() -> Unit)? = null, onArtist: (() -> Unit)? = null, onCover: (() -> Unit)? = null, onGenre: (() -> Unit)? = null) {
+private fun PlayerPage(
+    item: MediaItem?, t: Track?, spinning: Boolean, modifier: Modifier, onTitle: (() -> Unit)? = null, onArtist: (() -> Unit)? = null,
+    onCover: (() -> Unit)? = null, onGenre: (() -> Unit)? = null,
+    lyrics: (@Composable () -> Unit)? = null, onCoverTap: (() -> Unit)? = null
+) {
     val title = item?.mediaMetadata?.title?.toString() ?: "Nichts ausgewählt"
     val artist = item?.mediaMetadata?.artist?.toString().orEmpty()
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -260,16 +267,28 @@ private fun PlayerPage(item: MediaItem?, t: Track?, spinning: Boolean, modifier:
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val side = minOf(maxWidth * 0.72f, maxHeight)
             Box(Modifier.size(side)) {
-            if (a == null) Vinyl(spinning, Modifier.size(side))
-            else Box(Modifier.size(side)) {
+            // Songtext statt Cover (Optionen › Songtext: „Cover antippen“); Antippen des Covers schaltet um
+            val tapCover = if (onCoverTap != null && lyrics == null) Modifier.clickable(onClick = onCoverTap) else Modifier
+            if (lyrics != null) Box(Modifier.size(side).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) { lyrics() }
+            else if (a == null) Vinyl(spinning, Modifier.size(side).then(tapCover))
+            else Box(Modifier.size(side).then(tapCover)) {
                 androidx.compose.foundation.Image(
                     a, null, Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop
                 )
                 Vinyl(spinning, Modifier.align(Alignment.BottomEnd).fillMaxWidth(0.3f).padding(4.dp))
             }
+            // Umschalter Cover ↔ Songtext unten links
+            if (onCoverTap != null) Row(
+                Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.55f))
+                    .clickable(onClick = onCoverTap).padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(if (lyrics != null) Icons.Filled.Image else Icons.Filled.MusicNote, null, Modifier.size(16.dp), tint = Color.White)
+                Text(if (lyrics != null) " Cover" else " Songtext", style = MaterialTheme.typography.labelMedium, color = Color.White)
+            }
             // Cover ändern: orangefarbenes Symbol direkt am Cover
-            if (onCover != null) Box(
+            if (onCover != null && lyrics == null) Box(
                 Modifier.align(Alignment.TopEnd).padding(8.dp).size(44.dp).clip(CircleShape)
                     .background(ORANGE).clickable(onClick = onCover),
                 contentAlignment = Alignment.Center
@@ -292,7 +311,8 @@ private fun PlayerPage(item: MediaItem?, t: Track?, spinning: Boolean, modifier:
 @Composable
 private fun PlayerFullPage(
     item: MediaItem?, track: Track?, favorite: Boolean, vm: MusicViewModel, actions: TrackActions,
-    onAddToPlaylist: (Track) -> Unit, modifier: Modifier, nav: PlayerNav? = null
+    onAddToPlaylist: (Track) -> Unit, modifier: Modifier, nav: PlayerNav? = null,
+    coverLyrics: (@Composable () -> Unit)? = null, onCoverTap: (() -> Unit)? = null
 ) {
     val base = track?.fileName?.substringBeforeLast('.')
     val proposed = track?.let { Names.fileBaseName(it.title) }
@@ -303,7 +323,8 @@ private fun PlayerFullPage(
                 onTitle = if (track != null && nav != null) ({ nav.onLocate(track) }) else null,
                 onArtist = if (track != null && nav != null && track.artist != UNKNOWN_ARTIST) ({ nav.onArtist(track.artist) }) else null,
                 onCover = if (track != null && !Jam.editLocked) ({ actions.onCover(track) }) else null,
-                onGenre = if (track != null && !Jam.editLocked) actions.onGenres?.let { g -> { g(listOf(track)) } } else null
+                onGenre = if (track != null && !Jam.editLocked) actions.onGenres?.let { g -> { g(listOf(track)) } } else null,
+                lyrics = coverLyrics, onCoverTap = onCoverTap
             )
         }
         if (track != null) {
@@ -404,6 +425,19 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { micOk = it }
     var showEqInfo by remember { mutableStateOf(!micOk && !Store.eqAsked) }
 
+    // Songtext (Optionen › Songtext im Player): 1 Cover antippen, 2 Karte unter dem Player, 3 beides
+    val lmode = Store.lyricsMode
+    var lyrRetry by remember { mutableIntStateOf(0) }
+    val lyr = rememberLyrics(if (lmode != 0) track else null, lyrRetry)
+    var lyricsOnCover by remember { mutableStateOf(false) }
+    var lyricsFull by remember { mutableStateOf(false) }
+    val clipStart = item?.clippingConfiguration?.startPositionMs ?: 0L
+    val posAbs: () -> Long = { vm.livePositionMs() + clipStart }
+    val seekAbs: (Long) -> Unit = { ms -> vm.seekTo((ms - clipStart).coerceAtLeast(0L)) }
+    val retryLyrics: () -> Unit = { track?.let { Lyrics.forget(ctx, it) }; lyrRetry++ }
+    val coverOn = (lmode == 1 || lmode == 3) && track != null
+    val cardOn = (lmode == 2 || lmode == 3) && track != null && !showQueue
+
     // Wisch-Geste für alles oberhalb der Abspielleiste (Cover, Texte, Equalizer): Strecke ODER schnelles Wischen genügt
     val swipeMod = Modifier.pointerInput(Unit) {
         val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
@@ -438,7 +472,13 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
         )
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    // Mit „Karte unter dem Player“: die ganze Seite scrollt, unten schaut die Songtext-Karte heraus (wie bei Spotify)
+    Box(Modifier.fillMaxSize()) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    val pageH = maxHeight
+    val pageScroll = androidx.compose.foundation.rememberScrollState()
+    Column(Modifier.fillMaxSize().then(if (cardOn) Modifier.verticalScroll(pageScroll) else Modifier)) {
+    Column(Modifier.fillMaxWidth().height(if (cardOn) pageH - 36.dp else pageH).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Schließen") }
             Spacer(Modifier.weight(1f))
@@ -497,7 +537,11 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
                     .onSizeChanged { pageW = it.width.toFloat().coerceAtLeast(1f) }
                     .then(swipeMod)
             ) {
-                PlayerFullPage(item, track, fav, vm, actions, onAddToPlaylist, Modifier.fillMaxSize().graphicsLayer { translationX = offset.value }, nav)
+                PlayerFullPage(
+                    item, track, fav, vm, actions, onAddToPlaylist, Modifier.fillMaxSize().graphicsLayer { translationX = offset.value }, nav,
+                    coverLyrics = if (coverOn && lyricsOnCover) ({ LyricsView(lyr, vm.isPlaying, posAbs, seekAbs, Modifier.fillMaxSize(), onRetry = retryLyrics) }) else null,
+                    onCoverTap = if (coverOn) ({ lyricsOnCover = !lyricsOnCover }) else null
+                )
                 if (offset.value > 0f) vm.prevItem?.let { adjacent ->
                     PlayerFullPage(adjacent, trackOf(adjacent), trackOf(adjacent)?.let { vm.isFavorite(it.path) } ?: false, vm, actions, onAddToPlaylist, Modifier.fillMaxSize().graphicsLayer { translationX = offset.value - pageW })
                 }
@@ -546,6 +590,19 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
                 Icon(Icons.Filled.QueueMusic, "Warteschlange", Modifier.size(30.dp), tint = if (showQueue) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+    if (cardOn) {
+        // Griff, der unten herausschaut, darunter die Karte
+        Row(Modifier.fillMaxWidth().height(36.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(" Songtext", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        LyricsCard(lyr, vm.isPlaying, posAbs, { lyricsFull = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+        Spacer(Modifier.height(24.dp))
+    }
+    }
+    }
+    if (lyricsFull) LyricsFullScreen(lyr, title, artist, vm.isPlaying, posAbs, seekAbs, { lyricsFull = false }, retryLyrics)
     }
 
     if (showEqInfo) {

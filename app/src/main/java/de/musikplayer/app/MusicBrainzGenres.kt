@@ -76,7 +76,7 @@ object MusicBrainzGenres {
     }
 
     /** „Titel (feat. X)“ / „Titel ft. X“ → „Titel“, damit MusicBrainz das Lied findet. */
-    private fun cleanTitle(s: String): String = s
+    fun cleanTitle(s: String): String = s
         .replace(Regex("\\s*[\\(\\[](feat\\.?|ft\\.?|featuring|with)\\s[^\\)\\]]*[\\)\\]]", RegexOption.IGNORE_CASE), "")
         .replace(Regex("\\s+(feat\\.?|ft\\.?|featuring)\\s.*$", RegexOption.IGNORE_CASE), "")
         .trim()

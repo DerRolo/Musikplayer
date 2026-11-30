@@ -205,6 +205,18 @@ object PhoneLink {
         return false
     }
 
+    /**
+     * Songtext vom Handy (dort aus .lrc, Datei oder LRCLIB, mit Speicher). JSON-Text;
+     * "OLD" = Handy-App kennt das noch nicht, null = nicht erreichbar.
+     */
+    fun lyricsJson(id: Long, retry: Boolean): String? {
+        val p = phone() ?: return null
+        val a = address ?: return null
+        return try { get(a, "/c/lyrics/$id" + (if (retry) "?retry=1" else ""), p, 20000) }
+        catch (e: RuntimeException) { if (e.message == "HTTP 404") "OLD" else null }
+        catch (e: Exception) { null }
+    }
+
     private fun get(base: String, path: String, p: Phone, timeout: Int = 3000): String {
         val c = URL("http://$base$path").openConnection() as HttpURLConnection
         c.connectTimeout = timeout; c.readTimeout = timeout + 2000

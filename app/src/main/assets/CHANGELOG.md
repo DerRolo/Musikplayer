@@ -6,6 +6,11 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 41 · 30.11.2026
++ Songtext im großen Player (Handy und PC): gesungene Zeile leuchtet, Antippen springt dorthin
++ Zwei Arten, in den Optionen mit Vorschau wählbar: Cover antippen (Text statt Cover), Karte unter dem Player (nach unten scrollen, ⤢ für ganzen Text) – oder beides
++ Songtext-Quellen: .lrc-Datei neben dem Lied, Text in der Datei (MP3) oder online von LRCLIB; wird gespeichert
+
 ## Update 40 · 30.11.2026
 + Genres: mehrere je Lied (z. B. Rock, Folk, Pop) – pro Lied aus MusicBrainz, zusätzlich zum Datei-Tag, höchstens 3
 * Genres: „Hip Hop“ und „Hip-Hop“ (und ähnliche Schreibweisen) sind ein Genre

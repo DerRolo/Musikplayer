@@ -51,6 +51,9 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.Build
@@ -160,6 +163,42 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
             ) {
                 androidx.compose.material3.Switch(checked = autoG, onCheckedChange = { setAutoG(it) })
             }
+            // Songtext im großen Player – Auswahl mit Vorschau
+            var lyrMode by remember { mutableStateOf(Store.lyricsMode) }
+            var lyrPick by remember { mutableStateOf(false) }
+            SettingRow(
+                Icons.Filled.MusicNote, "Songtext im Player", sub = LYRICS_MODES[lyrMode],
+                info = "Songtext zum Mitlesen: Die gesungene Zeile leuchtet orange, Antippen einer Zeile springt dorthin.\n\n" +
+                    "Woher: eine .lrc-Datei neben dem Lied (gleicher Name), der Songtext in der Datei (MP3) oder online von LRCLIB " +
+                    "(frei; dabei werden Interpret, Titel und Länge dorthin geschickt). Gefundenes wird gespeichert.\n\n" +
+                    "Cover antippen: Der Text erscheint an Stelle des Covers. Karte: Im großen Player nach unten scrollen, ⤢ öffnet den ganzen Text.",
+                onClick = { lyrPick = true }
+            )
+            if (lyrPick) AlertDialog(
+                onDismissRequest = { lyrPick = false },
+                title = { Text("Songtext im Player") },
+                text = {
+                    Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                        LYRICS_MODES.indices.chunked(2).forEach { row ->
+                            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                row.forEach { m ->
+                                    Column(
+                                        Modifier.clip(RoundedCornerShape(16.dp))
+                                            .border(if (m == lyrMode) 2.dp else 0.dp, if (m == lyrMode) ORANGE else Color.Transparent, RoundedCornerShape(16.dp))
+                                            .clickable { lyrMode = m; Store.setLyricsMode(appCtx, m); lyrPick = false }.padding(6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        LyricsModePreview(m)
+                                        Text(LYRICS_MODES[m], style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
+                                            color = if (m == lyrMode) ORANGE else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(120.dp).padding(top = 6.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { lyrPick = false }) { Text("Schließen") } }
+            )
             var quickMove by remember { mutableStateOf(Store.quickMove) }
             SettingRow(
                 Icons.Filled.FolderOpen, "Schnell-Speichern verschiebt",

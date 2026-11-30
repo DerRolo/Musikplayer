@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.PlaylistAddCheck
@@ -93,13 +95,21 @@ fun BigPlayer(onClose: () -> Unit) {
     LaunchedEffect(Unit) { while (true) { delay(250); tick = System.currentTimeMillis() } }
     var dragging by remember { mutableStateOf<Float?>(null) }
     val list = rememberLazyListState()
+    // Songtext (Optionen › Songtext im Player): 1 Cover anklicken, 2 Karte unter dem Player, 3 beides
+    val lmode = Prefs.lyricsMode
+    var lyrRetry by remember { mutableStateOf(0) }
+    val lyr = rememberLyrics(if (lmode != 0) t else null, lyrRetry)
+    var lyricsOnCover by remember { mutableStateOf(false) }
+    var lyricsFull by remember { mutableStateOf(false) }
+    val coverOn = (lmode == 1 || lmode == 3) && t != null
+    val cardOn = (lmode == 2 || lmode == 3) && t != null
 
     Row(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
             val pageH = maxHeight
             ScrollColumn(Modifier.fillMaxSize(), state = list) {
                 item(key = "player") {
-                    Column(Modifier.fillMaxWidth().height(pageH).padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.fillMaxWidth().height(if (cardOn) pageH - 56.dp else pageH).padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Zuklappen", Modifier.size(30.dp)) }
                             Spacer(Modifier.weight(1f))
@@ -110,7 +120,20 @@ fun BigPlayer(onClose: () -> Unit) {
                         // Cover bzw. Platte nimmt den Platz, der übrig bleibt
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                             val side = minOf(maxWidth, maxHeight)
-                            CoverOrVinyl(t?.id, s.playing, Modifier.size(side))
+                            Box(Modifier.size(side)) {
+                                if (coverOn && lyricsOnCover) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                                    LyricsView(lyr, s.playing, Modifier.fillMaxSize(), onRetry = { lyrRetry++ })
+                                } else CoverOrVinyl(t?.id, s.playing, Modifier.fillMaxSize().then(if (coverOn) Modifier.clickable { lyricsOnCover = true } else Modifier))
+                                // Umschalter Cover ↔ Songtext unten links (wie am Handy)
+                                if (coverOn) Row(
+                                    Modifier.align(Alignment.BottomStart).padding(10.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.55f))
+                                        .clickable { lyricsOnCover = !lyricsOnCover }.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(if (lyricsOnCover) Icons.Filled.Image else Icons.Filled.MusicNote, null, Modifier.size(16.dp), tint = Color.White)
+                                    Text(if (lyricsOnCover) " Cover" else " Songtext", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                                }
+                            }
                         }
                         Spacer(Modifier.height(12.dp))
                         Row(Modifier.fillMaxWidth(0.8f), verticalAlignment = Alignment.CenterVertically) {
@@ -181,8 +204,14 @@ fun BigPlayer(onClose: () -> Unit) {
                         )
                     }
                 }
+                if (cardOn) item(key = "lyrics") {
+                    Box(Modifier.fillMaxWidth().padding(bottom = 24.dp), contentAlignment = Alignment.Center) {
+                        LyricsCard(lyr, s.playing, { lyricsFull = true }, Modifier.fillMaxWidth(0.8f))
+                    }
+                }
                 recommendations(t, s.queue)
             }
+            if (lyricsFull) LyricsFullScreen(lyr, t, s.playing, { lyricsFull = false }, { lyrRetry++ })
         }
         if (showQueue) {
             Column(Modifier.width(380.dp).fillMaxHeight().padding(top = 16.dp)) {

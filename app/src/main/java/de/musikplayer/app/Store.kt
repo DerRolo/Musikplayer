@@ -168,6 +168,9 @@ object Store {
     var moveOnAssign: Boolean = true
     /** Schnell-Button „Dateinamen übernehmen“ im Player verschiebt auch in den Interpreten-Ordner. */
     var quickMove: Boolean = true
+    /** Songtext im großen Player: 0 aus, 1 Cover antippen, 2 Karte unter dem Player, 3 beides. */
+    var lyricsMode: Int = 3
+        private set
     var silenceKeepMs: Int = 500       // so viel Stille bleibt stehen (Hall)
         private set
     var silenceTailMs: Int = 1000      // so viel Stille bleibt nach dem letzten Ton
@@ -312,6 +315,7 @@ object Store {
             trimOff = o.optJSONArray("trimOff")?.let { a -> List(a.length()) { a.getString(it) }.toHashSet() } ?: emptySet()
             moveOnAssign = o.optBoolean("moveOnAssign", true)
             quickMove = o.optBoolean("quickMove", true)
+            lyricsMode = o.optInt("lyricsMode", 3).coerceIn(0, 3)
             silenceKeepMs = o.optInt("silenceKeepMs", 300)
             silenceTailMs = o.optInt("silenceTailMs", 1000)
             trims = o.optJSONObject("trims").toMap()
@@ -420,6 +424,7 @@ object Store {
         o.put("silenceMinMs", silenceMinMs)
         o.put("moveOnAssign", moveOnAssign)
         o.put("quickMove", quickMove)
+        o.put("lyricsMode", lyricsMode)
         o.put("silenceKeepMs", silenceKeepMs)
         o.put("silenceStartSec", silenceStartSec)
         o.put("silenceEndSec", silenceEndSec)
@@ -565,6 +570,7 @@ object Store {
     }
 
     fun setQuickMove(ctx: Context, on: Boolean) { quickMove = on; save(ctx) }
+    fun setLyricsMode(ctx: Context, m: Int) { lyricsMode = m.coerceIn(0, 3); save(ctx) }
     fun setMoveOnAssign(ctx: Context, on: Boolean) { moveOnAssign = on; save(ctx) }
     fun setSkipSilence(ctx: Context, on: Boolean) { skipSilence = on; save(ctx) }
     fun setTrimOff(ctx: Context, path: String, off: Boolean) { trimOff = if (off) trimOff + path else trimOff - path; save(ctx) }

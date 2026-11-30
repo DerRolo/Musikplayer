@@ -476,6 +476,14 @@ object Devices {
                 val t = Library.tracks.firstOrNull { it.id == id } ?: return JamServer.Response.error(404)
                 JamServer.Response.file(java.io.File(t.path))
             }
+            // Songtext für den PC (gleiche Quellen und gleicher Speicher wie am Handy)
+            p.startsWith("/c/lyrics/") -> {
+                val id = p.removePrefix("/c/lyrics/").toLongOrNull() ?: return JamServer.Response.error(404)
+                val t = Library.tracks.firstOrNull { it.id == id } ?: return JamServer.Response.error(404)
+                if (r.query["retry"] == "1") Lyrics.forget(app, t)
+                val d = Lyrics.loadBlocking(app, t) ?: return JamServer.Response.json("{\"none\":true}")
+                JamServer.Response.json(JSONObject().put("lrc", d.toLrc()).put("synced", d.synced).put("src", d.source).toString())
+            }
             p.startsWith("/c/cover/") -> {
                 val id = p.removePrefix("/c/cover/").toLongOrNull() ?: return JamServer.Response.error(404)
                 Jam.coverResponse(id, r.query["s"]?.toIntOrNull() ?: 300)
