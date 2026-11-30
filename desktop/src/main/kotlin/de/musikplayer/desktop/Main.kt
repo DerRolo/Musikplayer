@@ -247,7 +247,10 @@ private fun PlayerBar(onOpen: () -> Unit) {
         Row(Modifier.width(300.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
             Cover(t?.id, 56)
             Column(Modifier.padding(start = 12.dp)) {
-                Text(t?.title ?: "Nichts läuft", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (s?.playing == true && t != null) { RealEq(ORANGE); Spacer(Modifier.width(8.dp)) }
+                    Text(t?.title ?: "Nichts läuft", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 Text(t?.artist ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (s?.auto == true) Text(s?.autoFrom?.let { "✨ Ähnlich wie „$it“" } ?: "✨ Ähnliche Musik", style = MaterialTheme.typography.labelSmall, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

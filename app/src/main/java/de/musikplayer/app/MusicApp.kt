@@ -46,6 +46,8 @@ fun MusicApp(vm: MusicViewModel) {
     var tab by remember { mutableIntStateOf(0) }
     var showPlayer by remember { mutableStateOf(false) }
     val sel = remember { Selection() }
+    // Gleich beim ersten Start nach dem echten Equalizer fragen (nicht erst, wenn man zufällig im Player draufdrückt)
+    EqPermissionAsk()
 
     // Sprünge aus der Suche in die Interpreten-/Playlist-Reiter
     var artistToOpen by remember { mutableStateOf<String?>(null) }
@@ -344,4 +346,30 @@ fun MusicApp(vm: MusicViewModel) {
     delete?.let { list ->
         DeleteDialog(list, onDismiss = { delete = null }, onConfirm = { vm.deleteTracks(list); vm.selectionDone(); delete = null })
     }
+}
+
+
+/** Einmalige Frage nach „Audio aufnehmen“ für den echten Equalizer – mit Erklärung, beim ersten Start. */
+@Composable
+private fun EqPermissionAsk() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val has = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    var show by remember { mutableStateOf(!has && !Store.eqAsked) }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    if (!show) return
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { },
+        title = { Text("Echter Equalizer") },
+        text = {
+            Text(
+                "Damit sich der Equalizer im Player wirklich zur Musik bewegt, verlangt Android die Berechtigung „Audio aufnehmen“. " +
+                    "Er hört aber nur auf die Musik, die diese App selbst abspielt – nicht auf das Mikrofon und nicht auf andere Apps. " +
+                    "Es wird nichts aufgenommen, gespeichert oder verschickt."
+            )
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { Store.setEqAsked(ctx); show = false; launcher.launch(android.Manifest.permission.RECORD_AUDIO) }) { Text("Erlauben") }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { Store.setEqAsked(ctx); show = false }) { Text("Nein, nur Animation") } }
+    )
 }

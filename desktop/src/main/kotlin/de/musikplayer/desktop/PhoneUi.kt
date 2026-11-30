@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
@@ -212,7 +213,7 @@ fun ListToolbar(count: String, sort: @Composable () -> Unit, icons: @Composable 
 @Composable
 fun PlayOverlay(playingNow: Boolean, modifier: Modifier, size: Dp, onClick: () -> Unit) {
     Box(modifier.size(size).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        if (playingNow) Text("♫", color = Color.White, fontSize = (size.value * 0.45f).sp)
+        if (playingNow) RealEq(Color.White, Modifier.size(size * 0.5f))
         else Icon(Icons.Filled.PlayArrow, "Abspielen", tint = Color.White, modifier = Modifier.size(size * 0.7f))
     }
 }
@@ -429,7 +430,8 @@ private fun GroupFolder(title: String, tracks: List<RTrack>, onBack: () -> Unit)
 
 /** Großer Kopf wie am Handy (Playlist, Album, Genre): Bild, Name, Anzahl · Dauer, Zufall und großer ▶. */
 @Composable
-private fun BigHeader(title: String, sub: String, cover: @Composable (Modifier) -> Unit, tracks: List<RTrack>, menu: @Composable () -> Unit = {}) {
+private fun BigHeader(title: String, sub: String, cover: @Composable (Modifier) -> Unit, tracks: List<RTrack>, ctx: String = "", menu: @Composable () -> Unit = {}) {
+    val playingHere = ctx.isNotEmpty() && PhoneLink.state?.ctx == ctx
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         cover(Modifier.size(140.dp).clip(RoundedCornerShape(12.dp)))
         Column(Modifier.weight(1f).padding(start = 20.dp)) {
@@ -437,10 +439,14 @@ private fun BigHeader(title: String, sub: String, cover: @Composable (Modifier) 
             Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
-                    Modifier.size(56.dp).clip(CircleShape).background(ORANGE).clickable(enabled = tracks.isNotEmpty()) { play(tracks, 0) },
+                    Modifier.size(56.dp).clip(CircleShape).background(ORANGE).clickable(enabled = tracks.isNotEmpty()) { if (playingHere) PhoneLink.togglePlay() else play(tracks, 0, ctx) },
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Filled.PlayArrow, "Abspielen", Modifier.size(36.dp), tint = Color.Black) }
-                IconButton(onClick = { play(tracks.shuffled(), 0) }, enabled = tracks.isNotEmpty()) { Icon(Icons.Filled.Shuffle, "Zufällig", Modifier.size(28.dp)) }
+                ) {
+                    // läuft diese Liste: Pause statt ▶ (wie am Handy)
+                    if (playingHere && PhoneLink.state?.playing == true) Icon(Icons.Filled.Pause, "Pause", Modifier.size(34.dp), tint = Color.Black)
+                    else Icon(Icons.Filled.PlayArrow, "Abspielen", Modifier.size(36.dp), tint = Color.Black)
+                }
+                IconButton(onClick = { play(tracks.shuffled(), 0, ctx) }, enabled = tracks.isNotEmpty()) { Icon(Icons.Filled.Shuffle, "Zufällig", Modifier.size(28.dp)) }
                 menu()
             }
         }
@@ -482,20 +488,24 @@ fun PlaylistsScreen(audio: Boolean) {
         }
         top + sort.apply(asc)
     }
+    // Reihenfolge einfrieren (wie am Handy): Abspielen ändert „Meistgehört“, die Liste springt aber erst beim nächsten Öffnen
+    val pins = lib.playlists.filter { it.pinned }.map { it.id }
+    val frozen = remember(query, sort.index, sort.desc, audio, pins) { ordered.map { it.id } }
+    val shown = run { val byId = ordered.associateBy { it.id }; ordered.filter { it.id !in frozen } + frozen.mapNotNull { byId[it] } }
     Column(Modifier.fillMaxSize()) {
         SearchPill(query, { query = it }, if (audio) "Hörbücher & Podcasts suchen" else "Playlists suchen")
         NewListButton(if (audio) "Neues Hörbuch / Podcast" else "Neue Playlist") { creating = true }
-        ListToolbar("${ordered.size} " + if (audio) "Listen" else "Playlists", sort = { SortMenu(opts, sort) }) {
+        ListToolbar("${shown.size} " + if (audio) "Listen" else "Playlists", sort = { SortMenu(opts, sort) }) {
             IconButton(onClick = { grid = !grid; Prefs.setUi("$key.grid", if (grid) 1 else 0) }) {
                 Icon(if (grid) Icons.Filled.ViewList else Icons.Filled.GridView, if (grid) "Listenansicht" else "Kachelansicht")
             }
         }
-        if (ordered.isEmpty()) {
+        if (shown.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(if (query.isNotBlank()) "Nichts gefunden" else if (audio) "Noch keine Hörbücher" else "Noch keine Playlists", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        } else if (grid) TileGrid(ordered, 170.dp, { it.id }) { p -> PlaylistTile(lib, p) { openId = p.id } }
-        else ScrollColumn(Modifier.fillMaxSize()) { items(ordered, key = { it.id }) { p -> PlaylistRow(lib, p) { openId = p.id } } }
+        } else if (grid) TileGrid(shown, 170.dp, { it.id }) { p -> PlaylistTile(lib, p) { openId = p.id } }
+        else ScrollColumn(Modifier.fillMaxSize()) { items(shown, key = { it.id }) { p -> PlaylistRow(lib, p) { openId = p.id } } }
     }
 }
 
@@ -504,18 +514,19 @@ private fun tracksOf(lib: RLibrary, p: RPlaylist) = p.trackIds.mapNotNull { lib.
 @Composable
 private fun PlaylistTile(lib: RLibrary, p: RPlaylist, onOpen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    val now = PhoneLink.state?.ctx == "p:" + p.id
     Box(Modifier.padding(6.dp)) {
         Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onOpen).padding(4.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                 PlaylistCover(p, Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)))
-                PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(8.dp), 40.dp) { play(tracksOf(lib, p), 0) }
+                PlayOverlay(now, Modifier.align(Alignment.BottomEnd).padding(8.dp), 40.dp) { if (now) PhoneLink.togglePlay() else play(tracksOf(lib, p), 0, "p:" + p.id) }
                 if (p.pinned) Icon(Icons.Filled.PushPin, "Fixiert", Modifier.align(Alignment.TopStart).padding(8.dp).size(18.dp), tint = Color.White)
                 Box(Modifier.align(Alignment.TopEnd)) {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Menü", tint = Color.White) }
                     PlaylistMenu(menu, { menu = false }, lib, p)
                 }
             }
-            Text(p.name, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(p.name, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (now) ORANGE else Color.Unspecified)
             Text("${p.trackIds.size} ${if (p.audio) "Kapitel" else "Songs"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -524,13 +535,14 @@ private fun PlaylistTile(lib: RLibrary, p: RPlaylist, onOpen: () -> Unit) {
 @Composable
 private fun PlaylistRow(lib: RLibrary, p: RPlaylist, onOpen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    val now = PhoneLink.state?.ctx == "p:" + p.id
     Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(64.dp)) {
             PlaylistCover(p, Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)), 160)
-            PlayOverlay(false, Modifier.align(Alignment.Center), 34.dp) { play(tracksOf(lib, p), 0) }
+            PlayOverlay(now, Modifier.align(Alignment.Center), 34.dp) { if (now) PhoneLink.togglePlay() else play(tracksOf(lib, p), 0, "p:" + p.id) }
         }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (now) ORANGE else Color.Unspecified)
             Text("${p.trackIds.size} ${if (p.audio) "Kapitel" else "Lieder"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (p.pinned) Icon(Icons.Filled.PushPin, "Fixiert", Modifier.size(18.dp), tint = ORANGE)
@@ -558,8 +570,8 @@ private fun PlaylistMenu(expanded: Boolean, onDismiss: () -> Unit, lib: RLibrary
         dismissButton = { TextButton(onClick = { delete = false }) { Text("Abbrechen") } }
     )
     DropdownMenu(expanded, onDismiss) {
-        Item("Abspielen", Icons.Filled.PlayArrow) { onDismiss(); play(tracks, 0) }
-        Item("Zufällig abspielen", Icons.Filled.Shuffle) { onDismiss(); play(tracks.shuffled(), 0) }
+        Item("Abspielen", Icons.Filled.PlayArrow) { onDismiss(); play(tracks, 0, "p:" + p.id) }
+        Item("Zufällig abspielen", Icons.Filled.Shuffle) { onDismiss(); play(tracks.shuffled(), 0, "p:" + p.id) }
         Item("Als Nächstes spielen", Icons.Filled.PlaylistPlay) { onDismiss(); PhoneLink.act("next", tracks.map { it.id }) }
         Item("Zur Warteschlange", Icons.Filled.QueueMusic) { onDismiss(); PhoneLink.act("queue", tracks.map { it.id }) }
         Item("Zu Playlist / Hörbuch …", Icons.Filled.PlaylistAdd) { onDismiss(); addTo = true }
@@ -589,7 +601,7 @@ private fun PlaylistDetail(lib: RLibrary, p: RPlaylist, onBack: () -> Unit) {
         TextButton(onClick = onBack, Modifier.padding(start = 8.dp, top = 4.dp)) { Text("‹ Zurück") }
         BigHeader(
             p.name, "${tracks.size} ${if (p.audio) "Kapitel" else "Songs"} · " + lengthText(tracks.sumOf { it.durationMs }),
-            { PlaylistCover(p, it, 480) }, tracks
+            { PlaylistCover(p, it, 480) }, tracks, "p:" + p.id
         ) {
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Menü") }
@@ -597,7 +609,7 @@ private fun PlaylistDetail(lib: RLibrary, p: RPlaylist, onBack: () -> Unit) {
             }
         }
         if (tracks.isEmpty()) Text("Noch leer – über ⋮ an einem Lied › Playlist hinzufügen.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ScrollColumn(Modifier.fillMaxSize()) { itemsIndexed(tracks) { i, t -> TrackRow(t, t.id == cur) { play(tracks, i) } } }
+        ScrollColumn(Modifier.fillMaxSize()) { itemsIndexed(tracks) { i, t -> TrackRow(t, t.id == cur) { play(tracks, i, "p:" + p.id) } } }
     }
 }
 
@@ -716,5 +728,40 @@ fun NotConnectedPane() {
             Spacer(Modifier.height(12.dp))
             Text(PhoneLink.status, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+
+/**
+ * Equalizer-Symbol (drei Balken) wie am Handy – bewegt sich echt zur Musik: Pegel aus der Wiedergabe am PC bzw. die vorab
+ * ausgewerteten Pegel des Liedes, wenn das Handy spielt. Pausiert: Balken stehen still.
+ */
+@Composable
+fun RealEq(color: Color, modifier: Modifier = Modifier.size(width = 18.dp, height = 16.dp)) {
+    var bars by remember { mutableStateOf(listOf(0.35f, 0.6f, 0.3f)) }
+    LaunchedEffect(Unit) {
+        val cur = floatArrayOf(0.35f, 0.6f, 0.3f)
+        var t = 0f
+        while (true) {
+            androidx.compose.runtime.withFrameMillis { }
+            t += 0.016f
+            val s = PhoneLink.state
+            val lv = PhoneLink.levels()
+            val target = when {
+                s?.playing != true -> floatArrayOf(0.35f, 0.6f, 0.3f)
+                lv != null -> {
+                    val lo = Math.sqrt(lv.first.coerceIn(0f, 1f).toDouble()).toFloat()
+                    val hi = Math.sqrt(lv.second.coerceIn(0f, 1f).toDouble()).toFloat()
+                    floatArrayOf(0.12f + 0.88f * lo, 0.12f + 0.88f * ((lo + hi) / 2f), 0.12f + 0.88f * hi)
+                }
+                // Pegel noch nicht da: ruhige Bewegung, bis sie kommen
+                else -> floatArrayOf(0.5f + 0.4f * Math.sin(t * 7.0).toFloat(), 0.5f + 0.4f * Math.sin(t * 9.0 + 1).toFloat(), 0.5f + 0.4f * Math.sin(t * 6.0 + 2).toFloat())
+            }
+            for (i in 0..2) cur[i] += (target[i] - cur[i]) * 0.35f
+            bars = listOf(cur[0], cur[1], cur[2])
+        }
+    }
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+        for (h in bars) Box(Modifier.weight(1f).fillMaxHeight(h.coerceIn(0.08f, 1f)).clip(RoundedCornerShape(1.dp)).background(color))
     }
 }

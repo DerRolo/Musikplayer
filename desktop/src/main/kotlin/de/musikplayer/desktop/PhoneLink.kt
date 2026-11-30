@@ -92,7 +92,10 @@ data class PState(
     val fadeMs: Long = 0L,
     val fadePct: Int = 100,
     /** Verbindungs-Version des Handys (0 = ältere App ohne Angabe). */
-    val proto: Int = 0
+    val proto: Int = 0,
+    /** Woher es spielt (wie „Spielt aus …“ am Handy): "p:<Playlist-ID>", "radio:…", "aradio:…"; [ctxName] = lesbarer Name. */
+    val ctx: String = "",
+    val ctxName: String = ""
 ) {
     companion object {
         fun from(o: JSONObject): PState {
@@ -110,7 +113,8 @@ data class PState(
                 o.optBoolean("autoIn"), o.optBoolean("moreAuto"),
                 o.optString("autoFrom").takeIf { it.isNotEmpty() && !o.isNull("autoFrom") },
                 if (o.has("sm")) o.optInt("sm") else null,
-                o.optLong("sleep"), o.optLong("fade"), o.optInt("fv", 100), o.optInt("proto")
+                o.optLong("sleep"), o.optLong("fade"), o.optInt("fv", 100), o.optInt("proto"),
+                o.optString("ctx"), o.optString("ctxN")
             )
         }
     }
@@ -485,7 +489,14 @@ object PhoneLink {
         cmd(JSONObject().put("cmd", "seek").put("ms", ms))
     }
     fun jump(offset: Int): Unit = cmd(JSONObject().put("cmd", "jump").put("i", offset))
-    fun playList(ids: List<Long>, index: Int): Unit = cmd(JSONObject().put("cmd", "playList").put("ids", JSONArray(ids)).put("index", index))
+    fun playList(ids: List<Long>, index: Int, ctx: String = ""): Unit = cmd(JSONObject().put("cmd", "playList").put("ids", JSONArray(ids)).put("index", index).put("ctx", ctx))
+
+    /** Pegel fürs Equalizer-Symbol: spielt der PC, direkt aus der Wiedergabe; spielt das Handy, die vorab ausgewerteten Pegel des Liedes. */
+    fun levels(): Pair<Float, Float>? {
+        val s = state ?: return null
+        if (!s.playing) return null
+        return if (outputIsPc) engine.lowLevel to engine.highLevel else LevelMap.at(s.track?.id, displayPos())
+    }
     /** Herz für das laufende Lied an/aus (wie am Handy). */
     fun toggleFavorite(): Unit = cmd("fav")
     fun outputToPc(): Unit = cmd(JSONObject().put("cmd", "out").put("to", "pc"))

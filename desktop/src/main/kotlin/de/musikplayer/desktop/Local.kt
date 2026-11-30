@@ -95,6 +95,7 @@ object Local {
     private var playing = false
     private var seq = 1L shl 40   // eigener Bereich, damit sich nichts mit den Nummern vom Handy überschneidet
     private var pausedAt = 0L
+    private var ctx = ""
 
     private fun cur(): PcTrack? = queue.getOrNull(index)?.let { PcLibrary.byId(it) }
 
@@ -106,7 +107,8 @@ object Local {
             pos = if (PhoneLink.engine.active) PhoneLink.engine.positionMs else pausedAt, clipS = 0L, clipE = 0L,
             shuffle = shuffle, repeat = repeat, out = Prefs.pcId, outName = "Dieser PC", jam = false, fav = false,
             vol = Prefs.volume, queue = up, seq = seq, name = "Dieser PC", addrs = emptyList(), receivedAt = System.currentTimeMillis(),
-            ver = BuildInfo.VERSION
+            ver = BuildInfo.VERSION,
+            ctx = ctx, ctxName = if (ctx.startsWith("p:")) library?.playlists?.firstOrNull { it.id == ctx.substring(2) }?.name.orEmpty() else ""
         )
     }
 
@@ -239,7 +241,7 @@ object Local {
                 val a = o.optJSONArray("ids") ?: return
                 val ids = List(a.length()) { a.optLong(it) }.filter { PcLibrary.byId(it) != null }
                 if (ids.isEmpty()) { PhoneLink.message = "Diese Lieder liegen nicht auf diesem PC"; return }
-                order = ids; queue = ids; shuffle = false
+                order = ids; queue = ids; shuffle = false; ctx = o.optString("ctx")
                 index = o.optInt("index").coerceIn(0, ids.lastIndex)
                 load(true)
             }

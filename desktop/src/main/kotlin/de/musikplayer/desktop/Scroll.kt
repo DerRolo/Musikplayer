@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -28,5 +31,23 @@ fun ScrollColumn(
         Box(Modifier.matchParentSize()) {
             VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
+    }
+}
+
+/** Seite mit Scrollbalken (Optionen, Abgleich, Dialoge) – überall gleich wie bei Listen. */
+@Composable
+fun ScrollPage(
+    modifier: Modifier = Modifier.fillMaxSize(),
+    padding: androidx.compose.ui.unit.Dp = 24.dp,
+    spacing: androidx.compose.ui.unit.Dp = 10.dp,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    val st = androidx.compose.foundation.rememberScrollState()
+    Box(modifier) {
+        androidx.compose.foundation.layout.Column(
+            Modifier.fillMaxWidth().verticalScroll(st).padding(start = padding, top = padding, bottom = padding, end = padding + 12.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(spacing), content = content
+        )
+        VerticalScrollbar(androidx.compose.foundation.rememberScrollbarAdapter(st), Modifier.align(Alignment.CenterEnd).matchParentSize().wrapContentWidth(Alignment.End))
     }
 }

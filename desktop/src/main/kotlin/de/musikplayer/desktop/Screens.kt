@@ -151,8 +151,12 @@ fun TrackRow(t: RTrack, active: Boolean, highlight: Boolean = false, onClick: ()
     ) {
         Cover(t.id, 48)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (active) ORANGE else MaterialTheme.colorScheme.onSurface,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // läuft gerade: Equalizer wie am Handy (bewegt sich echt zur Musik)
+                if (active) { RealEq(ORANGE); Spacer(Modifier.width(8.dp)) }
+                Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (active) ORANGE else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+            }
             // wie am Handy: Interpret unterstrichen → Interpretenordner, dahinter das Album
             Row {
                 if (t.artist.isNotBlank()) Text(
@@ -177,11 +181,11 @@ fun TrackRow(t: RTrack, active: Boolean, highlight: Boolean = false, onClick: ()
 }
 
 /** Eine Liste abspielen: höchstens 1000 Lieder rund um das angeklickte schicken. */
-internal fun play(list: List<RTrack>, index: Int) {
+internal fun play(list: List<RTrack>, index: Int, ctx: String = "") {
     if (list.isEmpty()) return
     val from = (index - 200).coerceAtLeast(0)
     val to = (from + 1000).coerceAtMost(list.size)
-    PhoneLink.playList(list.subList(from, to).map { it.id }, index - from)
+    PhoneLink.playList(list.subList(from, to).map { it.id }, index - from, ctx)
 }
 
 // ---------- Läuft gerade ----------
@@ -228,7 +232,7 @@ fun SettingsPage(onPair: () -> Unit) {
     var auto by remember { mutableStateOf(Prefs.autoUpdate) }
     var remove by remember { mutableStateOf<Phone?>(null) }
     LaunchedEffect(Pairing.paired) { phones = Prefs.phones; active = Prefs.activePhone }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    ScrollPage(spacing = 10.dp) {
         Text("Optionen", style = MaterialTheme.typography.headlineSmall)
 
         Text("Dieser PC", style = MaterialTheme.typography.titleMedium, color = ORANGE)

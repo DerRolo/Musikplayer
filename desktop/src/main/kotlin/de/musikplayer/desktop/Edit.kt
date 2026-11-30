@@ -168,7 +168,7 @@ private fun GenresEditDialog(t: RTrack) {
             }
         },
         text = {
-            Column(Modifier.width(520.dp).heightIn(max = 460.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+            ScrollPage(Modifier.width(520.dp).heightIn(max = 460.dp), padding = 0.dp, spacing = 0.dp) {
                 if (!t.genresManual && t.genres.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
                     Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp), tint = ORANGE)
                     Text("  automatisch erkannt", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -269,7 +269,8 @@ fun WebImage(url: String, modifier: Modifier) {
 @Composable
 fun RenameChip(t: RTrack, modifier: Modifier) {
     val pr = t.proposal ?: return
-    if (!Edit.usable) return
+    // wie am Handy: Vorschlag immer zeigen, sobald das Handy verbunden ist (Speichern ist ein bewusster Klick)
+    if (!PhoneLink.connected || Local.on) return
     Row(
         modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
             .padding(start = 12.dp),

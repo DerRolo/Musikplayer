@@ -260,7 +260,7 @@ fun InboxDialogHost() {
             }
         },
         text = {
-            Column(Modifier.width(680.dp).heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ScrollPage(Modifier.width(680.dp).heightIn(max = 520.dp), padding = 0.dp, spacing = 10.dp) {
                 Inbox.info?.let { Text(it, color = ORANGE) }
                 for (item in Inbox.pending) {
                     val old = item.dupOf

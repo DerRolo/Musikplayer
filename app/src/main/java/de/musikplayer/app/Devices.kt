@@ -606,6 +606,8 @@ object Devices {
             .put("sm", Store.syncMode)
             .put("autoPl", autoPl?.name ?: JSONObject.NULL)
             .put("autoFrom", if (auto) sourceLabelOf(contextOf(item)) ?: JSONObject.NULL else JSONObject.NULL)
+            // woher es spielt (wie „Spielt aus …“ am Handy): p:<Playlist>, radio:…, aradio:…
+            .put("ctx", contextOf(item) ?: "").put("ctxN", sourceLabelOf(contextOf(item)) ?: "")
             .put("autoIn", autoPl != null && curTrack != null && Store.resolve(curTrack.path) in autoPl.trackPaths)
             .put("moreAuto", (start + 1 until c.mediaItemCount).any { Autoplay.isAuto(c.getMediaItemAt(it)) })
             .put("repeat", if (PlayOnce.on) 3 else c.repeatMode)
@@ -696,7 +698,7 @@ object Devices {
                 val tracks = List(ids.length()) { ids.optLong(it) }.mapNotNull { byId[it] }
                 if (tracks.isEmpty()) return "Lieder nicht gefunden"
                 val index = o.optInt("index").coerceIn(0, tracks.lastIndex)
-                val items = tracks.map { Library.mediaItem(it, "pc") }
+                val items = tracks.map { Library.mediaItem(it, o.optString("ctx").ifBlank { "pc" }) }
                 if (h != null) h.jamPlay(items, index)
                 else { c.setMediaItems(items, index, 0L); c.prepare(); c.play() }
                 if (remote) { virtualPlaying = true; pcAt = System.currentTimeMillis() }

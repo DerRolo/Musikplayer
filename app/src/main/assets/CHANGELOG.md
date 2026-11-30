@@ -6,6 +6,15 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 52 · 30.11.2026
++ Handy: Gleich beim ersten Start die Frage nach dem echten Equalizer (nicht erst, wenn man im Player draufdrückt)
+! Handy und PC: Playlists springen beim Abspielen nicht mehr nach oben („Meistgehört“) – neu sortiert wird erst beim nächsten Öffnen des Reiters
++ PC: „Spielt aus <Playlist>“ im großen Player (anklicken öffnet sie), Songradio und Interpreten-Radio werden angezeigt
++ PC: laufende Playlist mit Equalizer auf dem Bild, Name orange, ▶ wird Pause – auch wenn sie am Handy gestartet wurde
++ PC: Equalizer-Symbol beim laufenden Lied (Liste, Playlist, Mini-Player) – bewegt sich echt zur Musik
++ PC: Namensvorschläge im großen Player immer sichtbar, sobald das Handy verbunden ist (Speichern wie am Handy)
+* PC: Scrollbalken überall gut sichtbar und greifbar (auch Optionen, Abgleich, Dialoge)
+
 ## Update 51 · 30.11.2026
 + PC wie am Handy: links Bibliothek · Playlists · Hörbücher · Abgleich, unten Sync · Optionen
 + PC Bibliothek: Umschalter Bibliothek · Interpreten · Alben · Genres (wie am Handy), Kacheln mit Bildern, Sortier-Menü mit Richtung (wird gemerkt)

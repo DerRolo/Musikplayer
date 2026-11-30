@@ -178,7 +178,8 @@ fun MiniPlayer(vm: MusicViewModel, onAddToPlaylist: (Track) -> Unit, onEdit: (Tr
     ) {
         // Equalizer-Welle als Hintergrund über die ganze Höhe: wabert, solange Musik läuft (dezent, Text bleibt lesbar)
         val ctxMini = LocalContext.current
-        val micMini = remember { ContextCompat.checkSelfPermission(ctxMini, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
+        // jedes Mal prüfen: wurde die Berechtigung gerade beim Start erteilt, wird der Equalizer sofort echt
+        val micMini = ContextCompat.checkSelfPermission(ctxMini, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         Box {
         EqBars(vm.isPlaying, micMini, frac, Modifier.matchParentSize().padding(top = 10.dp), strength = 0.45f)
         Column {

@@ -853,7 +853,7 @@ fun PlaylistsTab(
         val sortIdx = sort.index * 2 + (if (sort.desc) 1 else 0)
         val available = remember(base) { base.map { Names.letterOf(it.name) }.toSet() }
         val fq = Names.fold(query.trim())
-        val ordered = remember(base, query, letter, sortIdx) {
+        val fresh = remember(base, query, letter, sortIdx) {
             var l = base
             if (fq.isNotEmpty()) l = l.filter { fq in Names.fold(it.name) }
             if (letter.isNotEmpty()) l = l.filter { Names.letterOf(it.name) == letter }
@@ -865,6 +865,14 @@ fun PlaylistsTab(
                 else -> l.asReversed()
             }
             sort.apply(asc)
+        }
+        // Reihenfolge einfrieren: Abspielen ändert „Meistgehört“, die Liste springt aber nicht unter dem Finger weg –
+        // neu sortiert wird erst beim nächsten Öffnen des Reiters (oder bei anderer Sortierung/Suche/Fixierung)
+        val pins = base.filter { it.pinned }.map { it.id }
+        val frozen = remember(query, letter, sortIdx, pins) { fresh.map { it.id } }
+        val ordered = run {
+            val byId = fresh.associateBy { it.id }
+            fresh.filter { it.id !in frozen } + frozen.mapNotNull { byId[it] }
         }
         val grid = if (audio) vm.audiobookGrid else vm.playlistGrid
         Column(Modifier.fillMaxSize()) {

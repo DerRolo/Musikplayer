@@ -147,7 +147,7 @@ fun MusicFolders() {
 /** Abgleich: Musikordner am PC ↔ Handy, in beide Richtungen. Gelöscht wird nie. */
 @Composable
 fun SyncPage() {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    ScrollPage(spacing = 12.dp) {
         var mode by remember { mutableStateOf(Prefs.syncMode) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Abgleich & Sync", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))

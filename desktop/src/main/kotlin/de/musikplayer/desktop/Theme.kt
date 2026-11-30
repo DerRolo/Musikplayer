@@ -115,7 +115,14 @@ val ORANGE: Color get() = Themes.accent
 fun AppTheme(content: @Composable () -> Unit) {
     Themes.systemDark = isSystemInDarkTheme()
     val dark = Themes.dark
-    MaterialTheme(colorScheme = Themes.scheme(Themes.palette, dark), content = content)
+    MaterialTheme(colorScheme = Themes.scheme(Themes.palette, dark)) {
+        // Scrollbalken wie man es von Windows-Programmen kennt: immer sichtbar, breit genug zum Greifen, orange beim Drüberfahren
+        val style = androidx.compose.foundation.ScrollbarStyle(
+            minimalHeight = 40.dp, thickness = 10.dp, shape = androidx.compose.foundation.shape.RoundedCornerShape(5.dp), hoverDurationMillis = 200,
+            unhoverColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f), hoverColor = ORANGE
+        )
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalScrollbarStyle provides style, content = content)
+    }
 }
 
 /** Optionen › Design: Hell/Dunkel/wie Windows und Farbvorlagen als Farbkreise. */
