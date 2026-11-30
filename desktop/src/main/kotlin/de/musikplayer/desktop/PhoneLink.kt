@@ -60,7 +60,14 @@ data class PState(
     val receivedAt: Long,
     /** Version der Handy-App (leer = ältere App ohne Angabe) und dort gewähltes „Trotzdem nutzen“. */
     val ver: String = "",
-    val verOk: String = ""
+    val verOk: String = "",
+    /** Vorschläge laufen (Liste zu Ende): statt Zufall/Wiederholen „Gefällt mir nicht“ und „+ zur Playlist“. */
+    val auto: Boolean = false,
+    /** Playlist, nach der die Vorschläge kommen (null = keine Playlist), und ob das Lied schon drin ist. */
+    val autoPl: String? = null,
+    val autoIn: Boolean = false,
+    /** Kommen nach der Warteschlange noch (verborgene) Vorschläge? */
+    val moreAuto: Boolean = false
 ) {
     companion object {
         fun from(o: JSONObject): PState {
@@ -73,7 +80,9 @@ data class PState(
                 o.optBoolean("shuffle"), o.optInt("repeat"), o.optString("out", "phone"), o.optString("outName"),
                 o.optBoolean("jam"), o.optBoolean("fav"), o.optDouble("vol", -1.0).toFloat(), List(q.length()) { RTrack.from(q.getJSONObject(it)) }, o.optLong("seq"),
                 o.optString("name"), List(a.length()) { a.optString(it) }, System.currentTimeMillis(),
-                o.optString("ver"), o.optString("verOk")
+                o.optString("ver"), o.optString("verOk"),
+                o.optBoolean("auto"), o.optString("autoPl").takeIf { it.isNotEmpty() && !o.isNull("autoPl") },
+                o.optBoolean("autoIn"), o.optBoolean("moreAuto")
             )
         }
     }
@@ -316,6 +325,10 @@ object PhoneLink {
     fun prev(): Unit = cmd("prev")
     fun shuffle(): Unit = cmd("shuffle")
     fun repeat(): Unit = cmd("repeat")
+    /** Vorschlag gefällt nicht: kommt nach dieser Liste seltener, gleich weiter. */
+    fun dislike(): Unit = cmd("dislike")
+    /** Vorschlag in die Playlist, aus der er kam (nochmal = wieder raus). */
+    fun autoAdd(): Unit = cmd("autoAdd")
     fun seek(ms: Long) {
         if (outputIsPc) engine.seek(ms)
         cmd(JSONObject().put("cmd", "seek").put("ms", ms))

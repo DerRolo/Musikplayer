@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.KeyboardTab
@@ -232,7 +235,10 @@ private fun PlayerBar(onOpen: () -> Unit) {
         // Steuerung + Fortschritt
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(onClick = { PhoneLink.shuffle() }, enabled = enabled) {
+                // Vorschläge laufen: wie am Handy „Gefällt mir nicht“ statt Zufall, „+ zur Playlist“ statt Wiederholen
+                if (s?.auto == true) IconButton(onClick = { PhoneLink.dislike() }, enabled = enabled) {
+                    Icon(Icons.Filled.Block, "Gefällt mir nicht", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else IconButton(onClick = { PhoneLink.shuffle() }, enabled = enabled) {
                     Icon(Icons.Filled.Shuffle, "Zufall", tint = if (s?.shuffle == true) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = { PhoneLink.prev() }, enabled = enabled) { Icon(Icons.Filled.SkipPrevious, "Zurück") }
@@ -241,7 +247,9 @@ private fun PlayerBar(onOpen: () -> Unit) {
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = ORANGE)
                 ) { Icon(if (s?.playing == true) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Abspielen/Pause") }
                 IconButton(onClick = { PhoneLink.next() }, enabled = enabled) { Icon(Icons.Filled.SkipNext, "Weiter") }
-                IconButton(onClick = { PhoneLink.repeat() }, enabled = enabled) {
+                if (s?.auto == true) IconButton(onClick = { PhoneLink.autoAdd() }, enabled = enabled && s?.autoPl != null) {
+                    Icon(if (s?.autoIn == true) Icons.Filled.PlaylistAddCheck else Icons.Filled.PlaylistAdd, s?.autoPl?.let { "Zu „$it“" } ?: "Zu Playlist", tint = if (s?.autoIn == true) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                } else IconButton(onClick = { PhoneLink.repeat() }, enabled = enabled) {
                     val r = s?.repeat ?: 0
                     // Handy: 0 aus, 1 Lied wiederholen, 2 Liste wiederholen, 3 nur dieses Lied
                     Icon(

@@ -26,6 +26,9 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardTab
@@ -138,7 +141,10 @@ fun BigPlayer(onClose: () -> Unit) {
                         }
                         // Steuerung wie am Handy
                         Row(Modifier.fillMaxWidth(0.8f).padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { PhoneLink.shuffle() }, Modifier.size(56.dp)) {
+                            // Vorschläge laufen: statt Zufall „Gefällt mir nicht“, statt Wiederholen „+ zur Playlist“ (wie am Handy)
+                            if (s.auto) IconButton(onClick = { PhoneLink.dislike() }, Modifier.size(56.dp)) {
+                                Icon(Icons.Filled.Block, "Gefällt mir nicht", Modifier.size(30.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else IconButton(onClick = { PhoneLink.shuffle() }, Modifier.size(56.dp)) {
                                 Icon(Icons.Filled.Shuffle, "Zufall", Modifier.size(30.dp), tint = if (s.shuffle) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(onClick = { PhoneLink.prev() }, Modifier.size(64.dp)) { Icon(Icons.Filled.SkipPrevious, "Zurück", Modifier.size(44.dp)) }
@@ -146,7 +152,9 @@ fun BigPlayer(onClose: () -> Unit) {
                                 Icon(if (s.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Abspielen/Pause", Modifier.size(64.dp))
                             }
                             IconButton(onClick = { PhoneLink.next() }, Modifier.size(64.dp)) { Icon(Icons.Filled.SkipNext, "Weiter", Modifier.size(44.dp)) }
-                            IconButton(onClick = { PhoneLink.repeat() }, Modifier.size(56.dp)) {
+                            if (s.auto) IconButton(onClick = { PhoneLink.autoAdd() }, Modifier.size(56.dp), enabled = s.autoPl != null) {
+                                Icon(if (s.autoIn) Icons.Filled.PlaylistAddCheck else Icons.Filled.PlaylistAdd, s.autoPl?.let { "Zu „$it“" } ?: "Zu Playlist", Modifier.size(30.dp), tint = if (s.autoIn) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else IconButton(onClick = { PhoneLink.repeat() }, Modifier.size(56.dp)) {
                                 val r = s.repeat
                                 Icon(
                                     when (r) { 1 -> Icons.Filled.RepeatOne; 3 -> Icons.Filled.KeyboardTab; else -> Icons.Filled.Repeat },
@@ -173,9 +181,11 @@ fun BigPlayer(onClose: () -> Unit) {
         if (showQueue) {
             Column(Modifier.width(380.dp).fillMaxHeight().padding(top = 16.dp)) {
                 Text("Warteschlange", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
-                if (s.queue.size <= 1) Text("Danach kommt nichts mehr.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Vorschläge bleiben eine Überraschung (wie am Handy): nur eine Zeile
+                if (s.queue.size <= 1) Text(if (s.moreAuto) "Danach: ähnliche Musik" else "Danach kommt nichts mehr.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ScrollColumn(Modifier.fillMaxSize()) {
                     itemsIndexed(s.queue) { i, q -> QueueRow(q, i == 0) { if (i > 0) PhoneLink.jump(i) } }
+                    if (s.moreAuto && s.queue.size > 1) item { Text("Danach: ähnliche Musik", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
         }

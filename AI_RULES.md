@@ -109,6 +109,15 @@ Vor dem Bauen das nächstliegende bestehende Gegenstück öffnen (z. B. für ein
 - **Gleicher Aufbau oben:** Suchfeld, Umschalter, Buchstabenleiste, feste Leiste (Anzahl, Ansicht, Sortierung) an derselben Stelle – nichts darf beim Wechseln springen.
 - **System-Zurück und „‹ Zurück“** verhalten sich gleich.
 
+## 6.1 Wiedergabe-Modi immer als Ganzes prüfen
+
+Bei jeder Änderung an Abspielen, Warteschlange, Zufall, Wiederholen oder Vorschlägen alle Kombinationen durchgehen, nicht nur den gemeldeten Fall:
+
+- Zufall an/aus × Wiederholen Aus / Liste / Lied / Nur dieses Lied × Vorschläge (Autoplay) – jeweils am **letzten Lied** einer Liste und beim Umschalten **mitten im Lied**.
+- Weiter/Zurück, Ende des Liedes, Bedienung vom PC und im Jam verhalten sich gleich.
+- Vorschläge: kein Zufall/Wiederholen (dafür ⊘ und „+ zur Playlist“), verschwinden sofort, wenn Wiederholen eingeschaltet wird.
+- Handy (großer und kleiner Player) und PC (Leiste und großer Player) zeigen dieselben Knöpfe.
+
 ## 7. Daten, Speicherung und Verhalten
 
 - Nutzerbezogene Änderungen, Einstellungen, Auswahlzustände und relevante Daten müssen dauerhaft gespeichert werden, sofern sie nach App-Neustart erhalten bleiben sollen.

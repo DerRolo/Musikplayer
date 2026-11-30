@@ -27,10 +27,39 @@ object Autoplay {
     fun attach(ctx: Context, player: ExoPlayer) {
         val app = ctx.applicationContext
         player.addListener(object : Player.Listener {
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = check(app, player)
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { reshuffleBeforeWrap(player); check(app, player) }
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = check(app, player)
-            override fun onRepeatModeChanged(repeatMode: Int) = check(app, player)
+            // Wiederholen an: angehängte Vorschläge sofort wieder weg – sonst liefen sie mit in der Schleife
+            override fun onRepeatModeChanged(repeatMode: Int) { if (repeatMode != Player.REPEAT_MODE_OFF) strip(player) else check(app, player) }
         })
+    }
+
+    /** Vorschläge hinter dem laufenden Lied entfernen (Wiederholen bzw. „Nur dieses Lied“ eingeschaltet). */
+    fun strip(p: Player) {
+        val cur = p.currentMediaItemIndex
+        if (cur < 0) return
+        for (i in p.mediaItemCount - 1 downTo cur + 1) if (isAuto(p.getMediaItemAt(i))) p.removeMediaItem(i)
+        lastKey = ""
+    }
+
+    /**
+     * „Liste wiederholen“ mit Zufall: Beim letzten Lied wird der Rest neu gemischt, damit die nächste Runde
+     * eine neue Reihenfolge hat – und nicht mit dem Lied beginnt, das gerade lief.
+     */
+    private fun reshuffleBeforeWrap(p: Player) {
+        if (p.repeatMode != Player.REPEAT_MODE_ALL) return
+        val cur = p.currentMediaItemIndex
+        val n = p.mediaItemCount
+        if (cur != n - 1 || n < 3) return
+        val curItem = p.currentMediaItem ?: return
+        if (!Store.modeOf(modeKeyOf(contextOf(curItem))).first) return
+        val head = (0 until cur).map { p.getMediaItemAt(it) }.shuffled().toMutableList()
+        // gleiches Lied nicht direkt hintereinander
+        if (head.size > 1 && head[0].mediaId.substringAfterLast(':') == curItem.mediaId.substringAfterLast(':')) {
+            val j = head.indexOfFirst { it.mediaId.substringAfterLast(':') != curItem.mediaId.substringAfterLast(':') }
+            if (j > 0) { val t = head[0]; head[0] = head[j]; head[j] = t }
+        }
+        p.replaceMediaItems(0, cur, head)
     }
 
     /** Wie viele Lieder kommen nach dem aktuellen noch (in der echten Reihenfolge, auch bei Zufall)? Höchstens [max]. */
@@ -58,20 +87,25 @@ object Autoplay {
         lastKey = key
         val seeds = (maxOf(0, p.currentMediaItemIndex - 4)..p.currentMediaItemIndex).mapNotNull { Library.trackOf(p.getMediaItemAt(it)) }
         if (seeds.isEmpty()) return
+        // Herkunft der Vorschläge (die Playlist/Liste, die gerade zu Ende geht); nach Hörbüchern keine Vorschläge
+        val source = contextOf(cur) ?: "all"
+        if (source.startsWith("p:") && Store.playlists.any { it.id == source.substring(2) && it.audio }) return
         val inQueue = HashSet<Long>()
         for (i in 0 until p.mediaItemCount) p.getMediaItemAt(i).mediaId.substringAfterLast(':').toLongOrNull()?.let { inQueue += it }
-        val picks = pick(seeds, inQueue)
+        val picks = pick(seeds, inQueue, source = source)
         if (picks.isEmpty()) return
         picks.forEach { recent.addLast(it.path); if (recent.size > 300) recent.removeFirst() }
         p.addMediaItems(picks.map { t ->
             val m = Library.mediaItem(t, CTX)
-            val b = Bundle(m.mediaMetadata.extras ?: Bundle()).apply { putBoolean("auto", true) }
+            val b = Bundle(m.mediaMetadata.extras ?: Bundle()).apply { putBoolean("auto", true); putString("from", source) }
             m.buildUpon().setMediaMetadata(m.mediaMetadata.buildUpon().setExtras(b).build()).build()
         })
     }
 
     /** Auswahl: Punkte für gemeinsame Genres, Interpret, Favorit, Beliebtheit; dann gewichteter Zufall, höchstens 2 je Interpret. */
-    fun pick(seeds: List<Track>, exclude: Set<Long>, n: Int = BATCH): List<Track> {
+    fun pick(seeds: List<Track>, exclude: Set<Long>, n: Int = BATCH, source: String = "all"): List<Track> {
+        // „Gefällt mir nicht“ nach dieser Liste: deutlich seltener, aber nicht nie
+        val disliked = Store.autoDislike[source].orEmpty()
         val seedGenres = HashMap<String, Int>()
         seeds.forEach { s -> Genres.of(s).forEach { g -> seedGenres.merge(g.lowercase(), 1, Int::plus) } }
         val seedArtists = seeds.map { it.artist }.toSet()
@@ -87,6 +121,7 @@ object Autoplay {
                 if (t.artist in seedArtists && t.artist != UNKNOWN_ARTIST) score += 1.5
                 if (t.path in fav) score += 1.0
                 score += 0.3 * ln(1.0 + (Store.playCounts[t.path] ?: 0))
+                if (t.path in disliked) score *= 0.15
                 t to score
             }
             // ohne passendes Genre nur, wenn sonst zu wenig da ist

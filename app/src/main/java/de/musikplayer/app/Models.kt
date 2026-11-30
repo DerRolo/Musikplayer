@@ -68,6 +68,24 @@ object PlayOnce {
         }
 }
 
+/**
+ * Kontext eines Eintrags der Warteschlange: „p:<id>“, „a:<Interpret>“, „g:<Genre>“, „all“ …
+ * Bei Vorschlägen (Autoplay) die Liste, aus der sie kamen – damit Zufall/Wiederholen dort weiter gelten.
+ */
+fun contextOf(m: androidx.media3.common.MediaItem?): String? {
+    if (m == null) return null
+    m.mediaMetadata.extras?.getString("from")?.let { return it }
+    return m.mediaId.removePrefix("t:").substringBeforeLast(':')
+}
+
+/** Unter welchem Schlüssel Zufall/Wiederholen gespeichert sind: je Playlist eigene, von außen geöffnete eigene, sonst „all“. */
+fun modeKeyOf(context: String?): String = when {
+    context == null -> "all"
+    context.startsWith("p:") -> context
+    context == External.CONTEXT || context.startsWith(External.PREFIX) -> External.CONTEXT
+    else -> "all"
+}
+
 /** Gespeicherter Wiederholen-Wert (0–3) → Modus. */
 fun repeatModeOf(r: Int): RepeatMode = when (r) { 1 -> RepeatMode.All; 2 -> RepeatMode.One; 3 -> RepeatMode.Once; else -> RepeatMode.Off }
 

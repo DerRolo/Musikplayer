@@ -137,6 +137,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Voice.onPlay = { r -> viewModelScope.launch { playVoice(r) } }
         // PC-App: Wiederholen-Knopf schaltet genauso weiter wie hier (inkl. „Nur dieses Lied“)
         Devices.onRepeat = { cycleRepeat() }
+        Devices.onDislike = { dislikeAuto() }
+        Devices.onAutoAdd = { current?.let { Library.trackOf(it) }?.let { toggleInAutoSource(it) } ?: false }
         // Genres: Tags lesen und fehlende nach Interpret erkennen – kurz nach dem Start, im Hintergrund
         viewModelScope.launch { kotlinx.coroutines.delay(12_000); Genres.detect(app) }
         // Klang-IDs für die sichere Erkennung beim Abgleich und im Jam (einmalig, danach nur neue Lieder)
@@ -301,12 +303,36 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Kontext des laufenden Titels: „p:<id>“ für Playlists/Hörbücher, sonst z. B. „all“. */
     val playContextKey: String get() = current?.mediaId?.removePrefix("t:")?.substringBeforeLast(':') ?: ""
 
-    private fun keyOf(context: String?) = when {
-        context == null -> "all"
-        context.startsWith("p:") -> context
-        // Von außen geöffnete Lieder haben eigene Shuffle-/Wiederholen-Einstellungen (Fremdtitel und Bibliothekstitel gleich)
-        context == External.CONTEXT || context.startsWith(External.PREFIX) -> External.CONTEXT
-        else -> "all"
+    private fun keyOf(context: String?) = modeKeyOf(context)
+
+    /** Vorschläge laufen (Liste zu Ende, „ähnliche Musik“): kein Zufall/Wiederholen, dafür ⊘ und „+ zur Liste“. */
+    val autoMode: Boolean get() = Autoplay.isAuto(current)
+
+    /** Die Playlist, nach der die Vorschläge kommen (null = Bibliothek, Interpret, Genre …). */
+    val autoSourcePlaylist: Playlist? get() {
+        val src = contextOf(current) ?: return null
+        if (!src.startsWith("p:")) return null
+        return playlists.firstOrNull { it.id == src.substring(2) && !it.audio }
+    }
+
+    /** Vorschlag gefällt nicht: kommt nach dieser Liste deutlich seltener (nicht nie) – und gleich weiter. */
+    fun dislikeAuto() {
+        val m = current ?: return
+        if (!Autoplay.isAuto(m)) return
+        val t = Library.trackOf(m) ?: return
+        val src = contextOf(m) ?: "all"
+        Store.setAutoDislike(app, src, t.path, true)
+        next()
+        message = "Kommt hier seltener"
+        undo = { Store.setAutoDislike(app, src, t.path, false) }
+    }
+
+    /** Vorschlag in die Playlist übernehmen, aus der er kam (nochmal tippen = wieder raus). false = keine Playlist als Herkunft. */
+    fun toggleInAutoSource(t: Track): Boolean {
+        val p = autoSourcePlaylist ?: return false
+        val inIt = Store.resolve(t.path) in p.trackPaths
+        if (inIt) addToPlaylists(emptyList(), listOf(t), listOf(p.id)) else addToPlaylists(listOf(p.id), listOf(t))
+        return true
     }
 
     fun shuffleFor(key: String): Boolean { modeVersion; return Store.modeOf(key).first }
@@ -321,6 +347,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         shuffle = s
         controller?.repeatMode = when (r) { 1 -> Player.REPEAT_MODE_ALL; 2 -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
         PlayOnce.on = r == 3
+        if (r != 0) controller?.let { Autoplay.strip(it) }
     }
 
     /** Liste starten mit dem gespeicherten Modus ihres Kontexts (Bibliothek bzw. Playlist). */
@@ -490,6 +517,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Shuffle umschalten. [key] = Kontext einer Playlist-Seite; ohne Angabe gilt das, was gerade läuft. */
     fun toggleShuffle(key: String? = null) {
         if (jamRemote && key == null) { Jam.cmd("shuffle"); return }
+        // Bei Vorschlägen gibt es keinen Zufall (sie sind schon gemischt)
+        if (key == null && autoMode) return
         val c = controller ?: return
         val k = key ?: keyOf(playingContext)
         val on = !Store.modeOf(k).first
@@ -533,6 +562,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun cycleRepeat(key: String? = null) {
         if (jamRemote && key == null) { Jam.cmd("repeat"); return }
+        // Bei Vorschlägen gibt es kein Wiederholen (an dieser Stelle steht „+ zur Liste“)
+        if (key == null && autoMode) return
         val c = controller ?: return
         val k = key ?: keyOf(playingContext)
         val (s, r) = Store.modeOf(k)
@@ -547,6 +578,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 else -> Player.REPEAT_MODE_OFF
             }
             PlayOnce.on = next == 3
+            // Wiederholen/„Nur dieses Lied“: schon angehängte Vorschläge raus, sonst liefen sie mit (Aus → wieder anhängen macht der Dienst)
+            if (next != 0) Autoplay.strip(c)
             repeat = repeatModeOf(next)
             message = when (next) { 1 -> "Liste wiederholen"; 2 -> "Lied wiederholen"; 3 -> "Nur dieses Lied – danach Stopp"; else -> "Wiederholen aus" }
         }
@@ -924,7 +957,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** Kontext der laufenden Wiedergabe, z. B. „p:<Playlist-ID>“ (für die Markierung „diese Playlist läuft“). */
-    val playingContext: String? get() = current?.mediaId?.removePrefix("t:")?.substringBeforeLast(':')
+    val playingContext: String? get() = contextOf(current)
 
     fun playPlaylist(p: Playlist) {
         val list = playlistTracks(p.id)
@@ -1640,6 +1673,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Devices.onMessage = null
         // sonst schaltet der PC-Knopf über ein beendetes ViewModel (ohne Player) – dann greift die Ersatzlogik in Devices
         Devices.onRepeat = null
+        Devices.onDislike = null
+        Devices.onAutoAdd = null
         controller?.removeListener(listener)
         controller?.release()
         super.onCleared()

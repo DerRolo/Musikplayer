@@ -64,6 +64,8 @@ object Store {
     var trackGenres: Map<String, List<String>> = emptyMap()
     /** Frühere Dateinamen (ohne Endung) je Lied – damit der Abgleich umbenannte Lieder wiedererkennt. */
     var oldNames: Map<String, List<String>> = emptyMap()
+    /** Vorschläge (Autoplay): „Gefällt mir nicht“ je Herkunft (z. B. „p:<Playlist>“) → diese Lieder kommen danach seltener. */
+    var autoDislike: Map<String, Set<String>> = emptyMap()
     /** Abgleich: Einträge, die nicht mehr vorgeschlagen werden sollen („ausblenden“). */
     var syncIgnore: Set<String> = emptySet()
     /** „Stille prüfen“: Lieder, bei denen das Überspringen bestätigt wurde („so lassen“). */
@@ -249,6 +251,9 @@ object Store {
             autoGenres = o.optBoolean("autoGenres", true)
             syncIgnore = o.optJSONArray("syncIgnore").strings().toHashSet()
             silenceOk = o.optJSONArray("silenceOk").strings().toHashSet()
+            autoDislike = o.optJSONObject("autoDislike")?.let { j ->
+                j.keys().asSequence().associateWith { k -> j.optJSONArray(k).strings().toSet() }
+            } ?: emptyMap()
             oldNames = o.optJSONObject("oldNames")?.let { j ->
                 j.keys().asSequence().associateWith { k -> j.optJSONArray(k)?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty() }
             } ?: emptyMap()
@@ -374,6 +379,7 @@ object Store {
         o.put("trackGenres", JSONObject().also { j -> trackGenres.forEach { (k, v) -> j.put(k, JSONArray(v)) } })
         o.put("syncIgnore", JSONArray(syncIgnore.toList()))
         o.put("silenceOk", JSONArray(silenceOk.toList()))
+        o.put("autoDislike", JSONObject().also { j -> autoDislike.forEach { (k, v) -> j.put(k, JSONArray(v.toList())) } })
         o.put("oldNames", JSONObject().also { j -> oldNames.forEach { (k, v) -> j.put(k, JSONArray(v)) } })
         o.put("tagGenres", JSONObject(tagGenres))
         o.put("artistGenres", JSONObject(artistGenres))
@@ -614,6 +620,13 @@ object Store {
         save(ctx)
     }
 
+    fun setAutoDislike(ctx: Context, source: String, path: String, on: Boolean) {
+        val cur = autoDislike[source].orEmpty()
+        val nu = if (on) cur + path else cur - path
+        autoDislike = if (nu.isEmpty()) autoDislike - source else autoDislike + (source to nu)
+        save(ctx)
+    }
+
     fun setMode(ctx: Context, key: String, shuffle: Boolean, repeat: Int) {
         modes = modes + (key to "${if (shuffle) 1 else 0}:$repeat")
         save(ctx)
@@ -725,6 +738,7 @@ object Store {
         trackGenres = trackGenres.mapKeys { map[it.key] ?: it.key }
         silenceOk = silenceOk.map { map[it] ?: it }.toHashSet()
         // Umbenannt? Alten Dateinamen merken (für den Abgleich mit dem PC: „das ist dasselbe Lied“)
+        autoDislike = autoDislike.mapValues { (_, v) -> v.map { map[it] ?: it }.toHashSet() }
         oldNames = oldNames.mapKeys { map[it.key] ?: it.key }.toMutableMap().also { m ->
             for ((from, to) in map) {
                 val a = java.io.File(from).nameWithoutExtension; val b = java.io.File(to).nameWithoutExtension

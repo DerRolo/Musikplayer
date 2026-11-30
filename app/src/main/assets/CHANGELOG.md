@@ -14,6 +14,12 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 + ⚠ Prüfen: ungewöhnliche Vorschläge sind rot markiert und gehen bei „Alle übernehmen“ nicht mit
 ! Großer Player: nach „Dateinamen übernehmen“ verschwand das Genre (und ggf. das Cover) bis zum Liedwechsel
 ! Genres: Lieder lassen sich wieder markieren (gedrückt halten), Kopf wie bei Interpret/Album
+! Wiederholen an: Vorschläge, die schon angehängt waren, laufen nicht mehr mit – die Liste beginnt wirklich von vorn
+* Liste wiederholen + Zufall: jede Runde neu gemischt, nie dasselbe Lied direkt hintereinander
++ Vorschläge (nach dem Ende einer Liste): statt Zufall ⊘ „Gefällt mir nicht“ (kommt nach dieser Liste seltener), statt Wiederholen „+ zur Playlist“, aus der du kommst – Handy und PC
+* Vorschläge bleiben eine Überraschung: in der Warteschlange nur „Danach: ähnliche Musik“
+* Nach Hörbüchern keine Vorschläge
+* Sperren-Knopf im großen und kleinen Player ist jetzt das Schloss wie überall
 * Scrollbalken in allen langen Listen und Kacheln (Genres, Suche, Warteschlange, Neue Lieder, Ordner, Aufräumen, Papierkorb, Jam, Optionen …), auch am PC
 ! „Name gibt es schon – wird nummeriert“ stimmte nicht mehr → „Name schon vergeben“
 

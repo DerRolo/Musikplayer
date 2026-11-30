@@ -47,6 +47,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.FolderOpen
@@ -192,7 +194,7 @@ fun MiniPlayer(vm: MusicViewModel, onAddToPlaylist: (Track) -> Unit, onEdit: (Tr
                 }
                 if (track != null) {
                     if (!Jam.editLocked) IconButton(onClick = { vm.blockTracks(listOf(track)) }, Modifier.size(36.dp)) {
-                        Icon(Icons.Filled.Block, "Sperren", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.error)
+                        Icon(Icons.Filled.Lock, "Sperren", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.error)
                     }
                     IconButton(onClick = { vm.toggleFavorite(track.path) }, Modifier.size(36.dp)) {
                         Icon(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Lieblingssong", tint = if (fav) HEART else LocalContentColor.current)
@@ -201,7 +203,10 @@ fun MiniPlayer(vm: MusicViewModel, onAddToPlaylist: (Track) -> Unit, onEdit: (Tr
                 }
             }
             Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { vm.toggleShuffle() }, Modifier.size(40.dp)) {
+                // Vorschläge laufen: statt Zufall „Gefällt mir nicht“, statt Wiederholen „+ zur Liste“ (wie bei Spotify)
+                if (vm.autoMode && track != null) IconButton(onClick = { vm.dislikeAuto() }, Modifier.size(40.dp)) {
+                    Icon(Icons.Filled.Block, "Gefällt mir nicht", tint = LocalContentColor.current.copy(alpha = 0.6f))
+                } else IconButton(onClick = { vm.toggleShuffle() }, Modifier.size(40.dp)) {
                     Icon(Icons.Filled.Shuffle, "Shuffle", tint = if (vm.shuffle) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(alpha = 0.6f))
                 }
                 IconButton(onClick = { vm.previous() }, Modifier.size(44.dp)) { Icon(Icons.Filled.SkipPrevious, "Zurück", Modifier.size(30.dp)) }
@@ -209,7 +214,8 @@ fun MiniPlayer(vm: MusicViewModel, onAddToPlaylist: (Track) -> Unit, onEdit: (Tr
                     Icon(if (vm.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (vm.isPlaying) "Pause" else "Abspielen", Modifier.size(36.dp))
                 }
                 IconButton(onClick = { vm.next() }, Modifier.size(44.dp)) { Icon(Icons.Filled.SkipNext, "Weiter", Modifier.size(30.dp)) }
-                IconButton(onClick = { vm.cycleRepeat() }, Modifier.size(40.dp)) {
+                if (vm.autoMode && track != null) AutoAddButton(vm, track, onAddToPlaylist, 40.dp, 24.dp, LocalContentColor.current.copy(alpha = 0.6f))
+                else IconButton(onClick = { vm.cycleRepeat() }, Modifier.size(40.dp)) {
                     RepeatIcon(vm.repeat, offTint = LocalContentColor.current.copy(alpha = 0.6f))
                 }
             }
@@ -299,7 +305,7 @@ private fun PlayerFullPage(
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 // Im Jam sind Bearbeiten-Funktionen aus dem großen Player herausgenommen
                 if (!Jam.editLocked) {
-                    IconButton(onClick = { actions.onBlock(track) }) { Icon(Icons.Filled.Block, "Sperren", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(26.dp)) }
+                    IconButton(onClick = { actions.onBlock(track) }) { Icon(Icons.Filled.Lock, "Sperren", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(26.dp)) }
                     Spacer(Modifier.size(24.dp))
                 }
                 IconButton(onClick = { vm.toggleFavorite(track.path) }) { Icon(if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Lieblingssong", tint = if (favorite) HEART else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp)) }
@@ -505,7 +511,10 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
             Text(formatDuration(vm.durationMs), style = MaterialTheme.typography.bodySmall)
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { vm.toggleShuffle() }, Modifier.size(56.dp)) {
+            // Vorschläge laufen: statt Zufall „Gefällt mir nicht“, statt Wiederholen „+ zur Liste“ (wie bei Spotify)
+            if (vm.autoMode && track != null) IconButton(onClick = { vm.dislikeAuto() }, Modifier.size(56.dp)) {
+                Icon(Icons.Filled.Block, "Gefällt mir nicht", Modifier.size(30.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else IconButton(onClick = { vm.toggleShuffle() }, Modifier.size(56.dp)) {
                 Icon(Icons.Filled.Shuffle, "Shuffle", Modifier.size(30.dp), tint = if (vm.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = { vm.previous() }, Modifier.size(64.dp)) { Icon(Icons.Filled.SkipPrevious, "Zurück", Modifier.size(44.dp)) }
@@ -513,7 +522,8 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
                 Icon(if (vm.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Abspielen/Pause", Modifier.size(64.dp))
             }
             IconButton(onClick = { vm.next() }, Modifier.size(64.dp)) { Icon(Icons.Filled.SkipNext, "Weiter", Modifier.size(44.dp)) }
-            IconButton(onClick = { vm.cycleRepeat() }, Modifier.size(56.dp)) {
+            if (vm.autoMode && track != null) AutoAddButton(vm, track, onAddToPlaylist, 56.dp, 30.dp, MaterialTheme.colorScheme.onSurfaceVariant)
+            else IconButton(onClick = { vm.cycleRepeat() }, Modifier.size(56.dp)) {
                 RepeatIcon(vm.repeat, Modifier.size(30.dp))
             }
             IconButton(onClick = { showQueue = !showQueue }, Modifier.size(56.dp)) {
@@ -735,15 +745,25 @@ private fun QueueList(vm: MusicViewModel, modifier: Modifier) {
     val start = (vm.currentIndex + 1).coerceAtMost(vm.queue.size)
     val queued = vm.queuedCount
     // Lokale Reihenfolge während des Ziehens: (Position in der Warteschlange, Eintrag)
-    val order = remember(vm.queue, start) { vm.queue.drop(start).mapIndexed { i, m -> (start + i) to m }.toMutableStateList() }
+    // Vorschläge (ähnliche Musik) bleiben eine Überraschung: nicht einzeln zeigen, nur eine Zeile am Ende.
+    // Sie stehen immer hinten, daher stimmen die Positionen der übrigen Einträge weiter.
+    val order = remember(vm.queue, start) { vm.queue.drop(start).mapIndexed { i, m -> (start + i) to m }.filterNot { Autoplay.isAuto(it.second) }.toMutableStateList() }
+    val autoAfter = remember(vm.queue, start) { vm.queue.drop(start).any { Autoplay.isAuto(it) } }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val rs = remember(listState) { ReorderState(listState) { from, to -> order.add(to, order.removeAt(from)) } }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     ReorderEffects(rs)
     Column(modifier) {
+        val autoLine: @Composable () -> Unit = {
+            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp), tint = ORANGE)
+                Text("  Danach: ähnliche Musik", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         if (order.isEmpty()) {
-            Text("Danach kommt nichts mehr.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
+            if (autoAfter) autoLine()
+            else Text("Danach kommt nichts mehr.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
             return@Column
         }
         Text(
@@ -774,7 +794,21 @@ private fun QueueList(vm: MusicViewModel, modifier: Modifier) {
                     QueueRow(vm, m, isQueued = qi < start + queued, onJump = { vm.jumpTo(qi) }, onRemove = { vm.removeFromQueue(qi) })
                 }
             }
+            if (autoAfter) item(key = "auto") { autoLine() }
         }
+    }
+}
+
+/** Bei Vorschlägen: Lied in die Playlist übernehmen, nach der die Vorschläge kommen (✓ = schon drin, nochmal = raus). Sonst Playlist wählen. */
+@Composable
+private fun AutoAddButton(vm: MusicViewModel, track: Track, onAddToPlaylist: (Track) -> Unit, size: androidx.compose.ui.unit.Dp, iconSize: androidx.compose.ui.unit.Dp, offTint: Color) {
+    val src = vm.autoSourcePlaylist
+    val inIt = src != null && (track.path in src.trackPaths || Store.resolve(track.path) in src.trackPaths)
+    IconButton(onClick = { if (!vm.toggleInAutoSource(track)) onAddToPlaylist(track) }, Modifier.size(size)) {
+        Icon(
+            if (inIt) Icons.Filled.PlaylistAddCheck else Icons.Filled.PlaylistAdd,
+            if (src != null) "Zu „${src.name}“" else "Zu Playlist", Modifier.size(iconSize), tint = if (inIt) ORANGE else offTint
+        )
     }
 }
 

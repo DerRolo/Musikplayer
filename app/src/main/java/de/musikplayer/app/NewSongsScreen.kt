@@ -28,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
@@ -256,7 +257,7 @@ private fun SinglePager(
                     Icon(Icons.Filled.Edit, null, Modifier.size(20.dp)); Text("  Bearbeiten (Name, Interpret)")
                 }
                 OutlinedButton(onClick = { vm.blockTracks(listOf(t)) }, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                    Icon(Icons.Filled.Block, null, Modifier.size(20.dp)); Text("  Sperren (kein Lied)")
+                    Icon(Icons.Filled.Lock, null, Modifier.size(20.dp)); Text("  Sperren (kein Lied)")
                 }
             }
         }

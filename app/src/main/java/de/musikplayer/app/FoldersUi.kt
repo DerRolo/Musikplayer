@@ -19,6 +19,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -183,7 +184,7 @@ private fun FolderHeader(vm: MusicViewModel, f: FolderInfo, inFolder: List<Track
         OutlinedButton(
             onClick = { vm.blockFolder(f.path) }, Modifier.fillMaxWidth(),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
-        ) { Icon(Icons.Filled.Block, null, Modifier.size(18.dp)); Text("  Ordner sperren (keine Musik)") }
+        ) { Icon(Icons.Filled.Lock, null, Modifier.size(18.dp)); Text("  Ordner sperren (keine Musik)") }
         Text("Lieder in diesem Ordner:", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
     }
 }

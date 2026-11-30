@@ -501,13 +501,26 @@ object Devices {
         val remote = outTarget != null
         val q = JSONArray()
         val start = c.currentMediaItemIndex.coerceAtLeast(0)
-        for (i in start until minOf(c.mediaItemCount, start + 100)) trackJson(c.getMediaItemAt(i))?.let { q.put(it) }
+        // Vorschläge (ähnliche Musik) bleiben eine Überraschung – wie am Handy nicht einzeln zeigen (sie stehen immer hinten)
+        for (i in start until minOf(c.mediaItemCount, start + 100)) {
+            val m = c.getMediaItemAt(i)
+            if (i > start && Autoplay.isAuto(m)) break
+            trackJson(m)?.let { q.put(it) }
+        }
+        val auto = Autoplay.isAuto(item)
+        val autoPl = if (auto) contextOf(item)?.takeIf { it.startsWith("p:") }?.let { src -> Store.playlists.firstOrNull { it.id == src.substring(2) && !it.audio } } else null
+        val curTrack = item?.let { Library.trackOf(it) }
         o.put("ready", true)
             .put("track", trackJson(item) ?: JSONObject.NULL)
             .put("playing", if (remote) virtualPlaying else c.playWhenReady)
             .put("pos", if (remote) estimatedPos() else c.currentPosition + clipStart(item))
             .put("clipS", clipStart(item)).put("clipE", clipEnd(item))
             .put("shuffle", Jam.host?.jamShuffleOn ?: c.shuffleModeEnabled)
+            // Vorschläge laufen: PC zeigt statt Zufall/Wiederholen „Gefällt mir nicht“ und „+ zur Playlist“
+            .put("auto", auto)
+            .put("autoPl", autoPl?.name ?: JSONObject.NULL)
+            .put("autoIn", autoPl != null && curTrack != null && Store.resolve(curTrack.path) in autoPl.trackPaths)
+            .put("moreAuto", (start + 1 until c.mediaItemCount).any { Autoplay.isAuto(c.getMediaItemAt(it)) })
             .put("repeat", if (PlayOnce.on) 3 else c.repeatMode)
             .put("out", outTarget ?: "phone")
             .put("outName", outName ?: Jam.myName)
@@ -548,6 +561,8 @@ object Devices {
                 if (i in 0 until c.mediaItemCount) c.seekTo(i, 0)
             }
             "shuffle" -> if (h != null) h.jamShuffle() else c.shuffleModeEnabled = !c.shuffleModeEnabled
+            "dislike" -> onDislike?.invoke() ?: return "App auf dem Handy öffnen"
+            "autoAdd" -> if (onAutoAdd?.invoke() != true) return "Keine Playlist als Herkunft"
             "volume" -> {
                 setVolume(o.optDouble("v", 0.5).toFloat())
                 if (remote) Store.setPcVolume(app, Store.pcVolume)
@@ -597,6 +612,9 @@ object Devices {
 
     /** Vom ViewModel gesetzt: Wiederholen weiterschalten wie in der App (merkt es pro Liste). */
     @Volatile var onRepeat: (() -> Unit)? = null
+    /** Vorschläge: „Gefällt mir nicht“ bzw. „+ zur Playlist, aus der sie kommen“ vom PC (über die App). */
+    @Volatile var onDislike: (() -> Unit)? = null
+    @Volatile var onAutoAdd: (() -> Boolean)? = null
 
     /** Meldung des Ausgabegeräts: Position, und ob das Lied zu Ende ist. */
     private fun report(dev: PairedDevice, o: JSONObject) {
