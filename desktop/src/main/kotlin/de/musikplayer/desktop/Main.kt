@@ -104,8 +104,6 @@ fun main() {
 @Composable
 fun App() {
     // Seite und großer Player liegen in [Nav], damit z. B. „Interpret anklicken“ von überall dorthin springen kann
-    var page by Nav::page
-    var playerOpen by Nav::playerOpen
     var pairOpen by remember { mutableStateOf(Prefs.phones.isEmpty()) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
@@ -135,13 +133,13 @@ fun App() {
                 NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                     Spacer(Modifier.height(8.dp))
                     // Seite wählen klappt den großen Player zu
-                    NavItem(!playerOpen && page == Page.Library, Icons.Filled.LibraryMusic, "Bibliothek") { page = Page.Library; playerOpen = false; Nav.artist = null }
-                    NavItem(!playerOpen && page == Page.Playlists, Icons.Filled.PlaylistPlay, "Playlists") { page = Page.Playlists; playerOpen = false }
-                    NavItem(!playerOpen && page == Page.Sync, Icons.Filled.SwapHoriz, "Abgleich") { page = Page.Sync; playerOpen = false }
+                    NavItem(!Nav.playerOpen && Nav.page == Page.Library, Icons.Filled.LibraryMusic, "Bibliothek") { Nav.page = Page.Library; Nav.playerOpen = false; Nav.artist = null }
+                    NavItem(!Nav.playerOpen && Nav.page == Page.Playlists, Icons.Filled.PlaylistPlay, "Playlists") { Nav.page = Page.Playlists; Nav.playerOpen = false }
+                    NavItem(!Nav.playerOpen && Nav.page == Page.Sync, Icons.Filled.SwapHoriz, "Abgleich") { Nav.page = Page.Sync; Nav.playerOpen = false }
                     // unten links: Sync (Ordner neu einlesen, Eingang prüfen) und Optionen
                     Spacer(Modifier.weight(1f))
                     SyncRailItem()
-                    NavItem(!playerOpen && page == Page.Settings, Icons.Filled.Settings, "Optionen") { page = Page.Settings; playerOpen = false }
+                    NavItem(!Nav.playerOpen && Nav.page == Page.Settings, Icons.Filled.Settings, "Optionen") { Nav.page = Page.Settings; Nav.playerOpen = false }
                     Spacer(Modifier.height(8.dp))
                 }
                 val gate = PhoneLink.versionMismatch()
@@ -149,7 +147,7 @@ fun App() {
                 // Versionen passen nicht: Hinweis oben, der PC spielt solange ohne Handy seine eigene Musik
                 if (gate != null) VersionBanner(gate.first, gate.second)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (playerOpen) BigPlayer(onClose = { playerOpen = false }) else when (page) {
+                    if (Nav.playerOpen) BigPlayer(onClose = { Nav.playerOpen = false }) else when (Nav.page) {
                         Page.Library -> LibraryPage()
                         Page.Playlists -> PlaylistsPage()
                         Page.Sync -> SyncPage()
@@ -169,10 +167,10 @@ fun App() {
                 )
             }
             // Untere Leiste nur bei zugeklapptem Player – sonst stünden Steuerung und Lautstärke doppelt da
-            androidx.compose.animation.AnimatedVisibility(!playerOpen) {
+            androidx.compose.animation.AnimatedVisibility(!Nav.playerOpen) {
                 Column {
                     HorizontalDivider()
-                    PlayerBar(onOpen = { playerOpen = true })
+                    PlayerBar(onOpen = { Nav.playerOpen = true })
                 }
             }
         }

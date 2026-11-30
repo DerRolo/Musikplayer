@@ -9,7 +9,7 @@ import java.io.File
 
 /**
  * PC ohne Handy: Ist kein Handy verbunden (oder passt die Verbindungs-Version nicht), spielt der PC seine eigene Musik
- * aus dem Musikordner – gleiche Oberfläche (Bibliothek, Interpreten, Playlists aus „Playlists/*.m3u8“, großer Player),
+ * aus dem Musikordner – gleiche Oberfläche (Bibliothek, Interpreten, Playlists aus „Playlists“ (.m3u8), großer Player),
  * eigene Warteschlange. Was nur das Handy kann (Bearbeiten, Herz, Songradio, Vorschläge, Handy-Playlists ändern), meldet sich freundlich ab.
  */
 object Local {
@@ -54,7 +54,7 @@ object Local {
         return RLibrary(tracks, playlists())
     }
 
-    /** Playlists aus „<Musikordner>/Playlists/*.m3u8“ (wie am Handy, Pfade relativ). Nur lesen. */
+    /** Playlists aus „<Musikordner>/Playlists“ (.m3u8) (wie am Handy, Pfade relativ). Nur lesen. */
     private fun playlists(): List<RPlaylist> {
         val dir = PcLibrary.dir?.let { File(it, "Playlists") }?.takeIf { it.isDirectory } ?: return emptyList()
         val files = dir.listFiles { f -> f.extension.lowercase() in setOf("m3u8", "m3u") }?.sortedBy { it.name.lowercase() } ?: return emptyList()
