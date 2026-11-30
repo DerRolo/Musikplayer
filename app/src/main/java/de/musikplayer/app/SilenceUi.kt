@@ -87,7 +87,7 @@ fun SilencePage(vm: MusicViewModel, onBack: () -> Unit) {
         sort.apply(asc)
     }
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Stille prüfen", onBack, info = SILENCE_INFO) {
+        PageHeader("Stille prüfen", onBack, info = SILENCE_REVIEW_INFO) {
             ViewToggle(listOf(VIEW_SINGLE, VIEW_LIST), view) { view = it }
         }
         vm.trimProgress?.let { (d, n) ->
@@ -120,7 +120,7 @@ fun SilencePage(vm: MusicViewModel, onBack: () -> Unit) {
     }
 }
 
-private const val SILENCE_INFO =
+private const val SILENCE_REVIEW_INFO =
     "Hier stehen Lieder, bei denen „Stille überspringen“ am Anfang oder Ende etwas weglässt. Der Balken zeigt wie viel (grau = wird übersprungen).\n\n" +
         "▶ Vorher / ▶ Nachher: Anfang anhören – mit „Ende“ die letzten Sekunden.\n\n" +
         "✂ Zuschneiden: Die Datei wird wirklich gekürzt (verlustfrei, nur MP3). Das Original kommt in den Papierkorb (30 Tage).\n" +
