@@ -289,6 +289,12 @@ object Devices {
         virtualPlaying = on
     }
 
+    init {
+        // Sleep-Timer/Ausklingen gelten auch, wenn der PC spielt
+        SleepTimer.remotePlaying = { if (outTarget != null) virtualPlaying else null }
+        SleepTimer.remoteStop = { if (outTarget != null) setPlaying(false) }
+    }
+
     /** Vom Player-Dienst: Jemand hat „Abspielen“ gedrückt, während die Ausgabe auf dem PC liegt. */
     fun onPlayRequested() = setPlaying(true)
 
@@ -586,6 +592,8 @@ object Devices {
             .put("vol", volume().toDouble())
             .put("fav", item?.let { Library.trackOf(it) }?.let { isFav(it.path) } ?: false)
             .put("sync", DeviceSync.progress?.toJson() ?: JSONObject.NULL)
+            // Sleep-Timer / Ausklingen: Restzeit und Ausblend-Lautstärke (spielt der PC, blendet er selbst aus)
+            .put("sleep", SleepTimer.sleepRemainingMs.value).put("fade", SleepTimer.fadeRemainingMs.value).put("fv", SleepTimer.volumePercent.value)
             // App-Version: Der PC sperrt bei unterschiedlichen Versionen (mit „Trotzdem nutzen“)
             .put("ver", myVer).put("verOk", Store.versionOverride)
     } ?: JSONObject().put("ready", false)
@@ -644,6 +652,7 @@ object Devices {
             "edit" -> { val err = (onEdit ?: return "App auf dem Handy öffnen").invoke(o); if (err != null) return err; Jam.onLibraryChanged?.invoke() }
             // Vom PC: Songradio zu diesem Lied
             "radio" -> onRadio?.invoke(o.optLong("id")) ?: return "App auf dem Handy öffnen"
+            "act" -> { val err = (onAction ?: return "App auf dem Handy öffnen").invoke(o); if (err != null) return err }
             "fav" -> {
                 val t = c.currentMediaItem?.let { Library.trackOf(it) } ?: return "Kein Lied"
                 Store.toggleFavorite(app, t.path)
@@ -696,6 +705,8 @@ object Devices {
     /** Bearbeiten vom PC (über die App ausgeführt); null = ok, sonst Fehlertext. */
     @Volatile var onEdit: ((JSONObject) -> String?)? = null
     @Volatile var onRadio: ((Long) -> Unit)? = null
+    /** Aktionsmenü vom PC (Als Nächstes, Warteschlange, Herz, Interpreten-Radio, Sleep-Timer, Ausklingen). */
+    @Volatile var onAction: ((JSONObject) -> String?)? = null
     @Volatile var onAutoAdd: (() -> Boolean)? = null
 
     /** Meldung des Ausgabegeräts: Position, und ob das Lied zu Ende ist. */

@@ -102,9 +102,9 @@ fun main() {
 
 @Composable
 fun App() {
-    var page by remember { mutableStateOf(Page.Library) }
-    // Großer Player klappt aus der unteren Leiste auf (wie bei Spotify) und wieder zu
-    var playerOpen by remember { mutableStateOf(true) }
+    // Seite und großer Player liegen in [Nav], damit z. B. „Interpret anklicken“ von überall dorthin springen kann
+    var page by Nav::page
+    var playerOpen by Nav::playerOpen
     var pairOpen by remember { mutableStateOf(Prefs.phones.isEmpty()) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
@@ -134,7 +134,7 @@ fun App() {
                 NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                     Spacer(Modifier.height(8.dp))
                     // Seite wählen klappt den großen Player zu
-                    NavItem(!playerOpen && page == Page.Library, Icons.Filled.LibraryMusic, "Bibliothek") { page = Page.Library; playerOpen = false }
+                    NavItem(!playerOpen && page == Page.Library, Icons.Filled.LibraryMusic, "Bibliothek") { page = Page.Library; playerOpen = false; Nav.artist = null }
                     NavItem(!playerOpen && page == Page.Playlists, Icons.Filled.PlaylistPlay, "Playlists") { page = Page.Playlists; playerOpen = false }
                     NavItem(!playerOpen && page == Page.Sync, Icons.Filled.Sync, "Abgleich") { page = Page.Sync; playerOpen = false }
                     NavItem(!playerOpen && page == Page.Settings, Icons.Filled.Settings, "Optionen") { page = Page.Settings; playerOpen = false }

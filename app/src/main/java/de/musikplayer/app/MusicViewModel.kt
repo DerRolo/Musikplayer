@@ -140,6 +140,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Devices.onDislike = { dislikeAuto() }
         Devices.onPlaylistsChanged = { syncPlaylists() }
         Devices.onEdit = { o -> remoteEdit(o) }
+        Devices.onAction = { o -> remoteAction(o) }
         Devices.onRadio = { id -> Library.tracks.firstOrNull { it.id == id }?.let { startSongRadio(it) } }
         Devices.onAutoAdd = { current?.let { Library.trackOf(it) }?.let { toggleInAutoSource(it) } ?: false }
         // Genres: Tags lesen und fehlende nach Interpret erkennen – kurz nach dem Start, im Hintergrund
@@ -364,6 +365,25 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
      * Bearbeiten vom PC (Schalter „Bearbeiten“ in der PC-App): dieselben Funktionen wie hier, ausgeführt hier –
      * Dateiänderungen bringt Syncthing bzw. der Abgleich auf den PC. null = erledigt, sonst Fehlertext.
      */
+    /** Aktionen vom PC wie im Aktionsmenü am Handy (ohne Dateien zu ändern); null = ok, sonst Fehlertext. */
+    fun remoteAction(o: org.json.JSONObject): String? {
+        val ids = o.optJSONArray("ids")?.let { a -> List(a.length()) { a.optLong(it) } }.orEmpty()
+        val byId = Library.tracks.associateBy { it.id }
+        val list = ids.mapNotNull { byId[it] }
+        when (o.optString("a")) {
+            "next" -> { if (list.isEmpty()) return "Lied nicht gefunden"; playNext(list) }
+            "queue" -> { if (list.isEmpty()) return "Lied nicht gefunden"; addToQueue(list) }
+            "fav" -> { if (list.isEmpty()) return "Lied nicht gefunden"; list.forEach { toggleFavorite(it.path) } }
+            "aradio" -> { val a = o.optString("artist"); if (a.isBlank()) return "Interpret fehlt"; startArtistRadio(a) }
+            "sleep" -> startSleep(o.optInt("min", 30).coerceIn(1, 600))
+            "sleepOff" -> cancelSleep()
+            "fade" -> startFade(o.optInt("min", 60).coerceIn(1, 600))
+            "fadeOff" -> cancelFade()
+            else -> return "Unbekannte Aktion"
+        }
+        return null
+    }
+
     fun remoteEdit(o: org.json.JSONObject): String? {
         if (Jam.editLocked) return "Im Jam ist Bearbeiten gesperrt"
         val ids = o.optJSONArray("ids")?.let { a -> List(a.length()) { a.optLong(it) } }.orEmpty()
@@ -1765,6 +1785,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Devices.onDislike = null
         Devices.onPlaylistsChanged = null
         Devices.onEdit = null
+        Devices.onAction = null
         Devices.onRadio = null
         Devices.onAutoAdd = null
         controller?.removeListener(listener)

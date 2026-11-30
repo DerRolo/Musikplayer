@@ -138,12 +138,13 @@ private fun NotConnected() {
 }
 
 @Composable
-private fun TrackRow(t: RTrack, active: Boolean, onClick: () -> Unit) {
+fun TrackRow(t: RTrack, active: Boolean, highlight: Boolean = false, onClick: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var addTo by remember { mutableStateOf(false) }
     if (addTo) AddToPlaylistDialog(listOf(t)) { addTo = false }
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().then(if (highlight) Modifier.background(ORANGE.copy(alpha = 0.18f)) else Modifier)
+            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Cover(t.id, 40)
@@ -156,27 +157,16 @@ private fun TrackRow(t: RTrack, active: Boolean, onClick: () -> Unit) {
             )
         }
         Text(fmt(t.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        // Aktionen wie am Handy: zu Playlist, Songradio
+        // Aktionsmenü wie am Handy
         androidx.compose.foundation.layout.Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Mehr") }
-            androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text("Zu Playlist …") }, leadingIcon = { Icon(Icons.Filled.PlaylistAdd, null) },
-                    onClick = { menu = false; addTo = true }
-                )
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text("Songradio") }, leadingIcon = { Icon(Icons.Filled.Radio, null) },
-                    onClick = { menu = false; PhoneLink.radio(t.id) }
-                )
-                // Bearbeiten (Schalter „Bearbeiten“ an, Handy verbunden)
-                EditMenuItems(t) { menu = false }
-            }
+            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Aktionsmenü") }
+            TrackMenu(menu, { menu = false }, t) { addTo = true }
         }
     }
 }
 
 /** Eine Liste abspielen: höchstens 1000 Lieder rund um das angeklickte schicken. */
-private fun play(list: List<RTrack>, index: Int) {
+internal fun play(list: List<RTrack>, index: Int) {
     if (list.isEmpty()) return
     val from = (index - 200).coerceAtLeast(0)
     val to = (from + 1000).coerceAtMost(list.size)
@@ -219,9 +209,14 @@ fun NowPage() {
 @Composable
 fun LibraryPage() {
     if (!PhoneLink.connected) { NotConnected(); return }
+    // Interpretenordner (z. B. Interpret im Player angeklickt)
+    Nav.artist?.let { ArtistFolder(it); return }
     val lib = PhoneLink.library
     var query by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(0) }
+    var mode by remember { mutableStateOf(0) } // 0 Titel, 1 Interpreten
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var highlight by remember { mutableStateOf<Long?>(null) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -246,6 +241,18 @@ fun LibraryPage() {
                 else -> f.sortedBy { it.title.lowercase() }
             }
         }
+        // Titel im Player angeklickt: Lied in der Liste zeigen und kurz markieren
+        LaunchedEffect(Nav.locate, list, mode) {
+            val id = Nav.locate ?: return@LaunchedEffect
+            if (mode != 0 || query.isNotEmpty()) { mode = 0; query = ""; return@LaunchedEffect }
+            val i = list.indexOfFirst { it.id == id }
+            Nav.locate = null
+            if (i >= 0) { listState.scrollToItem((i - 3).coerceAtLeast(0)); highlight = id; kotlinx.coroutines.delay(2500); highlight = null }
+        }
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Titel", "Interpreten").forEachIndexed { i, l -> FilterChip(mode == i, { mode = i }, { Text(l) }) }
+        }
+        if (mode == 1) { ArtistsList(lib, q); return@Column }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf("Titel", "Interpret", "Album", "Meistgehört", "Neu").forEachIndexed { i, l -> FilterChip(sort == i, { sort = i }, { Text(l) }) }
             Spacer(Modifier.weight(1f))
@@ -254,8 +261,8 @@ fun LibraryPage() {
             IconButton(onClick = { if (list.isNotEmpty()) play(list.shuffled(), 0) }, enabled = list.isNotEmpty()) { Icon(Icons.Filled.Shuffle, "Zufällig abspielen", tint = ORANGE) }
         }
         val cur = PhoneLink.state?.track?.id
-        ScrollColumn(Modifier.fillMaxSize()) {
-            itemsIndexed(list, key = { _, t -> t.id }) { i, t -> TrackRow(t, t.id == cur) { play(list, i) } }
+        ScrollColumn(Modifier.fillMaxSize(), state = listState) {
+            itemsIndexed(list, key = { _, t -> t.id }) { i, t -> TrackRow(t, t.id == cur, t.id == highlight) { play(list, i) } }
         }
     }
 }
@@ -267,6 +274,8 @@ fun PlaylistsPage() {
     if (!PhoneLink.connected) { NotConnected(); return }
     val lib = PhoneLink.library ?: run { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
     var sel by remember { mutableStateOf(lib.playlists.firstOrNull()?.id) }
+    // „Ähnlich wie <Playlist>“ im Player angeklickt: diese Playlist öffnen
+    LaunchedEffect(Nav.playlist) { Nav.playlist?.let { sel = it; Nav.playlist = null } }
     Row(Modifier.fillMaxSize()) {
         ScrollColumn(Modifier.width(280.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface)) {
             itemsIndexed(lib.playlists) { _, p ->

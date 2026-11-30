@@ -14,6 +14,8 @@ import javax.sound.sampled.SourceDataLine
  */
 class AudioEngine {
     @Volatile var volume: Float = 0.8f
+    /** Ausblenden (Sleep-Timer/Ausklingen am Handy): 1 = normal. */
+    @Volatile var fade: Float = 1f
     /** Position im ganzen Lied (ms). */
     @Volatile var positionMs: Long = 0L
         private set
@@ -119,7 +121,7 @@ class AudioEngine {
                 val planes = f.samples ?: continue
                 if (planes.isEmpty()) continue
                 val ch = f.audioChannels.coerceAtLeast(1)
-                val vol = volume.coerceIn(0f, 1f)
+                val vol = (volume * fade).coerceIn(0f, 1f)
                 // in 16-Bit-Stereo umwandeln (verschachtelt oder pro Kanal eine Ebene)
                 val left: ShortBuffer = planes[0] as? ShortBuffer ?: continue
                 val right: ShortBuffer? = if (planes.size > 1) planes[1] as? ShortBuffer else null

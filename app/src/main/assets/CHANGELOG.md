@@ -10,6 +10,12 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 + PC: Bearbeiten – Schalter „Bearbeiten“ (Bibliothek, großer Player, Optionen), Standard aus; geht nur, wenn das Handy verbunden ist
 + PC: im ⋮ an jedem Lied Namensvorschlag übernehmen, Umbenennen, Interpret, Album, Genres (mehrere), Cover suchen, Herz, Sperren
 + PC: im großen Player Titel, Interpret, Album, Genre und Cover anklicken zum Ändern; Namensvorschlag schwebt über der Equalizer-Welle
++ PC: Aktionsmenü ⋮ wie am Handy – an jedem Lied und im großen Player: Als Nächstes, Warteschlange, Playlist, Favorit, Songradio, Zum Interpreten, Bearbeiten ›, Datei im Ordner zeigen, Sperren
++ PC großer Player: Sleep-Timer und Ausklingen (laufen am Handy, gelten auch wenn der PC spielt)
++ PC: Interpret anklicken öffnet den Interpretenordner (Lieder nach Album, Abspielen, Zufall, Interpreten-Radio); Zurück führt wieder in den Player
++ PC: Titel anklicken zeigt das Lied in der Bibliothek; „Ähnlich wie <Playlist>“ öffnet die Playlist
++ PC Bibliothek: Umschalter Titel / Interpreten
+! Sleep-Timer und Ausklingen laufen weiter bzw. halten an, wenn die Ausgabe auf dem PC liegt
 * PC großer Player wie am Handy: Genre-Zeile „✦ Pop · Soundtrack“ anklicken = Genres, Cover-Knopf oben rechts am Cover, Interpret unterstrichen
 * PC Genres-Dialog wie am Handy (alle Genres als Chips, Neues Genre, „Automatisch“, ⓘ); Bearbeiten-Schalter nur als Stift
 * Ausgeführt wird alles am Handy (gleiche Logik); geänderte Dateien kommen per Syncthing bzw. Abgleich auf den PC, die Liste lädt danach neu

@@ -82,7 +82,11 @@ data class PState(
     /** Wonach die Vorschläge kommen („Ähnlich wie …“): Playlist, Interpret, Genre, Album; null = Bibliothek. */
     val autoFrom: String? = null,
     /** Art am Handy: 0 Abgleich, 1 Syncthing (null = ältere App). */
-    val sm: Int? = null
+    val sm: Int? = null,
+    /** Sleep-Timer und Ausklingen: Restzeit (ms, 0 = aus) und Ausblend-Lautstärke in %. */
+    val sleepMs: Long = 0L,
+    val fadeMs: Long = 0L,
+    val fadePct: Int = 100
 ) {
     companion object {
         fun from(o: JSONObject): PState {
@@ -99,7 +103,8 @@ data class PState(
                 o.optBoolean("auto"), o.optString("autoPl").takeIf { it.isNotEmpty() && !o.isNull("autoPl") },
                 o.optBoolean("autoIn"), o.optBoolean("moreAuto"),
                 o.optString("autoFrom").takeIf { it.isNotEmpty() && !o.isNull("autoFrom") },
-                if (o.has("sm")) o.optInt("sm") else null
+                if (o.has("sm")) o.optInt("sm") else null,
+                o.optLong("sleep"), o.optLong("fade"), o.optInt("fv", 100)
             )
         }
     }
@@ -410,6 +415,25 @@ object PhoneLink {
     }
 
     /** Songradio auf dem Handy starten (dieses Lied + ähnliche). */
+    /** Aktionsmenü wie am Handy (ausgeführt dort): next, queue, fav, aradio, sleep, sleepOff, fade, fadeOff. */
+    fun act(a: String, ids: List<Long> = emptyList(), extra: JSONObject.() -> Unit = {}) {
+        val p = phone() ?: return
+        val addr = address ?: run { message = "Handy nicht verbunden"; return }
+        val o = JSONObject().put("cmd", "act").put("a", a).put("ids", JSONArray(ids)).apply(extra)
+        scope.launch {
+            val res = withContext(Dispatchers.IO) { try { post(addr, "/c/cmd", p, o.toString(), 8000) } catch (e: Exception) { null } }
+            message = when {
+                res == null -> "Handy nicht erreichbar"
+                res.first !in 200..299 -> try { JSONObject(res.second).optString("error").ifBlank { "Hat nicht geklappt" } } catch (e: Exception) { "Hat nicht geklappt" }
+                a == "next" -> "Als Nächstes eingereiht"
+                a == "queue" -> "Zur Warteschlange hinzugefügt"
+                a == "aradio" -> "Interpreten-Radio"
+                else -> message
+            }
+            if (a == "fav") loadLibrary()
+        }
+    }
+
     fun radio(id: Long): Unit = cmd(JSONObject().put("cmd", "radio").put("id", id))
 
     /**
@@ -538,6 +562,8 @@ object PhoneLink {
             localVolume = null
             if (s.vol >= 0f) engine.volume = s.vol
         }
+        // Sleep-Timer / Ausklingen vom Handy: hier genauso leiser werden
+        engine.fade = (s.fadePct / 100f).coerceIn(0f, 1f)
     }
 
     private fun onTrackEnded(tok: Long) {

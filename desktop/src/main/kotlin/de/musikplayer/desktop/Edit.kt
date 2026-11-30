@@ -101,35 +101,6 @@ fun GenreLine(t: RTrack?, modifier: Modifier = Modifier, onClick: (() -> Unit)? 
     }
 }
 
-/** Menüeinträge zum Bearbeiten eines Liedes (im ⋮-Menü), nur wenn Bearbeiten an ist. */
-@Composable
-fun EditMenuItems(t: RTrack, close: () -> Unit) {
-    if (!Edit.usable) return
-    HorizontalDivider()
-    t.proposal?.let { pr ->
-        DropdownMenuItem(
-            text = { Text((if (t.proposalUnsure) "⚠ " else "") + "Name übernehmen: $pr", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = { Icon(Icons.Filled.Save, null) }, enabled = !t.proposalTaken,
-            onClick = { close(); PhoneLink.edit("rename", listOf(t.id), pr) }
-        )
-    }
-    DropdownMenuItem(text = { Text("Umbenennen …") }, leadingIcon = { Icon(Icons.Filled.Edit, null) },
-        onClick = { close(); Edit.dialog = Edit.Dialog.Text("rename", "Dateiname", t.proposal ?: t.fileName.substringBeforeLast('.').ifEmpty { t.title }, listOf(t.id), "Name") })
-    DropdownMenuItem(text = { Text("Interpret …") }, leadingIcon = { Icon(Icons.Filled.Person, null) },
-        onClick = { close(); Edit.dialog = Edit.Dialog.Text("artist", "Interpret", t.artist, listOf(t.id), "Interpret") })
-    DropdownMenuItem(text = { Text("Album …") }, leadingIcon = { Icon(Icons.Filled.Album, null) },
-        onClick = { close(); Edit.dialog = Edit.Dialog.Text("album", "Album", t.album, listOf(t.id), "Album (leer = ohne Album)") })
-    DropdownMenuItem(text = { Text("Genres …") }, leadingIcon = { Icon(Icons.Filled.Category, null) },
-        onClick = { close(); Edit.dialog = Edit.Dialog.Genres(t) })
-    DropdownMenuItem(text = { Text("Cover …") }, leadingIcon = { Icon(Icons.Filled.Image, null) },
-        onClick = { close(); Edit.dialog = Edit.Dialog.Cover(t) })
-    DropdownMenuItem(text = { Text(if (t.fav) "Aus Lieblingssongs" else "Zu Lieblingssongs") },
-        leadingIcon = { Icon(if (t.fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null, tint = if (t.fav) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant) },
-        onClick = { close(); PhoneLink.edit("fav", listOf(t.id)) })
-    DropdownMenuItem(text = { Text("Sperren") }, leadingIcon = { Icon(Icons.Filled.Lock, null, tint = MaterialTheme.colorScheme.error) },
-        onClick = { close(); PhoneLink.edit("block", listOf(t.id)) })
-}
-
 /** Alle Bearbeiten-Dialoge an einer Stelle (im Hauptfenster eingehängt). */
 @Composable
 fun EditDialogHost() {

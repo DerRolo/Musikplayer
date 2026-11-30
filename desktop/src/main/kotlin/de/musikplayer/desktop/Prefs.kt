@@ -51,6 +51,9 @@ object Prefs {
     var stKey: String = ""
     /** Bearbeiten am PC an (sonst nur hören und steuern). */
     var editMode: Boolean = false
+    /** Zuletzt gewählte Zeiten für Sleep-Timer und Ausklingen (Minuten). */
+    var sleepMinutes: Int = 30
+    var fadeMinutes: Int = 60
 
     @Synchronized
     fun load() {
@@ -72,6 +75,8 @@ object Prefs {
         syncthingDir = o.optString("syncthingDir")
         stKey = o.optString("stKey")
         editMode = o.optBoolean("editMode", false)
+        sleepMinutes = o.optInt("sleepMinutes", 30)
+        fadeMinutes = o.optInt("fadeMinutes", 60)
         Themes.mode = themeMode; Themes.paletteId = palette
         save()
     }
@@ -88,7 +93,7 @@ object Prefs {
             .put("musicDir", musicDir ?: "").put("musicDirs", JSONArray(musicDirs))
             .put("themeMode", themeMode).put("palette", palette).put("versionOverride", versionOverride)
             .put("lyricsMode", lyricsMode)
-            .put("syncMode", syncMode).put("syncthingDir", syncthingDir).put("stKey", stKey).put("editMode", editMode)
+            .put("syncMode", syncMode).put("syncthingDir", syncthingDir).put("stKey", stKey).put("editMode", editMode).put("sleepMinutes", sleepMinutes).put("fadeMinutes", fadeMinutes)
         try {
             val tmp = File(dir, "settings.json.tmp")
             tmp.writeText(o.toString(2))

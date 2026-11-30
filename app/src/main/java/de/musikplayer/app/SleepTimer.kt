@@ -30,6 +30,11 @@ object SleepTimer {
     @Volatile
     var player: Player? = null
 
+    /** Ausgabe liegt auf dem PC: läuft die Musik dort? (null = Handy spielt selbst). */
+    @Volatile var remotePlaying: (() -> Boolean?)? = null
+    /** Ausgabe auf dem PC anhalten (Zeit abgelaufen). */
+    @Volatile var remoteStop: (() -> Unit)? = null
+
     private val _sleepRemainingMs = MutableStateFlow(0L)
     /** Restzeit des Sleep-Timers in ms, 0 = aus. */
     val sleepRemainingMs: StateFlow<Long> = _sleepRemainingMs
@@ -65,7 +70,7 @@ object SleepTimer {
             var factor = 1f
 
             if (fadeTotalMs > 0L) {
-                if (p.isPlaying) fadeElapsedMs += dt
+                if (remotePlaying?.invoke() ?: p.isPlaying) fadeElapsedMs += dt
                 val left = fadeTotalMs - fadeElapsedMs
                 if (left <= 0L) {
                     finish(p)
@@ -102,6 +107,7 @@ object SleepTimer {
     /** Zeit abgelaufen: Musik stoppen, Lautstärke zurücksetzen, damit sie beim nächsten Start wieder normal ist. */
     private fun finish(p: Player) {
         p.pause()
+        remoteStop?.invoke()
         clearAll()
     }
 

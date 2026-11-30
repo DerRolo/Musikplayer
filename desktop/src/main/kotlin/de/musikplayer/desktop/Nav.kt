@@ -1,0 +1,29 @@
+package de.musikplayer.desktop
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/**
+ * Wohin die App gerade zeigt – wie am Handy kann man von überall springen:
+ * Interpret anklicken → Interpretenordner, Titel anklicken → Lied in der Bibliothek, „Ähnlich wie …“ → Playlist.
+ */
+object Nav {
+    var page by mutableStateOf(Page.Library)
+    var playerOpen by mutableStateOf(true)
+    /** Offener Interpretenordner in der Bibliothek (null = alle Lieder). */
+    var artist by mutableStateOf<String?>(null)
+    /** Lied, das die Bibliothek zeigen und markieren soll. */
+    var locate by mutableStateOf<Long?>(null)
+    /** Playlist, die die Playlist-Seite öffnen soll. */
+    var playlist by mutableStateOf<String?>(null)
+
+    /** Aus dem großen Player gekommen? Dann führt Zurück wieder dorthin (wie am Handy). */
+    private var backToPlayer = false
+
+    fun toArtist(a: String) { if (a.isBlank()) return; backToPlayer = playerOpen; artist = a; locate = null; page = Page.Library; playerOpen = false }
+    /** Zurück aus dem Interpretenordner. */
+    fun back() { artist = null; if (backToPlayer) { backToPlayer = false; playerOpen = true } }
+    fun toTrack(id: Long) { artist = null; locate = id; page = Page.Library; playerOpen = false }
+    fun toPlaylist(id: String) { playlist = id; page = Page.Playlists; playerOpen = false }
+}

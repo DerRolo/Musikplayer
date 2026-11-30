@@ -28,6 +28,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.VolumeDown
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.PlaylistAdd
@@ -73,7 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-private val HEART = Color(0xFFE5486B)
+val HEART = Color(0xFFE5486B)
 
 /**
  * Großer Player wie in der Handy-App: klappt aus der unteren Leiste auf. Oben Cover bzw. Platte, Titel, Herz,
@@ -104,6 +107,11 @@ fun BigPlayer(onClose: () -> Unit) {
     var lyricsFull by remember { mutableStateOf(false) }
     var addTo by remember { mutableStateOf(false) }
     if (addTo && t != null) AddToPlaylistDialog(listOf(t)) { addTo = false }
+    var menu by remember { mutableStateOf(false) }
+    var showSleep by remember { mutableStateOf(false) }
+    var showFade by remember { mutableStateOf(false) }
+    if (showSleep) SleepDialog(s.sleepMs > 0) { showSleep = false }
+    if (showFade) FadeDialog(s.fadeMs > 0) { showFade = false }
     val coverOn = (lmode == 1 || lmode == 3) && t != null
     val cardOn = (lmode == 2 || lmode == 3) && t != null
 
@@ -116,6 +124,13 @@ fun BigPlayer(onClose: () -> Unit) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Zuklappen", Modifier.size(30.dp)) }
                             Spacer(Modifier.weight(1f))
+                            // wie am Handy: Sleep-Timer, Ausklingen, Aktionsmenü
+                            TimerButton(Icons.Filled.Bedtime, if (s.sleepMs > 0) fmt(s.sleepMs) else "Sleep-Timer", s.sleepMs > 0) { showSleep = true }
+                            TimerButton(Icons.Filled.VolumeDown, if (s.fadeMs > 0) "${s.fadePct} % · " + fmt(s.fadeMs) else "Ausklingen", s.fadeMs > 0) { showFade = true }
+                            Box {
+                                IconButton(onClick = { menu = true }, enabled = t != null) { Icon(Icons.Filled.MoreVert, "Aktionsmenü") }
+                                if (t != null) TrackMenu(menu, { menu = false }, t) { addTo = true }
+                            }
                             EditToggle()
                             IconButton(onClick = { showQueue = !showQueue }) {
                                 Icon(Icons.Filled.QueueMusic, "Warteschlange", tint = if (showQueue) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -148,21 +163,23 @@ fun BigPlayer(onClose: () -> Unit) {
                         Spacer(Modifier.height(12.dp))
                         Row(Modifier.fillMaxWidth(0.8f), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                // wie am Handy: Titel anklicken = Umbenennen, Interpret unterstrichen = ändern, Genre-Zeile = Genres
+                                // wie am Handy: Titel anklicken = Lied in der Bibliothek zeigen, Interpret (unterstrichen) = Interpretenordner.
+                                // Bearbeiten geht übers Aktionsmenü ⋮ (bzw. Cover-Knopf und Genre-Zeile bei Stift an)
                                 val et = if (Edit.usable && t != null) PhoneLink.library?.byId?.get(t.id) ?: t else null
-                                Text(t?.title ?: "Nichts läuft", (if (et != null) Modifier.clickable { Edit.dialog = Edit.Dialog.Text("rename", "Dateiname", et.proposal ?: et.fileName.substringBeforeLast('.').ifEmpty { et.title }, listOf(et.id), "Name") } else Modifier),
+                                Text(t?.title ?: "Nichts läuft", (if (t != null) Modifier.clickable { Nav.toTrack(t.id) } else Modifier),
                                     style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(t?.artist ?: "", (if (et != null) Modifier.clickable { Edit.dialog = Edit.Dialog.Text("artist", "Interpret", et.artist, listOf(et.id), "Interpret") } else Modifier),
-                                    style = MaterialTheme.typography.titleMedium.copy(textDecoration = if (et != null) androidx.compose.ui.text.style.TextDecoration.Underline else null),
+                                val canArtist = t != null && t.artist.isNotBlank()
+                                Text(t?.artist ?: "", (if (canArtist) Modifier.clickable { Nav.toArtist(t!!.artist) } else Modifier),
+                                    style = MaterialTheme.typography.titleMedium.copy(textDecoration = if (canArtist) androidx.compose.ui.text.style.TextDecoration.Underline else null),
                                     color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 t?.album?.takeIf { it.isNotBlank() }?.let { al ->
-                                    Text(al, (if (et != null) Modifier.clickable { Edit.dialog = Edit.Dialog.Text("album", "Album", et.album, listOf(et.id), "Album (leer = ohne Album)") } else Modifier),
-                                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(al, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 val gt = PhoneLink.library?.byId?.get(t?.id ?: -1L) ?: t
                                 GenreLine(gt, Modifier.padding(top = 2.dp), if (et != null) ({ Edit.dialog = Edit.Dialog.Genres(et) }) else null)
                                 // Vorschläge: wonach sie kommen (dorthin legt „+“ das Lied)
-                                if (s.auto) Text(s.autoFrom?.let { "✨ Ähnlich wie „$it“" } ?: "✨ Ähnliche Musik", style = MaterialTheme.typography.bodyMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (s.auto) Text(s.autoFrom?.let { "✨ Ähnlich wie „$it“" } ?: "✨ Ähnliche Musik",
+                                    PhoneLink.library?.playlists?.firstOrNull { it.name == s.autoPl }?.let { pl -> Modifier.clickable { Nav.toPlaylist(pl.id) } } ?: Modifier, style = MaterialTheme.typography.bodyMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             // Zu Playlist (Handy und/oder PC) – wie am Handy neben dem Herz
                             if (t != null) IconButton(onClick = { addTo = true }) {
@@ -420,4 +437,69 @@ fun Vinyl(spinning: Boolean, modifier: Modifier) {
             drawArc(Color.White.copy(alpha = 0.07f), 130f, 30f, true, tl, sz)
         }
     }
+}
+
+
+@Composable
+private fun TimerButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
+    androidx.compose.material3.TextButton(onClick = onClick, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)) {
+        Icon(icon, null, Modifier.size(18.dp), tint = if (on) ORANGE else MaterialTheme.colorScheme.onSurface)
+        Text("  $label", color = if (on) ORANGE else MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+private fun fmtMin(m: Int): String = if (m < 60) "$m Min." else if (m % 60 == 0) "${m / 60} Std." else "${m / 60} Std. ${m % 60} Min."
+
+/** Sleep-Timer wie am Handy (läuft am Handy, gilt auch, wenn der PC spielt). */
+@Composable
+private fun SleepDialog(running: Boolean, onDismiss: () -> Unit) {
+    var minutes by remember { mutableStateOf(Prefs.sleepMinutes.toFloat().coerceIn(5f, 240f)) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Sleep-Timer", Modifier.weight(1f))
+                InfoButton("Sleep-Timer", "Die Musik stoppt nach der eingestellten Zeit. Die letzten 20 Sekunden wird sie leiser, damit sie nicht abrupt endet.\n\nDer Timer läuft am Handy und gilt auch, wenn die Musik hier am PC spielt.")
+            }
+        },
+        text = {
+            Column(Modifier.width(420.dp)) {
+                Text("Stoppt in ${fmtMin(minutes.toInt())}", style = MaterialTheme.typography.titleMedium)
+                androidx.compose.material3.Slider(minutes, { minutes = it }, valueRange = 5f..240f, steps = 46)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (m in listOf(15, 30, 45, 60)) androidx.compose.material3.AssistChip({ minutes = m.toFloat() }, { Text(fmtMin(m)) }) }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { Prefs.sleepMinutes = minutes.toInt(); Prefs.save(); PhoneLink.act("sleep") { put("min", minutes.toInt()) }; onDismiss() }) { Text("Starten", color = ORANGE) } },
+        dismissButton = {
+            if (running) androidx.compose.material3.TextButton(onClick = { PhoneLink.act("sleepOff"); onDismiss() }) { Text("Timer aus") }
+            else androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Abbrechen") }
+        }
+    )
+}
+
+/** Sanft ausklingen wie am Handy: über die Zeit langsam leiser, bei 0 % Stopp. */
+@Composable
+private fun FadeDialog(running: Boolean, onDismiss: () -> Unit) {
+    var minutes by remember { mutableStateOf(Prefs.fadeMinutes.toFloat().coerceIn(5f, 480f)) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Sanft ausklingen", Modifier.weight(1f))
+                InfoButton("Sanft ausklingen", "Die Musik wird über die eingestellte Zeit ganz langsam leiser – über alle Lieder hinweg, nicht nur das aktuelle. Bei 0 % stoppt sie. Die Zeit läuft nur, solange Musik spielt.\n\nLäuft am Handy und gilt auch, wenn die Musik hier am PC spielt.")
+            }
+        },
+        text = {
+            Column(Modifier.width(420.dp)) {
+                Text("Leise über ${fmtMin(minutes.toInt())}", style = MaterialTheme.typography.titleMedium)
+                androidx.compose.material3.Slider(minutes, { minutes = it }, valueRange = 5f..480f, steps = 94)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (m in listOf(30, 60, 120, 240)) androidx.compose.material3.AssistChip({ minutes = m.toFloat() }, { Text(fmtMin(m)) }) }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { Prefs.fadeMinutes = minutes.toInt(); Prefs.save(); PhoneLink.act("fade") { put("min", minutes.toInt()) }; onDismiss() }) { Text("Starten", color = ORANGE) } },
+        dismissButton = {
+            if (running) androidx.compose.material3.TextButton(onClick = { PhoneLink.act("fadeOff"); onDismiss() }) { Text("Beenden") }
+            else androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Abbrechen") }
+        }
+    )
 }
