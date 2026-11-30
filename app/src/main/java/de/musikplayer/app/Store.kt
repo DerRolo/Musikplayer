@@ -697,6 +697,15 @@ object Store {
         save(ctx)
     }
 
+    /** Höranzahl vom PC dazurechnen (dort ohne Handy gehört). */
+    fun addPlays(ctx: Context, add: Map<String, Int>) {
+        if (add.isEmpty()) return
+        val m = playCounts.toMutableMap()
+        for ((p, n) in add) if (n > 0) m[p] = (m[p] ?: 0) + n
+        playCounts = m
+        save(ctx)
+    }
+
     fun incPlay(ctx: Context, path: String) {
         playCounts = playCounts + (path to ((playCounts[path] ?: 0) + 1))
         save(ctx)

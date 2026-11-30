@@ -175,6 +175,19 @@ object PcLibrary {
 
     internal fun isAudio(f: File) = f.isFile && f.extension.lowercase() in AUDIO && f.length() > 0
 
+    /**
+     * „BÃ¶hse Onkelz“ → „Böhse Onkelz“: Tags in UTF-8, die unterwegs als Windows-1252 gelesen wurden, zurückholen.
+     * Nur wenn das Ergebnis sauber ist (kein Ersatzzeichen) – echte Ã/Â bleiben stehen.
+     */
+    internal fun fixText(s: String): String {
+        if (s.none { it == 'Ã' || it == 'Â' || it == 'â' }) return s
+        return try {
+            val b = s.toByteArray(charset("windows-1252"))
+            val r = String(b, Charsets.UTF_8)
+            if ('\uFFFD' in r || r.length >= s.length) s else r
+        } catch (e: Exception) { s }
+    }
+
     private fun read(f: File, rel: String, sub: String = rel): PcTrack {
         var title = ""; var artist = ""; var album = ""; var dur = 0L
         try {
@@ -183,9 +196,9 @@ object PcLibrary {
                 g.start()
                 val md = g.metadata ?: emptyMap()
                 fun tag(vararg k: String) = k.firstNotNullOfOrNull { key -> md.entries.firstOrNull { it.key.equals(key, true) }?.value?.trim()?.takeIf { it.isNotEmpty() } }.orEmpty()
-                title = tag("title")
-                artist = tag("artist", "album_artist")
-                album = tag("album")
+                title = fixText(tag("title"))
+                artist = fixText(tag("artist", "album_artist"))
+                album = fixText(tag("album"))
                 dur = (g.lengthInTime / 1000).coerceAtLeast(0)
             } finally { try { g.stop(); g.release() } catch (e: Exception) { } }
         } catch (e: Throwable) { }
@@ -207,7 +220,7 @@ object PcLibrary {
             val a = JSONArray(cacheFile.readText())
             (0 until a.length()).associate { i ->
                 val o = a.getJSONObject(i); val rel = o.optString("r")
-                rel to PcTrack(idOf(rel), rel, o.optString("t"), o.optString("a"), o.optString("al"), o.optLong("d"), o.optLong("s"), o.optLong("mt"))
+                rel to PcTrack(idOf(rel), rel, fixText(o.optString("t")), fixText(o.optString("a")), fixText(o.optString("al")), o.optLong("d"), o.optLong("s"), o.optLong("mt"))
             }
         }
     } catch (e: Exception) { emptyMap() }

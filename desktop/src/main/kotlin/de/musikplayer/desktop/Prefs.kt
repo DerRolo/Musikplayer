@@ -54,6 +54,10 @@ object Prefs {
     /** Zuletzt gewählte Zeiten für Sleep-Timer und Ausklingen (Minuten). */
     var sleepMinutes: Int = 30
     var fadeMinutes: Int = 60
+    /** Ansicht wie am Handy: Sortierung, Richtung, Kacheln/Liste je Liste (z. B. "lib.sort" → 3). */
+    val ui: MutableMap<String, Int> = HashMap()
+    fun ui(key: String, def: Int) = ui[key] ?: def
+    fun setUi(key: String, v: Int) { ui[key] = v; save() }
 
     @Synchronized
     fun load() {
@@ -77,6 +81,7 @@ object Prefs {
         editMode = o.optBoolean("editMode", false)
         sleepMinutes = o.optInt("sleepMinutes", 30)
         fadeMinutes = o.optInt("fadeMinutes", 60)
+        o.optJSONObject("ui")?.let { u -> ui.clear(); for (k in u.keys()) ui[k] = u.optInt(k) }
         Themes.mode = themeMode; Themes.paletteId = palette
         save()
     }
@@ -93,7 +98,7 @@ object Prefs {
             .put("musicDir", musicDir ?: "").put("musicDirs", JSONArray(musicDirs))
             .put("themeMode", themeMode).put("palette", palette).put("versionOverride", versionOverride)
             .put("lyricsMode", lyricsMode)
-            .put("syncMode", syncMode).put("syncthingDir", syncthingDir).put("stKey", stKey).put("editMode", editMode).put("sleepMinutes", sleepMinutes).put("fadeMinutes", fadeMinutes)
+            .put("syncMode", syncMode).put("syncthingDir", syncthingDir).put("stKey", stKey).put("editMode", editMode).put("sleepMinutes", sleepMinutes).put("fadeMinutes", fadeMinutes).put("ui", JSONObject(ui as Map<*, *>))
         try {
             val tmp = File(dir, "settings.json.tmp")
             tmp.writeText(o.toString(2))

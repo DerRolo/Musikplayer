@@ -40,7 +40,11 @@ data class RTrack(
     }
 }
 
-data class RPlaylist(val id: String, val name: String, val audio: Boolean, val favorites: Boolean, val trackIds: List<Long>)
+data class RPlaylist(
+    val id: String, val name: String, val audio: Boolean, val favorites: Boolean, val trackIds: List<Long>,
+    /** wie am Handy: fixiert, eigenes Bild (0 = keins), Rang nach Nutzung (0 = meistgehört). */
+    val pinned: Boolean = false, val coverStamp: Long = 0L, val useRank: Int = 0
+)
 
 data class RLibrary(val tracks: List<RTrack>, val playlists: List<RPlaylist>) {
     val byId: Map<Long, RTrack> by lazy { tracks.associateBy { it.id } }
@@ -450,7 +454,7 @@ object PhoneLink {
                 a == "aradio" -> "Interpreten-Radio"
                 else -> message
             }
-            if (a == "fav") loadLibrary()
+            if (a == "fav" || a.startsWith("pl")) loadLibrary()
         }
     }
 
@@ -535,17 +539,20 @@ object PhoneLink {
                         List(t.length()) { RTrack.from(t.getJSONObject(it)) },
                         List(pl.length()) { i ->
                             val x = pl.getJSONObject(i); val ids = x.optJSONArray("t") ?: JSONArray()
-                            RPlaylist(x.optString("id"), x.optString("n"), x.optBoolean("au"), x.optBoolean("fav"), List(ids.length()) { ids.optLong(it) })
+                            RPlaylist(x.optString("id"), x.optString("n"), x.optBoolean("au"), x.optBoolean("fav"), List(ids.length()) { ids.optLong(it) },
+                                x.optBoolean("pin"), x.optLong("cs"), x.optInt("use", i))
                         }
                     )
                 } catch (e: Exception) { null }
             }
             libraryLoading = false
-            if (lib != null) phoneLibrary = lib
+            if (lib != null) { phoneLibrary = lib; LocalPlays.learn(lib); LocalPlays.upload() }
         }
     }
 
     fun fileUrl(id: Long): String? = authUrl("/c/file/$id")
+    /** Eigenes Bild einer Playlist (vom Handy). */
+    fun playlistCoverUrl(id: String, stamp: Long): String? = authUrl("/c/plcover/" + java.net.URLEncoder.encode(id, "UTF-8"))?.let { "$it&v=$stamp" }
     fun coverUrl(id: Long, size: Int): String? = authUrl("/c/cover/$id")?.let { "$it&s=$size" }
 
     private fun authUrl(path: String): String? {

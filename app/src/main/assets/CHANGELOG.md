@@ -6,6 +6,16 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 51 · 30.11.2026
++ PC wie am Handy: links Bibliothek · Playlists · Hörbücher · Abgleich, unten Sync · Optionen
++ PC Bibliothek: Umschalter Bibliothek · Interpreten · Alben · Genres (wie am Handy), Kacheln mit Bildern, Sortier-Menü mit Richtung (wird gemerkt)
++ PC Playlists und Hörbücher: Kacheln oder Liste mit Bild, 📌 fixiert, Suche, „+ Neue Playlist“, ⋮ mit Fixieren, Umbenennen, Umwandeln, Löschen; geöffnete Playlist mit großem Kopf
++ PC „Zu Playlist hinzufügen“ wie am Handy: Playlists ⇄ Hörbücher, Bilder, „schon drin“, Häkchen raus = entfernen, „+ Neu“
++ Höranzahl gemeinsam: was der PC ohne Handy spielt, wird beim nächsten Verbinden aufs Handy dazugerechnet; der PC zeigt die Zahlen vom Handy
+* PC Liederzeile: größeres Cover, Interpret anklickbar, Höranzahl
+! PC: Umlaute aus Tags („BÃ¶hse“ → „Böhse“), Cover aus MP3-Dateien ohne Handy
+- PC: Hinweise wie „kommt über Syncthing auf den PC“ entfernt
+
 ## Update 50 · 30.11.2026
 + PC: Ordner „Eingang“ im Musikordner – neue Musik dort ablegen; die App prüft jedes Lied per Klang-ID, Neues kommt nach „Interpret\Album“ und geht erst dann ans Handy (Syncthing lässt den Eingang aus)
 + PC: Gibt es ein Lied schon, entscheidest du: neue behalten (alte ersetzen), beide behalten oder neue verwerfen – mit Qualität (kbit/s, Größe) und ★ für die bessere

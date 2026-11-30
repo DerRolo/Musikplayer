@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.VolumeUp
@@ -82,7 +83,7 @@ import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class Page { Library, Playlists, Sync, Settings }
+enum class Page { Library, Playlists, Audio, Sync, Settings }
 
 fun main() {
     Prefs.load()
@@ -135,6 +136,7 @@ fun App() {
                     // Seite wählen klappt den großen Player zu
                     NavItem(!Nav.playerOpen && Nav.page == Page.Library, Icons.Filled.LibraryMusic, "Bibliothek") { Nav.page = Page.Library; Nav.playerOpen = false; Nav.artist = null }
                     NavItem(!Nav.playerOpen && Nav.page == Page.Playlists, Icons.Filled.PlaylistPlay, "Playlists") { Nav.page = Page.Playlists; Nav.playerOpen = false }
+                    NavItem(!Nav.playerOpen && Nav.page == Page.Audio, Icons.Filled.Headphones, "Hörbücher") { Nav.page = Page.Audio; Nav.playerOpen = false }
                     NavItem(!Nav.playerOpen && Nav.page == Page.Sync, Icons.Filled.SwapHoriz, "Abgleich") { Nav.page = Page.Sync; Nav.playerOpen = false }
                     // unten links: Sync (Ordner neu einlesen, Eingang prüfen) und Optionen
                     Spacer(Modifier.weight(1f))
@@ -148,8 +150,9 @@ fun App() {
                 if (gate != null) VersionBanner(gate.first, gate.second)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (Nav.playerOpen) BigPlayer(onClose = { Nav.playerOpen = false }) else when (Nav.page) {
-                        Page.Library -> LibraryPage()
-                        Page.Playlists -> PlaylistsPage()
+                        Page.Library -> LibraryScreen()
+                        Page.Playlists -> PlaylistsScreen(audio = false)
+                        Page.Audio -> PlaylistsScreen(audio = true)
                         Page.Sync -> SyncPage()
                         Page.Settings -> SettingsPage(onPair = { pairOpen = true })
                     }

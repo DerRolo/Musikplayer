@@ -28,27 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** Bibliothek › Interpreten: alle Interpreten mit Anzahl; anklicken öffnet den Interpretenordner. */
-@Composable
-fun ArtistsList(lib: RLibrary, q: String) {
-    val artists = remember(lib, q) {
-        lib.tracks.groupBy { it.artist }.filterKeys { it.isNotBlank() && (q.isEmpty() || q in it.lowercase()) }
-            .map { (a, l) -> a to l }.sortedBy { it.first.lowercase() }
-    }
-    ScrollColumn(Modifier.fillMaxSize()) {
-        items(artists, key = { it.first }) { (a, l) ->
-            Row(Modifier.fillMaxWidth().clickable { Nav.toArtist(a) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Cover(l.first().id, 40)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(a, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val albums = l.map { it.album }.filter { it.isNotBlank() }.distinct().size
-                    Text("${l.size} Lieder" + if (albums > 0) " · $albums Alben" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
-}
-
 /**
  * Interpretenordner wie am Handy: Name, Anzahl, Abspielen, Zufall, Interpreten-Radio; Lieder nach Album.
  * Zurück führt dorthin, wo man herkam (z. B. zurück in den großen Player).

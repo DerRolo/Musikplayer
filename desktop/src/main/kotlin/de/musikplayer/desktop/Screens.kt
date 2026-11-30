@@ -149,15 +149,24 @@ fun TrackRow(t: RTrack, active: Boolean, highlight: Boolean = false, onClick: ()
             .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Cover(t.id, 40)
+        Cover(t.id, 48)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (active) ORANGE else MaterialTheme.colorScheme.onSurface,
                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
-            Text(
-                listOf(t.artist, t.album).filter { it.isNotBlank() }.joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
+            // wie am Handy: Interpret unterstrichen → Interpretenordner, dahinter das Album
+            Row {
+                if (t.artist.isNotBlank()) Text(
+                    t.artist, Modifier.weight(1f, fill = false).clickable { Nav.toArtist(t.artist) }, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f), textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                if (t.album.isNotBlank() && !t.album.equals(t.artist, true)) Text(
+                    "  ·  " + t.album, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
         }
+        if (t.plays > 0) Text("${t.plays}×  ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(fmt(t.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // Aktionsmenü wie am Handy
         androidx.compose.foundation.layout.Box {
@@ -207,118 +216,6 @@ fun NowPage() {
 }
 
 // ---------- Bibliothek ----------
-
-@Composable
-fun LibraryPage() {
-    if (!PhoneLink.ready) { NotConnected(); return }
-    // Interpretenordner (z. B. Interpret im Player angeklickt)
-    val openArtist = Nav.artist
-    if (openArtist != null) { ArtistFolder(openArtist); return }
-    val lib = PhoneLink.library
-    var query by remember { mutableStateOf("") }
-    var sort by remember { mutableStateOf(0) }
-    var mode by remember { mutableStateOf(0) } // 0 Titel, 1 Interpreten
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    var highlight by remember { mutableStateOf<Long?>(null) }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                query, { query = it }, Modifier.weight(1f), singleLine = true,
-                placeholder = { Text("Titel, Interpret oder Album suchen") }, leadingIcon = { Icon(Icons.Filled.Search, null) }
-            )
-            Spacer(Modifier.width(8.dp))
-            EditToggle()
-            IconButton(onClick = { PhoneLink.loadLibrary() }) { Icon(Icons.Filled.Refresh, "Neu laden") }
-        }
-        if (lib == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@Column }
-        // ohne Handy und ohne Musikordner: sagen, wo man ihn wählt
-        if (Local.on && lib.tracks.isEmpty()) {
-            Text(
-                if (PcLibrary.scanning) "Musikordner wird eingelesen …" else "Ohne Handy spielt der PC die Musik aus seinem Musikordner – wähle ihn unter „Abgleich“.",
-                Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            return@Column
-        }
-        val q = query.trim().lowercase()
-        val list = remember(lib, q, sort) {
-            val f = if (q.isEmpty()) lib.tracks else lib.tracks.filter {
-                it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q)
-            }
-            when (sort) {
-                1 -> f.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.title.lowercase() }))
-                2 -> f.sortedWith(compareBy({ it.album.lowercase() }, { it.title.lowercase() }))
-                3 -> f.sortedByDescending { it.plays }
-                4 -> f.sortedByDescending { it.added }
-                else -> f.sortedBy { it.title.lowercase() }
-            }
-        }
-        // Titel im Player angeklickt: Lied in der Liste zeigen und kurz markieren
-        LaunchedEffect(Nav.locate, list, mode) {
-            val id = Nav.locate ?: return@LaunchedEffect
-            if (mode != 0 || query.isNotEmpty()) { mode = 0; query = ""; return@LaunchedEffect }
-            val i = list.indexOfFirst { it.id == id }
-            Nav.locate = null
-            if (i >= 0) { listState.scrollToItem((i - 3).coerceAtLeast(0)); highlight = id; kotlinx.coroutines.delay(2500); highlight = null }
-        }
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Titel", "Interpreten").forEachIndexed { i, l -> FilterChip(mode == i, { mode = i }, { Text(l) }) }
-        }
-        if (mode == 1) { ArtistsList(lib, q); return@Column }
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf("Titel", "Interpret", "Album", "Meistgehört", "Neu").forEachIndexed { i, l -> FilterChip(sort == i, { sort = i }, { Text(l) }) }
-            Spacer(Modifier.weight(1f))
-            Text("${list.size} Lieder", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            IconButton(onClick = { play(list, 0) }, enabled = list.isNotEmpty()) { Icon(Icons.Filled.PlayArrow, "Alle abspielen", tint = ORANGE) }
-            IconButton(onClick = { if (list.isNotEmpty()) play(list.shuffled(), 0) }, enabled = list.isNotEmpty()) { Icon(Icons.Filled.Shuffle, "Zufällig abspielen", tint = ORANGE) }
-        }
-        val cur = PhoneLink.state?.track?.id
-        ScrollColumn(Modifier.fillMaxSize(), state = listState) {
-            itemsIndexed(list, key = { _, t -> t.id }) { i, t -> TrackRow(t, t.id == cur, t.id == highlight) { play(list, i) } }
-        }
-    }
-}
-
-// ---------- Playlists ----------
-
-@Composable
-fun PlaylistsPage() {
-    if (!PhoneLink.ready) { NotConnected(); return }
-    val lib = PhoneLink.library ?: run { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
-    var sel by remember { mutableStateOf(lib.playlists.firstOrNull()?.id) }
-    // „Ähnlich wie <Playlist>“ im Player angeklickt: diese Playlist öffnen
-    LaunchedEffect(Nav.playlist) { Nav.playlist?.let { sel = it; Nav.playlist = null } }
-    Row(Modifier.fillMaxSize()) {
-        ScrollColumn(Modifier.width(280.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface)) {
-            itemsIndexed(lib.playlists) { _, p ->
-                Column(
-                    Modifier.fillMaxWidth().clickable { sel = p.id }
-                        .background(if (p.id == sel) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (p.id == sel) ORANGE else MaterialTheme.colorScheme.onSurface)
-                    Text(
-                        "${p.trackIds.size} " + (if (p.audio) "Teile · Hörbuch" else "Lieder"),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-        val p = lib.playlists.firstOrNull { it.id == sel }
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            if (p == null) { Text("Keine Playlists auf dem Handy.", Modifier.padding(24.dp)); return@Column }
-            val tracks = remember(p, lib) { p.trackIds.mapNotNull { lib.byId[it] } }
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(p.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                IconButton(onClick = { play(tracks, 0) }, enabled = tracks.isNotEmpty()) { Icon(Icons.Filled.PlayArrow, "Abspielen", tint = ORANGE) }
-                IconButton(onClick = { play(tracks.shuffled(), 0) }, enabled = tracks.isNotEmpty()) { Icon(Icons.Filled.Shuffle, "Zufällig", tint = ORANGE) }
-            }
-            val cur = PhoneLink.state?.track?.id
-            ScrollColumn(Modifier.fillMaxSize()) {
-                itemsIndexed(tracks) { i, t -> TrackRow(t, t.id == cur) { play(tracks, i) } }
-            }
-        }
-    }
-}
 
 // ---------- Optionen ----------
 

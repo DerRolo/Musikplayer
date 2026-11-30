@@ -379,6 +379,36 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             "sleepOff" -> cancelSleep()
             "fade" -> startFade(o.optInt("min", 60).coerceIn(1, 600))
             "fadeOff" -> cancelFade()
+            // Playlists vom PC – gleiche Logik wie im Dialog am Handy
+            "plSet" -> {
+                fun strs(k: String) = o.optJSONArray(k)?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()
+                val add = strs("add").toMutableList()
+                o.optString("new").trim().takeIf { it.isNotEmpty() }?.let { n -> createPlaylist(n, audio = o.optBoolean("audio"))?.let { add += it } }
+                if (list.isEmpty()) return "Lied nicht gefunden"
+                addToPlaylists(add, list, strs("rem"))
+            }
+            "plNew" -> { val n = o.optString("name").trim(); if (n.isEmpty()) return "Name fehlt"; createPlaylist(n, audio = o.optBoolean("audio")) }
+            "plPin" -> setPinned(o.optString("pl"), o.optBoolean("on"))
+            "plRename" -> { val n = o.optString("name").trim(); if (n.isEmpty()) return "Name fehlt"; renamePlaylist(o.optString("pl"), n) }
+            "plDelete" -> deletePlaylist(o.optString("pl"))
+            "plAudio" -> setAudio(o.optString("pl"), o.optBoolean("on"))
+            // Höranzahl vom PC (ohne Handy gehört): gleiche Lieder finden und dazurechnen
+            "plays" -> {
+                val arr = o.optJSONArray("items") ?: return null
+                val all = Library.allTracks
+                val byFile = all.groupBy { it.fileName.lowercase() }
+                val add = HashMap<String, Int>()
+                for (i in 0 until arr.length()) {
+                    val x = arr.optJSONObject(i) ?: continue
+                    val n = x.optInt("n"); if (n <= 0) continue
+                    val cands = byFile[x.optString("f").lowercase()].orEmpty()
+                    val t = cands.firstOrNull { it.size == x.optLong("s") } ?: cands.firstOrNull()
+                        ?: all.firstOrNull { it.title.equals(x.optString("t"), true) && it.artist.equals(x.optString("a"), true) && kotlin.math.abs(it.durationMs - x.optLong("d")) < 4000 }
+                        ?: continue
+                    add[t.path] = (add[t.path] ?: 0) + n
+                }
+                Store.addPlays(app, add)
+            }
             else -> return "Unbekannte Aktion"
         }
         return null

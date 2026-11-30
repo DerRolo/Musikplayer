@@ -25,5 +25,9 @@ object Nav {
     /** Zurück aus dem Interpretenordner. */
     fun back() { artist = null; if (backToPlayer) { backToPlayer = false; playerOpen = true } }
     fun toTrack(id: Long) { artist = null; locate = id; page = Page.Library; playerOpen = false }
-    fun toPlaylist(id: String) { playlist = id; page = Page.Playlists; playerOpen = false }
+    fun toPlaylist(id: String) {
+        playlist = id
+        page = if (PhoneLink.library?.playlists?.firstOrNull { it.id == id }?.audio == true) Page.Audio else Page.Playlists
+        playerOpen = false
+    }
 }

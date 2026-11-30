@@ -466,6 +466,16 @@ object Devices {
                 val o = Jam.libraryForShare().toJson()
                 val byId = Library.tracks.associateBy { it.id }
                 o.optJSONArray("tracks")?.let { a -> for (i in 0 until a.length()) { val x = a.getJSONObject(i); byId[x.optLong("id")]?.let { t -> editInfo(t, x.put("g", Genres.of(t).joinToString(" · "))) } } }
+                // Playlists für den PC wie am Handy: alle (auch leere), Reihenfolge wie dort, fixiert, eigenes Bild, Nutzung
+                val byPath = Library.tracks.associateBy { it.path }
+                val use = Store.orderedByUse(Store.playlists).map { it.id }
+                o.put("playlists", JSONArray().also { arr ->
+                    for (pl in Store.ordered(Store.playlists)) arr.put(
+                        JSONObject().put("id", pl.id).put("n", pl.name).put("au", pl.audio).put("fav", pl.id == FAV_ID)
+                            .put("t", JSONArray(pl.trackPaths.mapNotNull { byPath[Store.resolve(it)]?.id }))
+                            .put("pin", pl.pinned).put("cs", pl.coverStamp).put("use", use.indexOf(pl.id))
+                    )
+                })
                 JamServer.Response.json(o.toString())
             }
             // Abgleich mit dem Musikordner am PC
@@ -535,6 +545,11 @@ object Devices {
                 if (r.query["retry"] == "1") Lyrics.forget(app, t)
                 val d = Lyrics.loadBlocking(app, t) ?: return JamServer.Response.json("{\"none\":true}")
                 JamServer.Response.json(JSONObject().put("lrc", d.toLrc(Store.lyricsOffsets[Lyrics.keyOf(t)] ?: 0L)).put("synced", d.synced).put("src", d.source).toString())
+            }
+            // eigenes Bild einer Playlist (wie am Handy)
+            p.startsWith("/c/plcover/") -> {
+                val f = java.io.File(java.io.File(app.filesDir, "covers"), p.removePrefix("/c/plcover/").substringBefore('?').replace("/", "") + ".jpg")
+                if (f.isFile) JamServer.Response.image(f.readBytes()) else JamServer.Response.error(404)
             }
             p.startsWith("/c/cover/") -> {
                 val id = p.removePrefix("/c/cover/").toLongOrNull() ?: return JamServer.Response.error(404)
