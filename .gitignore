@@ -1,0 +1,4 @@
+
+# Syncthing-Programme holt der Build (nicht ins Repository)
+app/src/main/jniLibs/
+desktop/resources/windows/syncthing.exe
