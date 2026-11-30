@@ -121,6 +121,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         granted = hasAccess()
+        // Syncthing: am PC geänderte Playlists übernehmen
+        if (granted) vm.importPlaylistFiles()
         // Aus dem Browser / der Torrent-App zurück: neue Downloads finden und unter „Neue Lieder“ zeigen
         if (granted) Downloads.check(this) { n ->
             vm.refresh()

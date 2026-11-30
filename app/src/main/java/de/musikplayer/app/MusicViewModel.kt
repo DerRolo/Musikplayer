@@ -632,6 +632,16 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Bibliothek neu einlesen (z. B. wenn die App wieder in den Vordergrund kommt oder man nach unten zieht). */
     fun refresh() { if (!loading) { blockTick++; reindex() } }
 
+    /** Syncthing-Modus: am PC geänderte Playlist-Dateien übernehmen (beim Start und wenn die App wieder nach vorn kommt). */
+    fun importPlaylistFiles() {
+        if (Store.syncMode != 1) return
+        viewModelScope.launch {
+            // erst Änderungen vom PC holen, dann eigene Playlists (auch neue) als Dateien schreiben
+            val changed = withContext(Dispatchers.IO) { Library.ensureLoaded(app); val c = PlaylistFiles.importChanged(app); PlaylistFiles.exportAll(app); c }
+            if (changed) { playlists = Store.playlists; favoritePaths = Store.playlists.firstOrNull { it.id == FAV_ID }?.trackPaths?.toHashSet() ?: emptySet(); message = "Playlists vom PC übernommen" }
+        }
+    }
+
     // ---------- Warteschlange ----------
 
     private fun itemsOf(list: List<Track>) = list.map { asQueued(Library.mediaItem(it, "q")) }
@@ -792,6 +802,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     // ---------- Playlists (nur in der App, keine Dateikopien) ----------
 
     private fun syncPlaylists() {
+        // Syncthing-Modus: Playlists auch als Dateien in den gemeinsamen Ordner (im Hintergrund)
+        if (Store.syncMode == 1) viewModelScope.launch(Dispatchers.IO) { PlaylistFiles.exportAll(app) }
         playlists = Store.playlists
         favoritePaths = Store.playlists.firstOrNull { it.id == FAV_ID }?.trackPaths?.toHashSet() ?: emptySet()
     }

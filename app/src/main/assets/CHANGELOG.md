@@ -6,6 +6,15 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 47 · 30.11.2026
++ Optionen › „Abgleich & Sync“ (Handy) bzw. Abgleich-Seite (PC): wählen zwischen Abgleich (selbst starten) und Syncthing (Ordner bleibt von selbst gleich)
++ Syncthing: gemeinsamer Ordner, Einrichten in Schritten mit Haken; am PC prüft die App Syncthing selbst und schaltet den Papierkorb (30 Tage) mit einem Klick ein
++ Syncthing-Papierkorb am PC ansehen und Lieder zurückholen
++ Playlists als Dateien im Ordner „Playlists“ (.m3u8) – am PC geänderte werden am Handy übernommen
+* Mit Syncthing: kein „Abgleichen“-Knopf, „Zu Playlist“ am PC ohne Handy/PC-Auswahl
+* Klang-IDs und „Unterwegs (Tailscale)“ jetzt unter „Abgleich & Sync“
+* Syncthing-Ordner „.stversions“ und Konfliktkopien tauchen nicht als Lieder auf
+
 ## Update 46 · 30.11.2026
 + Genres neu suchen: Fortschritt mit Balken (x/y Lieder), danach „Fertig · …“ bzw. „Pausiert …“ – in den Optionen und im Genres-Reiter
 * Genres: erst pro Lied (MusicBrainz), Interpreten-Genre (iTunes) nur noch, wo gar nichts gefunden wurde – dadurch deutlich schneller

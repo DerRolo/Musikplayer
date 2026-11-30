@@ -73,7 +73,9 @@ data class PState(
     /** Kommen nach der Warteschlange noch (verborgene) Vorschläge? */
     val moreAuto: Boolean = false,
     /** Wonach die Vorschläge kommen („Ähnlich wie …“): Playlist, Interpret, Genre, Album; null = Bibliothek. */
-    val autoFrom: String? = null
+    val autoFrom: String? = null,
+    /** Art am Handy: 0 Abgleich, 1 Syncthing (null = ältere App). */
+    val sm: Int? = null
 ) {
     companion object {
         fun from(o: JSONObject): PState {
@@ -89,7 +91,8 @@ data class PState(
                 o.optString("ver"), o.optString("verOk"),
                 o.optBoolean("auto"), o.optString("autoPl").takeIf { it.isNotEmpty() && !o.isNull("autoPl") },
                 o.optBoolean("autoIn"), o.optBoolean("moreAuto"),
-                o.optString("autoFrom").takeIf { it.isNotEmpty() && !o.isNull("autoFrom") }
+                o.optString("autoFrom").takeIf { it.isNotEmpty() && !o.isNull("autoFrom") },
+                if (o.has("sm")) o.optInt("sm") else null
             )
         }
     }

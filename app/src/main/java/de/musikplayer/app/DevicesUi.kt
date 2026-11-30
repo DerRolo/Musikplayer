@@ -168,10 +168,11 @@ fun DevicesPage(onBack: () -> Unit) {
                         color = if (online) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                // Abgleich mit dem Musikordner am PC (PC-App muss offen sein)
-                if (online) TextButton(onClick = { DeviceSync.check(ctx, d) }, enabled = !DeviceSync.checking) {
+                // Abgleich mit dem Musikordner am PC (PC-App muss offen sein) – mit Syncthing nicht nötig
+                if (online && Store.syncMode == 0) TextButton(onClick = { DeviceSync.check(ctx, d) }, enabled = !DeviceSync.checking) {
                     Icon(Icons.Filled.Sync, null, Modifier.size(18.dp)); Text(" Abgleichen")
                 }
+                if (Store.syncMode == 1) Text("Syncthing", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 IconButton(onClick = { remove = d }) { Icon(Icons.Filled.Delete, "Entkoppeln") }
             }
             @Suppress("UNUSED_VARIABLE") val seen = Devices.seenTick
@@ -199,9 +200,7 @@ fun DevicesPage(onBack: () -> Unit) {
                 ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }) { Text("App-Einstellungen") }
         }
-        // ---------- Unterwegs (Tailscale) ----------
-        HorizontalDivider(Modifier.padding(vertical = 12.dp))
-        TailscaleSection(remember(now) { Devices.myAddresses() })
+        // Tailscale und Klang-IDs stehen jetzt unter Optionen › Abgleich & Sync
     }
 
     if (manual) {
@@ -247,7 +246,7 @@ private const val TAILSCALE_PKG = "com.tailscale.ipn"
  * Die App braucht dafür nichts Besonderes – beim Koppeln und bei jeder Abfrage kennt der PC auch die Tailscale-Adresse.
  */
 @Composable
-private fun TailscaleSection(addrs: List<String>) {
+internal fun TailscaleSection(addrs: List<String>) {
     val ctx = LocalContext.current.applicationContext
     val ts = addrs.firstOrNull { Devices.isTailscale(it) }
     val installed = remember(addrs) {
@@ -306,7 +305,6 @@ private fun SyncStatus() {
     if (DeviceSync.checking) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(18.dp)); Text("  Vergleiche mit dem PC …", style = MaterialTheme.typography.bodySmall)
     }
-    SoundIdStatus()
     DeviceSync.error?.let { Text(it, color = ORANGE, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
     DeviceSync.progress?.let { SyncLine("Aufs Handy", it) }
     DeviceSync.pcProgress?.let { SyncLine("Auf den PC", it) }
@@ -484,7 +482,7 @@ private fun VersionWarning(me: String, pc: String) {
  * fehlgeschlagene Lieder („12 ohne Klang-ID“) mit „Nochmal“.
  */
 @Composable
-private fun SoundIdStatus() {
+internal fun SoundIdStatus() {
     val ctx = LocalContext.current.applicationContext
     // beim Öffnen und nach jedem Zwischenstand neu zählen
     LaunchedEffect(SoundPrints.tick) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { SoundPrints.count(ctx) } }

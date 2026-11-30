@@ -38,6 +38,9 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.AccountTree
@@ -142,8 +145,9 @@ fun MusicFolders() {
 @Composable
 fun SyncPage() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        var mode by remember { mutableStateOf(Prefs.syncMode) }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Abgleich mit dem Handy", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            Text("Abgleich & Sync", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
             InfoButton(
                 "Abgleich",
                 "Lieder, die du in den Musikordner am PC legst (gern als Interpret\\Album\\Lied), kommen aufs Handy – und neue Lieder " +
@@ -154,6 +158,22 @@ fun SyncPage() {
                     "Auf dem Handy landen sie unter Music/<Interpret>/<Album>; Lieder ohne Interpret erscheinen unter „Neue Lieder“.\n\n" +
                     "Starten kannst du hier oder auf dem Handy unter Optionen → Meine Geräte."
             )
+        }
+
+        // ---------- Art: Abgleich (selbst starten) oder Syncthing (Ordner bleibt von selbst gleich) ----------
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FilterChip(mode == 0, { mode = 0; Prefs.syncMode = 0; Prefs.save(); PcLibrary.rescan() },
+                label = { Text("Abgleich – du startest, du wählst aus") }, leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) })
+            FilterChip(mode == 1, { mode = 1; Prefs.syncMode = 1; if (Prefs.syncthingDir.isBlank()) Prefs.syncthingDir = Prefs.musicDir.orEmpty(); Prefs.save(); PcLibrary.rescan() },
+                label = { Text("Syncthing – Ordner bleibt von selbst gleich") }, leadingIcon = { Icon(Icons.Filled.Sync, null) })
+            InfoButton("Abgleich oder Syncthing", SYNC_MODE_INFO)
+        }
+        PhoneLink.state?.sm?.let { sm -> if (sm != mode) Text(if (sm == 1) "Am Handy ist Syncthing eingestellt" else "Am Handy ist Abgleich eingestellt", color = ORANGE) }
+
+        if (mode == 1) {
+            Card(Modifier.fillMaxWidth()) { Box(Modifier.padding(16.dp)) { SyncthingPanel() } }
+            SoundIdStatus()
+            return@Column
         }
 
         // ---------- Musikordner ----------
@@ -361,6 +381,83 @@ private fun SyncPlanView(plan: SyncPlan) {
         }
     }
 }
+
+private const val SYNC_MODE_INFO =
+    "Abgleich: Du startest ihn selbst und wählst, was kopiert, übernommen oder neu geordnet wird.\n\n" +
+        "Syncthing: Ein kostenloses Programm (Open Source, kein Konto, keine Cloud, kein Speicherlimit) hält einen Ordner auf PC und Handy " +
+        "von selbst gleich – direkt von Gerät zu Gerät, sobald beide an sind. Neue, umbenannte, verschobene Lieder und die Playlists " +
+        "(Ordner „Playlists“) kommen auf der anderen Seite an.\n\n" +
+        "Wichtig: Gelöschtes wird auch drüben gelöscht – deshalb den Papierkorb (30 Tage) einschalten, für den PC geht das hier mit einem Klick.\n\n" +
+        "Klang-IDs gelten in beiden Arten."
+
+/**
+ * Syncthing einrichten und prüfen: Ordner, läuft Syncthing, ist der Ordner geteilt, Papierkorb an?
+ * Darunter der Syncthing-Papierkorb mit „Zurückholen“.
+ */
+@Composable
+private fun SyncthingPanel() {
+    var dir by remember { mutableStateOf(Prefs.syncthingDir) }
+    var tick by remember { mutableStateOf(0) }
+    var status by remember { mutableStateOf<Syncthing.Status?>(null) }
+    var trash by remember { mutableStateOf<List<Syncthing.Trashed>>(emptyList()) }
+    LaunchedEffect(dir, tick) {
+        status = withContext(Dispatchers.IO) { Syncthing.status(dir) }
+        trash = withContext(Dispatchers.IO) { Syncthing.trash(dir) }
+    }
+    val st = status
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Filled.Folder, null, tint = ORANGE)
+            Text(dir.ifBlank { "Kein Ordner gewählt" }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            OutlinedButton(onClick = {
+                pickFolders(dir.ifBlank { null }).firstOrNull()?.let { dir = it; Prefs.syncthingDir = it; Prefs.save(); PcLibrary.rescan() }
+            }) { Text("Ordner wählen") }
+        }
+        // Schritte mit Haken (was die App prüfen kann)
+        StepLine(st?.installed == true, "Syncthing installiert") {
+            if (st?.installed != true) TextButton(onClick = { openUrl(Syncthing.DOWNLOAD) }) { Text("Herunterladen", color = ORANGE) }
+        }
+        StepLine(st?.running == true, if (st?.running == true) "Syncthing läuft" else "Syncthing starten") {}
+        StepLine(st?.folder != null, if (st?.folder != null) "Ordner wird geteilt (${st.folder.label.ifBlank { st.folder.id }})" else "Diesen Ordner in Syncthing mit dem Handy teilen") {}
+        val f = st?.folder
+        val trashOn = f != null && f.versioning == "trashcan"
+        StepLine(trashOn, if (trashOn) "Papierkorb an (${f?.days ?: 0} Tage)" else "Papierkorb: Gelöschtes 30 Tage aufheben") {
+            if (f != null && !trashOn) TextButton(onClick = { if (Syncthing.enableTrash(f)) tick++ }) { Text("Einschalten", color = ORANGE) }
+        }
+        StepLine(false, "Am Handy: Syncthing-Fork, gleichen Ordner teilen, Papierkorb 30 Tage") {}
+        TextButton(onClick = { tick++ }) { Icon(Icons.Filled.Refresh, null); Text(" Neu prüfen") }
+
+        // Syncthing-Papierkorb
+        if (trash.isNotEmpty()) {
+            HorizontalDivider()
+            Text("Papierkorb (Syncthing) · ${trash.size}", style = MaterialTheme.typography.titleSmall)
+            ScrollColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
+                items(trash.size) { i ->
+                    val t = trash[i]
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(java.text.SimpleDateFormat("dd.MM.yyyy HH:mm").format(java.util.Date(t.deleted)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = { if (Syncthing.restore(t)) { tick++; PcLibrary.rescan() } else PhoneLink.message = "Dort liegt schon eine Datei" }) { Text("Zurückholen") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepLine(done: Boolean, text: String, action: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (done) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, null,
+            tint = if (done) androidx.compose.ui.graphics.Color(0xFF66BB6A) else MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("  $text", Modifier.weight(1f))
+        action()
+    }
+}
+
+private fun openUrl(u: String) { try { java.awt.Desktop.getDesktop().browse(java.net.URI(u)) } catch (e: Exception) { } }
 
 private const val SYNC_TABS_INFO =
     "Aufs Handy / Auf den PC: neue Lieder – angehakt wird kopiert.\n" +

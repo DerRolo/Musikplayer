@@ -54,8 +54,12 @@ object PcLibrary {
     var folders by mutableStateOf(Prefs.musicDirs)
         private set
 
+    /** Mit Syncthing ist der geteilte Ordner der erste (Ziel, Playlists); weitere Musikordner kommen dazu. */
+    fun effectiveFolders(): List<String> =
+        if (Prefs.syncMode == 1 && Prefs.syncthingDir.isNotBlank()) (listOf(Prefs.syncthingDir) + folders).distinctBy { it.lowercase().trimEnd('\\', '/') } else folders
+
     /** Ziel-Ordner (der erste vorhandene). */
-    val dir: File? get() = folders.firstOrNull()?.let { File(it) }?.takeIf { it.isDirectory }
+    val dir: File? get() = effectiveFolders().firstOrNull()?.let { File(it) }?.takeIf { it.isDirectory }
 
     fun changeFolders(list: List<String>) {
         // „D:\“ bleibt so (ohne Schrägstrich wäre es unter Windows der aktuelle Ordner auf D:)
@@ -69,7 +73,7 @@ object PcLibrary {
      * Alle Ordner mit Kennung: der erste ohne (Pfade wie bisher „Interpret/Album/Lied.mp3“), weitere mit „@xxxxxxxx/“ davor,
      * damit gleiche Unterpfade in verschiedenen Ordnern unterscheidbar bleiben.
      */
-    private fun roots(): List<Pair<String, File>> = folders.mapIndexedNotNull { i, p ->
+    private fun roots(): List<Pair<String, File>> = effectiveFolders().mapIndexedNotNull { i, p ->
         File(p).takeIf { it.isDirectory }?.let { f -> (if (i == 0) "" else "@" + tagOf(f)) to f }
     }
 

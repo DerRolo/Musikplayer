@@ -31,20 +31,22 @@ import androidx.compose.ui.unit.dp
 import java.io.File
 
 /**
- * Playlist-Dateien im PC-Musikordner (.m3u8): damit Handy-Playlists auch am PC und in anderen Playern (VLC, USB im Auto) gehen.
+ * Playlist-Dateien im PC-Musikordner (Unterordner „Playlists“, .m3u8): damit Handy-Playlists auch am PC und in anderen Playern (VLC, USB im Auto) gehen.
  * Es kommen nur Lieder hinein, die auch am PC liegen (gefunden wie beim Abgleich).
  */
 object PcPlaylists {
     /** Schreibt „<Musikordner>/<Name>.m3u8“. Ergebnis: (geschrieben, fehlen am PC); null = kein Musikordner. */
     fun export(name: String, tracks: List<RTrack>): Pair<Int, Int>? {
-        val dir = PcLibrary.dir ?: return null
+        val root = PcLibrary.dir ?: return null
+        // wie am Handy: „<Musikordner>/Playlists/<Name>.m3u8“, Pfade relativ dazu („../Interpret/Lied.mp3“)
+        val dir = File(root, "Playlists").apply { mkdirs() }
         val lines = StringBuilder("#EXTM3U\n")
         var ok = 0; var missing = 0
         for (t in tracks) {
             val p = PcLibrary.find(t.title, t.artist, t.durationMs, t.fileName, t.size)
             val f = p?.let { PcLibrary.fileOf(it) }
             if (f == null) { missing++; continue }
-            val path = if (f.absolutePath.startsWith(dir.absolutePath + File.separator, ignoreCase = true)) f.relativeTo(dir).path else f.absolutePath
+            val path = if (f.absolutePath.startsWith(root.absolutePath + File.separator, ignoreCase = true)) f.relativeTo(dir).path.replace('\\', '/') else f.absolutePath
             lines.append("#EXTINF:").append(t.durationMs / 1000).append(',').append(listOf(t.artist, t.title).filter { it.isNotBlank() }.joinToString(" - ")).append('\n')
             lines.append(path).append('\n')
             ok++
@@ -66,8 +68,9 @@ fun AddToPlaylistDialog(tracks: List<RTrack>, onDismiss: () -> Unit) {
     val checked = remember { mutableStateListOf<String>() }
     var newName by remember { mutableStateOf("") }
     var toPhone by remember { mutableStateOf(true) }
+    if (Prefs.syncMode == 1) toPhone = true
     // Standard „auch am PC“: nur wenn am PC schon Musik liegt (Abgleich gemacht)
-    var toPc by remember { mutableStateOf(PcLibrary.dir != null && PcLibrary.tracks.isNotEmpty()) }
+    var toPc by remember { mutableStateOf(Prefs.syncMode == 0 && PcLibrary.dir != null && PcLibrary.tracks.isNotEmpty()) }
     var askFolder by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -87,8 +90,9 @@ fun AddToPlaylistDialog(tracks: List<RTrack>, onDismiss: () -> Unit) {
                     }
                 }
                 OutlinedTextField(newName, { newName = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Neue Playlist") })
-                // Wo: Handy und/oder PC
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // Wo: Handy und/oder PC – mit Syncthing kommt die Playlist-Datei vom Handy von selbst auf den PC
+                if (Prefs.syncMode == 1) Text("Kommt über Syncthing auch auf den PC", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(toPhone, { toPhone = it })
                     Icon(Icons.Filled.Smartphone, null, Modifier.width(18.dp)); Text(" Handy", Modifier.padding(end = 16.dp))
                     Checkbox(toPc, { on -> if (on && PcLibrary.dir == null) askFolder = true else toPc = on })

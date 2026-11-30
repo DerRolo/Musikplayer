@@ -171,6 +171,15 @@ object Store {
     /** Songtext im großen Player: 0 aus, 1 Cover antippen, 2 Karte unter dem Player, 3 beides. */
     var lyricsMode: Int = 3
         private set
+    /** Wie Handy und PC gleich bleiben: 0 = Abgleich (selbst starten), 1 = Syncthing (Ordner automatisch). */
+    var syncMode: Int = 0
+        private set
+    /** Syncthing-Ordner am Handy ("" = <Speicher>/Music). */
+    var syncFolder: String = ""
+        private set
+    /** Playlist-Dateien (Syncthing): je Playlist der Zeitstempel der zuletzt geschriebenen/gelesenen Datei. */
+    var plStamps: Map<String, Long> = emptyMap()
+        private set
     /** Songtext-Zeitversatz je Lied (Schlüssel aus [Lyrics.keyOf]) in ms; + = Text kommt später. */
     var lyricsOffsets: Map<String, Long> = emptyMap()
         private set
@@ -319,6 +328,9 @@ object Store {
             moveOnAssign = o.optBoolean("moveOnAssign", true)
             quickMove = o.optBoolean("quickMove", true)
             lyricsMode = o.optInt("lyricsMode", 3).coerceIn(0, 3)
+            syncMode = o.optInt("syncMode", 0).coerceIn(0, 1)
+            syncFolder = o.optString("syncFolder")
+            plStamps = o.optJSONObject("plStamps")?.let { j -> j.keys().asSequence().associateWith { j.optLong(it) } }.orEmpty()
             lyricsOffsets = o.optJSONObject("lyricsOffsets")?.let { j -> j.keys().asSequence().associateWith { j.optLong(it) } }.orEmpty()
             silenceKeepMs = o.optInt("silenceKeepMs", 300)
             silenceTailMs = o.optInt("silenceTailMs", 1000)
@@ -429,6 +441,7 @@ object Store {
         o.put("moveOnAssign", moveOnAssign)
         o.put("quickMove", quickMove)
         o.put("lyricsMode", lyricsMode)
+        o.put("syncMode", syncMode).put("syncFolder", syncFolder).put("plStamps", JSONObject(plStamps))
         o.put("lyricsOffsets", JSONObject(lyricsOffsets))
         o.put("silenceKeepMs", silenceKeepMs)
         o.put("silenceStartSec", silenceStartSec)
@@ -575,6 +588,17 @@ object Store {
     }
 
     fun setQuickMove(ctx: Context, on: Boolean) { quickMove = on; save(ctx) }
+    fun setSyncMode(ctx: Context, m: Int) { syncMode = m.coerceIn(0, 1); save(ctx) }
+    fun setSyncFolder(ctx: Context, path: String) { syncFolder = path; save(ctx) }
+    fun setPlStamp(ctx: Context, id: String, t: Long) { plStamps = plStamps + (id to t); save(ctx) }
+
+    /** Playlist-Inhalt ersetzen (aus einer Playlist-Datei, die am PC geändert wurde). */
+    @Synchronized
+    fun setPlaylistPaths(ctx: Context, id: String, paths: List<String>) {
+        playlists = playlists.map { p -> if (p.id == id) p.copy(trackPaths = paths.map { resolve(it) }) else p }
+        save(ctx)
+    }
+
     fun setLyricsMode(ctx: Context, m: Int) { lyricsMode = m.coerceIn(0, 3); save(ctx) }
     fun setLyricsOffset(ctx: Context, key: String, ms: Long) { lyricsOffsets = if (ms == 0L) lyricsOffsets - key else lyricsOffsets + (key to ms); save(ctx) }
     /** Genres: Online-Ergebnisse vergessen, damit neu gesucht wird (deine eigenen bleiben). */

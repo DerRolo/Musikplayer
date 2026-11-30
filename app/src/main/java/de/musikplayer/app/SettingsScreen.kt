@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
@@ -90,7 +91,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-private enum class Page { Menu, New, Folders, Sort, Names, Dupes, Cleanup, Silence, Strip, Blocked, Developer, DeveloperPreview, Trash, Profile, Update, Backup, Theme, Download, Devices }
+private enum class Page { Menu, New, Folders, Sort, Names, Dupes, Cleanup, Silence, Strip, Blocked, Developer, DeveloperPreview, Trash, Profile, Update, Backup, Theme, Download, Devices, Sync }
 
 @Composable
 fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset: Int) {
@@ -108,6 +109,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
             MenuEntry(Icons.Filled.Palette, "Design", "Hell, dunkel, Farben") { page = Page.Theme }
             MenuEntry(Icons.Filled.AccountCircle, "Profil", "Name und Bild") { page = Page.Profile }
             MenuEntry(Icons.Filled.Computer, "Meine Geräte", if (Store.pairedDevices.isEmpty()) "PC koppeln" else "${Store.pairedDevices.size} gekoppelt") { page = Page.Devices }
+            MenuEntry(Icons.Filled.Sync, "Abgleich & Sync", if (Store.syncMode == 1) "Syncthing · Klang-IDs · unterwegs" else "Abgleich · Klang-IDs · unterwegs") { page = Page.Sync }
             // Im Jam sind die Bearbeiten-Werkzeuge gesperrt (außer alle erlauben es in den Developer Options)
             val locked = Jam.editLocked
             if (locked) Text(
@@ -236,6 +238,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
         Page.Trash -> TrashPage(vm) { page = Page.Menu }
         Page.Profile -> ProfilePage { page = Page.Menu }
         Page.Devices -> DevicesPage { page = Page.Menu }
+        Page.Sync -> SyncSettingsPage(vm) { page = Page.Menu }
         Page.Update -> UpdatePage { page = Page.Menu }
         Page.Backup -> BackupPage { page = Page.Menu }
         Page.Theme -> ThemePage { page = Page.Menu }

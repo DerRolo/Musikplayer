@@ -537,6 +537,7 @@ object Devices {
             .put("shuffle", Jam.host?.jamShuffleOn ?: c.shuffleModeEnabled)
             // Vorschläge laufen: PC zeigt statt Zufall/Wiederholen „Gefällt mir nicht“ und „+ zur Playlist“
             .put("auto", auto)
+            .put("sm", Store.syncMode)
             .put("autoPl", autoPl?.name ?: JSONObject.NULL)
             .put("autoFrom", if (auto) sourceLabelOf(contextOf(item)) ?: JSONObject.NULL else JSONObject.NULL)
             .put("autoIn", autoPl != null && curTrack != null && Store.resolve(curTrack.path) in autoPl.trackPaths)

@@ -459,6 +459,15 @@ Wie Spotify Connect, aber ohne Konto und ohne Server. Kein Jam: keine Gruppe, nu
 5. Host entfernt das Tablet → das Tablet bekommt eine Meldung und kann nicht wieder beitreten.
 6. Ein Lied löschen → Rückgängig. Ein Lied löschen → Optionen → Papierkorb → antippen (spielt) → Wiederherstellen → wieder in Bibliothek und Playlists.
 
+## Irgendwann – Eigener kleiner Musik-Server *(nur Idee, nicht geplant)*
+
+Eine gemeinsame Bibliothek statt zwei Kopien: Lieder, Playlists und Ordnung liegen an einer Stelle, Handy und PC greifen darauf zu.
+
+- **Nicht GitHub:** Ein Repository soll unter 1 GB bleiben (dringend unter 5 GB), Dateien über 100 MB sind gesperrt, das kostenlose LFS-Kontingent reicht für 10–20 GB Musik nicht.
+- **Nicht der PC als Server:** Er müsste dauerhaft laufen – unerwünscht.
+- **Später denkbar:** Ein kleiner Mini-PC/NAS zu Hause als Server (ständig an, sparsam). Die PC-App-Teile (Musikordner, Klang-ID, Abgleich, Streaming) laufen dort, Handy und PC hören von dort, unterwegs über Tailscale.
+- **Zwischenlösung ohne Server:** Syncthing – umgesetzt in Update 47 (Optionen › Abgleich & Sync). Playlists gehen als .m3u8-Dateien mit.
+
 ## Später – Download-Funktion
 
 - [x] Legale Downloads über geprüfte Seiten und Torrent-App → siehe Update 18.

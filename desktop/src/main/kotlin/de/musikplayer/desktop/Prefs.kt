@@ -44,6 +44,9 @@ object Prefs {
     var versionOverride: String = ""
     /** Songtext im großen Player: 0 aus, 1 Cover anklicken, 2 Karte unter dem Player, 3 beides (wie am Handy). */
     var lyricsMode: Int = 3
+    /** Abgleich (0) oder Syncthing (1) – wie am Handy. [syncthingDir] = der mit Syncthing geteilte Ordner. */
+    var syncMode: Int = 0
+    var syncthingDir: String = ""
 
     @Synchronized
     fun load() {
@@ -61,6 +64,8 @@ object Prefs {
         palette = o.optString("palette").ifBlank { "musikplayer" }
         versionOverride = o.optString("versionOverride")
         lyricsMode = o.optInt("lyricsMode", 3).coerceIn(0, 3)
+        syncMode = o.optInt("syncMode", 0).coerceIn(0, 1)
+        syncthingDir = o.optString("syncthingDir")
         Themes.mode = themeMode; Themes.paletteId = palette
         save()
     }
@@ -77,6 +82,7 @@ object Prefs {
             .put("musicDir", musicDir ?: "").put("musicDirs", JSONArray(musicDirs))
             .put("themeMode", themeMode).put("palette", palette).put("versionOverride", versionOverride)
             .put("lyricsMode", lyricsMode)
+            .put("syncMode", syncMode).put("syncthingDir", syncthingDir)
         try {
             val tmp = File(dir, "settings.json.tmp")
             tmp.writeText(o.toString(2))

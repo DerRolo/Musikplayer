@@ -119,7 +119,8 @@ object Library {
             val iMod = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
             while (c.moveToNext()) {
                 val p = c.getString(iData) ?: continue
-                if (p.contains("/.") || p.contains("/Android/data/")) continue
+                // versteckte Ordner (auch Syncthings „.stversions“), App-Daten und Syncthing-Konfliktkopien nicht als Lieder
+                if (p.contains("/.") || p.contains("/Android/data/") || p.contains(".sync-conflict-")) continue
                 if (isRecordingPath(p)) continue
                 if (!seen.add(p)) continue
                 val f = File(p)
