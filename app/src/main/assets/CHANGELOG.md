@@ -11,6 +11,8 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 ! Cover-Suche: nach Ändern des Suchbegriffs blieben die alten Bilder stehen
 * Cover-Suche: Treffer erscheinen, sobald die erste Quelle antwortet; schon gesuchte Begriffe sofort; dünner Balken statt Kreisel
 + Cover-Suche: „Suchen“ auf der Tastatur sucht sofort
+! Genres: Zurück aus einem Genre behält die Position in der Übersicht
+! Genres: nochmal auf „Bibliothek“ tippen schließt das Genre bzw. scrollt nach oben (wie Interpreten/Alben)
 
 ## Update 36 · 29.11.2026
 + Optionen › Stille prüfen: alle Lieder mit übersprungener Stille, Balken vorher/nachher, sortierbar, Karten oder Liste

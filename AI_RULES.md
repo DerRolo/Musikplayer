@@ -97,6 +97,16 @@ Navigation ist ein app-weites System und darf nicht isoliert pro Bildschirm beha
 - Keine neue Navigation erfinden oder bestehende Navigationsregeln verändern, wenn die gewünschte Zielstruktur nicht klar ist. In diesem Fall nachfragen.
 - Navigation nicht durch ad-hoc-Sonderfälle verkomplizieren, wenn eine einheitliche Lösung möglich ist.
 
+### Pflicht-Check für jede neue Übersicht, jeden neuen Reiter und jede neue Detailansicht
+
+Vor dem Bauen das nächstliegende bestehende Gegenstück öffnen (z. B. für einen neuen Bibliotheks-Reiter: Interpreten und Alben) und diese Punkte 1:1 übernehmen:
+
+- **Zurück bewahrt die Position:** Scroll-Zustände (Liste und Kacheln) oberhalb der Detailansicht halten, damit „Zurück“ an dieselbe Stelle führt. Ebenso Suchbegriff, Buchstabe, Sortierung und Ansicht.
+- **Erneutes Tippen auf den unteren Reiter** (`OnReset(reset)`): offene Detailansicht schließen, sonst nach oben scrollen.
+- **Herkunft beachten:** Aus der Suche oder einem anderen Reiter geöffnet → Zurück führt dorthin.
+- **Gleicher Aufbau oben:** Suchfeld, Umschalter, Buchstabenleiste, feste Leiste (Anzahl, Ansicht, Sortierung) an derselben Stelle – nichts darf beim Wechseln springen.
+- **System-Zurück und „‹ Zurück“** verhalten sich gleich.
+
 ## 7. Daten, Speicherung und Verhalten
 
 - Nutzerbezogene Änderungen, Einstellungen, Auswahlzustände und relevante Daten müssen dauerhaft gespeichert werden, sofern sie nach App-Neustart erhalten bleiben sollen.
@@ -119,6 +129,8 @@ Navigation ist ein app-weites System und darf nicht isoliert pro Bildschirm beha
 
 Für jede Aufgabe gilt diese Reihenfolge:
 
+0. **Diese Datei lesen** – bei jedem Auftrag, bei neuen Funktionen und Bausteinen besonders gründlich (Abschnitt 6: Pflicht-Check).
+
 1. **Anforderung verstehen:** Was ist das eigentliche gewünschte Verhalten, nicht nur die wörtlich genannte Einzelstelle?
 2. **Kontext prüfen:** Bestehende Implementierung, verwandte Screens, gemeinsame Komponenten und bereits geltende Regeln untersuchen.
 3. **Auswirkungsbereich bestimmen:** Alle vergleichbaren Stellen und Folgeeffekte identifizieren.
@@ -136,7 +148,7 @@ Vor Abschluss einer Änderung diese Punkte prüfen:
 - [ ] Wurde die Änderung auch an allen vergleichbaren Stellen umgesetzt?
 - [ ] Wurden ähnliche Inhaltstypen (z. B. Playlist und Hörbuch) auf Funktionsgleichheit geprüft?
 - [ ] Sind alle relevanten Layoutvarianten und Einstellungen berücksichtigt?
-- [ ] Ist die Navigation inklusive Zurückweg und Ursprungskontext geprüft?
+- [ ] Ist die Navigation inklusive Zurückweg und Ursprungskontext geprüft? (Scroll-Position nach Zurück, erneutes Tippen auf den Reiter, Herkunft Suche/anderer Reiter – mit dem bestehenden Gegenstück verglichen)
 - [ ] Werden Daten und Einstellungen korrekt gespeichert und bestehende Daten geschützt?
 - [ ] Wurden bestehende Funktionen nicht unbeabsichtigt verändert oder entfernt?
 - [ ] Wurde ein Build oder eine andere geeignete Prüfung ausgeführt?

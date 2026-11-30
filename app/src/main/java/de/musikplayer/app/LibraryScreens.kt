@@ -289,7 +289,7 @@ fun LibraryTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, openAr
                     onClosed = { onArtistClosed(); if (fromRequest) { fromRequest = false; mode = modeBefore } }
                 )
                 2 -> AlbumsTab(vm, actions, reset, switch, openInside)
-                else -> GenresTab(vm, actions, switch, genreOpen, { genreOpen = null }) { if (fromRequest) { fromRequest = false; mode = modeBefore } }
+                else -> GenresTab(vm, actions, switch, genreOpen, { genreOpen = null }, reset) { if (fromRequest) { fromRequest = false; mode = modeBefore } }
             }
         }
     }

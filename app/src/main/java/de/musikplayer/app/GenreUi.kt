@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /** Startet in der Bibliothek die Genre-Ansicht (über die Suche): „\u0001genre:Name“. */
 const val GENRE_REQ = "\u0001genre:"
@@ -157,9 +158,18 @@ fun GenreDialog(vm: MusicViewModel, tracks: List<Track>, onDismiss: () -> Unit) 
 
 /** Bibliothek → Genres: Kacheln mit Anzahl; Antippen zeigt die Lieder des Genres. */
 @Composable
-fun GenresTab(vm: MusicViewModel, actions: TrackActions, switch: @Composable () -> Unit, open: String?, onOpenConsumed: () -> Unit, onClosed: () -> Unit = {}) {
+fun GenresTab(vm: MusicViewModel, actions: TrackActions, switch: @Composable () -> Unit, open: String?, onOpenConsumed: () -> Unit, reset: Int = 0, onClosed: () -> Unit = {}) {
     @Suppress("UNUSED_VARIABLE") val tick = Genres.tick
     var genre by rememberSaveable { mutableStateOf<String?>(null) }
+    // Scroll-Positionen hier oben halten: so bleiben sie erhalten, während ein Genre offen ist (Zurück = wieder an derselben Stelle)
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // Nochmal auf den Reiter tippen: offenes Genre schließen, sonst nach oben – wie bei Interpreten und Alben
+    OnReset(reset) {
+        if (genre != null) genre = null
+        else scope.launch { gridState.animateScrollToItem(0); listState.animateScrollToItem(0) }
+    }
     LaunchedEffect(open) { if (open != null) { genre = open; onOpenConsumed() } }
     val all = remember(vm.tracks, Genres.tick) { Genres.all(vm.tracks) }
     val g = genre
@@ -227,9 +237,9 @@ fun GenresTab(vm: MusicViewModel, actions: TrackActions, switch: @Composable () 
             }
             return@Column
         }
-        if (grid) LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp)) {
+        if (grid) LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), state = gridState, contentPadding = PaddingValues(8.dp)) {
             items(shown, key = { it.first }) { (name, list) -> GenreTile(vm, name, list, actions) { genre = name } }
-        } else LazyColumn(Modifier.fillMaxSize()) {
+        } else LazyColumn(Modifier.fillMaxSize(), state = listState) {
             items(shown, key = { it.first }) { (name, list) ->
                 GroupRow(name, list, list.size, false, groupActions(vm, list, "g:$name", actions)) { genre = name }
             }
