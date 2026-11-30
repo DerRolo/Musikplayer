@@ -84,11 +84,13 @@ private val coverMissing = ConcurrentHashMap.newKeySet<String>()
 /** Cover eines Handy-Lieds (zwischengespeichert); null, solange es lädt oder keins gibt. */
 @Composable
 fun rememberCover(id: Long?, px: Int): ImageBitmap? {
-    val key = "$id:$px:${PhoneLink.address}"
+    val key = "$id:$px:${if (Local.on) "pc" else PhoneLink.address}"
     val img by produceState(coverCache[key], key) {
         // Wichtig: bei jedem Liedwechsel neu ansetzen – sonst bleibt das Bild des vorigen Liedes stehen
         value = coverCache[key]
         if (id == null || value != null || key in coverMissing) return@produceState
+        // ohne Handy: Cover aus der Datei bzw. cover.jpg/folder.jpg daneben
+        if (Local.on) { value = withContext(Dispatchers.IO) { LocalCovers.load(id, px) }?.also { coverCache[key] = it }; if (value == null) coverMissing.add(key); return@produceState }
         val url = PhoneLink.coverUrl(id, px) ?: return@produceState
         value = withContext(Dispatchers.IO) {
             try {
@@ -178,7 +180,7 @@ internal fun play(list: List<RTrack>, index: Int) {
 @Composable
 fun NowPage() {
     val s = PhoneLink.state
-    if (!PhoneLink.connected || s == null) { NotConnected(); return }
+    if (!PhoneLink.ready || s == null) { NotConnected(); return }
     val t = s.track
     Row(Modifier.fillMaxSize().padding(24.dp)) {
         Column(Modifier.width(360.dp)) {
@@ -208,7 +210,7 @@ fun NowPage() {
 
 @Composable
 fun LibraryPage() {
-    if (!PhoneLink.connected) { NotConnected(); return }
+    if (!PhoneLink.ready) { NotConnected(); return }
     // Interpretenordner (z. B. Interpret im Player angeklickt)
     Nav.artist?.let { ArtistFolder(it); return }
     val lib = PhoneLink.library
@@ -271,7 +273,7 @@ fun LibraryPage() {
 
 @Composable
 fun PlaylistsPage() {
-    if (!PhoneLink.connected) { NotConnected(); return }
+    if (!PhoneLink.ready) { NotConnected(); return }
     val lib = PhoneLink.library ?: run { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
     var sel by remember { mutableStateOf(lib.playlists.firstOrNull()?.id) }
     // „Ähnlich wie <Playlist>“ im Player angeklickt: diese Playlist öffnen

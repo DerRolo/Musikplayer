@@ -86,7 +86,9 @@ data class PState(
     /** Sleep-Timer und Ausklingen: Restzeit (ms, 0 = aus) und Ausblend-Lautstärke in %. */
     val sleepMs: Long = 0L,
     val fadeMs: Long = 0L,
-    val fadePct: Int = 100
+    val fadePct: Int = 100,
+    /** Verbindungs-Version des Handys (0 = ältere App ohne Angabe). */
+    val proto: Int = 0
 ) {
     companion object {
         fun from(o: JSONObject): PState {
@@ -104,7 +106,7 @@ data class PState(
                 o.optBoolean("autoIn"), o.optBoolean("moreAuto"),
                 o.optString("autoFrom").takeIf { it.isNotEmpty() && !o.isNull("autoFrom") },
                 if (o.has("sm")) o.optInt("sm") else null,
-                o.optLong("sleep"), o.optLong("fade"), o.optInt("fv", 100)
+                o.optLong("sleep"), o.optLong("fade"), o.optInt("fv", 100), o.optInt("proto")
             )
         }
     }
@@ -120,8 +122,12 @@ object PhoneLink {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val engine = AudioEngine()
 
-    var state by mutableStateOf<PState?>(null)
-        private set
+    /** Verbindungs-Version (gleiche Zahl wie Devices.PROTO am Handy). Erhöhen, wenn sich /c/… oder /pc/… unverträglich ändert. */
+    const val PROTO = 1
+
+    /** Stand vom Handy; ohne Handy (oder bei unverträglicher Version) der eigene Stand des PCs ([Local]). */
+    private var phoneState by mutableStateOf<PState?>(null)
+    val state: PState? get() = if (Local.on) Local.state else phoneState
     var connected by mutableStateOf(false)
         private set
     /** Adresse, unter der das Handy zuletzt antwortete (z. B. „192.168.178.31:47820“). */
@@ -129,8 +135,10 @@ object PhoneLink {
         private set
     var status by mutableStateOf("Suche Handy …")
         private set
-    var library by mutableStateOf<RLibrary?>(null)
-        private set
+    private var phoneLibrary by mutableStateOf<RLibrary?>(null)
+    val library: RLibrary? get() = if (Local.on) Local.library else phoneLibrary
+    /** Kann die App gerade etwas zeigen/abspielen – übers Handy oder ohne Handy ([Local])? */
+    val ready: Boolean get() = Local.on || connected
     var libraryLoading by mutableStateOf(false)
         private set
     var message by mutableStateOf<String?>(null)
@@ -156,14 +164,14 @@ object PhoneLink {
         if (started) return
         started = true
         engine.volume = Prefs.volume
-        engine.onEnded = { tok -> scope.launch { onTrackEnded(tok) } }
+        engine.onEnded = { tok -> scope.launch { if (Local.owns) Local.onEnded(tok) else onTrackEnded(tok) } }
         scope.launch { pollLoop() }
         scope.launch { reportLoop() }
     }
 
     /** Handy gewechselt oder neu gekoppelt: von vorn suchen. */
     fun reset() {
-        address = null; state = null; connected = false; library = null; failures = 0
+        address = null; phoneState = null; connected = false; phoneLibrary = null; failures = 0
         engine.stop(); loadedSeq = -1; loadedTrack = -1
         status = "Suche Handy …"
     }
@@ -179,17 +187,17 @@ object PhoneLink {
                 failures = 0
                 connected = true
                 status = if (viaTailscale) "Verbunden mit ${p.name} über Tailscale (unterwegs)" else "Verbunden mit ${p.name}"
-                state = res
+                phoneState = res
                 rememberAddrs(p, res.addrs)
                 follow(res)
-                if (library == null && !libraryLoading) loadLibrary()
+                if (phoneLibrary == null && !libraryLoading) loadLibrary()
             } else {
                 failures++
                 if (failures >= 3) {
                     connected = false
                     status = "${p.name} nicht erreichbar – ist „Für meine Geräte erreichbar“ an und das Handy im selben Netz" +
                         (if (p.addrs.any { isTailscale(it) }) " oder Tailscale auf beiden an?" else "? Für unterwegs: Tailscale (siehe Optionen).")
-                    if (outputIsPc) engine.stop()
+                    if (phoneState?.out == Prefs.pcId && !Local.owns) engine.stop()
                 }
             }
             // Unterwegs etwas seltener fragen (spart mobile Daten am Handy)
@@ -203,6 +211,7 @@ object PhoneLink {
         // eigene Version mitschicken: das Handy zeigt dann an, wenn sie nicht passt
         c.setRequestProperty("X-Ver", BuildInfo.VERSION)
         c.setRequestProperty("X-Ver-Ok", Prefs.versionOverride)
+        c.setRequestProperty("X-Proto", PROTO.toString())
     }
 
     /**
@@ -210,8 +219,10 @@ object PhoneLink {
      * bis beide gleich sind oder „Trotzdem nutzen“ gewählt wurde (hier oder am Handy, nur für genau dieses Paar).
      */
     fun versionMismatch(): Pair<String, String>? {
-        val s = state ?: return null
+        val s = phoneState ?: return null
         if (!connected) return null
+        // gleiche Verbindungs-Version: unterschiedliche App-Versionen stören nicht
+        if (s.proto == PROTO) return null
         val pair = "${s.ver}|${BuildInfo.VERSION}"
         if (s.ver == BuildInfo.VERSION || Prefs.versionOverride == pair || s.verOk == pair) return null
         return s.ver to BuildInfo.VERSION
@@ -340,13 +351,14 @@ object PhoneLink {
 
     /** Befehl ans Handy; der neue Stand kommt gleich mit zurück. */
     fun cmd(o: JSONObject) {
+        if (Local.on) { Local.cmd(o); return }
         val p = phone() ?: return
         val a = address ?: run { message = "Handy nicht verbunden"; return }
         scope.launch {
             val res = withContext(Dispatchers.IO) { try { post(a, "/c/cmd", p, o.toString()) } catch (e: Exception) { null } }
             when {
                 res == null -> message = "Handy antwortet nicht"
-                res.first in 200..299 -> try { PState.from(JSONObject(res.second)).also { state = it; follow(it) } } catch (e: Exception) { }
+                res.first in 200..299 -> try { PState.from(JSONObject(res.second)).also { phoneState = it; follow(it) } } catch (e: Exception) { }
                 else -> message = try { JSONObject(res.second).optString("error") } catch (e: Exception) { "Fehler ${res.first}" }
             }
         }
@@ -356,6 +368,7 @@ object PhoneLink {
 
     /** Lieder zu Handy-Playlists hinzufügen (und ggf. eine neue anlegen); danach die Bibliothek neu holen. */
     fun addToPlaylists(ids: List<Long>, pls: List<String>, newName: String?) {
+        if (Local.on) { message = "Handy-Playlists gehen nur mit verbundenem Handy"; return }
         val p = phone() ?: return
         val a = address ?: run { message = "Handy nicht verbunden"; return }
         scope.launch {
@@ -388,6 +401,7 @@ object PhoneLink {
      * [op]: rename, artist, album, genres, block, unblock, fav, cover.
      */
     fun edit(op: String, ids: List<Long>, value: String = "", values: List<String>? = null, after: (() -> Unit)? = null) {
+        if (Local.on) { message = "Bearbeiten geht nur mit verbundenem Handy"; return }
         val p = phone() ?: return
         val a = address ?: run { message = "Handy nicht verbunden"; return }
         scope.launch {
@@ -417,9 +431,10 @@ object PhoneLink {
     /** Songradio auf dem Handy starten (dieses Lied + ähnliche). */
     /** Aktionsmenü wie am Handy (ausgeführt dort): next, queue, fav, aradio, sleep, sleepOff, fade, fadeOff. */
     fun act(a: String, ids: List<Long> = emptyList(), extra: JSONObject.() -> Unit = {}) {
+        val o = JSONObject().put("cmd", "act").put("a", a).put("ids", JSONArray(ids)).apply(extra)
+        if (Local.on) { Local.cmd(o); return }
         val p = phone() ?: return
         val addr = address ?: run { message = "Handy nicht verbunden"; return }
-        val o = JSONObject().put("cmd", "act").put("a", a).put("ids", JSONArray(ids)).apply(extra)
         scope.launch {
             val res = withContext(Dispatchers.IO) { try { post(addr, "/c/cmd", p, o.toString(), 8000) } catch (e: Exception) { null } }
             message = when {
@@ -484,6 +499,7 @@ object PhoneLink {
      */
     fun setVolume(v: Float) {
         val x = v.coerceIn(0f, 1f)
+        if (Local.on) { localVolume = null; engine.volume = x; Prefs.volume = x; Local.volumeChanged(); Prefs.save(); return }
         localVolume = x; volAt = System.currentTimeMillis()
         if (outputIsPc || state?.vol == null || (state?.vol ?: -1f) < 0f) engine.volume = x
         Prefs.volume = x
@@ -500,6 +516,7 @@ object PhoneLink {
     }
 
     fun loadLibrary() {
+        if (Local.on) { Local.reload(); return }
         val p = phone() ?: return
         val a = address ?: return
         libraryLoading = true
@@ -519,7 +536,7 @@ object PhoneLink {
                 } catch (e: Exception) { null }
             }
             libraryLoading = false
-            if (lib != null) library = lib
+            if (lib != null) phoneLibrary = lib
         }
     }
 
@@ -540,6 +557,10 @@ object PhoneLink {
 
     /** Dem Stand des Handys folgen: Liegt die Ausgabe hier, das aktuelle Lied an der richtigen Stelle spielen. */
     private fun follow(s: PState) {
+        // ohne Handy bzw. Versionen unverträglich: der PC spielt selbst – nicht dazwischenfunken
+        if (Local.on) return
+        // Handy wieder da: eigene Wiedergabe des PCs beenden, ab jetzt gilt wieder das Handy
+        if (Local.owns) { Local.stop(); message = "Handy verbunden – es geht wieder übers Handy" }
         if (System.currentTimeMillis() - volAt > 1500) localVolume = null
         val t = s.track
         // Versionen passen nicht (und kein „Trotzdem nutzen“): hier nichts abspielen
@@ -578,7 +599,7 @@ object PhoneLink {
     private suspend fun reportLoop() {
         while (true) {
             delay(1000)
-            if (!outputIsPc || !engine.active) continue
+            if (Local.on || !outputIsPc || !engine.active) continue
             val p = phone() ?: continue
             val a = address ?: continue
             val body = JSONObject().put("seq", loadedSeq).put("pos", engine.positionMs).put("playing", !engine.paused).toString()

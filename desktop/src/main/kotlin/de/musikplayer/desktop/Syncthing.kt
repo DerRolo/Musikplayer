@@ -189,6 +189,12 @@ object Syncthing {
         return call("PUT", path, folder.toString()) != null
     }
 
+    /** Ordner sofort neu einlesen lassen (z. B. nach „Sync“ oder neuen Liedern aus dem Eingang). */
+    fun rescan(dir: String?): Boolean = try {
+        val f = status(dir).folder
+        f != null && call("POST", "/rest/db/scan?folder=${enc(f.id)}") != null
+    } catch (e: Exception) { false }
+
     /** Alles anhalten / weiterlaufen lassen. */
     fun pause(on: Boolean) = call("POST", if (on) "/rest/system/pause" else "/rest/system/resume") != null
 

@@ -158,6 +158,8 @@ object PcLibrary {
         val list = dir.listFiles() ?: return
         for (f in list) {
             if (f.name.startsWith(".")) continue
+            // „Eingang“: neue Musik, noch nicht geprüft – gehört (noch) nicht zur Bibliothek
+            if (depth == 0 && f.isDirectory && f.name.equals(Inbox.NAME, true)) continue
             if (f.isDirectory) collect(f, out, depth + 1)
             else if (f.extension.lowercase() in AUDIO && f.length() > 0) out += f
         }
@@ -167,6 +169,11 @@ object PcLibrary {
         val c = CRC32(); c.update(rel.lowercase().toByteArray(Charsets.UTF_8))
         return c.value + 1 // nie 0
     }
+
+    /** Tags einer beliebigen Datei lesen (z. B. im Eingang). */
+    internal fun readFile(f: File): PcTrack = read(f, f.name)
+
+    internal fun isAudio(f: File) = f.isFile && f.extension.lowercase() in AUDIO && f.length() > 0
 
     private fun read(f: File, rel: String, sub: String = rel): PcTrack {
         var title = ""; var artist = ""; var album = ""; var dur = 0L

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.VolumeDown
 import androidx.compose.material.icons.filled.VolumeOff
@@ -136,21 +137,29 @@ fun App() {
                     // Seite wählen klappt den großen Player zu
                     NavItem(!playerOpen && page == Page.Library, Icons.Filled.LibraryMusic, "Bibliothek") { page = Page.Library; playerOpen = false; Nav.artist = null }
                     NavItem(!playerOpen && page == Page.Playlists, Icons.Filled.PlaylistPlay, "Playlists") { page = Page.Playlists; playerOpen = false }
-                    NavItem(!playerOpen && page == Page.Sync, Icons.Filled.Sync, "Abgleich") { page = Page.Sync; playerOpen = false }
+                    NavItem(!playerOpen && page == Page.Sync, Icons.Filled.SwapHoriz, "Abgleich") { page = Page.Sync; playerOpen = false }
+                    // unten links: Sync (Ordner neu einlesen, Eingang prüfen) und Optionen
+                    Spacer(Modifier.weight(1f))
+                    SyncRailItem()
                     NavItem(!playerOpen && page == Page.Settings, Icons.Filled.Settings, "Optionen") { page = Page.Settings; playerOpen = false }
+                    Spacer(Modifier.height(8.dp))
                 }
                 val gate = PhoneLink.versionMismatch()
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    // Versionen passen nicht: alles außer Optionen gesperrt, bis aktualisiert (oder „Trotzdem nutzen“)
-                    if (gate != null && page != Page.Settings) VersionGate(gate.first, gate.second)
-                    else if (playerOpen && gate == null) BigPlayer(onClose = { playerOpen = false }) else when (page) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                // Versionen passen nicht: Hinweis oben, der PC spielt solange ohne Handy seine eigene Musik
+                if (gate != null) VersionBanner(gate.first, gate.second)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (playerOpen) BigPlayer(onClose = { playerOpen = false }) else when (page) {
                         Page.Library -> LibraryPage()
                         Page.Playlists -> PlaylistsPage()
                         Page.Sync -> SyncPage()
                         Page.Settings -> SettingsPage(onPair = { pairOpen = true })
                     }
                 }
+                }
             }
+            // Neue Musik im Eingang: Doppelte zur Entscheidung
+            InboxDialogHost()
             // Bearbeiten-Dialoge (Name, Interpret, Album, Genres, Cover)
             EditDialogHost()
             PhoneLink.message?.let {
@@ -160,7 +169,7 @@ fun App() {
                 )
             }
             // Untere Leiste nur bei zugeklapptem Player – sonst stünden Steuerung und Lautstärke doppelt da
-            androidx.compose.animation.AnimatedVisibility(!playerOpen && PhoneLink.versionMismatch() == null) {
+            androidx.compose.animation.AnimatedVisibility(!playerOpen) {
                 Column {
                     HorizontalDivider()
                     PlayerBar(onOpen = { playerOpen = true })
@@ -201,7 +210,8 @@ private fun TopBar(onPair: () -> Unit) {
             }
         }
         Text(
-            PhoneLink.status, Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.bodySmall,
+            if (Local.on) "PC ohne Handy · spielt die Musik aus dem eigenen Ordner" + (if (Prefs.phones.isEmpty()) "" else " · ${PhoneLink.status}") else PhoneLink.status,
+            Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
         )
         OutlinedButton(onClick = onPair) { Icon(Icons.Filled.QrCode, null, Modifier.size(18.dp)); Text("  Handy koppeln") }
@@ -221,7 +231,7 @@ private fun PlayerBar(onOpen: () -> Unit) {
     var tick by remember { mutableStateOf(0L) }
     LaunchedEffect(Unit) { while (true) { delay(250); tick = System.currentTimeMillis() } }
     var dragging by remember { mutableStateOf<Float?>(null) }
-    val enabled = PhoneLink.connected && s?.ready == true
+    val enabled = PhoneLink.ready && s?.ready == true
 
     Row(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -349,31 +359,29 @@ fun VolumeControl(modifier: Modifier = Modifier) {
  * (mit Warnung, gilt nur für genau dieses Versionspaar – hier oder am Handy gewählt).
  */
 @Composable
-private fun VersionGate(phone: String, pc: String) {
+private fun VersionBanner(phone: String, pc: String) {
     val scope = rememberCoroutineScope()
     var ask by remember { mutableStateOf(false) }
     val pcOlder = PhoneLink.older(pc, phone)
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.width(460.dp)) {
-            Icon(Icons.Filled.SystemUpdate, null, Modifier.size(64.dp), tint = ORANGE)
-            Text("Handy und PC haben unterschiedliche Versionen", style = MaterialTheme.typography.headlineSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            Text("Handy ${phone.ifEmpty { "älter" }} · PC $pc", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (pcOlder) {
-                PrimaryButton("PC aktualisieren", {
-                    scope.launch { Updater.check(manual = true); Updater.available?.let { Updater.install(it) } }
-                }, enabled = Updater.progress < 0f)
-                if (Updater.progress >= 0f) androidx.compose.material3.LinearProgressIndicator(progress = { Updater.progress }, modifier = Modifier.fillMaxWidth())
-                Updater.status?.let { Text(it, color = ORANGE, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-            } else Text(
-                "Bitte die Handy-App aktualisieren: Optionen › App-Update. Danach geht es hier von selbst weiter.",
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-            TextButton(onClick = { ask = true }) { Text("Trotzdem nutzen …", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Filled.SystemUpdate, null, Modifier.size(20.dp), tint = ORANGE)
+        Text(
+            "  Handy ${phone.ifEmpty { "älter" }} · PC $pc passen nicht zusammen – der PC spielt solange seine eigene Musik. " +
+                if (pcOlder) "" else "Handy aktualisieren: Optionen › App-Update.",
+            Modifier.weight(1f), color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.bodySmall
+        )
+        if (pcOlder) {
+            if (Updater.progress >= 0f) Text("${(Updater.progress * 100).toInt()} %  ")
+            TextButton(onClick = { scope.launch { Updater.check(manual = true); Updater.available?.let { Updater.install(it) } } }, enabled = Updater.progress < 0f) { Text("PC aktualisieren", color = ORANGE) }
         }
+        TextButton(onClick = { ask = true }) { Text("Trotzdem verbinden …") }
     }
     if (ask) androidx.compose.material3.AlertDialog(
         onDismissRequest = { ask = false },
-        title = { Text("Trotzdem nutzen?") },
+        title = { Text("Trotzdem mit dem Handy verbinden?") },
         text = { Text("Mit unterschiedlichen Versionen kann Komisches passieren: falsche Anzeige, der Abgleich findet Lieder nicht, die Wiedergabe am PC hakt. Besser beide auf dieselbe Version bringen.") },
         confirmButton = { TextButton(onClick = { Prefs.versionOverride = "$phone|$pc"; Prefs.save(); ask = false }) { Text("Trotzdem nutzen", color = ORANGE) } },
         dismissButton = { TextButton(onClick = { ask = false }) { Text("Abbrechen") } }

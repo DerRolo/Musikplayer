@@ -6,6 +6,14 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 50 · 30.11.2026
++ PC: Ordner „Eingang“ im Musikordner – neue Musik dort ablegen; die App prüft jedes Lied per Klang-ID, Neues kommt nach „Interpret\Album“ und geht erst dann ans Handy (Syncthing lässt den Eingang aus)
++ PC: Gibt es ein Lied schon, entscheidest du: neue behalten (alte ersetzen), beide behalten oder neue verwerfen – mit Qualität (kbit/s, Größe) und ★ für die bessere
++ PC: „Sync“ unten links – Musikordner neu einlesen, Eingang sofort prüfen, Handy-Bibliothek neu holen; Zahl am Symbol, wenn etwas auf dich wartet
++ PC ohne Handy: ohne Verbindung (oder wenn die Versionen nicht zusammenpassen) spielt der PC seine eigene Musik – Bibliothek, Interpreten, Playlists-Dateien, großer Player, Songtext, Cover aus der Datei
+* Unterschiedliche App-Versionen sperren nicht mehr – nur noch, wenn sich die Verbindung Handy↔PC wirklich geändert hat (dann Hinweis oben statt Sperrseite)
+* PC: Optionen ganz unten links, Abgleich mit eigenem Symbol
+
 ## Update 49 · 30.11.2026
 + PC: Bearbeiten – Schalter „Bearbeiten“ (Bibliothek, großer Player, Optionen), Standard aus; geht nur, wenn das Handy verbunden ist
 + PC: im ⋮ an jedem Lied Namensvorschlag übernehmen, Umbenennen, Interpret, Album, Genres (mehrere), Cover suchen, Herz, Sperren

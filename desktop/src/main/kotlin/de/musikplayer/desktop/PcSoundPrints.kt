@@ -128,6 +128,12 @@ object PcSoundPrints {
         }
     }
 
+    /** Fingerabdruck einer beliebigen Datei (z. B. im Eingang); leer = ging nicht. */
+    internal fun fingerprint(f: File, durationMs: Long): IntArray = try { decode(f, durationMs) } catch (e: Throwable) { null } ?: IntArray(0)
+
+    /** Alle Lieder der Bibliothek mit fertiger Klang-ID. */
+    internal fun known(): List<Pair<PcTrack, Entry>> { load(); return PcLibrary.tracks.mapNotNull { t -> of(t)?.let { t to it } } }
+
     /** 45 s Ton ab [SoundId.startMs] über FFmpeg (als Mono, Fließkomma) dekodieren und den Fingerabdruck bilden. */
     private fun decode(f: File, durationMs: Long): IntArray? {
         val g = FFmpegFrameGrabber(f)

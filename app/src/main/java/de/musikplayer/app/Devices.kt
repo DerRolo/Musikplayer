@@ -99,6 +99,13 @@ object Devices {
     private val lastAddr = ConcurrentHashMap<String, String>()
     /** Version der PC-App je Gerät (schickt sie bei jeder Anfrage mit; leer = ältere PC-App ohne Angabe). */
     private val versions = ConcurrentHashMap<String, String>()
+    /**
+     * Version der Verbindung Handy↔PC (Befehle, Antworten). Nur wenn sie sich unterscheidet, sperren Handy und PC –
+     * unterschiedliche App-Versionen allein stören nicht mehr. ERHÖHEN, wenn sich an /c/… oder /pc/… etwas Unverträgliches ändert
+     * (gleiche Zahl in desktop/…/PhoneLink.kt PROTO).
+     */
+    const val PROTO = 1
+    private val protos = ConcurrentHashMap<String, Int>()
     /** „Trotzdem nutzen“, am PC gewählt („Handy|PC“) – gilt dann auch hier. */
     private val forcedOnPc = ConcurrentHashMap<String, String>()
     @Volatile private var myVer: String = ""
@@ -116,6 +123,7 @@ object Devices {
     fun mismatch(ctx: Context, id: String): Pair<String, String>? {
         val pc = versions[id] ?: return null
         val me = myVersion(ctx)
+        if (protos[id] == PROTO) return null
         if (pc == me || Store.versionOverride == "$me|$pc" || forcedOnPc[id] == "$me|$pc") return null
         return me to pc
     }
@@ -424,6 +432,8 @@ object Devices {
         if (r.remote.isNotBlank()) lastAddr[id] = r.remote
         val v = r.headers["x-ver"].orEmpty()
         if (versions.put(id, v) != v) main.post { seenTick++ }
+        val pr = r.headers["x-proto"]?.toIntOrNull() ?: 0
+        if (protos.put(id, pr) != pr) main.post { seenTick++ }
         val f = r.headers["x-ver-ok"].orEmpty()
         if (forcedOnPc.put(id, f) != f) main.post { seenTick++ }
         val before = lastSeen.put(id, now) ?: 0L
@@ -595,7 +605,7 @@ object Devices {
             // Sleep-Timer / Ausklingen: Restzeit und Ausblend-Lautstärke (spielt der PC, blendet er selbst aus)
             .put("sleep", SleepTimer.sleepRemainingMs.value).put("fade", SleepTimer.fadeRemainingMs.value).put("fv", SleepTimer.volumePercent.value)
             // App-Version: Der PC sperrt bei unterschiedlichen Versionen (mit „Trotzdem nutzen“)
-            .put("ver", myVer).put("verOk", Store.versionOverride)
+            .put("ver", myVer).put("verOk", Store.versionOverride).put("proto", PROTO)
     } ?: JSONObject().put("ready", false)
 
     /** Befehl vom gekoppelten Gerät. Rückgabe: "" = ok, sonst Fehlertext. Läuft auf dem Hauptthread. */

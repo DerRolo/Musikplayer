@@ -69,7 +69,7 @@ object Edit {
     var on by mutableStateOf(Prefs.editMode)
         private set
     fun set(v: Boolean) { on = v; Prefs.editMode = v; Prefs.save() }
-    val usable: Boolean get() = on && PhoneLink.connected
+    val usable: Boolean get() = on && PhoneLink.connected && !Local.on
 
     /** Offener Dialog (einer zur Zeit, angezeigt von [EditDialogHost]). */
     sealed class Dialog {

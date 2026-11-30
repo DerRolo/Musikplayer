@@ -86,7 +86,7 @@ val HEART = Color(0xFFE5486B)
 @Composable
 fun BigPlayer(onClose: () -> Unit) {
     val s = PhoneLink.state
-    if (!PhoneLink.connected || s == null) {
+    if (!PhoneLink.ready || s == null) {
         Box(Modifier.fillMaxSize()) {
             NotConnectedHint()
             IconButton(onClick = onClose, Modifier.align(Alignment.TopStart).padding(8.dp)) { Icon(Icons.Filled.KeyboardArrowDown, "Zuklappen") }
