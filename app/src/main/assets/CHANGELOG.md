@@ -6,6 +6,13 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 48 · 30.11.2026
++ Syncthing in die App eingebaut (Handy) bzw. mitgeliefert (PC, falls keins installiert) – keine Syncthing-Fork-App, kein Browser mehr
++ Einrichten mit einem Klick: „Mit Handy verbinden“ (PC) bzw. „Verbinden“ (Handy) – Ordner, Geräte und Papierkorb (30 Tage) auf beiden Seiten
++ Handy: Fortschritt (% und GB offen), „Nur im WLAN“, „Nur beim Laden“, „Pausieren“, Protokoll
++ PC: Fortschritt zum Handy, Pausieren, frühere Geräte (z. B. alte Syncthing-App) aus dem Ordner nehmen
+* Syncthing: kostenlos (Open Source, MPL-2.0), syncthing.net
+
 ## Update 47 · 30.11.2026
 + Optionen › „Abgleich & Sync“ (Handy) bzw. Abgleich-Seite (PC): wählen zwischen Abgleich (selbst starten) und Syncthing (Ordner bleibt von selbst gleich)
 + Syncthing: gemeinsamer Ordner, Einrichten in Schritten mit Haken; am PC prüft die App Syncthing selbst und schaltet den Papierkorb (30 Tage) mit einem Klick ein

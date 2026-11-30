@@ -50,6 +50,8 @@ class DeviceService : Service() {
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         ServiceCompat.startForeground(this, NOTE_ID, n, type)
         Devices.start(this)
+        // Syncthing-Modus: eingebautes Syncthing läuft im selben Dienst
+        if (Store.syncMode == 1) SyncEngine.start(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -58,6 +60,7 @@ class DeviceService : Service() {
     }
 
     override fun onDestroy() {
+        SyncEngine.stop()
         Devices.stop()
         super.onDestroy()
     }

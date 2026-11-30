@@ -25,6 +25,10 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
+import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.SyncAlt
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,12 +55,11 @@ private const val SYNCTHING_FDROID = "https://f-droid.org/packages/com.github.ca
 
 private const val SYNC_MODE_INFO =
     "Abgleich: Du startest ihn selbst (Meine Geräte › Abgleichen) und wählst, was kopiert, übernommen oder neu geordnet wird.\n\n" +
-        "Syncthing: Ein kostenloses Programm (Open Source, kein Konto, keine Cloud, kein Speicherlimit) hält den Musikordner auf Handy und PC " +
-        "von selbst gleich – direkt von Gerät zu Gerät, sobald beide an sind (unterwegs auch über Tailscale). Neue, umbenannte und verschobene " +
-        "Lieder kommen auf der anderen Seite an, Playlists als Dateien im Ordner „Playlists“ auch.\n\n" +
-        "Wichtig: Gelöschtes wird auch auf der anderen Seite gelöscht. Deshalb in Syncthing bei beiden Geräten den Papierkorb einschalten " +
-        "(Dateiversionierung „Papierkorb“, 30 Tage) – die PC-App kann das für den PC selbst einstellen. In dieser App gelöschte Lieder kommen " +
-        "wie immer zuerst in den App-Papierkorb.\n\nKlang-IDs gelten in beiden Arten (Duplikate, Erkennung)."
+        "Syncthing (in der App eingebaut, kostenlos, kein Konto, keine Cloud, kein Speicherlimit) hält den Musikordner auf Handy und PC " +
+        "von selbst gleich – direkt von Gerät zu Gerät, sobald beide an sind. Neue, umbenannte und verschobene Lieder kommen drüben an, " +
+        "Playlists als Dateien im Ordner „Playlists“ auch. Verbinden: einmal „Mit PC verbinden“ (PC-App muss offen und gekoppelt sein).\n\n" +
+        "Gelöschtes wird auch drüben gelöscht – es landet aber 30 Tage im Papierkorb (wird beim Verbinden auf beiden Seiten eingeschaltet). " +
+        "„Nur im WLAN“ und „Nur beim Laden“ legen fest, wann übertragen wird.\n\nKlang-IDs gelten in beiden Arten."
 
 /** Optionen › Abgleich & Sync: wie Handy und PC gleich bleiben, Syncthing einrichten, Klang-IDs, unterwegs (Tailscale). */
 @Composable
@@ -76,28 +79,87 @@ fun SyncSettingsPage(vm: MusicViewModel, onBack: () -> Unit) {
         // Zwei Arten als Karten – gewählt = orange umrandet
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ModeCard(Modifier.weight(1f), mode == 0, Icons.Filled.SyncAlt, "Abgleich", "Du startest, du wählst aus") {
-                mode = 0; Store.setSyncMode(ctx, 0)
+                mode = 0; Store.setSyncMode(ctx, 0); SyncEngine.stop()
             }
             ModeCard(Modifier.weight(1f), mode == 1, Icons.Filled.Sync, "Syncthing", "Ordner bleibt von selbst gleich") {
                 mode = 1; Store.setSyncMode(ctx, 1); vm.importPlaylistFiles()
+                // eingebautes Syncthing läuft im Dienst „Für meine Geräte erreichbar“
+                if (!Store.devReachable) Store.setDevReachable(ctx, true)
+                DeviceService.start(ctx); SyncEngine.start(ctx)
             }
         }
         if (mode == 1) {
             SettingRow(Icons.Filled.FolderOpen, "Gemeinsamer Ordner", sub = folder, onClick = { pick.launch(null) })
-            // Einrichten in drei Schritten (Haken = erledigt, soweit die App das sehen kann)
-            StepRow(1, "Syncthing installieren", done = installed) {
-                if (installed) TextButton(onClick = { ctx.packageManager.getLaunchIntentForPackage(SYNCTHING_PKG)?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }) { Text("Öffnen", color = ORANGE) }
-                else TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SYNCTHING_FDROID)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); tick++ }) {
-                    Icon(Icons.Filled.Download, null, Modifier.size(16.dp)); Text(" F-Droid", color = ORANGE)
-                }
+            if (!SyncEngine.available(ctx)) Text(
+                "Syncthing ist für dieses Handy nicht in der App enthalten (nur 64-Bit-Handys).",
+                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)
+            ) else SyncthingStatus(ctx)
+            if (installed) StepRow(0, "Syncthing-Fork wird nicht mehr gebraucht – nach dem Verbinden deinstallieren", icon = Icons.Filled.DeleteOutline) {
+                TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$SYNCTHING_PKG")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); tick++ }) { Text("Entfernen", color = ORANGE) }
             }
-            StepRow(2, "Ordner „${java.io.File(folder).name}“ mit dem PC teilen", icon = Icons.Filled.Share)
-            StepRow(3, "Papierkorb an: Dateiversionierung „Papierkorb“, 30 Tage", icon = Icons.Filled.DeleteOutline)
         }
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
         SoundIdStatus()
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
         TailscaleSection(remember { Devices.myAddresses() })
+    }
+}
+
+/** Eingebautes Syncthing: läuft?, mit PC verbunden?, Fortschritt, Pause, Bedingungen, „Mit PC verbinden“. */
+@Composable
+private fun SyncthingStatus(ctx: android.content.Context) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var st by remember { mutableStateOf<SyncEngine.State?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var wifi by remember { mutableStateOf(Store.stWifiOnly) }
+    var charge by remember { mutableStateOf(Store.stChargingOnly) }
+    var userPaused by remember { mutableStateOf(Store.stUserPaused) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) { st = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { if (SyncEngine.running) SyncEngine.state() else null }; kotlinx.coroutines.delay(2000) }
+    }
+    val s = st
+    StepRow(1, if (SyncEngine.running) "Syncthing läuft" else "Syncthing startet …", done = SyncEngine.running && s != null)
+    StepRow(2, if (s?.connected == true) "Mit dem PC verbunden" else "Mit dem PC verbinden", done = s?.connected == true) {
+        val pc = Store.pairedDevices.firstOrNull { Devices.isOnline(it.id) }
+        TextButton(enabled = pc != null && !busy && SyncEngine.running, onClick = {
+            busy = true; note = "Verbinde …"
+            scope.launch {
+                note = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { DeviceSync.askPcSyncthing(pc!!) }
+                busy = false
+            }
+        }) { Text(if (s?.connected == true) "Neu verbinden" else "Verbinden", color = ORANGE) }
+    }
+    if (Store.pairedDevices.none { Devices.isOnline(it.id) } && s?.connected != true) Text(
+        "Dafür PC-App öffnen (gekoppelt unter „Meine Geräte“).", style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 46.dp)
+    )
+    note?.let { Text(it, color = ORANGE, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 46.dp)) }
+    // Fortschritt
+    if (s != null && s.folderPath != null) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        val txt = when {
+            SyncEngine.pauseReason != null -> SyncEngine.pauseReason!!
+            s.needBytes > 0 -> "Überträgt … ${s.percent} % · ${"%.1f".format(s.needBytes / 1e9)} GB offen"
+            s.folderState == "scanning" -> "Prüft den Ordner …"
+            else -> "Alles gleich ✓"
+        }
+        Text(txt, style = MaterialTheme.typography.bodyMedium)
+        androidx.compose.material3.LinearProgressIndicator(progress = { s.percent / 100f }, color = ORANGE, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+    }
+    // Falls etwas nicht startet: die letzten Zeilen von Syncthing (für Screenshots)
+    var showLog by remember { mutableStateOf(false) }
+    TextButton(onClick = { showLog = !showLog }, modifier = Modifier.padding(start = 36.dp)) { Text(if (showLog) "Protokoll ausblenden" else "Protokoll") }
+    if (showLog) Text(SyncEngine.lastLog().takeLast(15).joinToString("\n").ifEmpty { "(noch nichts)" }, style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+    // Wann übertragen wird
+    SettingRow(Icons.Filled.Wifi, "Nur im WLAN", onClick = { wifi = !wifi; Store.setStWifiOnly(ctx, wifi); SyncEngine.recheck(ctx) }) {
+        androidx.compose.material3.Switch(wifi, { wifi = it; Store.setStWifiOnly(ctx, it); SyncEngine.recheck(ctx) })
+    }
+    SettingRow(Icons.Filled.BatteryChargingFull, "Nur beim Laden", onClick = { charge = !charge; Store.setStChargingOnly(ctx, charge); SyncEngine.recheck(ctx) }) {
+        androidx.compose.material3.Switch(charge, { charge = it; Store.setStChargingOnly(ctx, it); SyncEngine.recheck(ctx) })
+    }
+    SettingRow(Icons.Filled.Pause, "Pausieren", onClick = { userPaused = !userPaused; Store.setStUserPaused(ctx, userPaused); SyncEngine.recheck(ctx) }) {
+        androidx.compose.material3.Switch(userPaused, { userPaused = it; Store.setStUserPaused(ctx, it); SyncEngine.recheck(ctx) })
     }
 }
 
@@ -118,7 +180,7 @@ private fun ModeCard(modifier: Modifier, selected: Boolean, icon: ImageVector, t
 private fun StepRow(n: Int, text: String, done: Boolean = false, icon: ImageVector? = null, action: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (done) Icon(Icons.Filled.CheckCircle, null, Modifier.size(22.dp), tint = Color(0xFF66BB6A))
-        else Text("$n", Modifier.size(22.dp), textAlign = TextAlign.Center, color = ORANGE, fontWeight = FontWeight.Bold)
+        else Text(if (n == 0) "•" else "$n", Modifier.size(22.dp), textAlign = TextAlign.Center, color = ORANGE, fontWeight = FontWeight.Bold)
         if (icon != null) Icon(icon, null, Modifier.padding(start = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(text, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
         action()

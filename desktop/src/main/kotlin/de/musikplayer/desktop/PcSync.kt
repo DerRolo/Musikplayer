@@ -216,6 +216,12 @@ object PcSync {
                 val n = renameFiles(o.optJSONArray("items") ?: JSONArray())
                 send(ex, 200, JSONObject().put("renamed", n).toString())
             }
+            // Handy bittet: Syncthing auf beiden Seiten einrichten („Mit PC verbinden“ am Handy)
+            path == "/pc/st/setup" -> {
+                val (ok, msg) = Syncthing.setupWithPhone(Prefs.syncthingDir.ifBlank { PcLibrary.dir?.path ?: "" })
+                if (ok && Prefs.syncMode != 1) { Prefs.syncMode = 1; Prefs.save() }
+                send(ex, 200, JSONObject().put("ok", ok).put("msg", msg).toString())
+            }
             path == "/pc/sync/state" -> send(ex, 200, JSONObject().put("toPc", toPcProgress?.toJson() ?: JSONObject.NULL).toString())
             else -> send(ex, 404, "{}")
         }

@@ -354,6 +354,23 @@ object PhoneLink {
         }
     }
 
+    /** Eingebautes Syncthing am Handy: Kennung, Ordner, Port (null = nicht erreichbar/ältere App). */
+    fun stInfo(): JSONObject? {
+        val p = phone() ?: return null
+        val a = address ?: return null
+        return try { JSONObject(get(a, "/c/st/info", p, 5000)) } catch (e: Exception) { null }
+    }
+
+    /** Syncthing am Handy einrichten (PC-Gerät + Ordner). Wartet, bis das Handy fertig ist. */
+    fun stSetup(body: JSONObject): JSONObject? {
+        val p = phone() ?: return null
+        val a = address ?: return null
+        return try { post(a, "/c/st/setup", p, body.toString(), 40000).let { (c, t) -> if (c in 200..299) JSONObject(t) else null } } catch (e: Exception) { null }
+    }
+
+    /** Adresse des Handys (ohne Port), für Syncthing. */
+    fun phoneHost(): String? = address?.substringBefore(':')
+
     /** Songradio auf dem Handy starten (dieses Lied + ähnliche). */
     fun radio(id: Long): Unit = cmd(JSONObject().put("cmd", "radio").put("id", id))
 

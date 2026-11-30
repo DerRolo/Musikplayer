@@ -47,6 +47,8 @@ object Prefs {
     /** Abgleich (0) oder Syncthing (1) – wie am Handy. [syncthingDir] = der mit Syncthing geteilte Ordner. */
     var syncMode: Int = 0
     var syncthingDir: String = ""
+    /** Schlüssel fürs mitgelieferte Syncthing. */
+    var stKey: String = ""
 
     @Synchronized
     fun load() {
@@ -66,6 +68,7 @@ object Prefs {
         lyricsMode = o.optInt("lyricsMode", 3).coerceIn(0, 3)
         syncMode = o.optInt("syncMode", 0).coerceIn(0, 1)
         syncthingDir = o.optString("syncthingDir")
+        stKey = o.optString("stKey")
         Themes.mode = themeMode; Themes.paletteId = palette
         save()
     }
@@ -82,7 +85,7 @@ object Prefs {
             .put("musicDir", musicDir ?: "").put("musicDirs", JSONArray(musicDirs))
             .put("themeMode", themeMode).put("palette", palette).put("versionOverride", versionOverride)
             .put("lyricsMode", lyricsMode)
-            .put("syncMode", syncMode).put("syncthingDir", syncthingDir)
+            .put("syncMode", syncMode).put("syncthingDir", syncthingDir).put("stKey", stKey)
         try {
             val tmp = File(dir, "settings.json.tmp")
             tmp.writeText(o.toString(2))

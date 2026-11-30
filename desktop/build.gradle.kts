@@ -57,6 +57,8 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
             packageName = "Musikplayer"
+            // Mitgeliefertes Syncthing (resources/windows/syncthing.exe, holt der Build) – nur genutzt, wenn keins installiert ist
+            appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
             // MSI verlangt Zahlen a.b.c (c ≤ 65535); die Build-Nummer wächst immer
             packageVersion = "1.0.$buildNumber"
             description = "Musikplayer für Windows – Musik vom Handy hören und steuern"

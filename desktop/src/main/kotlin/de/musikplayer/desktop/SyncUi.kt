@@ -38,6 +38,9 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Smartphone
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sync
@@ -384,10 +387,10 @@ private fun SyncPlanView(plan: SyncPlan) {
 
 private const val SYNC_MODE_INFO =
     "Abgleich: Du startest ihn selbst und wählst, was kopiert, übernommen oder neu geordnet wird.\n\n" +
-        "Syncthing: Ein kostenloses Programm (Open Source, kein Konto, keine Cloud, kein Speicherlimit) hält einen Ordner auf PC und Handy " +
-        "von selbst gleich – direkt von Gerät zu Gerät, sobald beide an sind. Neue, umbenannte, verschobene Lieder und die Playlists " +
-        "(Ordner „Playlists“) kommen auf der anderen Seite an.\n\n" +
-        "Wichtig: Gelöschtes wird auch drüben gelöscht – deshalb den Papierkorb (30 Tage) einschalten, für den PC geht das hier mit einem Klick.\n\n" +
+        "Syncthing (kostenlos, kein Konto, keine Cloud, kein Speicherlimit; am Handy in der App eingebaut, am PC mitgeliefert oder installiert) " +
+        "hält einen Ordner auf PC und Handy von selbst gleich – direkt von Gerät zu Gerät, sobald beide an sind. Neue, umbenannte, " +
+        "verschobene Lieder und die Playlists (Ordner „Playlists“) kommen drüben an. Einrichten: Ordner wählen, „Mit Handy verbinden“.\n\n" +
+        "Gelöschtes wird auch drüben gelöscht, liegt aber 30 Tage im Papierkorb (beim Verbinden auf beiden Seiten an).\n\n" +
         "Klang-IDs gelten in beiden Arten."
 
 /**
@@ -401,7 +404,8 @@ private fun SyncthingPanel() {
     var status by remember { mutableStateOf<Syncthing.Status?>(null) }
     var trash by remember { mutableStateOf<List<Syncthing.Trashed>>(emptyList()) }
     LaunchedEffect(dir, tick) {
-        status = withContext(Dispatchers.IO) { Syncthing.status(dir) }
+        // ohne installiertes Syncthing das mitgelieferte starten
+        status = withContext(Dispatchers.IO) { Syncthing.ensureRunning(); Syncthing.status(dir) }
         trash = withContext(Dispatchers.IO) { Syncthing.trash(dir) }
     }
     val st = status
@@ -413,19 +417,61 @@ private fun SyncthingPanel() {
                 pickFolders(dir.ifBlank { null }).firstOrNull()?.let { dir = it; Prefs.syncthingDir = it; Prefs.save(); PcLibrary.rescan() }
             }) { Text("Ordner wählen") }
         }
-        // Schritte mit Haken (was die App prüfen kann)
-        StepLine(st?.installed == true, "Syncthing installiert") {
-            if (st?.installed != true) TextButton(onClick = { openUrl(Syncthing.DOWNLOAD) }) { Text("Herunterladen", color = ORANGE) }
+        // Ein Knopf: Syncthing am PC (installiert oder mitgeliefert) und in der Handy-App einrichten
+        val scope = rememberCoroutineScope()
+        var busy by remember { mutableStateOf(false) }
+        var note by remember { mutableStateOf<String?>(null) }
+        var prog by remember { mutableStateOf<Triple<Boolean, Int, Long>?>(null) }
+        var others by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+        var paused by remember { mutableStateOf(false) }
+        LaunchedEffect(dir, tick) {
+            while (true) {
+                prog = withContext(Dispatchers.IO) { try { Syncthing.phoneProgress(dir) } catch (e: Exception) { null } }
+                delay(3000)
+            }
         }
-        StepLine(st?.running == true, if (st?.running == true) "Syncthing läuft" else "Syncthing starten") {}
-        StepLine(st?.folder != null, if (st?.folder != null) "Ordner wird geteilt (${st.folder.label.ifBlank { st.folder.id }})" else "Diesen Ordner in Syncthing mit dem Handy teilen") {}
+        StepLine(st?.running == true, when {
+            st?.running == true -> "Syncthing läuft" + if (Syncthing.Managed.running) " (in der App)" else ""
+            st?.installed == true -> "Syncthing startet …"
+            else -> "Syncthing fehlt"
+        }) { if (st?.installed != true) TextButton(onClick = { openUrl(Syncthing.DOWNLOAD) }) { Text("Herunterladen", color = ORANGE) } }
         val f = st?.folder
         val trashOn = f != null && f.versioning == "trashcan"
+        StepLine(f != null && prog != null, if (prog?.first == true) "Mit dem Handy verbunden" else "Mit dem Handy verbinden") {
+            PrimaryButton(if (prog != null) "Neu verbinden" else "Mit Handy verbinden", {
+                busy = true; note = "Verbinde … (das Handy startet Syncthing, kann bis zu 30 s dauern)"
+                scope.launch {
+                    val (ok, msg) = withContext(Dispatchers.IO) { Syncthing.setupWithPhone(dir) }
+                    note = msg; busy = false; if (ok) tick++
+                }
+            }, enabled = !busy && PhoneLink.connected && dir.isNotBlank())
+        }
+        if (!PhoneLink.connected) Text("Handy nicht verbunden – erst unter „Handy koppeln“ verbinden", color = MaterialTheme.colorScheme.onSurfaceVariant)
         StepLine(trashOn, if (trashOn) "Papierkorb an (${f?.days ?: 0} Tage)" else "Papierkorb: Gelöschtes 30 Tage aufheben") {
             if (f != null && !trashOn) TextButton(onClick = { if (Syncthing.enableTrash(f)) tick++ }) { Text("Einschalten", color = ORANGE) }
         }
-        StepLine(false, "Am Handy: Syncthing-Fork, gleichen Ordner teilen, Papierkorb 30 Tage") {}
-        TextButton(onClick = { tick++ }) { Icon(Icons.Filled.Refresh, null); Text(" Neu prüfen") }
+        note?.let { Text(it, color = ORANGE) }
+        // Fortschritt zum Handy
+        prog?.let { (conn, pct, need) ->
+            Text(when {
+                paused -> "Pausiert"
+                !conn -> "Handy gerade nicht verbunden · $pct %"
+                need > 0 -> "Überträgt … $pct % · ${"%.1f".format(need / 1e9)} GB offen"
+                else -> "Alles gleich ✓"
+            })
+            LinearProgressIndicator(progress = { pct / 100f }, color = ORANGE, modifier = Modifier.fillMaxWidth())
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { if (Syncthing.pause(!paused)) paused = !paused }, enabled = st?.running == true) { Text(if (paused) "Fortsetzen" else "Pausieren") }
+            TextButton(onClick = { tick++; scope.launch { others = withContext(Dispatchers.IO) { Syncthing.otherDevices(dir, emptySet()) } } }) { Icon(Icons.Filled.Refresh, null); Text(" Neu prüfen") }
+        }
+        // Weitere Geräte im Ordner (z. B. die frühere Syncthing-App am Handy) – entfernen, damit nichts doppelt läuft
+        LaunchedEffect(dir, tick) { others = withContext(Dispatchers.IO) { try { Syncthing.otherDevices(dir, emptySet()) } catch (e: Exception) { emptyList() } } }
+        if (others.size > 1) for ((id, name) in others) Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Smartphone, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("  $name", Modifier.weight(1f))
+            TextButton(onClick = { if (Syncthing.removeFromFolder(dir, id)) tick++ }) { Text("Aus dem Ordner nehmen") }
+        }
 
         // Syncthing-Papierkorb
         if (trash.isNotEmpty()) {

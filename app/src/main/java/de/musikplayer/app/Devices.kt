@@ -487,6 +487,25 @@ object Devices {
                 val t = Library.tracks.firstOrNull { it.id == id } ?: return JamServer.Response.error(404)
                 JamServer.Response.file(java.io.File(t.path))
             }
+            // Eingebautes Syncthing: Kennung und Ordner für den PC; Einrichten durch den PC (ein Klick dort)
+            p == "/c/st/info" -> {
+                val ready = SyncEngine.running && SyncEngine.ping()
+                JamServer.Response.json(JSONObject().put("available", SyncEngine.available(app)).put("mode", Store.syncMode)
+                    .put("id", if (ready) SyncEngine.myId() ?: "" else "").put("path", PlaylistFiles.root().path).put("port", SyncEngine.PORT).toString())
+            }
+            p == "/c/st/setup" && r.method == "POST" -> {
+                val o = JSONObject(String(r.body))
+                // Syncthing-Modus einschalten und starten, falls noch nicht
+                if (Store.syncMode != 1) Store.setSyncMode(app, 1)
+                SyncEngine.start(app)
+                var waited = 0
+                while (!SyncEngine.ping() && waited < 30) { Thread.sleep(1000); waited++ }
+                val addrs = o.optJSONArray("addrs")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()
+                val ok = SyncEngine.configure(o.optString("pcId"), o.optString("pcName", "PC"), addrs, o.optString("folderId", SyncEngine.FOLDER_ID),
+                    o.optString("label", "Musik"), PlaylistFiles.root().path)
+                if (ok) onMessage?.invoke("Syncthing mit ${o.optString("pcName", "PC")} verbunden")
+                JamServer.Response.json(JSONObject().put("ok", ok).put("id", SyncEngine.myId() ?: "").toString())
+            }
             // Songtext für den PC (gleiche Quellen und gleicher Speicher wie am Handy)
             p.startsWith("/c/lyrics/") -> {
                 val id = p.removePrefix("/c/lyrics/").toLongOrNull() ?: return JamServer.Response.error(404)

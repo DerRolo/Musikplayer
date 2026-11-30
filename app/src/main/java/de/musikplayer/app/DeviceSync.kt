@@ -166,6 +166,15 @@ object DeviceSync {
 
     // ---------- Vom Handy aus starten ----------
 
+    /** Syncthing verbinden: Der PC richtet beide Seiten ein (er kennt seine Syncthing-Daten). Blockiert, Text fürs Anzeigen. */
+    fun askPcSyncthing(dev: PairedDevice): String {
+        val addr = Devices.addressOf(dev.id) ?: return "PC nicht erreichbar – ist die PC-App offen?"
+        return try {
+            val o = JSONObject(http("http://$addr:$PC_PORT/pc/st/setup", dev, post = "{}", timeout = 60000))
+            o.optString("msg").ifEmpty { if (o.optBoolean("ok")) "Verbunden ✓" else "Hat nicht geklappt" }
+        } catch (e: Exception) { e.message ?: "Hat nicht geklappt" }
+    }
+
     /** Prüfen, was wo fehlt. Der PC muss dafür offen sein (er meldet sich dann regelmäßig, so kennt das Handy seine Adresse). */
     fun check(ctx: Context, dev: PairedDevice) {
         val addr = Devices.addressOf(dev.id) ?: run { error = "PC nicht erreichbar – ist die PC-App offen?"; return }

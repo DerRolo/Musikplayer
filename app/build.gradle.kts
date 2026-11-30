@@ -44,7 +44,14 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
-    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // Eingebautes Syncthing (lib/arm64-v8a/libsyncthing.so, holt der Build): muss als Datei entpackt werden, damit es starten kann
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += "**/libsyncthing.so"
+        }
+    }
 }
 
 dependencies {
