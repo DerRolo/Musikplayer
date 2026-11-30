@@ -85,10 +85,12 @@ enum class Page { Library, Playlists, Sync, Settings }
 
 fun main() {
     Prefs.load()
+    // Windows fährt herunter, ohne das Fenster zu schließen: Ausgabe trotzdem ans Handy zurückgeben
+    Runtime.getRuntime().addShutdownHook(Thread { try { PhoneLink.goodbye() } catch (e: Throwable) { } })
     application {
         val win = rememberWindowState(width = 1120.dp, height = 740.dp)
         Window(
-            onCloseRequest = { PhoneLink.engine.stop(); Pairing.close(); PcSync.stopServer(); exitApplication() },
+            onCloseRequest = { PhoneLink.goodbye(); PhoneLink.engine.stop(); Pairing.close(); PcSync.stopServer(); exitApplication() },
             title = "Musikplayer", state = win,
             // gleiches Symbol wie die Handy-App
             icon = androidx.compose.ui.res.painterResource("icon.png")

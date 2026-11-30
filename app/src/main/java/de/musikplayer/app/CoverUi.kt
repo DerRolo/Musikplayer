@@ -163,12 +163,40 @@ suspend fun searchCovers(query: String, onPartial: (suspend (List<WebCover>) -> 
     rank(query, jobs.awaitAll().flatten())
 }
 
-/** Doppelte raus; Treffer, deren Beschriftung mehr Suchwörter enthält, nach vorn (sonst Reihenfolge der Quellen). */
+/** Karaoke, Tribute, „im Stil von“ … – sind fast nie das gesuchte Cover. Fliegen raus, außer man sucht genau danach. */
+private val JUNK = listOf(
+    "karaoke", "in the style of", "made famous", "originally performed", "originally by", "tribute", "backing track",
+    "backing version", "instrumental version", "sing like", "playback", "cover version", "re-recorded", "rerecorded",
+    "sound-alike", "soundalike", "(cover", "[cover", "as performed by", "workout", "lullaby", "lullabies", "8-bit", "8 bit", "music box", "piano tribute"
+)
+
+/** Sammelalben („Classics“, „Hits der 80er“ …) – nach hinten, nicht raus. */
+private val COMPILATION = listOf(
+    "various artists", "verschiedene interpreten", "classics", "hits", "collection", "compilation", "greatest", "best of",
+    "the best", "bravo", "now that", "anthology", "essential"
+)
+
+/**
+ * Doppelte raus, Karaoke & Co. raus. Vorn: Treffer vom gesuchten Interpreten mit den meisten Suchwörtern;
+ * Sammelalben nach hinten (sonst Reihenfolge der Quellen).
+ */
 private fun rank(query: String, all: List<WebCover>): List<WebCover> {
     val seen = HashSet<String>()
+    val fq = Names.fold(query)
+    val qLow = query.lowercase()
     val unique = all.filter { seen.add(it.full.substringBefore('?')) }
-    val words = Names.fold(query).split(' ', '-', '–').filter { it.length > 1 }
-    return if (words.isEmpty()) unique else unique.sortedByDescending { c -> val l = Names.fold(c.label); words.count { it in l } }
+        .filter { c -> val l = c.label.lowercase(); JUNK.none { it in l && it !in qLow } }
+    val words = fq.split(' ', '-', '–').filter { it.length > 1 }
+    if (words.isEmpty()) return unique
+    return unique.sortedByDescending { c ->
+        val l = Names.fold(c.label)
+        val artist = Names.fold(c.label.substringBefore(" – "))
+        var score = words.count { it in l } * 2
+        if (artist.isNotEmpty() && (fq.contains(artist) || artist.split(' ').filter { it.length > 1 }.all { it in fq })) score += 5
+        val low = c.label.lowercase()
+        if (COMPILATION.any { it in low && it !in qLow }) score -= 4
+        score
+    }
 }
 
 /** Zuletzt gesuchte Begriffe: beim erneuten Antippen sofort da. */

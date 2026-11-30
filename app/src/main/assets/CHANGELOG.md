@@ -6,6 +6,10 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 42 · 30.11.2026
+! Cover-Suche: Karaoke, Tribute, „im Stil von“ & Co. fliegen raus; Sammelalben („Classics“, „Hits“) nach hinten, Treffer vom Interpreten nach vorn
+! PC aus: Ausgabe geht von selbst zurück aufs Handy (nach spätestens ~15 s, beim Beenden der PC-App sofort)
+
 ## Update 41 · 30.11.2026
 + Songtext im großen Player (Handy und PC): gesungene Zeile leuchtet, Antippen springt dorthin
 + Zwei Arten, in den Optionen mit Vorschau wählbar: Cover antippen (Text statt Cover), Karte unter dem Player (nach unten scrollen, ⤢ für ganzen Text) – oder beides

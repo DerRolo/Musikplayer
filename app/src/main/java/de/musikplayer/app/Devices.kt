@@ -260,6 +260,7 @@ object Devices {
         pcAt = System.currentTimeMillis()
         lastReport = pcAt // Zeit zum Ansetzen geben
         outTarget = id
+        main.removeCallbacks(watchdogTick); main.postDelayed(watchdogTick, 4000)
         outName = Store.pairedDevices.firstOrNull { it.id == id }?.name ?: "PC"
         virtualPlaying = wasPlaying
         c.pause()
@@ -305,10 +306,19 @@ object Devices {
         seq++
     }
 
-    /** Gerät meldet sich nicht mehr (aus, WLAN weg): Ausgabe zurück aufs Handy, pausiert. */
+    /**
+     * Gerät meldet sich nicht mehr (aus, WLAN weg): Ausgabe zurück aufs Handy, pausiert.
+     * Läuft regelmäßig, solange die Ausgabe auf dem Gerät liegt – nicht nur, wenn eine Anfrage kommt
+     * (sonst blieb die Ausgabe auf einem ausgeschalteten PC hängen).
+     */
+    private val watchdogTick = object : Runnable {
+        override fun run() { watchdog(); if (outTarget != null) main.postDelayed(this, 4000) }
+    }
+
     private fun watchdog() {
         val id = outTarget ?: return
-        if (System.currentTimeMillis() - lastReport > 15_000) {
+        val last = maxOf(lastReport, lastSeen[id] ?: 0L)
+        if (System.currentTimeMillis() - last > 12_000) {
             backToPhone(play = false)
             onMessage?.invoke("${Store.pairedDevices.firstOrNull { it.id == id }?.name ?: "PC"} nicht mehr erreichbar – Ausgabe wieder auf dem Handy")
         }
@@ -570,6 +580,11 @@ object Devices {
                 if (i in 0 until c.mediaItemCount) c.seekTo(i, 0)
             }
             "shuffle" -> if (h != null) h.jamShuffle() else c.shuffleModeEnabled = !c.shuffleModeEnabled
+            // PC wird beendet/heruntergefahren: Ausgabe zurück aufs Handy (pausiert)
+            "bye" -> if (outTarget == dev.id) {
+                backToPhone(play = false)
+                onMessage?.invoke("${dev.name} wurde beendet – Ausgabe wieder auf dem Handy")
+            }
             "dislike" -> onDislike?.invoke() ?: return "App auf dem Handy öffnen"
             "autoAdd" -> if (onAutoAdd?.invoke() != true) return "Keine Playlist als Herkunft"
             "volume" -> {

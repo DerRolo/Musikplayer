@@ -335,6 +335,17 @@ object PhoneLink {
 
     fun cmd(name: String): Unit = cmd(JSONObject().put("cmd", name))
 
+    /**
+     * PC wird beendet (Fenster zu, Windows fährt herunter): Liegt die Ausgabe hier, gibt der PC sie ans Handy zurück
+     * (pausiert). Kurz warten, aber nie lange blockieren.
+     */
+    fun goodbye() {
+        if (!outputIsPc) return
+        val p = phone() ?: return
+        val a = address ?: return
+        try { post(a, "/c/cmd", p, JSONObject().put("cmd", "bye").toString(), timeout = 1200) } catch (e: Exception) { }
+    }
+
     fun togglePlay(): Unit = cmd("toggle")
     fun next(): Unit = cmd("next")
     fun prev(): Unit = cmd("prev")
