@@ -6,6 +6,11 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 45 · 30.11.2026
++ Abgleich am PC, neuer Reiter „Ordnung“: Lieder, die auf beiden Geräten liegen, aber anders abgelegt oder benannt sind – je Interpret mit Übersicht (Alben/ohne Album), aufklappbar bis zum einzelnen Lied
++ Wahl je Interpret oder Lied: ◀ so wie am Handy / so wie am PC ▶ – übernommen werden Ordner, Dateiname, Titel, Interpret und Album (bei MP3 auch in der Datei); nichts gewählt = bleibt
+* Keine doppelten Lieder: es wird nur verschoben/umbenannt, nie kopiert; belegte Namen bleiben („Name schon vergeben“)
+
 ## Update 44 · 30.11.2026
 ! Interpreten: gleiche Namen in anderer Schreibweise („2Pac“/„2PAC“) sind jetzt ein Interpret – die Liste zeigte sonst nur die Lieder der selteneren Schreibweise
 

@@ -33,13 +33,15 @@ data class SyncProgress(val total: Int, val done: Int, val failed: Int, val curr
 /** Kurzinfo zu einem Lied im Plan. */
 data class Brief(
     val id: Long, val title: String, val artist: String, val album: String, val fileName: String,
-    val durationMs: Long = 0L, val ignoreKey: String = ""
+    val durationMs: Long = 0L, val ignoreKey: String = "",
+    /** Ordner relativ zum Musikordner („2Pac/Album“), nur bei „Ordnung“. */
+    val dir: String = ""
 ) {
     val line: String get() = if (artist.isBlank()) title else "$title · $artist"
     companion object {
         fun from(o: JSONObject?) = Brief(
             o?.optLong("id") ?: 0L, o?.optString("t").orEmpty(), o?.optString("a").orEmpty(), o?.optString("al").orEmpty(), o?.optString("f").orEmpty(),
-            o?.optLong("d") ?: 0L, o?.optString("ik").orEmpty()
+            o?.optLong("d") ?: 0L, o?.optString("ik").orEmpty(), o?.optString("dir").orEmpty()
         )
         fun list(a: JSONArray?) = if (a == null) emptyList() else List(a.length()) { from(a.optJSONObject(it)) }
     }
@@ -51,9 +53,15 @@ data class PlanBetter(val onPhone: Boolean, val phone: Brief, val pc: Brief, val
  * Ergebnis der Prüfung – berechnet auf dem Handy (vier Stufen: gleiche Datei, früherer Name, gleicher Klang, Name und Länge).
  * [toPhone] = PC-Lieder fürs Handy, [toPc] = Handy-Lieder für den PC.
  */
+/** „Ordnung“: dasselbe Lied auf beiden Seiten, aber anders abgelegt/benannt. */
+data class OrderItem(val ph: Brief, val pc: Brief)
+/** Alle Unterschiede eines Interpreten. */
+data class OrderGroup(val artist: String, val items: List<OrderItem>)
+
 data class SyncPlan(
     val toPhone: List<Brief>, val toPc: List<Brief>, val same: Map<String, Int>,
-    val maybe: List<PlanMaybe>, val better: List<PlanBetter>, val note: String?, val ignored: Int = 0
+    val maybe: List<PlanMaybe>, val better: List<PlanBetter>, val note: String?, val ignored: Int = 0,
+    val order: List<OrderGroup> = emptyList()
 ) {
     companion object {
         fun from(o: JSONObject): SyncPlan {
@@ -66,7 +74,14 @@ data class SyncPlan(
                 List(ma.length()) { i -> ma.getJSONObject(i).let { m -> PlanMaybe(m.optBoolean("toPhone"), Brief.from(m.optJSONObject("src")), Brief.from(m.optJSONObject("other")), m.optString("why"), m.optBoolean("srcBetter"), m.optString("ik")) } },
                 List(ba.length()) { i -> ba.getJSONObject(i).let { b -> PlanBetter(b.optBoolean("onPhone"), Brief.from(b.optJSONObject("phone")), Brief.from(b.optJSONObject("pc")), b.optString("ik")) } },
                 o.optString("note").ifBlank { null },
-                o.optInt("ignored")
+                o.optInt("ignored"),
+                (o.optJSONArray("order") ?: JSONArray()).let { oa ->
+                    List(oa.length()) { i ->
+                        val g = oa.getJSONObject(i)
+                        val it = g.optJSONArray("items") ?: JSONArray()
+                        OrderGroup(g.optString("a"), List(it.length()) { k -> it.getJSONObject(k).let { x -> OrderItem(Brief.from(x.optJSONObject("ph")), Brief.from(x.optJSONObject("pc"))) } })
+                    }.sortedBy { it.artist.lowercase() }
+                }
             )
         }
     }
@@ -266,7 +281,7 @@ object PcSync {
      * Abgleich ausführen – je Liste die gewählten Positionen. Das Handy holt seine Lieder und übernimmt bessere Angaben;
      * der PC holt seine und benennt eigene Dateien um. [ignore] = künftig nicht mehr vorschlagen (merkt sich das Handy).
      */
-    fun run(plan: SyncPlan, toPhone: Set<Int>, toPc: Set<Int>, maybe: Set<Int>, better: Set<Int>, ignore: Set<String>) {
+    fun run(plan: SyncPlan, toPhone: Set<Int>, toPc: Set<Int>, maybe: Set<Int>, better: Set<Int>, ignore: Set<String>, order: Map<OrderItem, Int> = emptyMap()) {
         val p = PhoneLink.phone() ?: return
         val a = PhoneLink.address ?: return
         this.plan = null; error = null
@@ -277,8 +292,18 @@ object PcSync {
         val pcIds = plan.toPc.filterIndexed { i, _ -> i in toPc }.map { it.id } + pickedMaybe.filter { !it.toPhone }.map { it.src.id }
         val adopt = pickedBetter.filter { it.onPhone }.map { it.phone.id }
         val renames = pickedBetter.filter { !it.onPhone }
-        if (phoneIds.isNotEmpty() || adopt.isNotEmpty() || ignore.isNotEmpty()) scope.launch {
+        // „Ordnung“: 1 = so wie am Handy (hier ändern), 2 = so wie am PC (am Handy ändern)
+        val orderHere = order.filterValues { it == 1 }.keys.toList()
+        val orderPhone = order.filterValues { it == 2 }.keys.map { x ->
+            JSONObject().put("id", x.ph.id).put("dir", x.pc.dir).put("f", x.pc.fileName).put("a", x.pc.artist).put("al", x.pc.album).put("t", x.pc.title)
+        }
+        if (orderHere.isNotEmpty()) scope.launch {
+            val r = withContext(Dispatchers.IO) { applyOrder(orderHere) }
+            orderInfo = "Ordnung am PC: ${r.first} Lieder" + (if (r.second > 0) ", ${r.second} Name schon vergeben" else "") + (if (r.third > 0) ", ${r.third} fehlgeschlagen" else "")
+        }
+        if (phoneIds.isNotEmpty() || adopt.isNotEmpty() || ignore.isNotEmpty() || orderPhone.isNotEmpty()) scope.launch {
             val body = JSONObject().put("toPhone", JSONArray(phoneIds)).put("better", JSONArray(adopt)).put("ignore", JSONArray(ignore.toList()))
+                .put("order", JSONArray(orderPhone))
             val res = withContext(Dispatchers.IO) { try { PhoneLink.httpPost(a, "/c/sync/run", p, body.toString(), 8000) } catch (e: Exception) { null } }
             if (res == null || res.first !in 200..299) error = "Handy hat den Abgleich nicht angenommen"
             else if (phoneIds.isNotEmpty()) watchPhone(p, a)
@@ -287,6 +312,43 @@ object PcSync {
             renameFiles(JSONArray(renames.map { JSONObject().put("id", it.pc.id).put("name", it.phone.title) }))
         }
         if (pcIds.isNotEmpty()) scope.launch { pullFromPhone(p, a, pcIds) }
+    }
+
+    /** Ergebnis der letzten „Ordnung“ am PC (für die Anzeige), null = nichts. */
+    var orderInfo by mutableStateOf<String?>(null)
+
+    /**
+     * „Ordnung“ am PC übernehmen (so wie am Handy): im selben Musikordner nach <dir>/<Name> verschieben,
+     * Titel/Interpret/Album in die Datei schreiben (MP3). Belegte Namen bleiben. Leere alte Ordner werden entfernt.
+     * Ergebnis: (geändert, Name vergeben, fehlgeschlagen).
+     */
+    private fun applyOrder(list: List<OrderItem>): Triple<Int, Int, Int> {
+        var done = 0; var taken = 0; var failed = 0
+        for (x in list) {
+            val t = PcLibrary.byId(x.pc.id) ?: run { failed++; null } ?: continue
+            val f = PcLibrary.fileOf(t)?.takeIf { it.isFile } ?: run { failed++; null } ?: continue
+            val root = PcLibrary.rootOf(t) ?: run { failed++; null } ?: continue
+            var dir = root
+            for (seg in x.ph.dir.split('/').filter { it.isNotBlank() }) dir = File(dir, safe(seg))
+            val base = safe(x.ph.fileName.substringBeforeLast('.').ifBlank { f.nameWithoutExtension })
+            val target = File(dir, if (f.extension.isEmpty()) base else "$base.${f.extension}")
+            var cur = f
+            if (target.absolutePath != f.absolutePath) {
+                if (target.exists() && !target.absolutePath.equals(f.absolutePath, ignoreCase = true)) { taken++; continue }
+                dir.mkdirs()
+                val ok = f.renameTo(target) || try { f.copyTo(target); f.delete() } catch (e: Exception) { target.delete(); false }
+                if (!ok) { failed++; continue }
+                PcLibrary.relOf(target)?.let { PcSoundPrints.remap(t.rel, it) }
+                cur = target
+                // leere alte Ordner aufräumen (nie den Musikordner selbst)
+                var d = f.parentFile
+                while (d != null && d.absolutePath != root.absolutePath && d.listFiles()?.isEmpty() == true) { d.delete(); d = d.parentFile }
+            }
+            Id3Tags.writeMp3(cur, x.ph.title.ifBlank { null }, x.ph.artist.ifBlank { null }, x.ph.album)
+            done++
+        }
+        if (done > 0) scope.launch { PcLibrary.rescan() }
+        return Triple(done, taken, failed)
     }
 
     /** Ausgeblendete Vorschläge wieder zeigen und neu prüfen. */

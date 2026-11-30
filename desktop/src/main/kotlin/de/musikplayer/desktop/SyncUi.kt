@@ -38,6 +38,9 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Card
@@ -166,6 +169,7 @@ fun SyncPage() {
             if (!PhoneLink.connected) Text("Handy nicht verbunden", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         PcSync.error?.let { Text(it, color = ORANGE) }
+        PcSync.orderInfo?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 
         SoundIdStatus()
 
@@ -244,9 +248,13 @@ private fun SyncPlanView(plan: SyncPlan) {
     val selMaybe = remember(plan) { androidx.compose.runtime.mutableStateListOf<Int>() }
     val selBetter = remember(plan) { androidx.compose.runtime.mutableStateListOf<Int>().also { it.addAll(plan.better.indices) } }
     val hidden = remember(plan) { androidx.compose.runtime.mutableStateListOf<String>() }
+    // „Ordnung“: je Lied 1 = so wie am Handy (PC ändert sich), 2 = so wie am PC (Handy ändert sich); nichts gewählt = bleibt
+    val orderSel = remember(plan) { androidx.compose.runtime.mutableStateMapOf<OrderItem, Int>() }
+    val orderCount = plan.order.sumOf { it.items.size }
     val tabs = listOf(
         Triple("Aufs Handy", Icons.Filled.Smartphone, plan.toPhone.size), Triple("Auf den PC", Icons.Filled.Computer, plan.toPc.size),
-        Triple("Vielleicht", Icons.Filled.HelpOutline, plan.maybe.size), Triple("Bessere Angaben", Icons.Filled.AutoAwesome, plan.better.size)
+        Triple("Vielleicht", Icons.Filled.HelpOutline, plan.maybe.size), Triple("Bessere Angaben", Icons.Filled.AutoAwesome, plan.better.size),
+        Triple("Ordnung", Icons.Filled.AccountTree, orderCount)
     )
     var tab by remember(plan) { mutableStateOf(tabs.indexOfFirst { it.third > 0 }.coerceAtLeast(0)) }
     var filter by remember(plan) { mutableStateOf("") }
@@ -258,11 +266,12 @@ private fun SyncPlanView(plan: SyncPlan) {
         0 -> plan.toPhone.mapIndexed { i, b -> Line(i, b, null, "", b.ignoreKey, true) }
         1 -> plan.toPc.mapIndexed { i, b -> Line(i, b, null, "", b.ignoreKey, false) }
         2 -> plan.maybe.mapIndexed { i, m -> Line(i, m.src, m.other, m.why + if (m.srcBetter) " · ★ bessere Angaben" else "", m.ignoreKey, m.toPhone) }
+        4 -> emptyList()
         else -> plan.better.mapIndexed { i, b ->
             Line(i, if (b.onPhone) b.pc else b.phone, if (b.onPhone) b.phone else b.pc, if (b.onPhone) "PC-Angaben aufs Handy" else "Datei hier wie am Handy benennen", b.ignoreKey, b.onPhone)
         }
     }
-    val sel = when (tab) { 0 -> selPhone; 1 -> selPc; 2 -> selMaybe; else -> selBetter }
+    val sel = when (tab) { 0 -> selPhone; 1 -> selPc; 2 -> selMaybe; 3 -> selBetter; else -> androidx.compose.runtime.mutableStateListOf() }
     val q = filter.trim().lowercase()
     val shown = rows.filter { it.key !in hidden && (q.isEmpty() || q in (it.top.line + " " + (it.bottom?.line ?: "") + " " + it.top.fileName).lowercase()) }
 
@@ -282,7 +291,7 @@ private fun SyncPlanView(plan: SyncPlan) {
             // Reiter
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 tabs.forEachIndexed { i, (label, icon, n) ->
-                    val chosen = when (i) { 0 -> selPhone.size; 1 -> selPc.size; 2 -> selMaybe.size; else -> selBetter.size }
+                    val chosen = when (i) { 0 -> selPhone.size; 1 -> selPc.size; 2 -> selMaybe.size; 3 -> selBetter.size; else -> orderSel.size }
                     FilterChip(
                         selected = tab == i, onClick = { tab = i; filter = "" }, enabled = n > 0,
                         leadingIcon = { Icon(icon, null, Modifier.width(18.dp)) },
@@ -291,6 +300,8 @@ private fun SyncPlanView(plan: SyncPlan) {
                 }
                 InfoButton("Abgleich", SYNC_TABS_INFO)
             }
+            if (tab == 4) OrderView(plan.order, orderSel)
+            else {
             // Filter, Alle/Keine
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(filter, { filter = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Filtern nach Titel, Interpret, Datei") })
@@ -328,11 +339,12 @@ private fun SyncPlanView(plan: SyncPlan) {
                     }
                 }
             }
+            }
             // Zusammenfassung + Ausführen
-            val total = selPhone.size + selPc.size + selMaybe.size + selBetter.size
+            val total = selPhone.size + selPc.size + selMaybe.size + selBetter.size + orderSel.size
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PrimaryButton("Ausführen", {
-                    PcSync.run(plan, selPhone.toSet(), selPc.toSet(), selMaybe.toSet(), selBetter.toSet(), hidden.toSet())
+                    PcSync.run(plan, selPhone.toSet(), selPc.toSet(), selMaybe.toSet(), selBetter.toSet(), hidden.toSet(), orderSel.toMap())
                 }, enabled = total > 0 || hidden.isNotEmpty())
                 TextButton(onClick = { Preview.stop(); PcSync.clearPlan() }) { Text("Abbrechen") }
                 Text(
@@ -340,6 +352,7 @@ private fun SyncPlanView(plan: SyncPlan) {
                         "${selPhone.size + selMaybe.count { plan.maybe[it].toPhone }} aufs Handy",
                         "${selPc.size + selMaybe.count { !plan.maybe[it].toPhone }} auf den PC",
                         if (selBetter.isNotEmpty()) "${selBetter.size} Angaben" else null,
+                        if (orderSel.isNotEmpty()) "${orderSel.size} neu geordnet" else null,
                         if (hidden.isNotEmpty()) "${hidden.size} ausblenden" else null
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -353,7 +366,94 @@ private const val SYNC_TABS_INFO =
     "Aufs Handy / Auf den PC: neue Lieder – angehakt wird kopiert.\n" +
         "Vielleicht: ähnlich, aber nicht sicher gleich – nicht angehakt; angehakt = trotzdem kopieren.\n" +
         "Bessere Angaben: dasselbe Lied, eine Seite ist sauberer benannt – angehakt = übernehmen.\n\n" +
+        "Ordnung: dieselben Lieder, aber anders abgelegt oder benannt. Je Interpret (oder je Lied) wählen: ◀ so wie am Handy oder so wie am PC ▶. " +
+        "Übernommen werden Ordner, Dateiname, Titel, Interpret und Album (in MP3-Dateien auch in der Datei). Nichts gewählt = bleibt, wie es ist.\n\n" +
         "▶ = reinhören (hier am PC). Auge = nicht mehr vorschlagen, auch bei späteren Abgleichen."
+
+/**
+ * Reiter „Ordnung“: je Interpret eine Zeile mit kurzer Übersicht (Alben/ohne Album auf beiden Seiten) und der Wahl
+ * ◀ Handy / PC ▶. Aufklappen zeigt die Lieder (Ordner/Dateiname je Seite), dort einzeln umstellbar.
+ */
+@Composable
+private fun OrderView(groups: List<OrderGroup>, sel: androidx.compose.runtime.snapshots.SnapshotStateMap<OrderItem, Int>) {
+    var filter by remember(groups) { mutableStateOf("") }
+    val open = remember(groups) { androidx.compose.runtime.mutableStateListOf<String>() }
+    val q = filter.trim().lowercase()
+    val shown = groups.filter { q.isEmpty() || q in it.artist.lowercase() }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(filter, { filter = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Interpret filtern") })
+        TextButton(onClick = { shown.forEach { g -> g.items.forEach { sel[it] = 1 } } }) { Icon(Icons.Filled.Smartphone, null, Modifier.width(16.dp)); Text(" Alle wie Handy") }
+        TextButton(onClick = { shown.forEach { g -> g.items.forEach { sel[it] = 2 } } }) { Icon(Icons.Filled.Computer, null, Modifier.width(16.dp)); Text(" Alle wie PC") }
+        TextButton(onClick = { shown.forEach { g -> g.items.forEach { sel.remove(it) } } }) { Text("Keine") }
+    }
+    fun summary(l: List<Brief>): String {
+        val albums = l.map { it.album }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.size
+        val loose = l.count { it.album.isBlank() }
+        return listOfNotNull(if (albums > 0) "$albums " + (if (albums == 1) "Album" else "Alben") else null, if (loose > 0) "$loose ohne Album" else null).joinToString(" · ")
+    }
+    ScrollColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
+        items(shown.size) { k ->
+            val g = shown[k]
+            val isOpen = g.artist in open
+            val choices = g.items.map { sel[it] ?: 0 }.toSet()
+            val all = if (choices.size == 1) choices.first() else -1
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { if (isOpen) open -= g.artist else open += g.artist }) {
+                    Icon(if (isOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (isOpen) "Zuklappen" else "Aufklappen")
+                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                        Text(g.artist.ifBlank { "Unbekannt" } + "  ·  ${g.items.size} Lieder", style = MaterialTheme.typography.titleSmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Smartphone, null, Modifier.width(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(" " + summary(g.items.map { it.ph }) + "     ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(Icons.Filled.Computer, null, Modifier.width(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(" " + summary(g.items.map { it.pc }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    OrderChoice(all) { c -> g.items.forEach { if (c == 0) sel.remove(it) else sel[it] = c } }
+                }
+                if (isOpen) for (x in g.items) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 32.dp, top = 2.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            OrderSideLine(Icons.Filled.Smartphone, x.ph, x.pc, sel[x] == 1)
+                            OrderSideLine(Icons.Filled.Computer, x.pc, x.ph, sel[x] == 2)
+                        }
+                        OrderChoice(sel[x] ?: 0) { c -> if (c == 0) sel.remove(x) else sel[x] = c }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** ◀ Handy | PC ▶ – nochmal tippen hebt die Wahl auf. [value] -1 = gemischt. */
+@Composable
+private fun OrderChoice(value: Int, onPick: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        FilterChip(value == 1, { onPick(if (value == 1) 0 else 1) }, label = { Text("◀ Handy") }, leadingIcon = { Icon(Icons.Filled.Smartphone, null, Modifier.width(16.dp)) })
+        Spacer(Modifier.width(6.dp))
+        FilterChip(value == 2, { onPick(if (value == 2) 0 else 2) }, label = { Text("PC ▶") }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.width(16.dp)) })
+    }
+}
+
+/** Eine Seite eines Liedes: Ordner/Dateiname, darunter Interpret · Album; was anders ist als drüben, ist orange. Gewählt = fett. */
+@Composable
+private fun OrderSideLine(icon: androidx.compose.ui.graphics.vector.ImageVector, me: Brief, other: Brief, chosen: Boolean) {
+    fun diff(a: String, b: String) = a.trim().lowercase() != b.trim().lowercase()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.width(14.dp), tint = if (chosen) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+        val path = (if (me.dir.isBlank()) "" else me.dir + "/") + me.fileName
+        Text(
+            " $path", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontWeight = if (chosen) androidx.compose.ui.text.font.FontWeight.Bold else null,
+            color = if (diff(me.dir, other.dir) || diff(me.fileName.substringBeforeLast('.'), other.fileName.substringBeforeLast('.'))) ORANGE else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        Text(
+            "   " + listOf(me.artist, me.album.ifBlank { "ohne Album" }).joinToString(" · "), style = MaterialTheme.typography.labelSmall, maxLines = 1,
+            color = if (diff(me.artist, other.artist) || diff(me.album, other.album)) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
 
 /** Zwei Lieder untereinander (oben das, was kopiert bzw. übernommen würde), Richtung als Symbol, ★ = bessere Angaben. */
 @Composable

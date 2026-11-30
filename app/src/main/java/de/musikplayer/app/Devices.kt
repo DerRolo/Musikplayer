@@ -470,7 +470,8 @@ object Devices {
                 val o = try { JSONObject(r.bodyText()) } catch (e: Exception) { JSONObject() }
                 fun ids(k: String) = o.optJSONArray(k)?.let { a -> List(a.length()) { a.optLong(it) } }.orEmpty()
                 val ig = o.optJSONArray("ignore")?.let { x -> List(x.length()) { x.optString(it) } }.orEmpty()
-                main.post { DeviceSync.runFromPc(app, ids("toPhone"), ids("better"), ig) }
+                val ord = o.optJSONArray("order")
+                main.post { DeviceSync.runFromPc(app, ids("toPhone"), ids("better"), ig, ord) }
                 JamServer.Response.json("{\"ok\":true}")
             }
             p == "/c/sync/pull" -> {

@@ -26,6 +26,8 @@ data class PcTrack(
         .put("id", id).put("t", title).also { if (artist.isNotBlank()) it.put("a", artist) }
         .put("al", album).put("d", durationMs).put("s", size).put("f", fileName)
         .put("m", false).put("c", false).put("p", 0).put("ad", modified)
+        // Ordner relativ zum Musikordner (ohne Kennung weiterer Ordner) – für „Ordnung“ im Abgleich
+        .put("dir", (if (rel.startsWith("@")) rel.substringAfter('/') else rel).substringBeforeLast('/', ""))
 
     fun toCacheJson(): JSONObject = JSONObject().put("r", rel).put("t", title).put("a", artist).put("al", album)
         .put("d", durationMs).put("s", size).put("mt", modified)
@@ -84,6 +86,13 @@ object PcLibrary {
             val tag = t.rel.substringBefore('/')
             rs.firstOrNull { it.first == tag }?.let { File(it.second, t.rel.substringAfter('/').replace('/', File.separatorChar)) }
         } else rs.firstOrNull { it.first.isEmpty() }?.let { File(it.second, t.rel.replace('/', File.separatorChar)) }
+    }
+
+    /** Der Musikordner, in dem das Lied liegt. */
+    fun rootOf(t: PcTrack): File? {
+        val rs = roots()
+        return if (t.rel.startsWith("@")) rs.firstOrNull { it.first == t.rel.substringBefore('/') }?.second
+        else rs.firstOrNull { it.first.isEmpty() }?.second
     }
 
     /** Pfad-Kennung einer Datei in einem der Ordner (oder null). */

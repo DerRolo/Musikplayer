@@ -104,7 +104,7 @@ object DeviceSync {
             val e = SoundPrints.of(t)
             SyncMatch.Side(
                 t.id, t.title, if (t.artist == UNKNOWN_ARTIST) "" else t.artist, t.albumName, Genres.of(t).joinToString(" · "),
-                t.durationMs, t.fileName, t.size, Store.oldNames[t.path].orEmpty(), e?.key, e?.fp
+                t.durationMs, t.fileName, t.size, Store.oldNames[t.path].orEmpty(), e?.key, e?.fp, Library.musicDir(ctx, t.path)
             )
         }
         return sides to all.associateBy { it.id }
@@ -139,7 +139,7 @@ object DeviceSync {
             val pr = prints[r.id]
             SyncMatch.Side(
                 r.id, r.title, if (r.artist == UNKNOWN_ARTIST) "" else r.artist, r.albumName, "",
-                r.durationMs, r.fileName, r.size, emptyList(), pr?.first, pr?.second
+                r.durationMs, r.fileName, r.size, emptyList(), pr?.first, pr?.second, r.dir
             )
         }
         return Triple(sides, tracks.associateBy { it.id }, havePrints)
@@ -256,11 +256,22 @@ object DeviceSync {
     }
 
     /** Wahl vom PC: [toPhone] = PC-Lieder, die das Handy holen soll; [better] = Handy-Ids, bei denen PC-Angaben übernommen werden. */
-    fun runFromPc(ctx: Context, toPhone: List<Long>, better: List<Long>, ignore: List<String> = emptyList()) {
+    fun runFromPc(ctx: Context, toPhone: List<Long>, better: List<Long>, ignore: List<String> = emptyList(), order: JSONArray? = null) {
         Store.addSyncIgnore(ctx.applicationContext, ignore)
         val p = remotePlan ?: return
         val app = ctx.applicationContext
         scope.launch {
+            // „Ordnung“: so ablegen/benennen wie am PC (der PC hat gewählt: „PC-Ordnung gilt“ für diese Lieder)
+            if (order != null && order.length() > 0) {
+                val moves = (0 until order.length()).mapNotNull { i ->
+                    val o = order.optJSONObject(i) ?: return@mapNotNull null
+                    val t = p.phoneTracks[o.optLong("id")] ?: return@mapNotNull null
+                    Library.OrderMove(t, o.optString("dir"), o.optString("f").substringBeforeLast('.'), o.optString("a"), o.optString("al"), o.optString("t"))
+                }
+                val r = withContext(Dispatchers.IO) { val x = Library.applyOrder(app, moves); Library.load(app); x }
+                Jam.onLibraryChanged?.invoke()
+                Devices.onMessage?.invoke("Ordnung vom PC: ${r.done} Lieder" + (if (r.taken > 0) ", ${r.taken} Name schon vergeben" else "") + (if (r.failed > 0) ", ${r.failed} fehlgeschlagen" else ""))
+            }
             val pick = p.result.better.filter { it.onPhone && it.phone.id in better.toHashSet() }
             if (pick.isNotEmpty()) {
                 val n = withContext(Dispatchers.IO) { applyBetter(app, p, pick) }

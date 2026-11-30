@@ -23,13 +23,17 @@ object SyncMatch {
     data class Side(
         val id: Long, val title: String, val artist: String, val album: String, val genre: String,
         val durationMs: Long, val fileName: String, val size: Long, val oldNames: List<String>,
-        val key: String?, val fp: IntArray?
+        val key: String?, val fp: IntArray?,
+        /** Ordner relativ zum Musikordner („2Pac/Album“) – für „Ordnung“. */
+        val dir: String = ""
     ) {
         val score: Int get() = SoundId.metaScore(title, artist, album, genre, UNKNOWN_ARTIST)
         /** Schlüssel für „nicht mehr vorschlagen“ (Dateiname + Größe – bleibt gleich, auch wenn sich die Id ändert). */
         fun ignoreKey(side: String): String = "$side:${fileName.lowercase()}|$size"
         fun brief(side: String): JSONObject = JSONObject().put("id", id).put("t", title).put("a", artist).put("al", album).put("f", fileName)
             .put("d", durationMs).put("ik", ignoreKey(side))
+
+        fun orderJson(side: String): JSONObject = brief(side).put("dir", dir)
 
         fun probe(i: Int) = Track(
             id = i.toLong(), path = "/sync/$i/$fileName", title = title, artist = artist.ifBlank { UNKNOWN_ARTIST },
@@ -102,7 +106,9 @@ object SyncMatch {
 
     data class Result(
         val toPhone: List<Side>, val toPc: List<Side>, val same: Map<String, Int>,
-        val maybe: List<Maybe>, val better: List<Better>, val note: String?, val ignored: Int = 0
+        val maybe: List<Maybe>, val better: List<Better>, val note: String?, val ignored: Int = 0,
+        /** Sicher gleiche Lieder (Handy, PC), die anders abgelegt/benannt sind – für den Reiter „Ordnung“. */
+        val order: List<Pair<Side, Side>> = emptyList()
     ) {
         fun toJson(): JSONObject = JSONObject()
             .put("toPhone", JSONArray(toPhone.map { it.brief("pc") }))
@@ -115,6 +121,11 @@ object SyncMatch {
             .put("better", JSONArray(better.map { JSONObject().put("onPhone", it.onPhone).put("phone", it.phone.brief("ph")).put("pc", it.pc.brief("pc")).put("ik", it.ignoreKey) }))
             .put("note", note ?: "")
             .put("ignored", ignored)
+            .put("order", JSONArray(order.groupBy { it.first.artist.ifBlank { it.second.artist } }.map { (a, l) ->
+                JSONObject().put("a", a).put("items", JSONArray(l.map { (ph, pc) ->
+                    JSONObject().put("ph", ph.orderJson("ph")).put("pc", pc.orderJson("pc"))
+                }))
+            }))
 
         /** Ohne die Einträge, die „nicht mehr vorschlagen“ sind. */
         fun without(ig: Set<String>): Result {
@@ -136,7 +147,13 @@ object SyncMatch {
         val maybe = ArrayList<Maybe>(); val better = ArrayList<Better>()
         val same = LinkedHashMap<String, Int>()
         val pairs = HashSet<Long>()
+        val order = ArrayList<Pair<Side, Side>>()
+        val orderSeen = HashSet<Long>()
         fun pairKey(ph: Int, p: Int) = (ph.toLong() shl 32) or p.toLong()
+        fun addOrder(phI: Int, pI: Int) {
+            if (!orderSeen.add(pairKey(phI, pI))) return
+            if (orderDiffers(phone[phI], pc[pI])) order += phone[phI] to pc[pI]
+        }
         fun better(ph: Side, p: Side, phI: Int, pI: Int) {
             if (!pairs.add(pairKey(phI, pI))) return
             val d = p.score - ph.score
@@ -149,7 +166,7 @@ object SyncMatch {
             if (r.other >= 0) seenPhone += r.other
             when (r.kind) {
                 Kind.New -> toPhone += p
-                Kind.Same -> { same[r.how] = (same[r.how] ?: 0) + 1; better(phone[r.other], p, r.other, pI) }
+                Kind.Same -> { same[r.how] = (same[r.how] ?: 0) + 1; better(phone[r.other], p, r.other, pI); addOrder(r.other, pI) }
                 Kind.Maybe -> if (pairs.add(pairKey(r.other, pI))) maybe += Maybe(true, p, phone[r.other], r.how)
             }
         }
@@ -160,10 +177,17 @@ object SyncMatch {
             val r = pcPool.find(ph)
             when (r.kind) {
                 Kind.New -> toPc += ph
-                Kind.Same -> better(ph, pc[r.other], phI, r.other)
+                Kind.Same -> { better(ph, pc[r.other], phI, r.other); addOrder(phI, r.other) }
                 Kind.Maybe -> if (pairs.add(pairKey(phI, r.other))) maybe += Maybe(false, ph, pc[r.other], r.how)
             }
         }
-        return Result(toPhone, toPc, same, maybe, better, note)
+        return Result(toPhone, toPc, same, maybe, better, note, order = order)
+    }
+
+    /** Anders abgelegt oder benannt? Ordner, Dateiname, Interpret, Album, Titel (ohne Groß/klein, Akzente). */
+    fun orderDiffers(a: Side, b: Side): Boolean {
+        fun n(s: String) = Names.fold(s)
+        return n(a.dir) != n(b.dir) || n(a.fileName.substringBeforeLast('.')) != n(b.fileName.substringBeforeLast('.')) ||
+            n(a.artist) != n(b.artist) || n(a.album) != n(b.album) || n(a.title) != n(b.title)
     }
 }

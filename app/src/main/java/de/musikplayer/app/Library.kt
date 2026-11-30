@@ -329,6 +329,59 @@ object Library {
     }
 
     /** Wurzel des Speichers (intern oder SD-Karte), auf dem die Datei liegt. */
+    /** Ordner des Liedes relativ zu „<Speicher>/Music/“ („2Pac/Album“; außerhalb von Music relativ zum Speicher). */
+    fun musicDir(ctx: Context, path: String): String {
+        val root = volumeRoot(ctx, path).path + "/"
+        val parent = File(path).parent ?: return ""
+        val rel = if ((parent + "/").startsWith(root)) (parent + "/").removePrefix(root).trimEnd('/') else File(parent).name
+        return if (rel == "Music") "" else rel.removePrefix("Music/")
+    }
+
+    /** Eine Änderung aus „Ordnung“ (Abgleich): Lied dorthin legen, so benennen und diese Angaben setzen. */
+    data class OrderMove(val t: Track, val dir: String, val name: String, val artist: String, val album: String, val title: String)
+    data class OrderResult(val done: Int, val taken: Int, val failed: Int)
+
+    /**
+     * „Ordnung“ übernehmen: Datei nach „<Speicher>/Music/<dir>/<name>“ verschieben (gleicher Speicher), Titel/Interpret/Album
+     * in die Datei schreiben (MP3) und in der App setzen. Belegte Namen bleiben, wo sie sind. Leere alte Ordner werden entfernt.
+     */
+    fun applyOrder(ctx: Context, items: List<OrderMove>): OrderResult {
+        val map = LinkedHashMap<String, String>()
+        var taken = 0; var failed = 0; var done = 0
+        val oldDirs = HashSet<File>()
+        val applied = ArrayList<Pair<String, OrderMove>>()
+        for (m in items) {
+            val src = File(m.t.path)
+            if (!src.isFile) { failed++; continue }
+            val dirRel = m.dir.split('/').filter { it.isNotBlank() }.joinToString("/") { safeName(it) }
+            val dir = File(File(volumeRoot(ctx, m.t.path), "Music"), dirRel)
+            val ext = src.extension
+            val base = safeName(Names.fileBaseName(m.name.ifBlank { src.nameWithoutExtension }))
+            val target = File(dir, if (ext.isEmpty()) base else "$base.$ext")
+            var path = src.path
+            if (target.path != src.path) {
+                if (target.exists() && !target.path.equals(src.path, ignoreCase = true)) { taken++; continue }
+                dir.mkdirs()
+                val ok = src.renameTo(target) || try { src.copyTo(target); src.delete() } catch (e: Exception) { target.delete(); false }
+                if (!ok) { failed++; continue }
+                map[src.path] = target.path; path = target.path
+                src.parentFile?.let { oldDirs += it }
+            }
+            Id3Tags.writeMp3(File(path), m.title.ifBlank { null }, m.artist.ifBlank { null }, m.album)
+            applied += path to m
+            done++
+        }
+        if (map.isNotEmpty()) Store.remapPaths(ctx, map)
+        for ((path, m) in applied) {
+            if (m.artist.isNotBlank() && m.artist != m.t.artist) Store.setTrackArtist(ctx, path, m.artist)
+            if (m.album.isNotBlank()) { Store.setNoAlbum(ctx, listOf(path), false); Store.setAlbum(ctx, listOf(path), m.album) }
+            else if (m.t.albumName.isNotBlank()) Store.setNoAlbum(ctx, listOf(path), true)
+        }
+        for (d in oldDirs) if (d.listFiles()?.isEmpty() == true) d.delete()
+        rescan(ctx, map.keys.toList() + map.values.toList() + applied.map { it.first })
+        return OrderResult(done, taken, failed)
+    }
+
     fun volumeRoot(ctx: Context, path: String): File =
         roots(ctx).firstOrNull { path.startsWith(it.path + "/") } ?: Environment.getExternalStorageDirectory()
 

@@ -25,7 +25,9 @@ data class RemoteTrack(
     /** Wie oft der Besitzer das Lied gehört hat – nur zum Entdecken/Sortieren, wird beim Übernehmen NICHT übernommen. */
     val plays: Int = 0,
     /** Wann es beim Besitzer hinzugekommen ist (Datei-Zeitstempel). */
-    val added: Long = 0L
+    val added: Long = 0L,
+    /** Ordner relativ zum Musikordner (nur vom PC, für „Ordnung“). */
+    val dir: String = ""
 ) {
     /** Als Track-Objekt nur für den Duplikat-Abgleich (Pfad ist ein Platzhalter). */
     fun asProbe(): Track = Track(
@@ -40,7 +42,7 @@ data class RemoteTrack(
     companion object {
         fun from(o: JSONObject) = RemoteTrack(
             o.getLong("id"), o.optString("t"), o.optString("a", UNKNOWN_ARTIST), o.optString("al"), o.optLong("d"),
-            o.optLong("s"), o.optString("f"), o.optBoolean("m"), o.optBoolean("c"), o.optInt("p"), o.optLong("ad")
+            o.optLong("s"), o.optString("f"), o.optBoolean("m"), o.optBoolean("c"), o.optInt("p"), o.optLong("ad"), o.optString("dir")
         )
 
         fun of(t: Track) = RemoteTrack(
