@@ -74,6 +74,9 @@ object Store {
     /** Genres: Genre-Tag aus der Datei (Pfad → Rohtext, "" = keins). */
     var tagGenres: Map<String, String> = emptyMap()
         private set
+    /** Genres: pro Lied aus MusicBrainz (Pfad → „Rock;Folk;Pop“, "" = nichts gefunden). Mehrere Genres je Lied. */
+    var webGenres: Map<String, String> = emptyMap()
+        private set
     /** Genres: automatisch erkannt pro Interpret (iTunes; "" = nicht gefunden). */
     var artistGenres: Map<String, String> = emptyMap()
         private set
@@ -261,6 +264,7 @@ object Store {
                 j.keys().asSequence().associateWith { k -> j.optJSONArray(k)?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty() }
             }.orEmpty()
             tagGenres = o.optJSONObject("tagGenres")?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } }.orEmpty()
+            webGenres = o.optJSONObject("webGenres")?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } }.orEmpty()
             artistGenres = o.optJSONObject("artistGenres")?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } }.orEmpty()
             jamHiddenTracks = o.optJSONArray("jamHiddenTracks").toStringSet()
             jamHiddenArtists = o.optJSONArray("jamHiddenArtists").toStringSet()
@@ -382,6 +386,7 @@ object Store {
         o.put("autoDislike", JSONObject().also { j -> autoDislike.forEach { (k, v) -> j.put(k, JSONArray(v.toList())) } })
         o.put("oldNames", JSONObject().also { j -> oldNames.forEach { (k, v) -> j.put(k, JSONArray(v)) } })
         o.put("tagGenres", JSONObject(tagGenres))
+        o.put("webGenres", JSONObject(webGenres))
         o.put("artistGenres", JSONObject(artistGenres))
         o.put("jamHiddenTracks", JSONArray(jamHiddenTracks.toList()))
         o.put("jamHiddenArtists", JSONArray(jamHiddenArtists.toList()))
@@ -747,6 +752,7 @@ object Store {
         }
         SoundPrints.remap(map)
         tagGenres = tagGenres.mapKeys { map[it.key] ?: it.key }
+        webGenres = webGenres.mapKeys { map[it.key] ?: it.key }
         normInfo = normInfo.mapKeys { map[it.key] ?: it.key }
         userNamed = userNamed.map { map[it] ?: it }.toHashSet() + map.values
         playCounts = playCounts.mapKeys { map[it.key] ?: it.key }
@@ -819,6 +825,8 @@ object Store {
     }
     @Synchronized
     fun addTagGenres(ctx: Context, found: Map<String, String>) { tagGenres = tagGenres + found; save(ctx) }
+    @Synchronized
+    fun addWebGenres(ctx: Context, found: Map<String, String>) { webGenres = webGenres + found; save(ctx) }
     @Synchronized
     fun setArtistGenre(ctx: Context, artist: String, genre: String) { artistGenres = artistGenres + (artist to genre); save(ctx) }
     fun setJamHiddenTracks(ctx: Context, paths: Collection<String>, hidden: Boolean) {

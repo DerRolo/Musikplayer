@@ -150,7 +150,10 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
             fun setAutoG(on: Boolean) { autoG = on; Store.setAutoGenres(appCtx, on); if (on) Genres.detect(appCtx) else Genres.stop(); Genres.changed() }
             SettingRow(
                 Icons.Filled.Category, "Genres automatisch erkennen", sub = Genres.info,
-                info = "Liest das Genre aus den Dateien. Fehlt es, wird es anhand des Interpreten erkannt (online, iTunes-Suche) und gilt vorläufig – " +
+                info = "Liest das Genre aus den Dateien und holt dazu pro Lied weitere Genres aus MusicBrainz (online, von Hörern vergeben) – " +
+                    "so bekommt ein Lied auch „Rock, Folk, Pop“ statt nur eines (höchstens 3). Das läuft langsam im Hintergrund " +
+                    "(1 Lied pro Sekunde, so verlangt es MusicBrainz). Findet sich gar nichts, gilt das Genre des Interpreten (iTunes). " +
+                    "Automatische Genres sind vorläufig – " +
                     "erkennbar am ✦. Ändern kannst du es jederzeit im Menü eines Liedes, Albums oder Interpreten (Bearbeiten › Genres) " +
                     "oder für mehrere Lieder in der Auswahl. Deine Wahl wird nie überschrieben.",
                 onClick = { setAutoG(!autoG) }

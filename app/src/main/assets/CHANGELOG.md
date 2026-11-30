@@ -6,6 +6,12 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 40 · 30.11.2026
++ Genres: mehrere je Lied (z. B. Rock, Folk, Pop) – pro Lied aus MusicBrainz, zusätzlich zum Datei-Tag, höchstens 3
+* Genres: „Hip Hop“ und „Hip-Hop“ (und ähnliche Schreibweisen) sind ein Genre
+! Zeitleiste stand nach dem Angleichen auf 0:00 (Handy-Player stand still, während der PC spielte)
+* Lautstärke vorhören nur, wenn das Handy spielt (am PC hört man die Vorschau nicht)
+
 ## Update 39 · 30.11.2026
 + Vorschläge: Player zeigt „✨ Ähnlich wie <Playlist>“ – dorthin legt „+“ das Lied (Handy groß/klein, PC)
 + PC: Equalizer zeigt echte Musik, auch wenn das Handy spielt (Lied wird still ausgewertet, ~1–3 s)

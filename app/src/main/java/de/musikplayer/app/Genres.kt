@@ -23,7 +23,9 @@ import java.net.URLEncoder
  * Genres eines Liedes, in dieser Reihenfolge:
  * 1. **Von dir gesetzt** ([Store.trackGenres]) – gilt immer.
  * 2. **Aus der Datei** (Genre-Tag, [Store.tagGenres]).
- * 3. **Automatisch nach Interpret** ([Store.artistGenres], aus iTunes) – vorläufig, bis du es änderst.
+ * 2b. **Pro Lied aus MusicBrainz** ([Store.webGenres]) – dort vergeben Hörer mehrere Genres je Lied/Interpret
+ *     („Rock, Folk, Pop“). Wird zum Datei-Tag dazugenommen, höchstens 3 Genres zusammen.
+ * 3. **Automatisch nach Interpret** ([Store.artistGenres], aus iTunes, nur ein Genre) – nur, wenn sonst nichts da ist.
  *
  * Die Erkennung läuft im Hintergrund ([detect]); du musst nichts einzeln bestätigen.
  */
@@ -71,9 +73,18 @@ object Genres {
     /** Genres des Liedes (siehe Reihenfolge oben). */
     fun of(t: Track): List<String> {
         Store.trackGenres[t.path]?.let { return it }
-        parse(Store.tagGenres[t.path]).takeIf { it.isNotEmpty() }?.let { return it }
+        val tag = parse(Store.tagGenres[t.path])
+        val web = parse(Store.webGenres[t.path])
+        val both = if (web.isEmpty()) tag else (tag + web).distinctBy { key(it) }.take(MAX)
+        if (both.isNotEmpty()) return both
         return Store.artistGenres[t.artist]?.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList()
     }
+
+    /** Höchstens so viele Genres automatisch je Lied (selbst gesetzt: beliebig viele). */
+    private const val MAX = 3
+
+    /** Vergleichsschlüssel: „Hip Hop“ = „Hip-Hop“ = „hiphop“. */
+    private fun key(g: String) = g.lowercase().filter { it.isLetterOrDigit() || it == '&' }
 
     /** Von dir gesetzt (true) oder automatisch/aus der Datei (false)? */
     fun isManual(t: Track) = t.path in Store.trackGenres
@@ -83,7 +94,7 @@ object Genres {
         val canon = HashMap<String, String>()
         val map = LinkedHashMap<String, MutableList<Track>>()
         for (t in tracks) for (g in of(t)) {
-            val name = canon.getOrPut(g.lowercase()) { g }
+            val name = canon.getOrPut(key(g)) { g }
             map.getOrPut(name) { ArrayList() }.add(t)
         }
         return map.entries.map { it.key to it.value.toList() }.sortedWith(compareByDescending<Pair<String, List<Track>>> { it.second.size }.thenBy { it.first.lowercase() })
@@ -93,7 +104,7 @@ object Genres {
     fun names(tracks: List<Track>): List<String> = all(tracks).map { it.first }
 
     /** Lieder eines Genres. */
-    fun tracksOf(tracks: List<Track>, genre: String): List<Track> = tracks.filter { t -> of(t).any { it.equals(genre, true) } }
+    fun tracksOf(tracks: List<Track>, genre: String): List<Track> = key(genre).let { k -> tracks.filter { t -> of(t).any { key(it) == k } } }
 
     // ---------- Automatische Erkennung ----------
 
@@ -133,6 +144,21 @@ object Genres {
                 changed()
                 delay(3200)
             }
+            // 3. Pro Lied mehrere Genres aus MusicBrainz (1 Anfrage pro Sekunde – so verlangt es MusicBrainz)
+            val songs = tracks.filter { it.path !in Store.webGenres && it.artist != UNKNOWN_ARTIST && it.artist.isNotBlank() }
+            val found = HashMap<String, String>()
+            val artistCache = HashMap<String, String>()
+            fails = 0
+            for ((i, t) in songs.withIndex()) {
+                if (!isActive || !Store.autoGenres) break
+                if (i % 5 == 0) info = "Mehrere Genres je Lied … ${i + 1}/${songs.size}"
+                val g = withContext(Dispatchers.IO) { MusicBrainzGenres.forSong(t, artistCache) }
+                if (g == null) { fails++; if (fails >= 3) break; delay(10_000); continue }
+                fails = 0
+                found[t.path] = g
+                if (found.size >= 25) { Store.addWebGenres(app, found); found.clear(); changed() }
+            }
+            if (found.isNotEmpty()) { Store.addWebGenres(app, found); changed() }
             info = null
         }
     }

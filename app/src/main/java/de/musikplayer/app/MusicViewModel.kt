@@ -173,6 +173,16 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Länge ohne den Player (noch nicht geladen): Schnitt (Stille) bzw. Länge aus der Bibliothek – nie 0 bei bekanntem Lied. */
+    private fun knownDuration(m: MediaItem?): Long {
+        m ?: return 0L
+        val cc = m.clippingConfiguration
+        val t = Library.trackOf(m)
+        val full = t?.durationMs ?: 0L
+        val end = if (cc.endPositionMs != C.TIME_END_OF_SOURCE) cc.endPositionMs else full
+        return (end - cc.startPositionMs).coerceAtLeast(0L)
+    }
+
     private fun syncFromPlayer() {
         // Als Gast im Jam zeigt der Player, was beim Host läuft (die einzige Ausgabe ist das Host-Handy)
         if (jamRemote) { syncFromJam(Jam.state); return }
@@ -180,7 +190,10 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         current = c.currentMediaItem
         isPlaying = if (Devices.outIsRemote) Devices.virtualPlaying else c.isPlaying
         positionMs = if (Devices.outIsRemote) Devices.estimatedItemPos() else c.currentPosition
-        durationMs = if (c.duration > 0) c.duration else 0L
+        durationMs = if (c.duration > 0) c.duration else knownDuration(c.currentMediaItem)
+        // Handy-Player steht still (z. B. nach einem Ladefehler, während der PC spielt): wieder vorbereiten,
+        // sonst kennt er Länge und Stelle der folgenden Lieder nicht mehr (Zeitleiste hing auf 0:00)
+        if (c.playbackState == Player.STATE_IDLE && c.mediaItemCount > 0 && Devices.outIsRemote) c.prepare()
         repeat = when (c.repeatMode) {
             Player.REPEAT_MODE_ALL -> RepeatMode.All
             Player.REPEAT_MODE_ONE -> RepeatMode.One
@@ -1539,6 +1552,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             return
         }
         if (jamRemote) { message = "Im Jam nur auf dem Handy möglich, das gerade abspielt"; return }
+        // Spielt der PC, hört man die Vorschau dort nicht (sie wirkt nur auf die Handy-Wiedergabe) – und der Handy-Player soll nicht anspringen
+        if (Devices.outIsRemote) { message = "Vorhören geht nur, wenn das Handy spielt"; return }
         Normalize.previewPath = t.path
         Normalize.previewDb = db
         val c = controller ?: return
