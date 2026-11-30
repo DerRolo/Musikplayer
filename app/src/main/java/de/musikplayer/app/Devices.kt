@@ -541,7 +541,7 @@ object Devices {
         val pr = Names.fileBaseName(t.title)
         if (pr != base) x.put("pr", pr).put("pu", Library.proposalUnsure(t)).put("pt", Library.nameTaken(t, pr))
         x.put("fav", Store.playlists.firstOrNull { it.id == FAV_ID }?.trackPaths?.contains(Store.resolve(t.path)) == true)
-        x.put("gl", JSONArray(Genres.of(t)))
+        x.put("gl", JSONArray(Genres.of(t))).put("gm", Genres.isManual(t))
         return x
     }
 

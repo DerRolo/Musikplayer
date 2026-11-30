@@ -128,6 +128,12 @@ fun BigPlayer(onClose: () -> Unit) {
                                 if (coverOn && lyricsOnCover) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
                                     LyricsView(lyr, s.playing, Modifier.fillMaxSize(), onRetry = { lyrRetry++ })
                                 } else CoverOrVinyl(t?.id, s.playing, Modifier.fillMaxSize().then(if (coverOn) Modifier.clickable { lyricsOnCover = true } else Modifier))
+                                // Cover ändern: orangefarbenes Symbol direkt am Cover (wie am Handy)
+                                if (Edit.usable && t != null && !(coverOn && lyricsOnCover)) Box(
+                                    Modifier.align(Alignment.TopEnd).padding(10.dp).size(44.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(ORANGE).clickable { Edit.dialog = Edit.Dialog.Cover(PhoneLink.library?.byId?.get(t.id) ?: t) },
+                                    contentAlignment = Alignment.Center
+                                ) { Icon(Icons.Filled.Image, "Cover ändern", tint = Color.Black) }
                                 // Umschalter Cover ↔ Songtext unten links (wie am Handy)
                                 if (coverOn) Row(
                                     Modifier.align(Alignment.BottomStart).padding(10.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.55f))
@@ -142,22 +148,19 @@ fun BigPlayer(onClose: () -> Unit) {
                         Spacer(Modifier.height(12.dp))
                         Row(Modifier.fillMaxWidth(0.8f), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                // Bearbeiten an: Titel → Umbenennen, Interpret → Interpret, Album/Genre → Dialoge (wie am Handy antippen)
+                                // wie am Handy: Titel anklicken = Umbenennen, Interpret unterstrichen = ändern, Genre-Zeile = Genres
                                 val et = if (Edit.usable && t != null) PhoneLink.library?.byId?.get(t.id) ?: t else null
                                 Text(t?.title ?: "Nichts läuft", (if (et != null) Modifier.clickable { Edit.dialog = Edit.Dialog.Text("rename", "Dateiname", et.proposal ?: et.fileName.substringBeforeLast('.').ifEmpty { et.title }, listOf(et.id), "Name") } else Modifier),
                                     style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(t?.artist ?: "", (if (et != null) Modifier.clickable { Edit.dialog = Edit.Dialog.Text("artist", "Interpret", et.artist, listOf(et.id), "Interpret") } else Modifier),
-                                    style = MaterialTheme.typography.titleMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (et != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text(et.album.ifBlank { "Album …" }, Modifier.clickable { Edit.dialog = Edit.Dialog.Text("album", "Album", et.album, listOf(et.id), "Album (leer = ohne Album)") },
+                                    style = MaterialTheme.typography.titleMedium.copy(textDecoration = if (et != null) androidx.compose.ui.text.style.TextDecoration.Underline else null),
+                                    color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                t?.album?.takeIf { it.isNotBlank() }?.let { al ->
+                                    Text(al, (if (et != null) Modifier.clickable { Edit.dialog = Edit.Dialog.Text("album", "Album", et.album, listOf(et.id), "Album (leer = ohne Album)") } else Modifier),
                                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(et.genres.joinToString(", ").ifBlank { "Genre …" }, Modifier.clickable { Edit.dialog = Edit.Dialog.Genres(et) },
-                                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("Cover …", Modifier.clickable { Edit.dialog = Edit.Dialog.Cover(et) }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                } else {
-                                    val extra = listOfNotNull(t?.album?.takeIf { it.isNotBlank() }, t?.genre?.takeIf { it.isNotBlank() }).joinToString("  ·  ")
-                                    if (extra.isNotBlank()) Text(extra, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
+                                val gt = PhoneLink.library?.byId?.get(t?.id ?: -1L) ?: t
+                                GenreLine(gt, Modifier.padding(top = 2.dp), if (et != null) ({ Edit.dialog = Edit.Dialog.Genres(et) }) else null)
                                 // Vorschläge: wonach sie kommen (dorthin legt „+“ das Lied)
                                 if (s.auto) Text(s.autoFrom?.let { "✨ Ähnlich wie „$it“" } ?: "✨ Ähnliche Musik", style = MaterialTheme.typography.bodyMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }

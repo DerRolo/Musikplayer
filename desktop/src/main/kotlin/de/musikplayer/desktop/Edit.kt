@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Edit
@@ -78,10 +80,25 @@ object Edit {
     var dialog by mutableStateOf<Dialog?>(null)
 }
 
-/** Schalter „Bearbeiten“ (Bibliothek, großer Player, Optionen). */
+/** Schalter Bearbeiten: nur der Stift (orange = an), oben rechts in Bibliothek und großem Player. */
 @Composable
 fun EditToggle() {
-    FilterChip(Edit.on, { Edit.set(!Edit.on) }, label = { Text("Bearbeiten") }, leadingIcon = { Icon(Icons.Filled.Edit, null, Modifier.size(16.dp)) })
+    androidx.compose.material3.IconButton(onClick = { Edit.set(!Edit.on) }) {
+        Icon(Icons.Filled.Edit, if (Edit.on) "Bearbeiten aus" else "Bearbeiten an",
+            tint = if (Edit.on) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Genre-Zeile wie am Handy: „✦ Pop · Soundtrack“ (✦ = automatisch erkannt); anklicken = Genres bearbeiten. */
+@Composable
+fun GenreLine(t: RTrack?, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    val g = t?.genres?.ifEmpty { t?.genre?.takeIf { it.isNotBlank() }?.let { listOf(it) }.orEmpty() }.orEmpty()
+    if (g.isEmpty() && onClick == null) return
+    Row(modifier.then(if (onClick != null) Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick) else Modifier), verticalAlignment = Alignment.CenterVertically) {
+        if (g.isEmpty()) { Text("+ Genre", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); return@Row }
+        if (t?.genresManual != true) Icon(Icons.Filled.AutoAwesome, "automatisch erkannt", Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(" " + g.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 /** Menüeinträge zum Bearbeiten eines Liedes (im ⋮-Menü), nur wenn Bearbeiten an ist. */
@@ -153,29 +170,60 @@ private fun TextEditDialog(d: Edit.Dialog.Text) {
     )
 }
 
+/** Genres wie am Handy: alle bekannten als Chips, eigenes hinzufügen, „Automatisch“ setzt zurück. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GenresEditDialog(t: RTrack) {
     val chosen = remember(t) { mutableStateListOf<String>().also { it.addAll(t.genres) } }
-    var add by remember { mutableStateOf("") }
-    // alle vorhandenen Genres, häufige zuerst
-    val all = remember(PhoneLink.library) {
-        PhoneLink.library?.tracks.orEmpty().flatMap { it.genres }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(60)
+    var input by remember { mutableStateOf("") }
+    val known = remember(PhoneLink.library) {
+        PhoneLink.library?.tracks.orEmpty().flatMap { it.genres }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
     }
+    val all = (known + chosen).distinctBy { it.lowercase() }
+    fun has(g: String) = chosen.any { it.equals(g, true) }
+    fun toggle(g: String) { if (has(g)) chosen.removeAll { it.equals(g, true) } else chosen += g }
+    fun addInput() { input.trim().takeIf { it.isNotEmpty() }?.let { g -> if (!has(g)) chosen += (all.firstOrNull { it.equals(g, true) } ?: g) }; input = "" }
     AlertDialog(
         onDismissRequest = { Edit.dialog = null },
-        title = { Text("Genres · ${t.title}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        text = {
-            Column(Modifier.width(480.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.heightIn(max = 260.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                    for (g in (chosen + all).distinct()) FilterChip(g in chosen, { if (g in chosen) chosen -= g else chosen += g }, label = { Text(g) })
-                }
-                OutlinedTextField(add, { add = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Neues Genre") },
-                    trailingIcon = { TextButton(onClick = { add.trim().takeIf { it.isNotEmpty() }?.let { if (it !in chosen) chosen += it }; add = "" }) { Text("Dazu") } })
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Genres", Modifier.weight(1f))
+                InfoButton(
+                    "Genres",
+                    "Anklicken setzt ein Genre, nochmal anklicken entfernt es.\n\n" +
+                        "Genres kommen automatisch aus der Datei oder werden nach Interpret erkannt (✦). Sobald du hier etwas änderst, gilt deine Wahl. " +
+                        "„Automatisch“ setzt wieder auf die Erkennung zurück."
+                )
             }
         },
-        confirmButton = { TextButton(onClick = { Edit.dialog = null; PhoneLink.edit("genres", listOf(t.id), values = chosen.toList()) }) { Text("Speichern", color = ORANGE) } },
-        dismissButton = { TextButton(onClick = { Edit.dialog = null }) { Text("Abbrechen") } }
+        text = {
+            Column(Modifier.width(520.dp).heightIn(max = 460.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                if (!t.genresManual && t.genres.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
+                    Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp), tint = ORANGE)
+                    Text("  automatisch erkannt", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for (g in all) FilterChip(has(g), { toggle(g) }, label = { Text(g) })
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(input, { input = it }, Modifier.weight(1f), singleLine = true, label = { Text("Neues Genre") })
+                    androidx.compose.material3.IconButton(onClick = { addInput() }, enabled = input.isNotBlank()) { Icon(Icons.Filled.Add, "Hinzufügen", tint = ORANGE) }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                Edit.dialog = null
+                val same = chosen.map { it.lowercase() }.toSet() == t.genres.map { it.lowercase() }.toSet()
+                if (!same) PhoneLink.edit("genres", listOf(t.id), values = chosen.toList())
+            }) { Text("Speichern", color = ORANGE) }
+        },
+        dismissButton = {
+            Row {
+                if (t.genresManual) TextButton(onClick = { Edit.dialog = null; PhoneLink.edit("genres", listOf(t.id)) }) { Text("Automatisch") }
+                TextButton(onClick = { Edit.dialog = null }) { Text("Abbrechen") }
+            }
+        }
     )
 }
 

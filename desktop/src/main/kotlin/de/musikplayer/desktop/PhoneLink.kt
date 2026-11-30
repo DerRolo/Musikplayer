@@ -26,14 +26,16 @@ data class RTrack(
     val fileName: String = "", val size: Long = 0L,
     /** Bearbeiten: Namensvorschlag (null = passt), unsicher?, Name vergeben?, Herz, Genres einzeln. */
     val proposal: String? = null, val proposalUnsure: Boolean = false, val proposalTaken: Boolean = false,
-    val fav: Boolean = false, val genres: List<String> = emptyList()
+    val fav: Boolean = false, val genres: List<String> = emptyList(),
+    /** Genres selbst gesetzt (sonst automatisch erkannt ✦). */
+    val genresManual: Boolean = false
 ) {
     companion object {
         fun from(o: JSONObject) = RTrack(
             o.optLong("id"), o.optString("t"), o.optString("a"), o.optString("al"), o.optLong("d"), o.optInt("p"), o.optLong("ad"), o.optString("g"),
             o.optString("f"), o.optLong("s"),
             o.optString("pr").ifEmpty { null }, o.optBoolean("pu"), o.optBoolean("pt"), o.optBoolean("fav"),
-            o.optJSONArray("gl")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()
+            o.optJSONArray("gl")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty(), o.optBoolean("gm")
         )
     }
 }

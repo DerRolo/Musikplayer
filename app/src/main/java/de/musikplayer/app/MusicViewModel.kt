@@ -376,8 +376,9 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             "artist" -> { if (v.isEmpty()) return "Interpret fehlt"; assignTracks(list, v, move = o.optBoolean("move", true)) }
             "album" -> if (v.isEmpty()) dissolveAlbum(list) else renameAlbum(list, v)
             "genres" -> {
+                // ohne „values“ = Automatisch (wie am Handy), leere Liste = bewusst keine Genres
                 val g = o.optJSONArray("values")?.let { a -> List(a.length()) { a.optString(it) } }?.filter { it.isNotBlank() }
-                Store.setTrackGenres(app, list.associate { it.path to (if (g.isNullOrEmpty()) null else g) }); Genres.changed()
+                Store.setTrackGenres(app, list.associate { it.path to g }); Genres.changed()
                 message = "Genres gesetzt"
             }
             "block" -> blockTracks(list)

@@ -327,7 +327,8 @@ fun SettingsPage(onPair: () -> Unit) {
         HorizontalDivider()
         Text("Bearbeiten", style = MaterialTheme.typography.titleMedium, color = ORANGE)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            EditToggle()
+            androidx.compose.material3.Switch(Edit.on, { Edit.set(it) })
+            Text("Am PC bearbeiten (Handy muss verbunden sein)")
             InfoButton("Bearbeiten am PC", "Ist der Schalter an und das Handy verbunden, kannst du am PC Namen übernehmen, Interpret, Album, Genres und Cover ändern, Herz setzen und sperren – über ⋮ an jedem Lied oder durch Anklicken im großen Player.\n\nAusgeführt wird alles am Handy, genau wie dort. Geänderte Dateien kommen per Syncthing bzw. Abgleich auf den PC. Im Jam ist Bearbeiten gesperrt.")
         }
         HorizontalDivider()
