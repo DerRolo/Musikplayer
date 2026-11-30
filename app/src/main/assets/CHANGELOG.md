@@ -6,6 +6,9 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 44 · 30.11.2026
+! Interpreten: gleiche Namen in anderer Schreibweise („2Pac“/„2PAC“) sind jetzt ein Interpret – die Liste zeigte sonst nur die Lieder der selteneren Schreibweise
+
 ## Update 43 · 30.11.2026
 * Großer Player: Cover größer – Namensvorschlag schwebt jetzt über dem Equalizer (Speichern → weg, nichts verschiebt sich), weniger Abstand zur Songtext-Karte
 * Songtext auf dem Cover nutzt die ganze Fläche

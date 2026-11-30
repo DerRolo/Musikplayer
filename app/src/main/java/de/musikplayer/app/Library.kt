@@ -64,11 +64,27 @@ object Library {
     @Volatile var appContext: Context? = null
         private set
 
+    /**
+     * Gleicher Interpret, andere Schreibweise („2Pac“/„2PAC“): überall die häufigste Schreibweise nehmen.
+     * Sonst gab es zwei Interpreten, und in der Interpreten-Liste überschrieb der kleine den großen
+     * (Liste: „1 Lied“, geöffnet: 240).
+     */
+    private fun unifyArtistCase(list: List<Track>): List<Track> {
+        val byLower = list.groupBy { it.artist.trim().lowercase() }
+        val canon = HashMap<String, String>()
+        for ((k, l) in byLower) {
+            val spellings = l.groupingBy { it.artist }.eachCount()
+            if (spellings.size > 1) canon[k] = spellings.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenByDescending { e -> e.key.count { it.isUpperCase() } }).first().key
+        }
+        if (canon.isEmpty()) return list
+        return list.map { t -> canon[t.artist.trim().lowercase()]?.takeIf { it != t.artist }?.let { t.copy(artist = it) } ?: t }
+    }
+
     @Synchronized
     fun load(ctx: Context): List<Track> {
         appContext = ctx.applicationContext
         Store.load(ctx)
-        val all = scan(ctx)
+        val all = unifyArtistCase(scan(ctx))
         allTracks = all
         tracks = all.filter { !Store.isBlocked(it) && !Store.isSoftBlocked(it) }
         blocked = all.filter { Store.isBlocked(it) || Store.isSoftBlocked(it) }
