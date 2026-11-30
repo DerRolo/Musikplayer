@@ -13,8 +13,15 @@ import java.io.File
  * eigene Warteschlange. Was nur das Handy kann (Bearbeiten, Herz, Songradio, Vorschläge, Handy-Playlists ändern), meldet sich freundlich ab.
  */
 object Local {
+    /**
+     * Spielt der PC gerade seine eigene Musik? Dann bleibt er dabei, auch wenn das Handy wieder auftaucht –
+     * gewechselt wird erst mit „Übers Handy weiter“ (oben) oder wenn die Warteschlange zu Ende ist.
+     */
+    var sticky by mutableStateOf(false)
+        private set
+
     /** Gilt gerade „ohne Handy“? */
-    val on: Boolean get() = !PhoneLink.connected || PhoneLink.versionMismatch() != null
+    val on: Boolean get() = sticky || !PhoneLink.connected || PhoneLink.versionMismatch() != null
 
     /** Warum ohne Handy (für die Anzeige oben). */
     val reason: String get() = when {
@@ -78,7 +85,7 @@ object Local {
     private var shuffle = false
     private var repeat = 0                  // 0 aus, 2 alle, 1 eins (wie am Handy)
     private var playing = false
-    private var seq = 1000L
+    private var seq = 1L shl 40   // eigener Bereich, damit sich nichts mit den Nummern vom Handy überschneidet
     private var pausedAt = 0L
 
     private fun cur(): PcTrack? = queue.getOrNull(index)?.let { PcLibrary.byId(it) }
@@ -101,6 +108,7 @@ object Local {
         if (f == null || !f.isFile) { PhoneLink.message = "Datei fehlt: ${t.fileName}"; playing = false; publish(); return }
         seq++
         owns = true
+        sticky = true
         playing = play
         PhoneLink.engine.volume = Prefs.volume
         PhoneLink.engine.fade = 1f
@@ -114,6 +122,45 @@ object Local {
         publish()
     }
 
+    /** „Übers Handy weiter“: eigene Wiedergabe beenden, ab jetzt gilt wieder das Handy. */
+    fun handBack() {
+        if (owns) { pausedAt = PhoneLink.engine.positionMs; PhoneLink.engine.stop() }
+        owns = false; playing = false; sticky = false
+        publish()
+    }
+
+    /**
+     * Handy ist weg (App zu, kein Netz, deinstalliert …): Warteschlange und Stelle übernehmen, soweit die Lieder auf dem PC liegen.
+     * Spielte die Musik hier am PC, geht sie ohne Pause weiter; spielte sie am Handy, steht sie hier bereit (▶ drücken).
+     */
+    fun adopt(ps: PState?, enginePos: Long, engineWasActive: Boolean) {
+        if (ps == null || owns) { publish(); return }
+        val src = ps.queue.ifEmpty { listOfNotNull(ps.track) }
+        val ids = src.mapNotNull { r -> PcLibrary.find(r.title, r.artist, r.durationMs, r.fileName, r.size)?.id }.distinct()
+        if (ids.isEmpty()) { publish(); return }
+        val cur = ps.track?.let { r -> PcLibrary.find(r.title, r.artist, r.durationMs, r.fileName, r.size)?.id }
+        order = ids; queue = ids; shuffle = false
+        index = cur?.let { ids.indexOf(it) }?.takeIf { it >= 0 } ?: 0
+        val sameSong = cur != null && queue.getOrNull(index) == cur
+        val pcOut = ps.out == Prefs.pcId
+        val pos = when {
+            !sameSong -> 0L
+            pcOut && engineWasActive -> enginePos
+            ps.playing -> ps.pos + (System.currentTimeMillis() - ps.receivedAt).coerceAtMost(15_000)
+            else -> ps.pos
+        }.coerceIn(0L, maxOf(0L, (ps.track?.durationMs ?: 0L) - 1000))
+        pausedAt = pos
+        if (pcOut && ps.playing) {
+            load(true, pos)
+            PhoneLink.message = "Handy nicht mehr verbunden – der PC spielt selbst weiter"
+        } else {
+            if (pcOut) PhoneLink.engine.stop()
+            playing = false
+            publish()
+            PhoneLink.message = "Handy nicht mehr verbunden – ▶ spielt hier am PC weiter"
+        }
+    }
+
     fun volumeChanged() = publish()
 
     /** Lied zu Ende (vom Abspieler). */
@@ -123,7 +170,7 @@ object Local {
             repeat == 1 -> load(true)
             index + 1 < queue.size -> { index++; load(true) }
             repeat == 2 && queue.isNotEmpty() -> { if (shuffle) queue = queue.shuffled(); index = 0; load(true) }
-            else -> { playing = false; pausedAt = 0L; owns = false; publish() }
+            else -> { playing = false; pausedAt = 0L; owns = false; sticky = false; publish() }
         }
     }
 

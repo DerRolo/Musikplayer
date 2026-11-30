@@ -11,6 +11,8 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 + PC: Gibt es ein Lied schon, entscheidest du: neue behalten (alte ersetzen), beide behalten oder neue verwerfen – mit Qualität (kbit/s, Größe) und ★ für die bessere
 + PC: „Sync“ unten links – Musikordner neu einlesen, Eingang sofort prüfen, Handy-Bibliothek neu holen; Zahl am Symbol, wenn etwas auf dich wartet
 + PC ohne Handy: ohne Verbindung (oder wenn die Versionen nicht zusammenpassen) spielt der PC seine eigene Musik – Bibliothek, Interpreten, Playlists-Dateien, großer Player, Songtext, Cover aus der Datei
++ PC: Ist das Handy plötzlich weg (App zu, kein Netz, deinstalliert), übernimmt der PC Warteschlange und Stelle – spielte die Musik am PC, läuft sie ohne Pause weiter
++ PC: Spielt der PC seine eigene Musik, bleibt er dabei, auch wenn das Handy wieder auftaucht – oben „Übers Handy weiter“ wechselt zurück
 * Unterschiedliche App-Versionen sperren nicht mehr – nur noch, wenn sich die Verbindung Handy↔PC wirklich geändert hat (dann Hinweis oben statt Sperrseite)
 * PC: Optionen ganz unten links, Abgleich mit eigenem Symbol
 

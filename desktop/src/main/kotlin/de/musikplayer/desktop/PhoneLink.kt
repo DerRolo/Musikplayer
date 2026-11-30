@@ -194,10 +194,15 @@ object PhoneLink {
             } else {
                 failures++
                 if (failures >= 3) {
+                    // gerade eben noch verbunden: der PC übernimmt Warteschlange und Stelle und spielt selbst weiter
+                    val wasConnected = connected
+                    val ps = phoneState
+                    val pos = engine.positionMs; val wasActive = engine.active
                     connected = false
+                    if (wasConnected && Local.on) Local.adopt(ps, pos, wasActive)
                     status = "${p.name} nicht erreichbar – ist „Für meine Geräte erreichbar“ an und das Handy im selben Netz" +
                         (if (p.addrs.any { isTailscale(it) }) " oder Tailscale auf beiden an?" else "? Für unterwegs: Tailscale (siehe Optionen).")
-                    if (phoneState?.out == Prefs.pcId && !Local.owns) engine.stop()
+                    if (phoneState?.out == Prefs.pcId && !Local.owns && !Local.on) engine.stop()
                 }
             }
             // Unterwegs etwas seltener fragen (spart mobile Daten am Handy)
@@ -559,8 +564,6 @@ object PhoneLink {
     private fun follow(s: PState) {
         // ohne Handy bzw. Versionen unverträglich: der PC spielt selbst – nicht dazwischenfunken
         if (Local.on) return
-        // Handy wieder da: eigene Wiedergabe des PCs beenden, ab jetzt gilt wieder das Handy
-        if (Local.owns) { Local.stop(); message = "Handy verbunden – es geht wieder übers Handy" }
         if (System.currentTimeMillis() - volAt > 1500) localVolume = null
         val t = s.track
         // Versionen passen nicht (und kein „Trotzdem nutzen“): hier nichts abspielen

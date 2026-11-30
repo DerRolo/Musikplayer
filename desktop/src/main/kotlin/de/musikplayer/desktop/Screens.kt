@@ -212,7 +212,8 @@ fun NowPage() {
 fun LibraryPage() {
     if (!PhoneLink.ready) { NotConnected(); return }
     // Interpretenordner (z. B. Interpret im Player angeklickt)
-    Nav.artist?.let { ArtistFolder(it); return }
+    val openArtist = Nav.artist
+    if (openArtist != null) { ArtistFolder(openArtist); return }
     val lib = PhoneLink.library
     var query by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(0) }
@@ -230,6 +231,14 @@ fun LibraryPage() {
             IconButton(onClick = { PhoneLink.loadLibrary() }) { Icon(Icons.Filled.Refresh, "Neu laden") }
         }
         if (lib == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@Column }
+        // ohne Handy und ohne Musikordner: sagen, wo man ihn wählt
+        if (Local.on && lib.tracks.isEmpty()) {
+            Text(
+                if (PcLibrary.scanning) "Musikordner wird eingelesen …" else "Ohne Handy spielt der PC die Musik aus seinem Musikordner – wähle ihn unter „Abgleich“.",
+                Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            return@Column
+        }
         val q = query.trim().lowercase()
         val list = remember(lib, q, sort) {
             val f = if (q.isEmpty()) lib.tracks else lib.tracks.filter {

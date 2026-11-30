@@ -208,10 +208,14 @@ private fun TopBar(onPair: () -> Unit) {
             }
         }
         Text(
-            if (Local.on) "PC ohne Handy · spielt die Musik aus dem eigenen Ordner" + (if (Prefs.phones.isEmpty()) "" else " · ${PhoneLink.status}") else PhoneLink.status,
+            if (Local.on) "PC spielt eigene Musik" + (if (Local.sticky && PhoneLink.connected) " · Handy ist wieder da" else if (Prefs.phones.isEmpty()) "" else " · ${PhoneLink.status}") else PhoneLink.status,
             Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
         )
+        // PC spielt selbst, Handy ist wieder da: auf Wunsch zurück ans Handy
+        if (Local.sticky && PhoneLink.connected && PhoneLink.versionMismatch() == null) TextButton(onClick = { Local.handBack(); PhoneLink.loadLibrary() }) {
+            Icon(Icons.Filled.Smartphone, null, Modifier.size(18.dp)); Text("  Übers Handy weiter", color = ORANGE)
+        }
         OutlinedButton(onClick = onPair) { Icon(Icons.Filled.QrCode, null, Modifier.size(18.dp)); Text("  Handy koppeln") }
     }
 }
