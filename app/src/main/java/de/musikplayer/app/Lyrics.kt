@@ -25,8 +25,10 @@ class LyricsData(val lines: List<LyricLine>, val synced: Boolean, val source: St
         return r
     }
 
-    fun toLrc(): String = lines.joinToString("\n") { l ->
-        if (l.ms < 0) l.text else "[%02d:%02d.%02d]%s".format(l.ms / 60000, (l.ms / 1000) % 60, (l.ms % 1000) / 10, l.text)
+    /** Als LRC; [shift] = Zeitversatz in ms (+ = später), z. B. für den PC. */
+    fun toLrc(shift: Long = 0L): String = lines.joinToString("\n") { l ->
+        val ms = (l.ms + shift).coerceAtLeast(0)
+        if (l.ms < 0) l.text else "[%02d:%02d.%02d]%s".format(ms / 60000, (ms / 1000) % 60, (ms % 1000) / 10, l.text)
     }
 }
 
@@ -74,6 +76,8 @@ object Lyrics {
         while (out.isNotEmpty() && out.last().text.isEmpty()) out.removeAt(out.size - 1)
         return if (out.count { it.text.isNotEmpty() } >= 2) LyricsData(out, false, source) else null
     }
+
+    fun keyOf(t: Track): String = key(t)
 
     private fun key(t: Track): String {
         val k = Names.fold(t.artist) + "|" + Names.fold(MusicBrainzGenres.cleanTitle(t.title)) + "|" + (t.durationMs / 3000)
@@ -136,15 +140,18 @@ object Lyrics {
         val list = get("https://lrclib.net/api/search?track_name=" + enc(title) + "&artist_name=" + enc(t.artist)) ?: return null
         if (list.isEmpty()) return ""
         val arr = try { JSONArray(list) } catch (e: Exception) { return "" }
+        // Version mit der Länge, die am besten passt (Live-/Album-Fassungen haben andere Zeiten)
+        var best: String? = null; var bestDiff = Double.MAX_VALUE
         var plain: String? = null
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            if (sec > 0 && kotlin.math.abs(o.optDouble("duration", sec.toDouble()) - sec) > 6) continue
+            val diff = if (sec > 0) kotlin.math.abs(o.optDouble("duration", sec.toDouble()) - sec) else 0.0
+            if (diff > 6) continue
             val s = o.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
-            if (s != null) return s
+            if (s != null && diff < bestDiff) { best = s; bestDiff = diff }
             if (plain == null) plain = o.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
         }
-        return plain ?: ""
+        return best ?: plain ?: ""
     }
 
     private fun pick(o: JSONObject): String? {

@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.MusicNote
@@ -163,6 +164,13 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
             ) {
                 androidx.compose.material3.Switch(checked = autoG, onCheckedChange = { setAutoG(it) })
             }
+            // Neu suchen: Online-Genres vergessen und von vorn (Datei-Genres und deine eigenen bleiben)
+            if (autoG) SettingRow(
+                Icons.Filled.Refresh, "Genres neu suchen",
+                info = "Holt die Online-Genres (MusicBrainz, iTunes) für alle Lieder neu. Genres aus den Dateien bleiben und werden ergänzt, " +
+                    "selbst gesetzte bleiben unverändert. Das laufende Lied kommt immer zuerst dran.",
+                onClick = { Genres.searchAgain(appCtx); vm.message = "Genres werden neu gesucht" }
+            )
             // Songtext im großen Player – Auswahl mit Vorschau
             var lyrMode by remember { mutableStateOf(Store.lyricsMode) }
             var lyrPick by remember { mutableStateOf(false) }

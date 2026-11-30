@@ -171,6 +171,9 @@ object Store {
     /** Songtext im großen Player: 0 aus, 1 Cover antippen, 2 Karte unter dem Player, 3 beides. */
     var lyricsMode: Int = 3
         private set
+    /** Songtext-Zeitversatz je Lied (Schlüssel aus [Lyrics.keyOf]) in ms; + = Text kommt später. */
+    var lyricsOffsets: Map<String, Long> = emptyMap()
+        private set
     var silenceKeepMs: Int = 500       // so viel Stille bleibt stehen (Hall)
         private set
     var silenceTailMs: Int = 1000      // so viel Stille bleibt nach dem letzten Ton
@@ -316,6 +319,7 @@ object Store {
             moveOnAssign = o.optBoolean("moveOnAssign", true)
             quickMove = o.optBoolean("quickMove", true)
             lyricsMode = o.optInt("lyricsMode", 3).coerceIn(0, 3)
+            lyricsOffsets = o.optJSONObject("lyricsOffsets")?.let { j -> j.keys().asSequence().associateWith { j.optLong(it) } }.orEmpty()
             silenceKeepMs = o.optInt("silenceKeepMs", 300)
             silenceTailMs = o.optInt("silenceTailMs", 1000)
             trims = o.optJSONObject("trims").toMap()
@@ -425,6 +429,7 @@ object Store {
         o.put("moveOnAssign", moveOnAssign)
         o.put("quickMove", quickMove)
         o.put("lyricsMode", lyricsMode)
+        o.put("lyricsOffsets", JSONObject(lyricsOffsets))
         o.put("silenceKeepMs", silenceKeepMs)
         o.put("silenceStartSec", silenceStartSec)
         o.put("silenceEndSec", silenceEndSec)
@@ -571,6 +576,10 @@ object Store {
 
     fun setQuickMove(ctx: Context, on: Boolean) { quickMove = on; save(ctx) }
     fun setLyricsMode(ctx: Context, m: Int) { lyricsMode = m.coerceIn(0, 3); save(ctx) }
+    fun setLyricsOffset(ctx: Context, key: String, ms: Long) { lyricsOffsets = if (ms == 0L) lyricsOffsets - key else lyricsOffsets + (key to ms); save(ctx) }
+    /** Genres: Online-Ergebnisse vergessen, damit neu gesucht wird (deine eigenen bleiben). */
+    @Synchronized
+    fun clearWebGenres(ctx: Context) { webGenres = emptyMap(); artistGenres = artistGenres.filterValues { it.isNotBlank() }; save(ctx) }
     fun setMoveOnAssign(ctx: Context, on: Boolean) { moveOnAssign = on; save(ctx) }
     fun setSkipSilence(ctx: Context, on: Boolean) { skipSilence = on; save(ctx) }
     fun setTrimOff(ctx: Context, path: String, off: Boolean) { trimOff = if (off) trimOff + path else trimOff - path; save(ctx) }

@@ -492,7 +492,7 @@ object Devices {
                 val t = Library.tracks.firstOrNull { it.id == id } ?: return JamServer.Response.error(404)
                 if (r.query["retry"] == "1") Lyrics.forget(app, t)
                 val d = Lyrics.loadBlocking(app, t) ?: return JamServer.Response.json("{\"none\":true}")
-                JamServer.Response.json(JSONObject().put("lrc", d.toLrc()).put("synced", d.synced).put("src", d.source).toString())
+                JamServer.Response.json(JSONObject().put("lrc", d.toLrc(Store.lyricsOffsets[Lyrics.keyOf(t)] ?: 0L)).put("synced", d.synced).put("src", d.source).toString())
             }
             p.startsWith("/c/cover/") -> {
                 val id = p.removePrefix("/c/cover/").toLongOrNull() ?: return JamServer.Response.error(404)

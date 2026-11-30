@@ -183,11 +183,15 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         return (end - cc.startPositionMs).coerceAtLeast(0L)
     }
 
+    private var lastGenrePrio: String? = null
+
     private fun syncFromPlayer() {
         // Als Gast im Jam zeigt der Player, was beim Host läuft (die einzige Ausgabe ist das Host-Handy)
         if (jamRemote) { syncFromJam(Jam.state); return }
         val c = controller ?: return
         current = c.currentMediaItem
+        // Läuft ein neues Lied: seine Genres gleich online nachschlagen (vor der langen Hintergrund-Liste)
+        Library.trackOf(c.currentMediaItem ?: MediaItem.EMPTY)?.let { if (it.path != lastGenrePrio) { lastGenrePrio = it.path; Genres.prioritize(app, it) } }
         isPlaying = if (Devices.outIsRemote) Devices.virtualPlaying else c.isPlaying
         positionMs = if (Devices.outIsRemote) Devices.estimatedItemPos() else c.currentPosition
         durationMs = if (c.duration > 0) c.duration else knownDuration(c.currentMediaItem)

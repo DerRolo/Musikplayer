@@ -86,7 +86,8 @@ private fun rememberLivePos(active: Boolean, pos: () -> Long): Long {
 @Composable
 fun LyricsView(
     state: LyricsState, playing: Boolean, pos: () -> Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier,
-    big: Boolean = false, onRetry: (() -> Unit)? = null
+    big: Boolean = false, onRetry: (() -> Unit)? = null,
+    offsetMs: Long = 0L, onOffset: ((Long) -> Unit)? = null
 ) {
     when (state) {
         LyricsState.Loading -> Box(modifier, contentAlignment = Alignment.Center) {
@@ -113,7 +114,8 @@ fun LyricsView(
                 list.animateScrollToItem(cur, -(h / 3))
             }
             val size = if (big) 24.sp else 19.sp
-            LazyColumn(modifier, state = list, contentPadding = PaddingValues(vertical = 24.dp, horizontal = 16.dp)) {
+            Box(modifier) {
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(vertical = 24.dp, horizontal = 16.dp)) {
                 itemsIndexed(d.lines) { i, l ->
                     val isCur = d.synced && i == cur
                     val past = d.synced && i < cur
@@ -134,7 +136,23 @@ fun LyricsView(
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 16.dp)
                     )
+                    Spacer(Modifier.height(40.dp))
                 }
+            }
+            // Text zu schnell/zu langsam (andere Fassung des Liedes): in halben Sekunden nachstellen, wird je Lied gemerkt
+            if (d.synced && onOffset != null) Row(
+                Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = { onOffset(offsetMs - 500) }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("‹ früher") }
+                Text(
+                    if (offsetMs == 0L) "Zeit" else "%+.1f s".format(offsetMs / 1000.0).replace('.', ','),
+                    style = MaterialTheme.typography.labelMedium, color = if (offsetMs == 0L) MaterialTheme.colorScheme.onSurfaceVariant else ORANGE,
+                    modifier = Modifier.clickable { onOffset(0L) }
+                )
+                TextButton(onClick = { onOffset(offsetMs + 500) }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("später ›") }
+            }
             }
         }
     }
@@ -176,7 +194,10 @@ fun LyricsCard(state: LyricsState, playing: Boolean, pos: () -> Long, onExpand: 
 
 /** Ganzer Songtext über dem Player (aus der Karte geöffnet). */
 @Composable
-fun LyricsFullScreen(state: LyricsState, title: String, artist: String, playing: Boolean, pos: () -> Long, onSeek: (Long) -> Unit, onClose: () -> Unit, onRetry: (() -> Unit)?) {
+fun LyricsFullScreen(
+    state: LyricsState, title: String, artist: String, playing: Boolean, pos: () -> Long, onSeek: (Long) -> Unit, onClose: () -> Unit, onRetry: (() -> Unit)?,
+    offsetMs: Long = 0L, onOffset: ((Long) -> Unit)? = null
+) {
     androidx.activity.compose.BackHandler(onBack = onClose)
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -186,7 +207,7 @@ fun LyricsFullScreen(state: LyricsState, title: String, artist: String, playing:
             }
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Schließen") }
         }
-        LyricsView(state, playing, pos, onSeek, Modifier.fillMaxSize(), big = true, onRetry = onRetry)
+        LyricsView(state, playing, pos, onSeek, Modifier.fillMaxSize(), big = true, onRetry = onRetry, offsetMs = offsetMs, onOffset = onOffset)
     }
 }
 

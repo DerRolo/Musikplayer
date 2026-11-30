@@ -6,6 +6,14 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 43 · 30.11.2026
+* Großer Player: Cover größer – Namensvorschlag schwebt jetzt über dem Equalizer (Speichern → weg, nichts verschiebt sich), weniger Abstand zur Songtext-Karte
+* Songtext auf dem Cover nutzt die ganze Fläche
++ Songtext zu schnell/zu langsam? „‹ früher · später ›“ stellt in halben Sekunden nach, wird je Lied gemerkt (auch für den PC)
+* Songtext: bei mehreren Fassungen wird die mit der passendsten Länge genommen
++ Genres: das laufende Lied wird sofort nachgeschlagen; Optionen › „Genres neu suchen“
+* Genres aus der Datei (z. B. „DE Rock“) bleiben und werden um Online-Genres ergänzt
+
 ## Update 42 · 30.11.2026
 ! Cover-Suche: Karaoke, Tribute, „im Stil von“ & Co. fliegen raus; Sammelalben („Classics“, „Hits“) nach hinten, Treffer vom Interpreten nach vorn
 ! PC aus: Ausgabe geht von selbst zurück aufs Handy (nach spätestens ~15 s, beim Beenden der PC-App sofort)

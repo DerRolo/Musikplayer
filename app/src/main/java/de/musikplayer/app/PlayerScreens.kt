@@ -265,11 +265,12 @@ private fun PlayerPage(
         val a = art ?: foreign
         // Cover/Platte nimmt nur den Platz, der übrig ist (Steuerung unten bleibt immer sichtbar)
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val side = minOf(maxWidth * 0.72f, maxHeight)
-            Box(Modifier.size(side)) {
+            // Songtext bekommt die ganze Fläche (volle Breite und Höhe), das Cover bleibt quadratisch
+            val side = minOf(maxWidth * (if (lyrics != null) 1f else 0.86f), maxHeight)
+            Box(if (lyrics != null) Modifier.fillMaxSize() else Modifier.size(side)) {
             // Songtext statt Cover (Optionen › Songtext: „Cover antippen“); Antippen des Covers schaltet um
             val tapCover = if (onCoverTap != null && lyrics == null) Modifier.clickable(onClick = onCoverTap) else Modifier
-            if (lyrics != null) Box(Modifier.size(side).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) { lyrics() }
+            if (lyrics != null) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) { lyrics() }
             else if (a == null) Vinyl(spinning, Modifier.size(side).then(tapCover))
             else Box(Modifier.size(side).then(tapCover)) {
                 androidx.compose.foundation.Image(
@@ -338,23 +339,7 @@ private fun PlayerFullPage(
                 Spacer(Modifier.size(24.dp))
                 IconButton(onClick = { onAddToPlaylist(track) }) { Icon(Icons.Filled.Add, "Zu Playlist", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(30.dp)) }
             }
-            Box(Modifier.fillMaxWidth().height(38.dp), contentAlignment = Alignment.Center) {
-                if (proposed != null && base != null && proposed != base && !Jam.editLocked) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            // Ungewöhnlicher Vorschlag (offene Klammer, viel Text weg): rot mit ⚠ – erst prüfen
-                            val unsure = remember(track.path, proposed) { Library.proposalUnsure(track) }
-                            MarqueeText(if (unsure) "⚠ $proposed" else proposed, MaterialTheme.typography.labelLarge, Modifier.fillMaxWidth(), color = if (unsure) MaterialTheme.colorScheme.error else ORANGE, align = TextAlign.Start)
-                            MarqueeText(base, MaterialTheme.typography.labelSmall, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, align = TextAlign.Start)
-                        }
-                        // Name schon vergeben: Knopf grau, Tippen sagt warum (statt „Titel (1)“)
-                        val taken = remember(track.path, proposed) { Library.nameTaken(track, proposed) }
-                        IconButton(onClick = { if (taken) vm.message = "Name schon vergeben" else vm.quickRename(track, proposed) }) {
-                            Icon(Icons.Filled.Save, if (taken) "Name schon vergeben" else "Dateinamen übernehmen", tint = if (taken) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else ORANGE)
-                        }
-                    }
-                }
-            }
+            // Namensvorschlag liegt jetzt über dem Equalizer (RenameOverlay) – nichts verschiebt sich
         } else if (Jam.isJamItem(item)) {
             // Jam-Lied von einem anderen Handy: Herkunft zeigen und direkt übernehmen können
             val e = Jam.entryOfItem(item)
@@ -432,8 +417,12 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
     var lyricsOnCover by remember { mutableStateOf(false) }
     var lyricsFull by remember { mutableStateOf(false) }
     val clipStart = item?.clippingConfiguration?.startPositionMs ?: 0L
-    val posAbs: () -> Long = { vm.livePositionMs() + clipStart }
-    val seekAbs: (Long) -> Unit = { ms -> vm.seekTo((ms - clipStart).coerceAtLeast(0L)) }
+    // Zeitversatz je Lied (Text zu schnell/langsam): + = Text später
+    val lyrKey = track?.let { Lyrics.keyOf(it) }
+    var lyrOffset by remember(lyrKey) { mutableLongStateOf(lyrKey?.let { Store.lyricsOffsets[it] } ?: 0L) }
+    val setOffset: (Long) -> Unit = { v -> lyrOffset = v; lyrKey?.let { Store.setLyricsOffset(ctx, it, v) } }
+    val posAbs: () -> Long = { vm.livePositionMs() + clipStart - lyrOffset }
+    val seekAbs: (Long) -> Unit = { ms -> vm.seekTo((ms + lyrOffset - clipStart).coerceAtLeast(0L)) }
     val retryLyrics: () -> Unit = { track?.let { Lyrics.forget(ctx, it) }; lyrRetry++ }
     val coverOn = (lmode == 1 || lmode == 3) && track != null
     val cardOn = (lmode == 2 || lmode == 3) && track != null && !showQueue
@@ -478,7 +467,7 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
     val pageH = maxHeight
     val pageScroll = androidx.compose.foundation.rememberScrollState()
     Column(Modifier.fillMaxSize().then(if (cardOn) Modifier.verticalScroll(pageScroll) else Modifier)) {
-    Column(Modifier.fillMaxWidth().height(if (cardOn) pageH - 36.dp else pageH).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().height(if (cardOn) pageH - 28.dp else pageH).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (cardOn) 0.dp else 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Schließen") }
             Spacer(Modifier.weight(1f))
@@ -539,7 +528,7 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
             ) {
                 PlayerFullPage(
                     item, track, fav, vm, actions, onAddToPlaylist, Modifier.fillMaxSize().graphicsLayer { translationX = offset.value }, nav,
-                    coverLyrics = if (coverOn && lyricsOnCover) ({ LyricsView(lyr, vm.isPlaying, posAbs, seekAbs, Modifier.fillMaxSize(), onRetry = retryLyrics) }) else null,
+                    coverLyrics = if (coverOn && lyricsOnCover) ({ LyricsView(lyr, vm.isPlaying, posAbs, seekAbs, Modifier.fillMaxSize(), onRetry = retryLyrics, offsetMs = lyrOffset, onOffset = setOffset) }) else null,
                     onCoverTap = if (coverOn) ({ lyricsOnCover = !lyricsOnCover }) else null
                 )
                 if (offset.value > 0f) vm.prevItem?.let { adjacent ->
@@ -552,13 +541,17 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
         }
             // Equalizer sitzt direkt auf der Abspielleiste und wächst von ihr nach oben
             // Fuß der Welle genau auf der Spur des Reglers (Mitte der 48 dp hohen Leiste, 10 dp Einzug wie die Spur)
-            EqBars(
-                vm.isPlaying, micOk, shown / dur.toFloat(),
-                Modifier.fillMaxWidth().height(56.dp).offset(y = 24.dp).padding(horizontal = 10.dp)
-                    .clickable(enabled = !micOk) { showEqInfo = true }
-                    .then(swipeMod)
-                    .graphicsLayer { translationX = offset.value }
-            )
+            Box(Modifier.fillMaxWidth().height(56.dp)) {
+                EqBars(
+                    vm.isPlaying, micOk, shown / dur.toFloat(),
+                    Modifier.fillMaxSize().offset(y = 24.dp).padding(horizontal = 10.dp)
+                        .clickable(enabled = !micOk) { showEqInfo = true }
+                        .then(swipeMod)
+                        .graphicsLayer { translationX = offset.value }
+                )
+                // Namensvorschlag schwebt über der Welle; nach dem Speichern ist er weg, die Welle läuft einfach weiter
+                if (!showQueue && track != null) RenameOverlay(vm, track, Modifier.align(Alignment.TopCenter))
+            }
 
         Slider(
             value = shown,
@@ -570,7 +563,7 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
             Text(formatDuration(shown.toLong()), style = MaterialTheme.typography.bodySmall)
             Text(formatDuration(vm.durationMs), style = MaterialTheme.typography.bodySmall)
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = if (cardOn) 0.dp else 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             // Vorschläge laufen: statt Zufall „Gefällt mir nicht“, statt Wiederholen „+ zur Liste“ (wie bei Spotify)
             if (vm.autoMode && track != null) IconButton(onClick = { vm.dislikeAuto() }, Modifier.size(56.dp)) {
                 Icon(Icons.Filled.Block, "Gefällt mir nicht", Modifier.size(30.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -593,7 +586,7 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
     }
     if (cardOn) {
         // Griff, der unten herausschaut, darunter die Karte
-        Row(Modifier.fillMaxWidth().height(36.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(28.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(" Songtext", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -602,7 +595,7 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
     }
     }
     }
-    if (lyricsFull) LyricsFullScreen(lyr, title, artist, vm.isPlaying, posAbs, seekAbs, { lyricsFull = false }, retryLyrics)
+    if (lyricsFull) LyricsFullScreen(lyr, title, artist, vm.isPlaying, posAbs, seekAbs, { lyricsFull = false }, retryLyrics, lyrOffset, setOffset)
     }
 
     if (showEqInfo) {
@@ -868,6 +861,33 @@ private fun QueueList(vm: MusicViewModel, modifier: Modifier) {
                 }
             }
             if (autoAfter) item(key = "auto") { autoLine() }
+        }
+    }
+}
+
+/**
+ * Namensvorschlag (Dateiname ≠ Name in der App) als schwebende Leiste über dem Equalizer.
+ * Speichern → die Leiste verschwindet, nichts darunter verschiebt sich.
+ */
+@Composable
+private fun RenameOverlay(vm: MusicViewModel, track: Track, modifier: Modifier) {
+    val base = track.fileName.substringBeforeLast('.')
+    val proposed = Names.fileBaseName(track.title)
+    if (proposed == base || Jam.editLocked) return
+    val unsure = remember(track.path, proposed) { Library.proposalUnsure(track) }
+    val taken = remember(track.path, proposed) { Library.nameTaken(track, proposed) }
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            // Ungewöhnlicher Vorschlag (offene Klammer, viel Text weg): rot mit ⚠ – erst prüfen
+            MarqueeText(if (unsure) "⚠ $proposed" else proposed, MaterialTheme.typography.labelLarge, Modifier.fillMaxWidth(), color = if (unsure) MaterialTheme.colorScheme.error else ORANGE, align = TextAlign.Start)
+            MarqueeText(base, MaterialTheme.typography.labelSmall, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, align = TextAlign.Start)
+        }
+        // Name schon vergeben: Knopf grau, Tippen sagt warum (statt „Titel (1)“)
+        IconButton(onClick = { if (taken) vm.message = "Name schon vergeben" else vm.quickRename(track, proposed) }) {
+            Icon(Icons.Filled.Save, if (taken) "Name schon vergeben" else "Dateinamen übernehmen", tint = if (taken) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else ORANGE)
         }
     }
 }
