@@ -38,9 +38,16 @@ object PcPlaylists {
     fun dir(): File? = PcLibrary.dir?.let { File(it, "Playlists") }
 
     /** Playlist-Datei mit Liedern aus dem PC-Musikordner schreiben (Pfade relativ, wie am Handy). */
-    fun writeIds(f: File, ids: List<Long>) {
+    const val MARK_ID = "#MUSIKPLAYER-ID:"
+    const val MARK_TYPE = "#MUSIKPLAYER-TYPE:"
+    const val MARK_PIN = "#MUSIKPLAYER-PIN:"
+
+    fun writeIds(f: File, ids: List<Long>, audio: Boolean = false) {
         val d = f.parentFile.apply { mkdirs() }
         val lines = StringBuilder("#EXTM3U\n")
+        // Kennzeichen vom Handy behalten (Kennung, Hörbuch, fixiert) – neue Datei: Art setzen
+        val old = if (f.isFile) try { f.useLines { l -> l.take(6).filter { it.startsWith("#MUSIKPLAYER-") }.toList() } } catch (e: Exception) { emptyList() } else emptyList()
+        if (old.isNotEmpty()) old.forEach { lines.append(it).append('\n') } else lines.append(MARK_TYPE).append(if (audio) "audio" else "music").append('\n')
         for (id in ids) {
             val t = PcLibrary.byId(id) ?: continue
             val file = PcLibrary.fileOf(t) ?: continue

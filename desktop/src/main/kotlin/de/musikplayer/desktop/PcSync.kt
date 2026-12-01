@@ -167,7 +167,9 @@ object PcSync {
         // Unterschiedliche Versionen: Abgleich gesperrt (außer „Trotzdem nutzen“ für genau dieses Paar, hier oder am Handy)
         val pv = ex.requestHeaders.getFirst("X-Ver") ?: query(ex)["v"].orEmpty()
         val pair = "$pv|${BuildInfo.VERSION}"
-        if (pv != BuildInfo.VERSION && Prefs.versionOverride != pair && PhoneLink.state?.verOk != pair)
+        // gleiche Verbindungs-Version: unterschiedliche App-Versionen stören nicht
+        val proto = ex.requestHeaders.getFirst("X-Proto")?.toIntOrNull() ?: 0
+        if (proto != PhoneLink.PROTO && pv != BuildInfo.VERSION && Prefs.versionOverride != pair && PhoneLink.state?.verOk != pair)
             return send(ex, 409, JSONObject().put("error", "Versionen unterschiedlich (Handy ${pv.ifEmpty { "alt" }}, PC ${BuildInfo.VERSION}) – bitte erst aktualisieren").toString())
         when {
             path == "/pc/library" -> {
@@ -223,6 +225,22 @@ object PcSync {
                 send(ex, 200, JSONObject().put("ok", ok).put("msg", msg).toString())
             }
             path == "/pc/sync/state" -> send(ex, 200, JSONObject().put("toPc", toPcProgress?.toJson() ?: JSONObject.NULL).toString())
+            // Eingang am Handy prüfen: Liste, Entscheidungen, Dateien zum Probehören, „Sync“ vom Handy aus
+            path == "/pc/inbox" -> send(ex, 200, Inbox.listJson().toString())
+            path == "/pc/inbox/act" -> {
+                val o = JSONObject(String(ex.requestBody.readBytes(), Charsets.UTF_8))
+                val keys = o.optJSONArray("keys")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()
+                val acts = o.optJSONObject("acts")?.let { a -> a.keys().asSequence().mapNotNull { k -> runCatching { k to Inbox.Act.valueOf(a.getString(k)) }.getOrNull() }.toMap() }
+                val items = keys.mapNotNull { Inbox.byKey(it) }
+                Inbox.decide(items, acts)
+                send(ex, 200, JSONObject().put("ok", true).put("n", items.size).toString())
+            }
+            path == "/pc/inbox/file" -> {
+                val q = query(ex)
+                val f = Inbox.fileFor(q["key"].orEmpty(), q["w"].orEmpty())
+                if (f == null || !f.isFile) send(ex, 404, "{}") else sendFile(ex, f)
+            }
+            path == "/pc/sync/now" -> { Inbox.sync(); send(ex, 200, "{\"ok\":true}") }
             else -> send(ex, 404, "{}")
         }
     }

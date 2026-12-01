@@ -245,7 +245,9 @@ object Syncthing {
             // Papierkorb-Art: gleiche Pfade wie im Ordner; andere Arten hängen „~JJJJMMTT-hhmmss“ an
             val rel = f.relativeTo(vdir).path
             val clean = rel.replace(Regex("~\\d{8}-\\d{6}(?=\\.[^.\\\\/]+$|$)"), "")
-            out += Trashed(f, File(root, clean), File(clean).name, f.lastModified())
+            // nur echt Gelöschtes: ältere Fassungen noch vorhandener Dateien (z. B. geänderte Playlists) gehören nicht in den Papierkorb
+            val orig = File(root, clean)
+            if (!orig.exists()) out += Trashed(f, orig, File(clean).name, f.lastModified())
         }
         return out.sortedByDescending { it.deleted }.take(500)
     }

@@ -10,6 +10,10 @@ import java.io.File
  * Wer zuletzt geändert hat, gilt (Zeitstempel der Datei). Gelöscht wird hier nie eine Playlist.
  */
 object PlaylistFiles {
+    const val MARK_ID = "#MUSIKPLAYER-ID:"
+    const val MARK_TYPE = "#MUSIKPLAYER-TYPE:"
+    const val MARK_PIN = "#MUSIKPLAYER-PIN:"
+
     /** Inhalt, der zuletzt geschrieben/gelesen wurde (je Playlist) – nur bei Änderung neu schreiben. */
     private val written = HashMap<String, String>()
 
@@ -31,6 +35,11 @@ object PlaylistFiles {
         val byPath = Library.allTracks.associateBy { it.path }
         for (p in Store.playlists) {
             val sb = StringBuilder("#EXTM3U\n")
+            // eigene Kennzeichen: dieselbe Playlist (auch nach Umbenennen), Hörbuch/Lieblingssongs, fixiert –
+            // damit der PC (auch ohne Handy) und eine Neuinstallation sie richtig einordnen; andere Player überlesen das
+            sb.append(MARK_ID).append(p.id).append('\n')
+            sb.append(MARK_TYPE).append(if (p.id == FAV_ID) "fav" else if (p.audio) "audio" else "music").append('\n')
+            if (p.pinned) sb.append(MARK_PIN).append("1\n")
             for (path in p.trackPaths) {
                 val f = File(path)
                 if (!f.path.startsWith(root().path + "/")) continue // nur Lieder im gemeinsamen Ordner
@@ -64,7 +73,11 @@ object PlaylistFiles {
         var changed = false
         for (f in files) {
             val name = f.nameWithoutExtension
-            val pl = Store.playlists.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            val head = try { f.useLines { l -> l.take(6).toList() } } catch (e: Exception) { emptyList() }
+            val markId = head.firstOrNull { it.startsWith(MARK_ID) }?.removePrefix(MARK_ID)?.trim()
+            val markType = head.firstOrNull { it.startsWith(MARK_TYPE) }?.removePrefix(MARK_TYPE)?.trim()
+            // erst nach Kennung (gleiche Playlist, auch umbenannt), dann nach Name
+            val pl = markId?.let { id -> Store.playlists.firstOrNull { it.id == id } } ?: Store.playlists.firstOrNull { it.name.equals(name, ignoreCase = true) }
             val stamp = pl?.let { Store.plStamps[it.id] } ?: 0L
             if (pl != null && f.lastModified() <= stamp + 1000) continue
             val text = try { f.readText() } catch (e: Exception) { continue }
@@ -73,7 +86,9 @@ object PlaylistFiles {
                 val abs = (if (rel.startsWith("/")) File(rel) else File(d, rel)).canonicalFile
                 byPath[abs.path.lowercase()]?.path ?: byName[abs.name.lowercase()]?.singleOrNull()?.path
             }
-            val id = pl?.id ?: Store.createPlaylist(ctx, name).id
+            // neu: Art aus dem Kennzeichen übernehmen – Hörbücher bleiben Hörbücher
+            val id = pl?.id ?: Store.createPlaylist(ctx, name, audio = markType == "audio").id
+            if (pl == null && head.any { it.startsWith(MARK_PIN) }) Store.setPinned(ctx, id, true)
             if (pl == null || pl.trackPaths != paths) { Store.setPlaylistPaths(ctx, id, paths); changed = true }
             written[id] = text
             Store.setPlStamp(ctx, id, f.lastModified())

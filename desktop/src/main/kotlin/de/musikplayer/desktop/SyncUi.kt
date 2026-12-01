@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -163,6 +166,14 @@ fun SyncPage() {
             )
         }
 
+        // Eingang: offene Entscheidungen (doppelte neue Lieder)
+        if (Inbox.pending.isNotEmpty()) Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ORANGE.copy(alpha = 0.15f)).padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Eingang · ${Inbox.pending.size} Lieder warten auf deine Entscheidung", Modifier.weight(1f), color = ORANGE)
+            TextButton(onClick = { Nav.page = Page.Inbox }) { Text("Prüfen", color = ORANGE) }
+        }
         // ---------- Art: Abgleich (selbst starten) oder Syncthing (Ordner bleibt von selbst gleich) ----------
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FilterChip(mode == 0, { mode = 0; Prefs.syncMode = 0; Prefs.save(); PcLibrary.rescan() },

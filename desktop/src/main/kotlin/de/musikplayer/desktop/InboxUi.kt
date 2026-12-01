@@ -1,0 +1,361 @@
+package de.musikplayer.desktop
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
+
+// =====================================================================================
+//  Eingang prüfen: Empfehlung mit Grund, Vergleich nebeneinander, Probehören, Filter, Gruppen, alle auf einmal.
+// =====================================================================================
+
+private fun len(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s / 60, s % 60) }
+private fun mb(b: Long) = "%.1f MB".format(b / 1048576.0)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun InboxScreen() {
+    var filter by remember { mutableStateOf<String?>(null) }
+    var byArtist by remember { mutableStateOf(Prefs.ui("inbox.byArtist", 1) == 1) }
+    var confirm by remember { mutableStateOf<List<Inbox.Item>?>(null) }
+    val all = Inbox.pending
+    val shown = remember(all, filter) { all.filter { filter == null || it.advice.group == filter } }
+
+    Column(Modifier.fillMaxSize()) {
+        // Kopf: Titel mit ⓘ, Eingang öffnen
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Eingang", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            InfoButton(
+                "Eingang",
+                "Neue Musik in den Ordner „Eingang“ im Musikordner legen. Die App prüft jedes Lied per Klang-ID: Neues kommt sofort in die Bibliothek und geht ans Handy. " +
+                    "Was es schon gibt, wartet hier – das hält den Rest nicht auf.\n\n" +
+                    "Die Empfehlung vergleicht Länge (andere Länge = andere Fassung, beide behalten), Qualität (kbit/s, verlustfrei zählt am meisten) und Angaben (Titel, Interpret, Album, Cover).\n\n" +
+                    "Ersetzen legt die neue Datei an den Platz der alten – Playlists und Höranzahl bleiben. Die alte kommt in den Windows-Papierkorb.\n\n" +
+                    "Das geht genauso am Handy (Optionen › Sync), solange die PC-App offen ist."
+            )
+            TextButton(onClick = { Inbox.openFolder() }) { Icon(Icons.Filled.FolderOpen, null, Modifier.size(18.dp)); Text("  Eingang öffnen") }
+        }
+        Inbox.info?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = ORANGE, style = MaterialTheme.typography.bodySmall) }
+        if (Inbox.lastMoved > 0) Text("✓ ${Inbox.lastMoved} neue Lieder sind schon in der Bibliothek und auf dem Weg zum Handy",
+            Modifier.padding(horizontal = 20.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall, color = Color(0xFF66BB6A))
+
+        if (all.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(if (Inbox.busy) "Wird geprüft …" else "Nichts zu entscheiden", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            return@Column
+        }
+
+        // Filter wie am Handy: Chips mit Anzahl
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(filter == null, { filter = null }, { Text("Alle · ${all.size}") })
+            for (g in Inbox.GROUPS) {
+                val n = all.count { it.advice.group == g }
+                if (n > 0) FilterChip(filter == g, { filter = if (filter == g) null else g }, { Text("$g · $n") })
+            }
+        }
+        // feste Leiste: Anzahl, Gruppieren, alle auf einmal
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${shown.size} Lieder", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text("Nach Interpret  ", style = MaterialTheme.typography.labelLarge)
+            Switch(byArtist, { byArtist = it; Prefs.setUi("inbox.byArtist", if (it) 1 else 0) })
+            Spacer(Modifier.width(16.dp))
+            Button(
+                onClick = { confirm = shown }, enabled = !Inbox.busy && shown.isNotEmpty(),
+                colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)
+            ) { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)); Text("  Empfehlung für alle ${shown.size}") }
+        }
+        val groups = remember(shown, byArtist) {
+            if (!byArtist) listOf("" to shown) else shown.groupBy { it.artist }.toList().sortedBy { it.first.lowercase() }
+        }
+        ScrollColumn(Modifier.fillMaxSize()) {
+            for ((artist, list) in groups) {
+                if (byArtist) item(key = "h:$artist") {
+                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(artist, style = MaterialTheme.typography.titleMedium, color = ORANGE, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${list.size}  ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { confirm = list }, enabled = !Inbox.busy) { Text("Empfehlung für alle ${list.size}", color = ORANGE) }
+                    }
+                }
+                items(list, key = { it.key }) { InboxCard(it) }
+            }
+        }
+    }
+
+    confirm?.let { list ->
+        val counts = list.groupingBy { it.advice.act }.eachCount()
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text("Empfehlung für ${list.size} Lieder übernehmen?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (a in Inbox.Act.values()) counts[a]?.let { n -> Text("$n × ${a.label}") }
+                    val unsure = list.count { !it.advice.sure }
+                    if (unsure > 0) Text("⚠ $unsure davon sind nicht ganz eindeutig – vorher reinhören lohnt sich.", color = ORANGE, style = MaterialTheme.typography.bodySmall)
+                    Text("Gelöschtes kommt in den Windows-Papierkorb.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { TextButton(onClick = { Inbox.decide(list); confirm = null }) { Text("Übernehmen", color = ORANGE) } },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Abbrechen") } }
+        )
+    }
+}
+
+/** Ein Lied: links neu, rechts vorhanden; empfohlene Seite orange umrandet; darunter Grund und Knöpfe. */
+@Composable
+private fun InboxCard(it: Inbox.Item) {
+    val adv = it.advice
+    val newWins = adv.act == Inbox.Act.REPLACE
+    val oldWins = adv.act == Inbox.Act.DISCARD
+    val both = adv.act == Inbox.Act.BOTH
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)).padding(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${it.new.title.ifBlank { it.new.file.nameWithoutExtension }}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(it.how, style = MaterialTheme.typography.labelMedium, color = if (it.how == "Klingt sehr ähnlich") ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(8.dp))
+        val max = maxOf(it.new.kbps, it.old?.kbps ?: 0, 320)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SideBox(it, "new", "Neu", it.new, newWins || both, max, Modifier.weight(1f))
+            val o = it.old
+            if (o != null) SideBox(it, "old", "Vorhanden", o, oldWins || both, max, Modifier.weight(1f))
+            else Box(Modifier.weight(1f).height(120.dp), contentAlignment = Alignment.Center) {
+                Text("Anderes Lied mit gleichem Dateinamen", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text((if (adv.sure) "★ " else "⚠ ") + adv.reason, Modifier.weight(1f), color = if (adv.sure) ORANGE else MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = { Inbox.decide(listOf(it)) }, enabled = !Inbox.busy, colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) {
+                Text("Empfehlung: ${adv.act.label}")
+            }
+            for (a in Inbox.Act.values()) if (a != adv.act && (it.old != null || a != Inbox.Act.REPLACE)) {
+                OutlinedButton(onClick = { Inbox.decide(listOf(it), mapOf(it.key to a)) }, enabled = !Inbox.busy) {
+                    Text(if (it.old == null && a == Inbox.Act.BOTH) "Mit neuem Namen übernehmen" else a.label,
+                        color = if (a == Inbox.Act.DISCARD) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
+    }
+}
+
+/** Eine Seite: Cover, ▶ Probehören, Datei, Balken für Qualität, Länge, Größe, Angaben. */
+@Composable
+private fun SideBox(item: Inbox.Item, which: String, label: String, s: Inbox.Side, best: Boolean, maxKbps: Int, modifier: Modifier) {
+    val id = "${item.key}|$which"
+    val playing = Preview.playing == id
+    Column(
+        modifier.clip(RoundedCornerShape(10.dp)).border(if (best) 2.dp else 1.dp, if (best) ORANGE else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)).padding(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(64.dp)) {
+                FileCover(s.file, Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)))
+                Box(
+                    Modifier.align(Alignment.Center).size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f))
+                        .clickable { Preview.toggleFile(id, s.file, s.durationMs) },
+                    contentAlignment = Alignment.Center
+                ) { Icon(if (playing) Icons.Filled.Stop else Icons.Filled.PlayArrow, if (playing) "Stopp" else "Probehören", tint = Color.White) }
+            }
+            Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = if (best) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (best) Text("  ★ empfohlen", style = MaterialTheme.typography.labelSmall, color = ORANGE)
+                    if (playing) { Spacer(Modifier.width(8.dp)); Text("♪ läuft", style = MaterialTheme.typography.labelSmall, color = ORANGE) }
+                }
+                Text(s.file.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(s.file.parentFile?.name.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Metric("Qualität", if (s.lossless) "verlustfrei (${s.ext.uppercase()})" else "${s.kbps} kbit/s · ${s.ext.uppercase()}", if (s.lossless) 1f else s.kbps.toFloat() / maxKbps)
+        Text("Länge ${len(s.durationMs)}   ·   ${mb(s.size)}", style = MaterialTheme.typography.bodySmall)
+        Text(
+            listOf("Titel" to s.title.isNotBlank(), "Interpret" to s.artist.isNotBlank(), "Album" to s.album.isNotBlank(), "Cover" to s.cover)
+                .joinToString("  ") { (n, ok) -> (if (ok) "✓ " else "✗ ") + n },
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun Metric(name: String, value: String, frac: Float) {
+    Column(Modifier.padding(vertical = 2.dp)) {
+        Row { Text(name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f)); Text(value, style = MaterialTheme.typography.bodySmall) }
+        LinearProgressIndicator(progress = { frac.coerceIn(0.03f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = ORANGE)
+    }
+}
+
+private val fileCovers = HashMap<String, ImageBitmap?>()
+
+/** Bild einer Datei (eingebettet oder cover.jpg daneben). */
+@Composable
+fun FileCover(f: File, modifier: Modifier) {
+    val img by produceState(fileCovers[f.path], f.path) {
+        if (!fileCovers.containsKey(f.path)) value = withContext(Dispatchers.IO) { LocalCovers.loadFile(f, 128) }.also { fileCovers[f.path] = it }
+    }
+    Box(modifier.background(placeholderColor(f.name)), contentAlignment = Alignment.Center) {
+        val b = img
+        if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Icon(Icons.Filled.MusicNote, null, tint = Color.White.copy(alpha = 0.8f))
+    }
+}
+
+// ---------------------------------------------------------------- Sync unten links, Glocke oben rechts
+
+/** Unten links: „Sync“ gleicht sofort ab (Musikordner, Eingang, Syncthing, Handy). Offene Entscheidungen halten nichts auf. */
+@Composable
+fun SyncRailItem() {
+    val working = Inbox.busy || PcLibrary.scanning
+    NavigationRailItem(
+        selected = false,
+        onClick = { Inbox.sync() },
+        icon = { Icon(Icons.Filled.Sync, "Sync", tint = if (working) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant) },
+        label = { Text(if (working) "Läuft …" else "Sync") }
+    )
+    LaunchedEffect(Unit) { Inbox.startWatching() }
+}
+
+/** Was gerade läuft (für die Glocke): Syncthing, Eingang, Musikordner, Klang-IDs. */
+object Activity {
+    /** Syncthing: (verbunden, Prozent, offene Bytes) */
+    var st by mutableStateOf<Triple<Boolean, Int, Long>?>(null)
+        private set
+    private var polling = false
+    suspend fun poll() {
+        if (polling) return
+        polling = true
+        while (true) {
+            st = if (Prefs.syncMode == 1) withContext(Dispatchers.IO) { try { Syncthing.phoneProgress(PcLibrary.dir?.path) } catch (e: Exception) { null } } else null
+            delay(3000)
+        }
+    }
+    val transferring: Boolean get() = st?.let { it.first && it.second < 100 } == true
+    val working: Boolean get() = transferring || Inbox.busy || PcLibrary.scanning || PcSoundPrints.running
+}
+
+/** Glocke oben rechts: Zahl = offene Entscheidungen, dreht sich, solange etwas läuft; Klick zeigt was. */
+@Composable
+fun ActivityBell() {
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { Activity.poll() }
+    Box {
+        IconButton(onClick = { open = true }) {
+            BadgedBox(badge = { if (Inbox.pending.isNotEmpty()) Badge { Text("${Inbox.pending.size}") } }) {
+                if (Activity.working) CircularProgressIndicator(Modifier.size(22.dp), color = ORANGE, strokeWidth = 2.dp)
+                else Icon(Icons.Filled.Notifications, "Aktivität", tint = if (Inbox.pending.isNotEmpty()) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        DropdownMenu(open, { open = false }) {
+            Column(Modifier.width(380.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Aktivität", style = MaterialTheme.typography.titleMedium)
+                // Abgleich mit dem Handy
+                val st = Activity.st
+                if (Prefs.syncMode == 1) ActivityRow(
+                    "Abgleich mit dem Handy",
+                    when {
+                        st == null -> "Syncthing startet …"
+                        !st.first -> "Handy nicht verbunden"
+                        st.second >= 100 -> "Alles abgeglichen ✓"
+                        else -> "Überträgt … ${st.second} % · ${mb(st.third)} offen"
+                    },
+                    if (st != null && st.first && st.second < 100) st.second / 100f else null
+                )
+                if (PcLibrary.scanning) ActivityRow("Musikordner", "wird eingelesen …", -1f)
+                if (PcSoundPrints.running) ActivityRow("Klang-IDs", "${PcSoundPrints.done} von ${PcSoundPrints.total}",
+                    if (PcSoundPrints.total > 0) PcSoundPrints.done.toFloat() / PcSoundPrints.total else -1f)
+                if (Inbox.busy) ActivityRow("Eingang", Inbox.info ?: "wird geprüft …", -1f)
+                if (Inbox.pending.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Eingang", style = MaterialTheme.typography.labelLarge)
+                        Text("${Inbox.pending.size} Lieder warten auf deine Entscheidung", style = MaterialTheme.typography.bodySmall, color = ORANGE)
+                    }
+                    TextButton(onClick = { open = false; Nav.page = Page.Inbox; Nav.playerOpen = false }) { Text("Prüfen", color = ORANGE) }
+                }
+                HorizontalDivider()
+                TextButton(onClick = { open = false; Inbox.sync() }) { Icon(Icons.Filled.Sync, null, Modifier.size(18.dp)); Text("  Jetzt abgleichen") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActivityRow(title: String, sub: String, progress: Float?) {
+    Column {
+        Text(title, style = MaterialTheme.typography.labelLarge)
+        Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        when {
+            progress == null -> {}
+            progress < 0f -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp), color = ORANGE)
+            else -> LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), color = ORANGE)
+        }
+    }
+}

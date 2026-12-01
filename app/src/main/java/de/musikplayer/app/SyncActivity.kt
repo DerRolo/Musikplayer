@@ -1,0 +1,125 @@
+package de.musikplayer.app
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/**
+ * Was beim Abgleich gerade passiert – für das Zeichen am Reiter „Optionen“ und die Aktivität unter Optionen › Abgleich & Sync:
+ * Syncthing überträgt (Prozent, offen), und wie viele neue Lieder im Eingang am PC auf eine Entscheidung warten.
+ */
+object SyncActivity {
+    var st by mutableStateOf<SyncEngine.State?>(null)
+        private set
+    /** Doppelte neue Lieder im Eingang am PC (null = PC nicht erreichbar) */
+    var inbox by mutableStateOf<List<InboxItem>?>(null)
+        private set
+    var pcBusy by mutableStateOf(false)
+        private set
+    var pcInfo by mutableStateOf("")
+        private set
+    /** Vom Zeichen am Reiter: gleich die Seite „Abgleich & Sync“ öffnen. */
+    var openSync by mutableStateOf(false)
+
+    val transferring: Boolean get() = st?.let { it.connected && it.percent < 100 } == true
+    val pending: Int get() = inbox?.size ?: 0
+
+    /** Eine Seite des Vergleichs (wie am PC). */
+    class Side(val name: String, val folder: String, val title: String, val artist: String, val album: String, val durationMs: Long, val size: Long,
+               val kbps: Int, val ext: String, val cover: Boolean) {
+        val lossless get() = ext in setOf("flac", "wav", "alac", "aiff", "ape")
+        companion object {
+            fun from(o: JSONObject?): Side? = o?.let {
+                Side(it.optString("name"), it.optString("folder"), it.optString("t"), it.optString("a"), it.optString("al"), it.optLong("d"), it.optLong("s"),
+                    it.optInt("kbps"), it.optString("ext"), it.optBoolean("cover"))
+            }
+        }
+    }
+
+    class InboxItem(val key: String, val how: String, val new: Side, val old: Side?, val act: String, val reason: String, val group: String, val sure: Boolean, val artist: String)
+
+    private var loop = false
+
+    /** Läuft, solange die App offen ist (aus MusicApp gestartet). */
+    suspend fun poll() {
+        if (loop) return
+        loop = true
+        var n = 0
+        while (true) {
+            st = withContext(Dispatchers.IO) { if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null }
+            if (n % 6 == 0) refreshInbox()
+            n++
+            delay(if (transferring) 2000 else 5000)
+        }
+    }
+
+    private fun pc(): Pair<PairedDevice, String>? {
+        val d = Store.pairedDevices.firstOrNull { Devices.isOnline(it.id) } ?: return null
+        val a = Devices.addressOf(d.id) ?: return null
+        return d to "http://$a:${Devices.PC_PORT}"
+    }
+
+    private fun http(url: String, dev: PairedDevice, post: String? = null): String? = try {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 5000; c.readTimeout = 15000
+        headers(dev).forEach { (k, v) -> c.setRequestProperty(k, v) }
+        if (post != null) {
+            c.requestMethod = "POST"; c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(post.toByteArray(Charsets.UTF_8)) }
+        }
+        try { if (c.responseCode in 200..299) c.inputStream.use { String(it.readBytes(), Charsets.UTF_8) } else null } finally { c.disconnect() }
+    } catch (e: Exception) { null }
+
+    fun headers(dev: PairedDevice) = mapOf("X-Dev" to Store.deviceId, "X-Key" to dev.key, "X-Ver" to Devices.myVersionCached, "X-Proto" to Devices.PROTO.toString())
+
+    suspend fun refreshInbox() {
+        val (dev, base) = pc() ?: run { inbox = null; return }
+        val text = withContext(Dispatchers.IO) { http("$base/pc/inbox", dev) } ?: run { inbox = null; return }
+        try {
+            val o = JSONObject(text)
+            pcBusy = o.optBoolean("busy"); pcInfo = o.optString("info")
+            val a = o.optJSONArray("items") ?: JSONArray()
+            inbox = (0 until a.length()).mapNotNull { i ->
+                val x = a.getJSONObject(i)
+                val nw = Side.from(x.optJSONObject("new")) ?: return@mapNotNull null
+                InboxItem(x.optString("key"), x.optString("how"), nw, Side.from(x.optJSONObject("old")), x.optString("act"), x.optString("reason"),
+                    x.optString("group"), x.optBoolean("sure"), x.optString("artist"))
+            }
+        } catch (e: Exception) { }
+    }
+
+    /** Entscheidungen an den PC schicken (acts null = jeweils die Empfehlung). */
+    suspend fun decide(keys: List<String>, acts: Map<String, String>? = null): Boolean {
+        val (dev, base) = pc() ?: return false
+        val body = JSONObject().put("keys", JSONArray(keys)).apply { if (acts != null) put("acts", JSONObject(acts as Map<*, *>)) }.toString()
+        val ok = withContext(Dispatchers.IO) { http("$base/pc/inbox/act", dev, body) } != null
+        // Liste gleich ohne die erledigten zeigen, dann vom PC neu holen
+        if (ok) inbox = inbox?.filter { it.key !in keys }
+        delay(1500); refreshInbox()
+        return ok
+    }
+
+    /** Adresse zum Probehören (Datei vom PC, mit Kopfzeilen). */
+    fun fileUrl(key: String, which: String): Pair<String, Map<String, String>>? {
+        val (dev, base) = pc() ?: return null
+        return "$base/pc/inbox/file?key=${URLEncoder.encode(key, "UTF-8")}&w=$which" to headers(dev)
+    }
+
+    /** „Jetzt abgleichen“: hier und am PC sofort einlesen und übertragen. */
+    suspend fun syncNow() {
+        withContext(Dispatchers.IO) {
+            if (SyncEngine.running) try { SyncEngine.rescan() } catch (e: Exception) { }
+            pc()?.let { (dev, base) -> http("$base/pc/sync/now", dev, "{}") }
+        }
+        delay(1000); refreshInbox()
+    }
+}

@@ -392,6 +392,17 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             "plRename" -> { val n = o.optString("name").trim(); if (n.isEmpty()) return "Name fehlt"; renamePlaylist(o.optString("pl"), n) }
             "plDelete" -> deletePlaylist(o.optString("pl"))
             "plAudio" -> setAudio(o.optString("pl"), o.optBoolean("on"))
+            // Eingang am PC: Lied ersetzt mit anderer Endung → Playlists, Höranzahl usw. auf den neuen Pfad
+            "remap" -> {
+                val arr = o.optJSONArray("items") ?: return null
+                val root = PlaylistFiles.root()
+                val map = HashMap<String, String>()
+                for (i in 0 until arr.length()) {
+                    val x = arr.optJSONObject(i) ?: continue
+                    map[java.io.File(root, x.optString("from")).path] = java.io.File(root, x.optString("to")).path
+                }
+                if (map.isNotEmpty()) { Store.remapPaths(app, map); playlists = Store.playlists }
+            }
             // Höranzahl vom PC (ohne Handy gehört): gleiche Lieder finden und dazurechnen
             "plays" -> {
                 val arr = o.optJSONArray("items") ?: return null

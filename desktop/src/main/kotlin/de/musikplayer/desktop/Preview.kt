@@ -32,6 +32,15 @@ object Preview {
         playing = key
     }
 
+    /** Beliebige Datei vorhören (z. B. im Eingang) – ab einem Drittel, da ist meist schon der Refrain. [key] kennzeichnet, was läuft. */
+    fun toggleFile(key: String, f: java.io.File, durationMs: Long) {
+        if (playing == key) { stop(); return }
+        if (PhoneLink.state?.playing == true) PhoneLink.cmd("pause")
+        engine.volume = PhoneLink.volume()
+        engine.load(f.absolutePath, (durationMs / 3).coerceAtLeast(0), 0L, true, ++tok)
+        playing = key
+    }
+
     fun stop() {
         engine.stop()
         playing = null

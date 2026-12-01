@@ -6,6 +6,20 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 53 · 01.12.2026
++ PC Eingang neu: eigene Seite mit Empfehlung und Grund (andere Länge = andere Fassung → beide behalten; sonst Qualität und Angaben), Neu und Vorhanden nebeneinander mit Cover, Qualitätsbalken, Länge, Größe, ✓ Titel/Interpret/Album/Cover
++ PC Eingang: ▶ Probehören beider Versionen, Filter (Neue besser, Vorhandene besser, Gleichwertig, Identisch, Andere Version, Name vergeben), nach Interpret gruppiert, „Empfehlung für alle“ (auch je Interpret) mit Übersicht vorher
++ Eingang auch am Handy prüfen: Optionen › Abgleich & Sync › Eingang am PC – gleiche Empfehlung, Filter, alle auf einmal, Reinhören (PC-App muss offen sein)
++ PC: Glocke oben rechts – dreht sich, solange etwas läuft (Übertragung, Eingang, Klang-IDs), Zahl = offene Entscheidungen; „Prüfen“ und „Jetzt abgleichen“
++ Handy: Zeichen am Reiter „Optionen“ (Zahl bzw. Sync-Symbol), Antippen führt direkt zu „Abgleich & Sync“ mit Aktivität, Fortschritt und „Jetzt abgleichen“ (Handy und PC)
+* PC: „Sync“ unten links gleicht immer sofort ab – offene Entscheidungen im Eingang halten nichts auf; Neues ohne Doppel geht direkt ans Handy
+* Ersetzen aus dem Eingang: neue Datei landet am Platz der alten (für Handy und Syncthing eine Änderung, keine Löschung) – Playlists und Höranzahl bleiben; bei anderer Endung werden Playlists umgeschrieben (Dateien und am Handy)
+* Eingang merkt sich Geprüftes – nach einem Neustart keine neue Klang-ID-Berechnung für dieselben Dateien
+! Playlists-Dateien merken sich Hörbuch, Lieblingssongs, fixiert und ihre Kennung – Hörbücher landen nicht mehr bei den Playlists (PC ohne Handy, Neuinstallation)
+! Papierkorb (Syncthing) zeigt nur noch wirklich Gelöschtes – ältere Fassungen geänderter Playlists nicht mehr
+! Unterschiedliche App-Versionen sperren auch den Abgleich nicht mehr, solange die Verbindung gleich ist
+! PC: Kompilier-Fix (ScrollPage) übernommen
+
 ## Update 52 · 30.11.2026
 + Handy: Gleich beim ersten Start die Frage nach dem echten Equalizer (nicht erst, wenn man im Player draufdrückt)
 ! Handy und PC: Playlists springen beim Abspielen nicht mehr nach oben („Meistgehört“) – neu sortiert wird erst beim nächsten Öffnen des Reiters

@@ -96,6 +96,8 @@ private enum class Page { Menu, New, Folders, Sort, Names, Dupes, Cleanup, Silen
 @Composable
 fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset: Int) {
     var page by rememberSaveable { mutableStateOf(Page.Menu) }
+    // Zeichen am Reiter „Optionen“ angetippt: gleich zu „Abgleich & Sync“
+    androidx.compose.runtime.LaunchedEffect(SyncActivity.openSync) { if (SyncActivity.openSync) { page = Page.Sync; SyncActivity.openSync = false } }
     OnReset(reset) { page = Page.Menu }
     LaunchedEffect(vm.settingsPageRequest) {
         if (vm.settingsPageRequest == "blocked") { page = Page.Blocked; vm.settingsPageRequest = null }
@@ -109,7 +111,15 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
             MenuEntry(Icons.Filled.Palette, "Design", "Hell, dunkel, Farben") { page = Page.Theme }
             MenuEntry(Icons.Filled.AccountCircle, "Profil", "Name und Bild") { page = Page.Profile }
             MenuEntry(Icons.Filled.Computer, "Meine Geräte", if (Store.pairedDevices.isEmpty()) "PC koppeln" else "${Store.pairedDevices.size} gekoppelt") { page = Page.Devices }
-            MenuEntry(Icons.Filled.Sync, "Abgleich & Sync", if (Store.syncMode == 1) "Syncthing · Klang-IDs · unterwegs" else "Abgleich · Klang-IDs · unterwegs") { page = Page.Sync }
+            MenuEntry(
+                Icons.Filled.Sync, "Abgleich & Sync",
+                when {
+                    SyncActivity.pending > 0 -> "Eingang am PC: ${SyncActivity.pending} prüfen"
+                    SyncActivity.transferring -> "Überträgt … ${SyncActivity.st?.percent ?: 0} %"
+                    Store.syncMode == 1 -> "Syncthing · Klang-IDs · unterwegs"
+                    else -> "Abgleich · Klang-IDs · unterwegs"
+                }
+            ) { page = Page.Sync }
             // Im Jam sind die Bearbeiten-Werkzeuge gesperrt (außer alle erlauben es in den Developer Options)
             val locked = Jam.editLocked
             if (locked) Text(

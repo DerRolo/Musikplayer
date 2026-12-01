@@ -37,6 +37,8 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.foundation.layout.size
 
 // Die Suche steckt in der Bibliothek (Suchfeld oben); dafür hat der Jam einen eigenen Reiter.
 private val TAB_TITLES = listOf("Bibliothek", "Playlists", "Hörbücher", "Jam", "Optionen")
@@ -46,6 +48,8 @@ fun MusicApp(vm: MusicViewModel) {
     var tab by remember { mutableIntStateOf(0) }
     var showPlayer by remember { mutableStateOf(false) }
     val sel = remember { Selection() }
+    // Abgleich im Blick behalten (Zeichen am Reiter „Optionen“)
+    androidx.compose.runtime.LaunchedEffect(Unit) { SyncActivity.poll() }
     // Gleich beim ersten Start nach dem echten Equalizer fragen (nicht erst, wenn man zufällig im Player draufdrückt)
     EqPermissionAsk()
 
@@ -201,9 +205,17 @@ fun MusicApp(vm: MusicViewModel) {
                                 // Nochmal auf den aktuellen Reiter: zurück auf die oberste Ebene
                                 if (!showPlayer && tab == i) resets[i] = resets[i] + 1
                                 backTo = null
+                                // Optionen mit Zeichen (Eingang am PC / überträgt): gleich zu „Abgleich & Sync“
+                                if (i == 4 && (SyncActivity.pending > 0 || SyncActivity.transferring)) SyncActivity.openSync = true
                                 tab = i; showPlayer = false
                             },
-                            icon = { Icon(icons[i], null) },
+                            icon = {
+                                if (i == 4 && (SyncActivity.pending > 0 || SyncActivity.transferring)) androidx.compose.material3.BadgedBox(badge = {
+                                    androidx.compose.material3.Badge(containerColor = ORANGE, contentColor = androidx.compose.ui.graphics.Color.Black) {
+                                        if (SyncActivity.pending > 0) Text("${SyncActivity.pending}") else Icon(Icons.Filled.Sync, null, Modifier.size(10.dp))
+                                    }
+                                }) { Icon(icons[i], null) } else Icon(icons[i], null)
+                            },
                             label = { Text(title, fontSize = 10.sp, maxLines = 1, softWrap = false) }
                         )
                     }

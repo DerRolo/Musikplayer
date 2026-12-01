@@ -75,13 +75,17 @@ object Local {
         val files = dir.listFiles { f -> f.extension.lowercase() in setOf("m3u8", "m3u") }?.sortedBy { it.name.lowercase() } ?: return emptyList()
         val byRel = PcLibrary.tracks.associateBy { it.rel.lowercase() }
         return files.map { f ->
+            // Kennzeichen vom Handy: Hörbuch / Lieblingssongs / fixiert (ältere Dateien ohne: normale Playlist)
+            val head = try { f.useLines { l -> l.take(6).toList() } } catch (e: Exception) { emptyList() }
+            val type = head.firstOrNull { it.startsWith(PcPlaylists.MARK_TYPE) }?.removePrefix(PcPlaylists.MARK_TYPE)?.trim()
+            val pinned = head.any { it.startsWith(PcPlaylists.MARK_PIN) }
             val ids = try {
                 f.readLines(Charsets.UTF_8).map { it.trim().removePrefix("﻿") }.filter { it.isNotEmpty() && !it.startsWith("#") }.mapNotNull { line ->
                     val target = File(line.replace('/', File.separatorChar)).let { if (it.isAbsolute) it else File(dir, it.path) }.canonicalFile
                     PcLibrary.relOf(target)?.let { byRel[it.lowercase()]?.id }
                 }
             } catch (e: Exception) { emptyList() }
-            RPlaylist("file:" + f.name, f.nameWithoutExtension, false, false, ids)
+            RPlaylist("file:" + f.name, f.nameWithoutExtension, type == "audio", type == "fav", ids, pinned)
         }
     }
 
@@ -197,10 +201,10 @@ object Local {
                 "plSet" -> {
                     for (id in strs("add")) { val p = pls.firstOrNull { it.id == id } ?: continue; PcPlaylists.writeIds(fileOf(id), (p.trackIds + ids).distinct()) }
                     for (id in strs("rem")) { val p = pls.firstOrNull { it.id == id } ?: continue; PcPlaylists.writeIds(fileOf(id), p.trackIds.filter { it !in ids }) }
-                    o.optString("new").trim().takeIf { it.isNotEmpty() }?.let { n -> PcPlaylists.fileFor(n)?.let { PcPlaylists.writeIds(it, ids) } }
+                    o.optString("new").trim().takeIf { it.isNotEmpty() }?.let { n -> PcPlaylists.fileFor(n)?.let { PcPlaylists.writeIds(it, ids, o.optBoolean("audio")) } }
                     PhoneLink.message = "Playlists gespeichert"
                 }
-                "plNew" -> PcPlaylists.fileFor(o.optString("name"))?.let { if (!it.exists()) PcPlaylists.writeIds(it, emptyList()) }
+                "plNew" -> PcPlaylists.fileFor(o.optString("name"))?.let { if (!it.exists()) PcPlaylists.writeIds(it, emptyList(), o.optBoolean("audio")) }
                 "plRename" -> { val to = PcPlaylists.fileFor(o.optString("name")); if (to != null && !to.exists()) fileOf(o.optString("pl")).renameTo(to) }
                 "plDelete" -> {
                     val f = fileOf(o.optString("pl"))
@@ -298,6 +302,18 @@ object LocalCovers {
         val surface = org.jetbrains.skia.Surface.makeRasterN32Premul(w, h)
         surface.canvas.drawImageRect(img, org.jetbrains.skia.Rect.makeWH(w.toFloat(), h.toFloat()))
         return surface.makeImageSnapshot().toComposeImageBitmap0()
+    }
+
+    /** Hat die Datei ein Bild (eingebettet in MP3 oder cover.jpg daneben)? Schnell, für Vergleiche. */
+    fun hasCover(f: File): Boolean = folderImage(f.parentFile) != null || (f.extension.equals("mp3", true) && apic(f) != null)
+
+    /** Bild einer beliebigen Datei (z. B. im Eingang) – wie [load], nur ohne Bibliothek. */
+    fun loadFile(f: File, px: Int): androidx.compose.ui.graphics.ImageBitmap? {
+        val bytes = folderImage(f.parentFile) ?: (if (f.extension.equals("mp3", true)) apic(f) else null) ?: embedded(f) ?: return null
+        return try {
+            val img = org.jetbrains.skia.Image.makeFromEncoded(bytes)
+            if (img.width <= px * 2) img.toComposeImageBitmap0() else scaled(img, px * 2)
+        } catch (e: Exception) { null }
     }
 
     private fun folderImage(dir: File?): ByteArray? {

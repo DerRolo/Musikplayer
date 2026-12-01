@@ -83,7 +83,7 @@ import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class Page { Library, Playlists, Audio, Sync, Settings }
+enum class Page { Library, Playlists, Audio, Sync, Settings, Inbox }
 
 fun main() {
     Prefs.load()
@@ -153,14 +153,14 @@ fun App() {
                         Page.Library -> LibraryScreen()
                         Page.Playlists -> PlaylistsScreen(audio = false)
                         Page.Audio -> PlaylistsScreen(audio = true)
+                        Page.Inbox -> InboxScreen()
                         Page.Sync -> SyncPage()
                         Page.Settings -> SettingsPage(onPair = { pairOpen = true })
                     }
                 }
                 }
             }
-            // Neue Musik im Eingang: Doppelte zur Entscheidung
-            InboxDialogHost()
+
             // Bearbeiten-Dialoge (Name, Interpret, Album, Genres, Cover)
             EditDialogHost()
             PhoneLink.message?.let {
@@ -219,6 +219,8 @@ private fun TopBar(onPair: () -> Unit) {
         if (Local.sticky && PhoneLink.connected && PhoneLink.versionMismatch() == null) TextButton(onClick = { Local.handBack(); PhoneLink.loadLibrary() }) {
             Icon(Icons.Filled.Smartphone, null, Modifier.size(18.dp)); Text("  Übers Handy weiter", color = ORANGE)
         }
+        // Glocke: was gerade läuft (Abgleich, Eingang, Klang-IDs) – Zahl = offene Entscheidungen im Eingang
+        ActivityBell()
         OutlinedButton(onClick = onPair) { Icon(Icons.Filled.QrCode, null, Modifier.size(18.dp)); Text("  Handy koppeln") }
     }
 }

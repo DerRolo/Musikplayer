@@ -159,6 +159,13 @@ object SyncEngine {
         return State(connected, pct, need, st?.optString("state").orEmpty(), f.optString("path"), days)
     }
 
+    /** Ordner sofort neu einlesen und abgleichen („Jetzt abgleichen“). */
+    fun rescan(): Boolean {
+        val folders = call("GET", "/rest/config/folders")?.let { JSONArray(it) } ?: return false
+        val id = (0 until folders.length()).map { folders.getJSONObject(it) }.firstOrNull()?.optString("id") ?: return false
+        return call("POST", "/rest/db/scan?folder=$id") != null
+    }
+
     /** Papierkorb für den gemeinsamen Ordner einschalten (30 Tage). */
     fun enableTrash(): Boolean {
         val folders = call("GET", "/rest/config/folders")?.let { JSONArray(it) } ?: return false

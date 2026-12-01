@@ -67,7 +67,7 @@ object DeviceSync {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = timeout; c.readTimeout = timeout + 7000
         c.setRequestProperty("X-Dev", Store.deviceId); c.setRequestProperty("X-Key", dev.key)
-        c.setRequestProperty("X-Ver", Devices.myVersionCached)
+        c.setRequestProperty("X-Ver", Devices.myVersionCached); c.setRequestProperty("X-Proto", Devices.PROTO.toString())
         try {
             if (post != null) {
                 c.requestMethod = "POST"; c.doOutput = true
@@ -121,7 +121,7 @@ object DeviceSync {
             val c = URL("$base/pc/fp").openConnection() as HttpURLConnection
             c.connectTimeout = 8000; c.readTimeout = 60000
             c.setRequestProperty("X-Dev", Store.deviceId); c.setRequestProperty("X-Key", dev.key)
-            c.setRequestProperty("X-Ver", Devices.myVersionCached)
+            c.setRequestProperty("X-Ver", Devices.myVersionCached); c.setRequestProperty("X-Proto", Devices.PROTO.toString())
             try {
                 if (c.responseCode == 200) java.io.DataInputStream(c.inputStream.buffered(1 shl 16)).use { inp ->
                     if (inp.readInt() == SoundId.VERSION) {

@@ -74,8 +74,12 @@ fun SyncSettingsPage(vm: MusicViewModel, onBack: () -> Unit) {
         Store.setSyncFolder(ctx, path); folder = path
         vm.importPlaylistFiles()
     }
+    var inboxOpen by remember { mutableStateOf(false) }
+    if (inboxOpen) { PcInboxPage(vm) { inboxOpen = false }; return }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PageHeader("Abgleich & Sync", onBack, info = SYNC_MODE_INFO)
+        // was gerade läuft, „Jetzt abgleichen“, Eingang am PC
+        SyncActivityCard { inboxOpen = true }
         // Zwei Arten als Karten – gewählt = orange umrandet
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ModeCard(Modifier.weight(1f), mode == 0, Icons.Filled.SyncAlt, "Abgleich", "Du startest, du wählst aus") {
