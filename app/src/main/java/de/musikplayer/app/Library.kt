@@ -400,6 +400,24 @@ object Library {
         return t
     }
 
+    /**
+     * Was Syncthing in den gemeinsamen Ordner gelegt (oder daraus gelöscht) hat, kennt Androids Medien-Datenbank oft nicht –
+     * dann fehlen die Lieder in der App. Hier den Ordner durchgehen und Neues/Fehlendes nachmelden. Ergebnis: (neu, weg).
+     */
+    fun indexFolder(ctx: Context, root: File): Pair<Int, Int> {
+        if (!root.isDirectory) return 0 to 0
+        val audio = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "wma", "mka")
+        val known = allTracks.map { it.path }.toHashSet()
+        val fresh = root.walkTopDown()
+            .onEnter { d -> d == root || !d.name.startsWith(".") }
+            .filter { it.isFile && !it.name.startsWith(".") && it.extension.lowercase() in audio && it.path !in known }
+            .map { it.path }.toList()
+        val gone = allTracks.filter { it.path.startsWith(root.path + "/") && !File(it.path).exists() }.map { it.path }
+        // in Häppchen, damit die Medien-Datenbank nicht überläuft
+        (fresh + gone).chunked(200).forEach { rescan(ctx, it) }
+        return fresh.size to gone.size
+    }
+
     /** Medien-Datenbank für die Pfade aktualisieren (auch gelöschte/verschobene) und kurz warten. */
     fun rescan(ctx: Context, paths: List<String>) {
         if (paths.isEmpty()) return

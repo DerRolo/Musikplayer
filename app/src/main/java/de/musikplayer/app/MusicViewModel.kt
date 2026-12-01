@@ -140,6 +140,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Devices.onDislike = { dislikeAuto() }
         Devices.onPlaylistsChanged = { syncPlaylists() }
         Devices.onEdit = { o -> remoteEdit(o) }
+        SyncActivity.onIndex = { indexSyncFolder() }
         Devices.onAction = { o -> remoteAction(o) }
         Devices.onRadio = { id -> Library.tracks.firstOrNull { it.id == id }?.let { startSongRadio(it) } }
         Devices.onAutoAdd = { current?.let { Library.trackOf(it) }?.let { toggleInAutoSource(it) } ?: false }
@@ -723,6 +724,23 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** Bibliothek neu einlesen (z. B. wenn die App wieder in den Vordergrund kommt oder man nach unten zieht). */
     fun refresh() { if (!loading) { blockTick++; reindex() } }
+
+    /** Syncthing-Ordner: neue/gelöschte Dateien in der Medien-Datenbank nachmelden, dann Bibliothek neu laden. */
+    @Volatile private var indexing = false
+    fun indexSyncFolder() {
+        if (Store.syncMode != 1 || indexing) return
+        indexing = true
+        viewModelScope.launch {
+            val (n, g) = withContext(Dispatchers.IO) { Library.ensureLoaded(app); Library.indexFolder(app, PlaylistFiles.root()) }
+            if (n > 0 || g > 0) {
+                withContext(Dispatchers.IO) { Library.load(app) }
+                refreshFromLibrary()
+                message = listOfNotNull(if (n > 0) "$n neue Lieder vom PC" else null, if (g > 0) "$g entfernt" else null).joinToString(" · ")
+                importPlaylistFiles()
+            }
+            indexing = false
+        }
+    }
 
     /** Syncthing-Modus: am PC geänderte Playlist-Dateien übernehmen (beim Start und wenn die App wieder nach vorn kommt). */
     fun importPlaylistFiles() {
@@ -1826,6 +1844,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Devices.onDislike = null
         Devices.onPlaylistsChanged = null
         Devices.onEdit = null
+        SyncActivity.onIndex = null
         Devices.onAction = null
         Devices.onRadio = null
         Devices.onAutoAdd = null

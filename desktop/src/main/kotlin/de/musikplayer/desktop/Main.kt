@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.VolumeUp
@@ -83,7 +84,7 @@ import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class Page { Library, Playlists, Audio, Sync, Settings, Inbox }
+enum class Page { Library, Playlists, Audio, Sync, Settings, Inbox, Import }
 
 fun main() {
     Prefs.load()
@@ -140,6 +141,8 @@ fun App() {
                     NavItem(!Nav.playerOpen && Nav.page == Page.Sync, Icons.Filled.SwapHoriz, "Abgleich") { Nav.page = Page.Sync; Nav.playerOpen = false }
                     // unten links: Sync (Ordner neu einlesen, Eingang prüfen) und Optionen
                     Spacer(Modifier.weight(1f))
+                    // Playlists aus Spotify (Exportify-CSV) übernehmen
+                    NavItem(!Nav.playerOpen && Nav.page == Page.Import, Icons.Filled.FileOpen, "Import") { Nav.page = Page.Import; Nav.playerOpen = false }
                     SyncRailItem()
                     NavItem(!Nav.playerOpen && Nav.page == Page.Settings, Icons.Filled.Settings, "Optionen") { Nav.page = Page.Settings; Nav.playerOpen = false }
                     Spacer(Modifier.height(8.dp))
@@ -154,6 +157,7 @@ fun App() {
                         Page.Playlists -> PlaylistsScreen(audio = false)
                         Page.Audio -> PlaylistsScreen(audio = true)
                         Page.Inbox -> InboxScreen()
+                        Page.Import -> ImportScreen()
                         Page.Sync -> SyncPage()
                         Page.Settings -> SettingsPage(onPair = { pairOpen = true })
                     }

@@ -6,6 +6,10 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 54 · 01.12.2026
++ PC: „Import“ links über Sync – Spotify-Playlists per Exportify-CSV übernehmen: mehrere Dateien auf einmal, jedes Lied wird in der Bibliothek gesucht (auch umbenannt: Titel, Interpret, Dateiname, Länge), „x von y gefunden“, Liste mit ✓/?/✗, Name aus dem Dateinamen (änderbar), anlegen oder in gleichnamige Playlist ergänzen
+! Handy: Lieder, die per Syncthing vom PC kommen, erscheinen jetzt in der Bibliothek – die App meldet neue/gelöschte Dateien im gemeinsamen Ordner selbst bei Android an (beim Start, nach jeder Übertragung, alle ~2 Minuten während großer Übertragungen und bei „Jetzt abgleichen“)
+
 ## Update 53 · 01.12.2026
 + PC Eingang neu: eigene Seite mit Empfehlung und Grund (andere Länge = andere Fassung → beide behalten; sonst Qualität und Angaben), Neu und Vorhanden nebeneinander mit Cover, Qualitätsbalken, Länge, Größe, ✓ Titel/Interpret/Album/Cover
 + PC Eingang: ▶ Probehören beider Versionen, Filter (Neue besser, Vorhandene besser, Gleichwertig, Identisch, Andere Version, Name vergeben), nach Interpret gruppiert, „Empfehlung für alle“ (auch je Interpret) mit Übersicht vorher

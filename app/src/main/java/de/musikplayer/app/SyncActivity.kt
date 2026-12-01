@@ -26,6 +26,9 @@ object SyncActivity {
         private set
     var pcInfo by mutableStateOf("")
         private set
+    /** Neue Dateien vom PC in die Bibliothek holen (setzt das ViewModel). */
+    @Volatile var onIndex: (() -> Unit)? = null
+
     /** Vom Zeichen am Reiter: gleich die Seite „Abgleich & Sync“ öffnen. */
     var openSync by mutableStateOf(false)
 
@@ -53,8 +56,15 @@ object SyncActivity {
         if (loop) return
         loop = true
         var n = 0
+        var wasBusy = true   // beim Start einmal nachsehen
         while (true) {
             st = withContext(Dispatchers.IO) { if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null }
+            // Übertragung fertig (oder App gerade gestartet): Angekommenes in die Bibliothek holen
+            val busy = transferring
+            if (wasBusy && !busy && st != null) onIndex?.invoke()
+            wasBusy = busy
+            // während großer Übertragungen zwischendurch alle ~2 Minuten, damit schon Angekommenes erscheint
+            if (busy && n % 60 == 59) onIndex?.invoke()
             if (n % 6 == 0) refreshInbox()
             n++
             delay(if (transferring) 2000 else 5000)
@@ -120,6 +130,7 @@ object SyncActivity {
             if (SyncEngine.running) try { SyncEngine.rescan() } catch (e: Exception) { }
             pc()?.let { (dev, base) -> http("$base/pc/sync/now", dev, "{}") }
         }
+        onIndex?.invoke()
         delay(1000); refreshInbox()
     }
 }
