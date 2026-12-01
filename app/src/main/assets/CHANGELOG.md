@@ -6,6 +6,19 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 56 · 01.12.2026
+* PC-App eigenständig: Bibliothek, Playlists, Hörbücher und Lieblingssongs kommen immer aus dem eigenen Musikordner – egal ob das Handy verbunden, aus oder auf einer anderen Version ist. Der PC spielt immer selbst; kein Umschalten mehr, kein „Übers Handy weiter“
++ Gemeinsame Daten im Sync-Ordner (.musikplayer): Interpret, Album, Genres, gesperrte Lieder, Cover, Umbenennungen und Höranzahl – jedes Gerät schreibt seine eigene Datei, Syncthing verteilt sie. Dasselbe Lied auf beiden geändert: die neuere Änderung gilt; verschiedene Änderungen gelten beide
++ PC: Bearbeiten ohne Handy – Namen übernehmen (Datei wird am PC umbenannt, Playlists und Höranzahl ziehen mit), Interpret, Album, Genres, Sperren/Entsperren, Herz, Cover (Suche direkt am PC: iTunes, Deezer, MusicBrainz)
++ PC Optionen: „Gesperrte Lieder“ mit Entsperren
++ PC ohne Handy: Sleep-Timer, Ausklingen, Songradio und Interpreten-Radio; Vorschläge am Listenende auch nach Genre
+* PC Ausgabe: „Handy“ gibt die eigene Warteschlange ans Handy (gleiche Stelle) und steuert es; „Dieser PC“ holt sie zurück. Gibt das Handy auf dem PC aus, spielt der PC die Datei direkt aus dem eigenen Ordner
+* PC: Playlists fixieren, Hörbuch/Playlist umstellen und umbenennen direkt in den Playlist-Dateien – das Handy übernimmt es (gleiche Kennung)
+* PC: Namensvorschläge und erkannte Genres (✦) kommen vom Handy, solange es verbunden ist; die Genres merkt sich der PC auch danach
+* Handy: übernimmt Änderungen vom PC aus den gemeinsamen Daten (auch Cover und Umbenennungen) und erkennt umbenannte, fixierte oder umgestellte Playlist-Dateien
+! PC Import: sucht nur noch im eigenen Musikordner (frisch eingelesen) – das Handy wird dafür nicht gebraucht
+! PC: Songtexte und Equalizer-Pegel direkt aus der eigenen Datei
+
 ## Update 55 · 01.12.2026
 + PC Import: ganzen Ordner mit CSVs wählen; Übersicht sortierbar (Meiste gefunden, Bester Anteil, Name); Playlist öffnen → Filter (Nicht gefunden, Unsicher, Gefunden), ▶ reinhören, „Zuordnen“ mit Suche in der Bibliothek, „Raus“, dann übernehmen
 ! PC Import: Suche deutlich besser – Groß/Klein, Interpret und Album im Dateinamen egal, Länge zählt stark; vorher wird die Bibliothek frisch vom Handy geholt (neue Lieder wurden nicht gefunden)

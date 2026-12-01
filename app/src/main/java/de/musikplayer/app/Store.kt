@@ -794,8 +794,16 @@ object Store {
 
     /** Nach Verschieben/Umbenennen von Dateien: Pfade in Playlists und Zuordnungen nachziehen. */
     @Synchronized
-    fun remapPaths(ctx: Context, map: Map<String, String>) {
+    /** Umbenennungen/Verschiebungen im Sync-Ordner für die anderen Geräte (JSON-Objekte {from,to,t}, höchstens 500). */
+    var sharedMoves: List<JSONObject> = emptyList()
+
+    fun remapPaths(ctx: Context, map: Map<String, String>, record: Boolean = true) {
         if (map.isEmpty()) return
+        val root = PlaylistFiles.root().path + "/"
+        val now = System.currentTimeMillis()
+        val mv = if (!record) emptyList() else map.filter { (a, b) -> a.startsWith(root) && b.startsWith(root) }
+            .map { (a, b) -> JSONObject().put("from", a.removePrefix(root)).put("to", b.removePrefix(root)).put("t", now) }
+        if (mv.isNotEmpty()) sharedMoves = (sharedMoves + mv).takeLast(500)
         // alte Pfade merken, damit schnelle Aktionen (z. B. Herz direkt nach „Name übernehmen“) nicht ins Leere laufen
         for ((k, v) in map) { aliases[k] = v }
         for (k in aliases.keys.toList()) { aliases[k] = map[aliases[k]] ?: aliases[k]!! }

@@ -236,8 +236,8 @@ fun PlaylistCover(p: RPlaylist, modifier: Modifier, px: Int = 320) {
         p.favorites -> Box(modifier.background(Brush.linearGradient(listOf(Color(0xFF7B2FF7), Color(0xFFE5486B)))), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.Favorite, null, tint = Color.White, modifier = Modifier.fillMaxSize(0.5f))
         }
-        p.coverStamp > 0L && !Local.on -> {
-            val url = PhoneLink.playlistCoverUrl(p.id, p.coverStamp)
+        p.coverStamp > 0L && PhoneLink.connected -> {
+            val url = PhoneLink.playlistCoverUrl(p.phoneId.ifEmpty { p.id }, p.coverStamp)
             if (url != null) Box(modifier) { WebImage(url, Modifier.fillMaxSize()) } else GroupCover(p.trackIds, p.name, modifier, px)
         }
         else -> GroupCover(p.trackIds, p.name, modifier, px)
@@ -265,7 +265,7 @@ fun LibraryScreen() {
     LaunchedEffect(Nav.locate) { if (Nav.locate != null) { mode = 0; query = ""; group = null } }
     val g = group
     if (g != null) { GroupFolder(g.first, g.second) { group = null }; return }
-    if (Local.on && lib.tracks.isEmpty()) {
+    if (lib.tracks.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(if (PcLibrary.scanning) "Musikordner wird eingelesen …" else "Noch keine Musik – Musikordner unter „Abgleich“ wählen", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

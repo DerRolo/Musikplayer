@@ -47,7 +47,8 @@ object LevelMap {
     }
 
     private fun analyze(id: Long): FloatArray? {
-        val url = PhoneLink.fileUrl(id) ?: return null
+        // Lied am PC: direkt aus der Datei; sonst einmal still vom Handy
+        val url = PcLibrary.byId(id)?.let { PcLibrary.fileOf(it) }?.takeIf { it.isFile }?.absolutePath ?: PhoneLink.fileUrl(id) ?: return null
         val g = FFmpegFrameGrabber(url).apply {
             sampleMode = FrameGrabber.SampleMode.SHORT
             sampleRate = RATE

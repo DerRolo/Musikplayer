@@ -89,6 +89,7 @@ object Inbox {
         if (Activity.step != null) return
         Activity.result = null
         Activity.step = "Musikordner einlesen …"
+        scope.launch(Dispatchers.IO) { try { PcShared.reload() } catch (e: Exception) { } }
         val before = PcLibrary.tracks.size
         val movedBefore = lastMoved
         PcLibrary.rescan {
@@ -322,8 +323,13 @@ object Inbox {
         return null
     }
 
-    /** Playlist-Dateien im Ordner „Playlists“ auf den neuen Pfad umschreiben; ist das Handy verbunden, dort direkt auch. */
-    private fun remapPlaylists(fromRel: String, toRel: String) {
+    /**
+     * Playlist-Dateien im Ordner „Playlists“ auf den neuen Pfad umschreiben; in den gemeinsamen Daten vermerken (das Handy
+     * übernimmt Angaben und Höranzahl dann auch ohne Verbindung); ist das Handy verbunden, dort direkt auch.
+     */
+    fun remapPlaylists(fromRel: String, toRel: String) {
+        PcShared.recordMove(fromRel, toRel)
+        LocalPlays.rekey(fromRel, toRel)
         val dir = PcPlaylists.dir() ?: return
         dir.listFiles { f -> f.extension.lowercase() in setOf("m3u8", "m3u") }?.forEach { f ->
             try {
@@ -342,7 +348,7 @@ object Inbox {
     private val remaps = ArrayList<Pair<String, String>>()
 
     fun sendRemaps() {
-        if (remaps.isEmpty() || Local.on || !PhoneLink.connected) return
+        if (remaps.isEmpty() || !PhoneLink.connected) return
         val list = remaps.toList()
         val arr = JSONArray(); list.forEach { (a, b) -> arr.put(JSONObject().put("from", a).put("to", b)) }
         PhoneLink.act("remap") { put("items", arr) }

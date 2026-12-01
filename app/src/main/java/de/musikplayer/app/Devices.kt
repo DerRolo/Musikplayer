@@ -478,7 +478,12 @@ object Devices {
                 // Genres mitgeben: der PC nutzt sie für Empfehlungen und die Anzeige
                 val o = Jam.libraryForShare().toJson()
                 val byId = Library.tracks.associateBy { it.id }
-                o.optJSONArray("tracks")?.let { a -> for (i in 0 until a.length()) { val x = a.getJSONObject(i); byId[x.optLong("id")]?.let { t -> editInfo(t, x.put("g", Genres.of(t).joinToString(" · "))) } } }
+                val root = PlaylistFiles.root().path + "/"
+                o.optJSONArray("tracks")?.let { a -> for (i in 0 until a.length()) { val x = a.getJSONObject(i); byId[x.optLong("id")]?.let { t ->
+                    editInfo(t, x.put("g", Genres.of(t).joinToString(" · ")))
+                    // Pfad im gemeinsamen Ordner: so findet der PC dasselbe Lied in seiner eigenen Bibliothek
+                    if (t.path.startsWith(root)) x.put("rp", t.path.removePrefix(root))
+                } } }
                 // Playlists für den PC wie am Handy: alle (auch leere), Reihenfolge wie dort, fixiert, eigenes Bild, Nutzung
                 val byPath = Library.tracks.associateBy { it.path }
                 val use = Store.orderedByUse(Store.playlists).map { it.id }

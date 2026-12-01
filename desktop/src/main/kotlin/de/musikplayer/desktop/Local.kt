@@ -4,31 +4,34 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
 /**
- * PC ohne Handy: Ist kein Handy verbunden (oder passt die Verbindungs-Version nicht), spielt der PC seine eigene Musik
- * aus dem Musikordner – gleiche Oberfläche (Bibliothek, Interpreten, Playlists aus „Playlists“ (.m3u8), großer Player),
- * eigene Warteschlange. Was nur das Handy kann (Bearbeiten, Herz, Songradio, Vorschläge, Handy-Playlists ändern), meldet sich freundlich ab.
+ * Die PC-App ist eigenständig: eigene Bibliothek (Musikordner), eigene Playlists (Dateien im Ordner „Playlists“),
+ * eigene Wiedergabe und Bearbeiten direkt am PC (gemeinsame Daten im Sync-Ordner, siehe [PcShared]).
+ * Das Handy ist nur ein Zusatz: es liefert Namensvorschläge und erkannte Genres, und die Wiedergabe lässt sich
+ * zwischen PC und Handy hin- und herschieben. Nur wenn das Handy HIER ausgibt oder der PC das Handy steuert ([remote]),
+ * gilt der Stand des Handys.
  */
 object Local {
-    /**
-     * Spielt der PC gerade seine eigene Musik? Dann bleibt er dabei, auch wenn das Handy wieder auftaucht –
-     * gewechselt wird erst mit „Übers Handy weiter“ (oben) oder wenn die Warteschlange zu Ende ist.
-     */
-    var sticky by mutableStateOf(false)
-        private set
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    /** Gilt gerade „ohne Handy“? */
-    val on: Boolean get() = sticky || !PhoneLink.connected || PhoneLink.versionMismatch() != null
+    /** Der PC steuert gerade die Wiedergabe am Handy (Ausgabe „Handy“ am PC gewählt). */
+    var controlPhone by mutableStateOf(false)
 
-    /** Warum ohne Handy (für die Anzeige oben). */
-    val reason: String get() = when {
-        Prefs.phones.isEmpty() -> "Kein Handy gekoppelt"
-        !PhoneLink.connected -> "Handy nicht verbunden"
-        else -> "Handy-App passt nicht zu dieser PC-Version"
-    }
+    /** Stand des Handys gilt: es gibt hier aus, oder der PC steuert es. */
+    val remote: Boolean get() = PhoneLink.connected && PhoneLink.versionMismatch() == null && (PhoneLink.phoneCasting || controlPhone)
+
+    /** Der PC spielt selbst (Normalfall). */
+    val on: Boolean get() = !remote
 
     /** Spielt der PC gerade selbst (die Wiedergabe gehört [Local])? */
     @Volatile var owns = false
@@ -37,24 +40,44 @@ object Local {
     var state by mutableStateOf<PState?>(null)
         private set
 
+    /** Erhöht, wenn sich ein Cover geändert hat (Bild neu laden). */
+    var coverGen by mutableStateOf(0)
+
     // ---------- Bibliothek aus dem Musikordner ----------
 
     private var libFor: List<PcTrack>? = null
     private var plTick by mutableStateOf(0)
-    private var libTick = -1
+    private var libTick = -1L
     private var lib: RLibrary? = null
+    private var libPhone: RLibrary? = null
+    /** Gleiche Lieder auf PC und Handy (gleicher Pfad im Sync-Ordner). */
+    private val pcToPhone = HashMap<Long, Long>()
+    private val phoneToPc = HashMap<Long, Long>()
+    fun phoneIdOf(pcId: Long): Long? = synchronized(pcToPhone) { pcToPhone[pcId] }
+    fun pcIdOf(phoneId: Long): Long? = synchronized(pcToPhone) { phoneToPc[phoneId] }
+
+    /** Gesperrte Lieder (aus den gemeinsamen Daten) – für „Entsperren“. */
+    var blocked: List<RTrack> = emptyList()
+        private set
 
     val library: RLibrary?
         get() {
             val src = PcLibrary.tracks
-            val tick = plTick * 100_000 + LocalPlays.tick
-            if (src !== libFor || tick != libTick || lib == null) { lib = build(src); libFor = src; libTick = tick }
+            val phone = PhoneLink.phoneLib
+            val tick = plTick.toLong() * 1_000_000_000L + LocalPlays.tick.toLong() * 100_000L + PcShared.tick
+            if (src !== libFor || tick != libTick || phone !== libPhone || lib == null) {
+                lib = build(src, phone); libFor = src; libTick = tick; libPhone = phone
+            }
             return lib
         }
 
-    fun reload() { PcLibrary.rescan { plTick++ } }
+    fun reload() {
+        scope.launch { withContext(Dispatchers.IO) { PcShared.reload() } }
+        PcLibrary.rescan { plTick++ }
+    }
 
-    private fun rt(p: PcTrack) = RTrack(p.id, p.title, p.artist, p.album, p.durationMs, LocalPlays.of(p.rel), p.modified, "", p.fileName, p.size)
+    private fun rt(p: PcTrack): RTrack = library?.byId?.get(p.id)
+        ?: RTrack(p.id, p.title, p.artist, p.album, p.durationMs, LocalPlays.of(p.rel), p.modified, "", p.fileName, p.size, rel = p.rel)
 
     /** Ein Lied zählt als gehört, wenn es zu Ende lief oder mindestens 30 s lang (wie am Handy). */
     private var countedSeq = -1L
@@ -64,19 +87,52 @@ object Local {
         cur()?.let { LocalPlays.count(it) }
     }
 
-    private fun build(src: List<PcTrack>): RLibrary {
-        val tracks = src.map { rt(it) }
-        return RLibrary(tracks, playlists())
+    /**
+     * Bibliothek aus den eigenen Dateien. Darüber die gemeinsamen Daten (Interpret, Album, Genres, gesperrt – zuletzt geändert gewinnt)
+     * und, wenn das Handy verbunden ist, dessen Zusatzangaben (Namensvorschläge, erkannte Genres, Höranzahl).
+     */
+    private fun build(src: List<PcTrack>, phone: RLibrary?): RLibrary {
+        val byRel = phone?.tracks?.filter { it.rel.isNotEmpty() }?.associateBy { it.rel.lowercase() }.orEmpty()
+        synchronized(pcToPhone) {
+            pcToPhone.clear(); phoneToPc.clear()
+            for (p in src) byRel[p.rel.lowercase()]?.let { pcToPhone[p.id] = it.id; phoneToPc[it.id] = p.id }
+        }
+        val pls = playlists(src, phone)
+        val favIds = pls.filter { it.favorites }.flatMap { it.trackIds }.toHashSet()
+        val out = ArrayList<RTrack>(src.size)
+        val bl = ArrayList<RTrack>()
+        for (p in src) {
+            val sh = PcShared.of(p.rel)
+            val ph = byRel[p.rel.lowercase()]
+            val genres = sh?.genres ?: ph?.genres?.takeIf { it.isNotEmpty() } ?: PhoneExtras.genres(p.rel)
+            val plays = maxOf(ph?.plays ?: 0, PcShared.phonePlays(p.rel), LocalPlays.baseOf(p.rel)) + LocalPlays.pendingOf(p.rel)
+            val t = RTrack(
+                p.id, p.title, sh?.artist?.ifBlank { null } ?: p.artist, sh?.album ?: p.album, p.durationMs, plays, p.modified,
+                genres.joinToString(" · "), p.fileName, p.size,
+                ph?.proposal, ph?.proposalUnsure == true, ph?.proposalTaken == true, p.id in favIds, genres,
+                sh?.genres != null || ph?.genresManual == true, p.rel
+            )
+            if ((sh?.blocked ?: 0) != 0) bl += t else out += t
+        }
+        blocked = bl
+        return RLibrary(out, pls)
     }
 
-    /** Playlists aus „<Musikordner>/Playlists“ (.m3u8) (wie am Handy, Pfade relativ). Nur lesen. */
-    private fun playlists(): List<RPlaylist> {
-        val dir = PcLibrary.dir?.let { File(it, "Playlists") }?.takeIf { it.isDirectory } ?: return emptyList()
-        val files = dir.listFiles { f -> f.extension.lowercase() in setOf("m3u8", "m3u") }?.sortedBy { it.name.lowercase() } ?: return emptyList()
-        val byRel = PcLibrary.tracks.associateBy { it.rel.lowercase() }
-        return files.map { f ->
-            // Kennzeichen vom Handy: Hörbuch / Lieblingssongs / fixiert (ältere Dateien ohne: normale Playlist)
+    /**
+     * Playlists aus „<Musikordner>/Playlists“ (.m3u8, wie am Handy, Pfade relativ) – Syncthing hält sie mit dem Handy gleich.
+     * Gibt es dort (noch) keine Dateien, die des Handys (soweit die Lieder hier liegen).
+     */
+    private fun playlists(src: List<PcTrack>, phone: RLibrary?): List<RPlaylist> {
+        val dir = PcLibrary.dir?.let { File(it, "Playlists") }?.takeIf { it.isDirectory }
+        val files = dir?.listFiles { f -> f.extension.lowercase() in setOf("m3u8", "m3u") }?.sortedBy { it.name.lowercase() }.orEmpty()
+        if (dir == null || files.isEmpty()) {
+            return phone?.playlists?.map { pl -> pl.copy(trackIds = pl.trackIds.mapNotNull { pcIdOf(it) }, phoneId = pl.id) }.orEmpty()
+        }
+        val byRel = src.associateBy { it.rel.lowercase() }
+        return files.mapIndexed { i, f ->
+            // Kennzeichen vom Handy: Kennung, Hörbuch / Lieblingssongs / fixiert (ältere Dateien ohne: normale Playlist)
             val head = try { f.useLines { l -> l.take(6).toList() } } catch (e: Exception) { emptyList() }
+            val markId = head.firstOrNull { it.startsWith(PcPlaylists.MARK_ID) }?.removePrefix(PcPlaylists.MARK_ID)?.trim()
             val type = head.firstOrNull { it.startsWith(PcPlaylists.MARK_TYPE) }?.removePrefix(PcPlaylists.MARK_TYPE)?.trim()
             val pinned = head.any { it.startsWith(PcPlaylists.MARK_PIN) }
             val ids = try {
@@ -85,7 +141,9 @@ object Local {
                     PcLibrary.relOf(target)?.let { byRel[it.lowercase()]?.id }
                 }
             } catch (e: Exception) { emptyList() }
-            RPlaylist("file:" + f.name, f.nameWithoutExtension, type == "audio", type == "fav", ids, pinned)
+            val ph = phone?.playlists?.let { l -> markId?.let { m -> l.firstOrNull { it.id == m } } ?: l.firstOrNull { it.name.equals(f.nameWithoutExtension, true) } }
+            RPlaylist("file:" + f.name, f.nameWithoutExtension, type == "audio", type == "fav", ids, pinned,
+                ph?.coverStamp ?: 0L, ph?.useRank ?: i, ph?.id.orEmpty())
         }
     }
 
@@ -104,21 +162,35 @@ object Local {
     private var seq = 1L shl 40   // eigener Bereich, damit sich nichts mit den Nummern vom Handy überschneidet
     private var pausedAt = 0L
     private var ctx = ""
+    private var ctxLabel = ""
+
+    // Sleep-Timer und Ausklingen (wie am Handy)
+    private var sleepAt = 0L
+    private var fadeStart = 0L
+    private var fadeEnd = 0L
+    private var curFade = 1f
+    private var timerJob: kotlinx.coroutines.Job? = null
 
     private fun cur(): PcTrack? = queue.getOrNull(index)?.let { PcLibrary.byId(it) }
 
     private fun publish() {
         val t = cur()
         val up = queue.drop(index).take(100).mapNotNull { id -> PcLibrary.byId(id)?.let { rt(it) } }
+        val now = System.currentTimeMillis()
+        val track = t?.let { rt(it) }
         state = PState(
-            ready = true, track = t?.let { rt(it) }, playing = playing && t != null,
-            pos = if (PhoneLink.engine.active) PhoneLink.engine.positionMs else pausedAt, clipS = 0L, clipE = 0L,
-            shuffle = shuffle, repeat = repeat, out = Prefs.pcId, outName = "Dieser PC", jam = false, fav = false,
-            vol = Prefs.volume, queue = up, seq = seq, name = "Dieser PC", addrs = emptyList(), receivedAt = System.currentTimeMillis(),
+            ready = true, track = track, playing = playing && t != null,
+            pos = if (PhoneLink.engine.active && owns) PhoneLink.engine.positionMs else pausedAt, clipS = 0L, clipE = 0L,
+            shuffle = shuffle, repeat = repeat, out = Prefs.pcId, outName = "Dieser PC", jam = false, fav = track?.fav == true,
+            vol = Prefs.volume, queue = up, seq = seq, name = "Dieser PC", addrs = emptyList(), receivedAt = now,
             ver = BuildInfo.VERSION,
             auto = autoFrom in 0..index, autoPl = srcPlaylist()?.name, autoIn = srcPlaylist()?.trackIds?.contains(queue.getOrNull(index)) == true,
-            autoFrom = if (autoFrom in 0..index) (srcPlaylist()?.name ?: "deiner Bibliothek") else null,
-            ctx = ctx, ctxName = if (ctx.startsWith("p:")) library?.playlists?.firstOrNull { it.id == ctx.substring(2) }?.name.orEmpty() else ""
+            autoFrom = if (autoFrom in 0..index) (srcPlaylist()?.name ?: ctxLabel.ifBlank { "deiner Bibliothek" }) else null,
+            sleepMs = if (sleepAt > 0) (sleepAt - now).coerceAtLeast(0) else 0L,
+            fadeMs = if (fadeEnd > 0) (fadeEnd - now).coerceAtLeast(0) else 0L,
+            fadePct = (curFade * 100).toInt(),
+            proto = PhoneLink.PROTO,
+            ctx = ctx, ctxName = if (ctx.startsWith("p:")) library?.playlists?.firstOrNull { it.id == ctx.substring(2) }?.name.orEmpty() else ctxLabel
         )
     }
 
@@ -129,10 +201,9 @@ object Local {
         if (f == null || !f.isFile) { PhoneLink.message = "Datei fehlt: ${t.fileName}"; playing = false; publish(); return }
         seq++
         owns = true
-        sticky = true
         playing = play
         PhoneLink.engine.volume = Prefs.volume
-        PhoneLink.engine.fade = 1f
+        PhoneLink.engine.fade = curFade
         PhoneLink.engine.load(f.absolutePath, startMs, 0L, play, seq)
         publish()
     }
@@ -143,24 +214,30 @@ object Local {
         publish()
     }
 
-    /** „Übers Handy weiter“: eigene Wiedergabe beenden, ab jetzt gilt wieder das Handy. */
-    fun handBack() {
+    /** Das Handy übernimmt (gibt hier aus bzw. wird gesteuert): eigene Wiedergabe anhalten, Warteschlange bleibt. */
+    fun release() {
         if (owns) { pausedAt = PhoneLink.engine.positionMs; PhoneLink.engine.stop() }
-        owns = false; playing = false; sticky = false
+        owns = false; playing = false
         publish()
     }
 
+    /** Nummer eines Handy-Lieds am PC (gleicher Pfad, sonst gleiche Datei/gleicher Titel). */
+    private fun pcOf(r: RTrack): Long? = pcIdOf(r.id) ?: PcLibrary.find(r.title, r.artist, r.durationMs, r.fileName, r.size)?.id
+
     /**
-     * Handy ist weg (App zu, kein Netz, deinstalliert …): Warteschlange und Stelle übernehmen, soweit die Lieder auf dem PC liegen.
-     * Spielte die Musik hier am PC, geht sie ohne Pause weiter; spielte sie am Handy, steht sie hier bereit (▶ drücken).
+     * Wiedergabe vom Handy übernehmen (Handy weg, oder „Ausgabe: Dieser PC“): Warteschlange und Stelle, soweit die Lieder auf dem PC liegen.
+     * [playHere] = gleich hier weiterspielen; sonst spielt es nur weiter, wenn es eben schon am PC lief.
      */
-    fun adopt(ps: PState?, enginePos: Long, engineWasActive: Boolean) {
-        if (ps == null || owns) { publish(); return }
+    fun adopt(ps: PState?, enginePos: Long, engineWasActive: Boolean, playHere: Boolean = false): Boolean {
+        if (ps == null) { publish(); return false }
+        if (owns && !playHere) { publish(); return false }
         val src = ps.queue.ifEmpty { listOfNotNull(ps.track) }
-        val ids = src.mapNotNull { r -> PcLibrary.find(r.title, r.artist, r.durationMs, r.fileName, r.size)?.id }.distinct()
-        if (ids.isEmpty()) { publish(); return }
-        val cur = ps.track?.let { r -> PcLibrary.find(r.title, r.artist, r.durationMs, r.fileName, r.size)?.id }
-        order = ids; queue = ids; shuffle = false
+        val ids = src.mapNotNull { pcOf(it) }.distinct()
+        if (ids.isEmpty()) { publish(); return false }
+        val cur = ps.track?.let { pcOf(it) }
+        order = ids; queue = ids; shuffle = false; autoFrom = -1
+        ctx = ""; ctxLabel = ps.ctxName
+        repeat = ps.repeat.coerceIn(0, 3)
         index = cur?.let { ids.indexOf(it) }?.takeIf { it >= 0 } ?: 0
         val sameSong = cur != null && queue.getOrNull(index) == cur
         val pcOut = ps.out == Prefs.pcId
@@ -171,15 +248,51 @@ object Local {
             else -> ps.pos
         }.coerceIn(0L, maxOf(0L, (ps.track?.durationMs ?: 0L) - 1000))
         pausedAt = pos
-        if (pcOut && ps.playing) {
-            load(true, pos)
-            PhoneLink.message = "Handy nicht mehr verbunden – der PC spielt selbst weiter"
-        } else {
-            if (pcOut) PhoneLink.engine.stop()
-            playing = false
-            publish()
-            PhoneLink.message = "Handy nicht mehr verbunden – ▶ spielt hier am PC weiter"
+        when {
+            playHere -> load(ps.playing, pos)
+            pcOut && ps.playing -> { load(true, pos); PhoneLink.message = "Handy nicht mehr verbunden – der PC spielt selbst weiter" }
+            else -> {
+                if (pcOut) PhoneLink.engine.stop()
+                playing = false
+                publish()
+                PhoneLink.message = "Handy nicht mehr verbunden – ▶ spielt hier am PC weiter"
+            }
         }
+        return true
+    }
+
+    /** „Ausgabe: Dieser PC“, während der PC das Handy steuert: Musik hierher holen, Handy anhalten. */
+    fun takeFromPhone() {
+        val ps = PhoneLink.phoneRaw
+        controlPhone = false
+        if (ps != null && adopt(ps, 0L, false, playHere = true)) {
+            PhoneLink.phoneCmd(JSONObject().put("cmd", "pause"))
+            PhoneLink.message = "Spielt jetzt hier am PC"
+        } else PhoneLink.message = "Diese Lieder liegen nicht auf diesem PC"
+    }
+
+    /** „Ausgabe: Handy“: eigene Warteschlange ans Handy geben (gleiche Stelle), danach steuert der PC das Handy. */
+    fun pushToPhone() {
+        val ids = queue.mapNotNull { phoneIdOf(it) }
+        val now = queue.getOrNull(index)?.let { phoneIdOf(it) }
+        if (ids.isEmpty()) {
+            // nichts in der Warteschlange: einfach das Handy steuern
+            if (queue.isEmpty()) { controlPhone = true; return }
+            PhoneLink.message = "Diese Lieder liegen (noch) nicht auf dem Handy"; return
+        }
+        val pos = if (owns && PhoneLink.engine.active) PhoneLink.engine.positionMs else pausedAt
+        val wasPlaying = playing
+        val plPhone = if (ctx.startsWith("p:")) library?.playlists?.firstOrNull { it.id == ctx.substring(2) }?.phoneId.orEmpty() else ""
+        release()
+        controlPhone = true
+        val list = arrayListOf(
+            JSONObject().put("cmd", "playList").put("ids", JSONArray(ids)).put("index", now?.let { ids.indexOf(it) }?.coerceAtLeast(0) ?: 0)
+                .put("ctx", if (plPhone.isNotEmpty()) "p:$plPhone" else "pc")
+        )
+        if (pos > 1000) list += JSONObject().put("cmd", "seek").put("ms", pos)
+        if (!wasPlaying) list += JSONObject().put("cmd", "pause")
+        PhoneLink.phoneCmds(list)
+        PhoneLink.message = "Spielt jetzt am Handy"
     }
 
     fun volumeChanged() = publish()
@@ -196,61 +309,219 @@ object Local {
             repeat == 2 && queue.isNotEmpty() -> { if (shuffle) queue = queue.shuffled(); index = 0; load(true) }
             // Liste zu Ende, Wiederholen aus: ähnliche Musik (Vorschläge) wie am Handy
             addSuggestions() -> { index++; load(true) }
-            else -> { playing = false; pausedAt = 0L; owns = false; sticky = false; publish() }
+            else -> { playing = false; pausedAt = 0L; owns = false; publish() }
         }
     }
+
+    // ---------- Playlists = Dateien ----------
+
+    private fun plFile(id: String): File? = PcPlaylists.dir()?.let { File(it, id.removePrefix("file:")) }
 
     private fun playlistFiles(o: JSONObject) {
         fun strs(k: String) = o.optJSONArray(k)?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()
         val ids = o.optJSONArray("ids")?.let { a -> List(a.length()) { a.optLong(it) } }.orEmpty()
         val pls = library?.playlists.orEmpty()
-        val dir = PcPlaylists.dir() ?: run { PhoneLink.message = "Erst einen Musikordner wählen"; return }
-        fun fileOf(id: String) = File(dir, id.removePrefix("file:"))
+        if (PcPlaylists.dir() == null) { PhoneLink.message = "Erst einen Musikordner wählen"; return }
         try {
             when (o.optString("a")) {
                 "plSet" -> {
-                    for (id in strs("add")) { val p = pls.firstOrNull { it.id == id } ?: continue; PcPlaylists.writeIds(fileOf(id), (p.trackIds + ids).distinct()) }
-                    for (id in strs("rem")) { val p = pls.firstOrNull { it.id == id } ?: continue; PcPlaylists.writeIds(fileOf(id), p.trackIds.filter { it !in ids }) }
+                    for (id in strs("add")) { val p = pls.firstOrNull { it.id == id } ?: continue; plFile(id)?.let { PcPlaylists.writeIds(it, (p.trackIds + ids).distinct()) } }
+                    for (id in strs("rem")) { val p = pls.firstOrNull { it.id == id } ?: continue; plFile(id)?.let { PcPlaylists.writeIds(it, p.trackIds.filter { x -> x !in ids }) } }
                     o.optString("new").trim().takeIf { it.isNotEmpty() }?.let { n -> PcPlaylists.fileFor(n)?.let { PcPlaylists.writeIds(it, ids, o.optBoolean("audio")) } }
                     PhoneLink.message = "Playlists gespeichert"
                 }
                 "plNew" -> PcPlaylists.fileFor(o.optString("name"))?.let { if (!it.exists()) PcPlaylists.writeIds(it, emptyList(), o.optBoolean("audio")) }
-                "plRename" -> { val to = PcPlaylists.fileFor(o.optString("name")); if (to != null && !to.exists()) fileOf(o.optString("pl")).renameTo(to) }
+                // Umbenennen = Datei umbenennen; die Kennung darin bleibt, so erkennt das Handy die Playlist wieder
+                "plRename" -> {
+                    val to = PcPlaylists.fileFor(o.optString("name")); val from = plFile(o.optString("pl"))
+                    if (to == null || from == null) return
+                    if (to.exists() && !to.path.equals(from.path, true)) { PhoneLink.message = "Name schon vergeben"; return }
+                    if (!from.renameTo(to)) PhoneLink.message = "Umbenennen ging nicht"
+                }
                 "plDelete" -> {
-                    val f = fileOf(o.optString("pl"))
+                    val f = plFile(o.optString("pl")) ?: return
                     val d = java.awt.Desktop.getDesktop()
                     if (d.isSupported(java.awt.Desktop.Action.MOVE_TO_TRASH)) d.moveToTrash(f) else f.delete()
                 }
+                "plPin" -> plFile(o.optString("pl"))?.let { PcPlaylists.setMarks(it, pin = o.optBoolean("on")) }
+                "plAudio" -> plFile(o.optString("pl"))?.let { PcPlaylists.setMarks(it, type = if (o.optBoolean("on")) "audio" else "music") }
             }
         } catch (e: Exception) { PhoneLink.message = "Ging nicht: ${e.message}" }
+    }
+
+    /** Herz an/aus = in der Lieblingssongs-Datei (fehlt sie, wird sie angelegt – mit der Kennung, die das Handy kennt). */
+    fun toggleFav(ids: List<Long>) {
+        val pcIds = ids.filter { PcLibrary.byId(it) != null }
+        if (pcIds.isEmpty()) { PhoneLink.message = "Lied liegt nicht auf diesem PC"; return }
+        val fav = library?.playlists?.firstOrNull { it.favorites }
+        val f = fav?.let { plFile(it.id) } ?: PcPlaylists.fileFor("Lieblingssongs") ?: run { PhoneLink.message = "Erst einen Musikordner wählen"; return }
+        if (fav == null && !f.exists()) try {
+            f.parentFile.mkdirs()
+            f.writeText("#EXTM3U\n${PcPlaylists.MARK_ID}fav\n${PcPlaylists.MARK_TYPE}fav\n", Charsets.UTF_8)
+        } catch (e: Exception) { }
+        val cur = fav?.trackIds.orEmpty()
+        val allIn = pcIds.all { it in cur }
+        try {
+            PcPlaylists.writeIds(f, if (allIn) cur.filter { it !in pcIds } else (cur + pcIds).distinct())
+            PhoneLink.message = if (allIn) "Aus Lieblingssongs entfernt" else "Zu Lieblingssongs hinzugefügt"
+        } catch (e: Exception) { PhoneLink.message = "Ging nicht: ${e.message}" }
+        plTick++
+        publish()
+    }
+
+    // ---------- Bearbeiten direkt am PC ----------
+
+    /** Bearbeiten ohne Handy: Dateiname am PC, sonst gemeinsame Daten ([PcShared]) – das Handy übernimmt es über den Sync-Ordner. */
+    fun edit(op: String, ids: List<Long>, value: String, values: List<String>?) {
+        val tracks = ids.mapNotNull { PcLibrary.byId(it) }
+        if (tracks.isEmpty()) { PhoneLink.message = "Lied liegt nicht auf diesem PC"; return }
+        val rels = tracks.map { it.rel }
+        val v = value.trim()
+        if (PcShared.dir() == null) { PhoneLink.message = "Erst einen Musikordner wählen"; return }
+        when (op) {
+            "rename" -> rename(tracks[0], v)
+            "artist" -> { if (v.isEmpty()) { PhoneLink.message = "Interpret fehlt"; return }; PcShared.set(rels) { it.copy(artist = v) }; PhoneLink.message = "Interpret gesetzt" }
+            // leer = kein Album (wie am Handy „Album auflösen“)
+            "album" -> { PcShared.set(rels) { it.copy(album = v) }; PhoneLink.message = if (v.isEmpty()) "Album aufgelöst" else "Album gesetzt" }
+            // ohne Liste = wieder automatisch
+            "genres" -> { PcShared.set(rels) { it.copy(genres = values?.filter { g -> g.isNotBlank() }) }; PhoneLink.message = "Genres gesetzt" }
+            "block" -> { PcShared.set(rels) { it.copy(blocked = 2) }; PhoneLink.message = if (tracks.size == 1) "Gesperrt: ${tracks[0].title}" else "${tracks.size} Lieder gesperrt" }
+            "unblock" -> { PcShared.set(rels) { it.copy(blocked = 0) }; PhoneLink.message = "Entsperrt" }
+            "fav" -> toggleFav(ids)
+            "cover" -> setCover(rels, v)
+            else -> PhoneLink.message = "Unbekannt"
+        }
+        publish()
+    }
+
+    /** Cover aus dem Netz laden und in „.musikplayer/covers“ ablegen (das Handy holt es von dort). */
+    private fun setCover(rels: List<String>, url: String) {
+        if (url.isEmpty()) { PhoneLink.message = "Bild fehlt"; return }
+        PhoneLink.message = "Cover wird geladen …"
+        scope.launch {
+            val name = withContext(Dispatchers.IO) {
+                try {
+                    val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                    c.connectTimeout = 8000; c.readTimeout = 15000
+                    c.setRequestProperty("User-Agent", "Musikplayer/1")
+                    val bytes = try { c.inputStream.use { it.readBytes() } } finally { c.disconnect() }
+                    if (bytes.size < 500) null else {
+                        val n = java.util.UUID.randomUUID().toString() + ".jpg"
+                        PcShared.coverFile(n)?.let { f -> f.parentFile.mkdirs(); f.writeBytes(bytes); n }
+                    }
+                } catch (e: Exception) { null }
+            }
+            if (name == null) { PhoneLink.message = "Cover ließ sich nicht laden"; return@launch }
+            PcShared.set(rels) { it.copy(cover = name) }
+            coverGen++
+            PhoneLink.message = "Cover gesetzt"
+        }
+    }
+
+    /** Dateiname ändern (wie am Handy „Name übernehmen“); Playlists, Höranzahl und gemeinsame Daten ziehen mit. */
+    private fun rename(t: PcTrack, value: String) {
+        val f = PcLibrary.fileOf(t) ?: run { PhoneLink.message = "Datei fehlt"; return }
+        val base = value.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.').trim()
+        if (base.isEmpty()) { PhoneLink.message = "Name fehlt"; return }
+        val to = File(f.parentFile, base + if (f.extension.isEmpty()) "" else "." + f.extension)
+        if (to.path == f.path) return
+        val caseOnly = to.path.equals(f.path, true)
+        if (to.exists() && !caseOnly) { PhoneLink.message = "Name schon vergeben"; return }
+        // läuft das Lied gerade hier: kurz loslassen (Windows sperrt offene Dateien), danach an derselben Stelle weiter
+        val isCur = owns && cur()?.id == t.id
+        val pos = if (isCur) PhoneLink.engine.positionMs else 0L
+        val wasPlaying = playing
+        if (isCur) PhoneLink.engine.stop()
+        val ok = if (caseOnly) {
+            val tmp = File(f.parentFile, ".mp-umbenennen-" + System.nanoTime())
+            f.renameTo(tmp) && tmp.renameTo(to)
+        } else f.renameTo(to)
+        if (!ok) {
+            PhoneLink.message = "Umbenennen ging nicht (Datei in Benutzung?)"
+            if (isCur) load(wasPlaying, pos)
+            return
+        }
+        // Songtext daneben mitnehmen
+        File(f.parentFile, f.nameWithoutExtension + ".lrc").takeIf { it.isFile }?.renameTo(File(f.parentFile, base + ".lrc"))
+        val newRel = PcLibrary.relOf(to) ?: return
+        PcShared.recordMove(t.rel, newRel)
+        LocalPlays.rekey(t.rel, newRel)
+        Inbox.remapPlaylists(t.rel, newRel)
+        val newId = PcLibrary.idFor(newRel)
+        queue = queue.map { if (it == t.id) newId else it }
+        order = order.map { if (it == t.id) newId else it }
+        PcLibrary.rescan {
+            plTick++
+            if (isCur) load(wasPlaying, pos) else publish()
+        }
+        PhoneLink.message = "Dateiname geändert"
     }
 
     /** Playlist, aus der gerade gespielt wird (für „Ähnlich wie …“ und „+ zur Playlist“). */
     private fun srcPlaylist(): RPlaylist? = if (ctx.startsWith("p:")) library?.playlists?.firstOrNull { it.id == ctx.substring(2) } else null
 
     /**
-     * Vorschläge ohne Handy: ähnliche Musik aus dem eigenen Ordner – erst dieselben Interpreten wie in der Liste,
-     * dann Lieder aus denselben Ordnern, dann Zufall; nichts, was gerade lief oder abgelehnt wurde. true = welche angehängt.
+     * Vorschläge am PC: ähnliche Musik aus dem eigenen Ordner – erst dieselben Interpreten wie in der Liste, dann gleiche Genres,
+     * dann Lieder aus denselben Ordnern, dann Zufall; nichts, was gerade lief, gesperrt ist oder abgelehnt wurde. true = welche angehängt.
      */
     private fun addSuggestions(): Boolean {
         if (repeat != 0) return false
-        val all = PcLibrary.tracks
+        val lib = library ?: return false
+        val all = lib.tracks
         if (all.isEmpty()) return false
-        val seeds = (if (autoFrom >= 0) queue.take(autoFrom) else queue).takeLast(30).mapNotNull { PcLibrary.byId(it) }
+        val seeds = (if (autoFrom >= 0) queue.take(autoFrom) else queue).takeLast(30).mapNotNull { lib.byId[it] }
         val have = queue.toHashSet() + disliked
         val artists = seeds.map { it.artist.lowercase() }.filter { it.isNotBlank() }.toSet()
+        val genres = seeds.flatMap { it.genres }.map { it.lowercase() }.toSet()
         val folders = seeds.map { it.rel.substringBeforeLast('/', "").substringBefore('/') }.filter { it.isNotEmpty() }.toSet()
         val pool = all.filter { it.id !in have }
         val byArtist = pool.filter { it.artist.lowercase() in artists }.shuffled()
+        val byGenre = if (genres.isEmpty()) emptyList() else pool.filter { it.artist.lowercase() !in artists && it.genres.any { g -> g.lowercase() in genres } }.shuffled()
         val byFolder = pool.filter { it.rel.substringBefore('/') in folders && it.artist.lowercase() !in artists }.shuffled()
-        val pick = (byArtist.take(5) + byFolder.take(3) + pool.shuffled().take(10)).distinctBy { it.id }.take(10).map { it.id }
+        val pick = (byArtist.take(4) + byGenre.take(4) + byFolder.take(2) + pool.shuffled().take(10)).distinctBy { it.id }.take(10).map { it.id }
         if (pick.isEmpty()) return false
         if (autoFrom < 0) autoFrom = queue.size
         queue = queue + pick
         return true
     }
 
-    /** Gleiche Befehle wie ans Handy ([PhoneLink.cmd]); was ohne Handy nicht geht, wird gemeldet. */
+    // ---------- Sleep-Timer / Ausklingen ----------
+
+    private fun startTimers() {
+        if (timerJob?.isActive == true) return
+        timerJob = scope.launch {
+            while (sleepAt > 0 || fadeEnd > 0) {
+                val now = System.currentTimeMillis()
+                var f = 1f
+                if (sleepAt > 0) {
+                    val left = sleepAt - now
+                    // die letzten 20 s sanft leiser
+                    f = minOf(f, (left / 20_000f).coerceIn(0f, 1f))
+                    if (left <= 0) { sleepAt = 0; pauseNow(); f = 1f }
+                }
+                if (fadeEnd > 0) {
+                    val left = fadeEnd - now
+                    f = minOf(f, (left.toFloat() / (fadeEnd - fadeStart).coerceAtLeast(1)).coerceIn(0f, 1f))
+                    if (left <= 0) { fadeEnd = 0; pauseNow(); f = 1f }
+                }
+                curFade = f
+                if (owns) PhoneLink.engine.fade = f
+                publish()
+                delay(500)
+            }
+            curFade = 1f
+            if (owns) PhoneLink.engine.fade = 1f
+            publish()
+        }
+    }
+
+    private fun pauseNow() {
+        val e = PhoneLink.engine
+        if (owns && e.active) { pausedAt = e.positionMs; e.setPaused(true) }
+        playing = false
+    }
+
+    /** Gleiche Befehle wie ans Handy ([PhoneLink.cmd]) – alles läuft hier am PC. */
     fun cmd(o: JSONObject) {
         val e = PhoneLink.engine
         when (o.optString("cmd")) {
@@ -260,7 +531,7 @@ object Local {
                 else { playing = !playing; e.setPaused(!playing); if (!playing) pausedAt = e.positionMs }
             }
             "play" -> if (!e.active || !owns) load(true, pausedAt) else { playing = true; e.setPaused(false) }
-            "pause" -> { playing = false; e.setPaused(true); pausedAt = e.positionMs }
+            "pause" -> { playing = false; if (owns) { e.setPaused(true); pausedAt = e.positionMs } }
             // wie am Handy: bei „Lied wiederholen“ spielen Weiter und Zurück dasselbe Lied von vorn
             "next" -> when {
                 repeat == 1 -> load(true)
@@ -275,7 +546,7 @@ object Local {
                 lastPrevAt = System.currentTimeMillis()
                 when {
                     repeat == 1 -> load(true)
-                    (e.active && e.positionMs > 3000 && !quick) || index == 0 -> if (e.active && owns) e.seek(0) else load(playing)
+                    (e.active && owns && e.positionMs > 3000 && !quick) || index == 0 -> if (e.active && owns) e.seek(0) else load(playing)
                     else -> { index--; load(true) }
                 }
             }
@@ -286,8 +557,15 @@ object Local {
             "autoAdd" -> {
                 val p = srcPlaylist(); val id = queue.getOrNull(index)
                 if (p == null || id == null) PhoneLink.message = "Keine Playlist zum Hinzufügen"
-                else { cmd(JSONObject().put("cmd", "act").put("a", "plSet").put("ids", org.json.JSONArray(listOf(id))).put("add", org.json.JSONArray(listOf(p.id)))); PhoneLink.message = "Zu „${p.name}“ hinzugefügt" }
+                else {
+                    val inIt = id in p.trackIds
+                    val k = if (inIt) "rem" else "add"
+                    playlistFiles(JSONObject().put("a", "plSet").put("ids", JSONArray(listOf(id))).put(k, JSONArray(listOf(p.id))))
+                    plTick++
+                    PhoneLink.message = if (inIt) "Aus „${p.name}“ entfernt" else "Zu „${p.name}“ hinzugefügt"
+                }
             }
+            "fav" -> queue.getOrNull(index)?.let { toggleFav(listOf(it)) }
             "seek" -> { val ms = o.optLong("ms"); if (e.active && owns) e.seek(ms) else { pausedAt = ms; load(false, ms) } }
             "jump" -> { val i = (index + o.optInt("i")).coerceIn(0, (queue.size - 1).coerceAtLeast(0)); index = i; load(true) }
             "shuffle" -> {
@@ -306,9 +584,19 @@ object Local {
                 val a = o.optJSONArray("ids") ?: return
                 val ids = List(a.length()) { a.optLong(it) }.filter { PcLibrary.byId(it) != null }
                 if (ids.isEmpty()) { PhoneLink.message = "Diese Lieder liegen nicht auf diesem PC"; return }
-                order = ids; queue = ids; shuffle = false; ctx = o.optString("ctx"); autoFrom = -1
+                order = ids; queue = ids; shuffle = false; ctx = o.optString("ctx"); ctxLabel = ""; autoFrom = -1
                 index = o.optInt("index").coerceIn(0, ids.lastIndex)
                 load(true)
+            }
+            // Songradio: dieses Lied, danach ähnliche Musik aus dem eigenen Ordner
+            "radio" -> {
+                val id = o.optLong("id")
+                val t = library?.byId?.get(id) ?: run { PhoneLink.message = "Lied liegt nicht auf diesem PC"; return }
+                order = listOf(id); queue = listOf(id); index = 0; shuffle = false; repeat = 0
+                ctx = "radio:$id"; ctxLabel = "Songradio · ${t.title}"; autoFrom = 1
+                addSuggestions()
+                load(true)
+                PhoneLink.message = "Songradio · ${t.title}"
             }
             "act" -> when (o.optString("a")) {
                 "next", "queue" -> {
@@ -316,39 +604,73 @@ object Local {
                     val ids = if (a == null) emptyList() else List(a.length()) { a.optLong(it) }.filter { PcLibrary.byId(it) != null }
                     if (ids.isEmpty()) return
                     if (queue.isEmpty()) { order = ids; queue = ids; index = 0; load(true); return }
-                    val at = if (o.optString("a") == "next") index + 1 else queue.size
+                    val at = if (o.optString("a") == "next") index + 1 else if (autoFrom >= 0) autoFrom else queue.size
                     queue = queue.take(at) + ids + queue.drop(at); order = order + ids
+                    if (autoFrom >= 0 && at <= autoFrom) autoFrom += ids.size
                     PhoneLink.message = if (o.optString("a") == "next") "Als Nächstes eingereiht" else "Zur Warteschlange hinzugefügt"
                 }
-                // Playlists ohne Handy = Dateien im Ordner „Playlists“
-                "plSet", "plNew", "plRename", "plDelete" -> { playlistFiles(o); plTick++ }
-                "plPin", "plAudio" -> PhoneLink.message = "Geht nur mit verbundenem Handy"
+                // Playlists = Dateien im Ordner „Playlists“ (Syncthing bringt sie aufs Handy)
+                "plSet", "plNew", "plRename", "plDelete", "plPin", "plAudio" -> { playlistFiles(o); plTick++ }
+                "fav" -> {
+                    val a = o.optJSONArray("ids")
+                    toggleFav(if (a == null) emptyList() else List(a.length()) { a.optLong(it) })
+                }
                 "aradio" -> {
                     val artist = o.optString("artist")
-                    val ids = PcLibrary.tracks.filter { it.artist == artist }.map { it.id }.shuffled()
+                    val ids = library?.tracks.orEmpty().filter { it.artist == artist }.map { it.id }.shuffled()
                     if (ids.isEmpty()) return
-                    order = ids; queue = ids; index = 0; shuffle = false; load(true)
+                    order = ids; queue = ids; index = 0; shuffle = false; autoFrom = -1
+                    ctx = "aradio:$artist"; ctxLabel = "Interpreten-Radio · $artist"
+                    load(true)
                     PhoneLink.message = "Interpreten-Radio · $artist"
                 }
-                else -> PhoneLink.message = "Geht nur mit verbundenem Handy"
+                "sleep" -> {
+                    val min = o.optInt("min", Prefs.sleepMinutes).coerceAtLeast(1)
+                    sleepAt = System.currentTimeMillis() + min * 60_000L; startTimers()
+                    PhoneLink.message = "Sleep-Timer: $min Min."
+                }
+                "sleepOff" -> { sleepAt = 0; PhoneLink.message = "Sleep-Timer aus" }
+                "fade" -> {
+                    val min = o.optInt("min", Prefs.fadeMinutes).coerceAtLeast(1)
+                    fadeStart = System.currentTimeMillis(); fadeEnd = fadeStart + min * 60_000L; startTimers()
+                    PhoneLink.message = "Klingt in $min Min. aus"
+                }
+                "fadeOff" -> { fadeEnd = 0; PhoneLink.message = "Ausklingen beendet" }
+                else -> {}
             }
-            "out" -> PhoneLink.message = "Ohne Handy spielt die Musik hier am PC"
-            else -> PhoneLink.message = "Geht nur mit verbundenem Handy"
+            "out" -> {}
+            else -> {}
         }
         publish()
     }
 
-    init { publish() }
+    init {
+        publish()
+        // gemeinsame Daten regelmäßig neu lesen (Änderungen vom Handy kommen per Syncthing)
+        scope.launch {
+            while (true) {
+                withContext(Dispatchers.IO) { try { PcShared.reload() } catch (e: Exception) { } }
+                delay(30_000)
+            }
+        }
+    }
 }
 
-/** Cover ohne Handy: Bild im Ordner (cover/folder/front.jpg/png) oder das in der Datei eingebettete Bild. */
+/**
+ * Cover am PC: zuerst ein selbst gesetztes (gemeinsame Daten, „.musikplayer/covers“ – am PC oder Handy gewählt),
+ * dann ein Bild im Ordner (cover/folder/front.jpg/png), dann das in der Datei eingebettete Bild.
+ */
 object LocalCovers {
     private val NAMES = listOf("cover", "folder", "front", "albumart")
+
+    private fun shared(t: PcTrack): ByteArray? = try {
+        PcShared.of(t.rel)?.cover?.let { PcShared.coverFile(it) }?.takeIf { it.isFile }?.readBytes()
+    } catch (e: Exception) { null }
 
     fun load(id: Long, px: Int): androidx.compose.ui.graphics.ImageBitmap? {
         val t = PcLibrary.byId(id) ?: return null
         val f = PcLibrary.fileOf(t) ?: return null
-        val bytes = folderImage(f.parentFile) ?: (if (f.extension.equals("mp3", true)) apic(f) else null) ?: embedded(f) ?: return null
+        val bytes = shared(t) ?: folderImage(f.parentFile) ?: (if (f.extension.equals("mp3", true)) apic(f) else null) ?: embedded(f) ?: return null
         return try {
             val img = org.jetbrains.skia.Image.makeFromEncoded(bytes)
             // groß genug, aber nicht riesig (Speicher)
@@ -432,8 +754,8 @@ object LocalCovers {
 }
 
 /**
- * Höranzahl ohne Handy: was der PC selbst spielt, wird hier gezählt ([pending]) und beim nächsten Verbinden aufs Handy
- * addiert. [base] = Stand vom Handy (zuletzt verbunden), damit der PC dieselben Zahlen zeigt. Mit Handy zählt das Handy.
+ * Höranzahl am PC: was der PC selbst spielt, wird hier gezählt ([pending]) und beim nächsten Verbinden aufs Handy
+ * addiert (dort zusammengezählt). [base] = Stand vom Handy (zuletzt verbunden bzw. aus den gemeinsamen Daten).
  */
 object LocalPlays {
     private val file = File(Prefs.dir, "plays.json")
@@ -458,6 +780,21 @@ object LocalPlays {
     }
 
     @Synchronized fun of(rel: String): Int = (base[rel] ?: 0) + (pending[rel] ?: 0)
+    @Synchronized fun baseOf(rel: String): Int = base[rel] ?: 0
+    @Synchronized fun pendingOf(rel: String): Int = pending[rel] ?: 0
+
+    /** Lied umbenannt/verschoben (am PC oder Handy): Zahlen mitnehmen. */
+    fun rekey(from: String, to: String) {
+        if (from == to) return
+        synchronized(this) {
+            val b = base.remove(from); val p = pending.remove(from)
+            if (b == null && p == null) return
+            if (b != null) base[to] = maxOf(b, base[to] ?: 0)
+            if (p != null) pending[to] = (pending[to] ?: 0) + p
+            save()
+        }
+        tick++
+    }
 
     @Synchronized fun count(t: PcTrack) { pending[t.rel] = (pending[t.rel] ?: 0) + 1; save(); tick++ }
 
@@ -477,7 +814,7 @@ object LocalPlays {
 
     /** Ohne Handy Gehörtes ans Handy schicken (dort dazugerechnet), dann hier leeren. */
     fun upload() {
-        if (sending || Local.on || !PhoneLink.connected) return
+        if (sending || !PhoneLink.connected) return
         val items = synchronized(this) { pending.toMap() }
         if (items.isEmpty()) return
         val p = PhoneLink.phone() ?: return
@@ -497,5 +834,38 @@ object LocalPlays {
                 }
             } catch (e: Exception) { } finally { sending = false }
         }.start()
+    }
+}
+
+/**
+ * Vom Handy erkannte Genres (✦), am PC gemerkt – damit sie auch ohne verbundenes Handy da sind.
+ * Selbst gesetzte Genres stehen in den gemeinsamen Daten ([PcShared]).
+ */
+object PhoneExtras {
+    private val file = File(Prefs.dir, "phone_genres.json")
+    private val genres = HashMap<String, List<String>>()
+
+    init {
+        try {
+            if (file.isFile) {
+                val o = JSONObject(file.readText())
+                for (k in o.keys()) o.optJSONArray(k)?.let { a -> genres[k] = List(a.length()) { a.optString(it) } }
+            }
+        } catch (e: Exception) { }
+    }
+
+    @Synchronized fun genres(rel: String): List<String> = genres[rel.lowercase()].orEmpty()
+
+    fun learn(lib: RLibrary) {
+        synchronized(this) {
+            var changed = false
+            for (t in lib.tracks) {
+                if (t.rel.isEmpty() || t.genres.isEmpty()) continue
+                val k = t.rel.lowercase()
+                if (genres[k] != t.genres) { genres[k] = t.genres; changed = true }
+            }
+            if (!changed) return
+            try { file.writeText(JSONObject().also { o -> for ((k, v) in genres) o.put(k, JSONArray(v)) }.toString()) } catch (e: Exception) { }
+        }
     }
 }

@@ -165,6 +165,9 @@ object PcLibrary {
         }
     }
 
+    /** Nummer, die ein Lied unter diesem Pfad bekommt (z. B. nach dem Umbenennen). */
+    fun idFor(rel: String): Long = idOf(rel)
+
     private fun idOf(rel: String): Long {
         val c = CRC32(); c.update(rel.lowercase().toByteArray(Charsets.UTF_8))
         return c.value + 1 // nie 0

@@ -58,6 +58,24 @@ object PcPlaylists {
         f.writeText(lines.toString(), Charsets.UTF_8)
     }
 
+    /** Kennzeichen in einer Playlist-Datei ändern (Hörbuch/Playlist, fixiert) – Lieder bleiben, wie sie sind. */
+    fun setMarks(f: File, type: String? = null, pin: Boolean? = null) {
+        if (!f.isFile) return
+        val lines = f.readLines(Charsets.UTF_8).toMutableList()
+        val head = lines.takeWhile { it.startsWith("#EXTM3U") || it.startsWith("#MUSIKPLAYER-") || it.isBlank() }.size
+        if (type != null) {
+            val i = (0 until head).firstOrNull { lines[it].startsWith(MARK_TYPE) }
+            if (i != null) lines[i] = MARK_TYPE + type else lines.add(if (lines.firstOrNull()?.startsWith("#EXTM3U") == true) 1 else 0, MARK_TYPE + type)
+        }
+        if (pin != null) {
+            val h = lines.takeWhile { it.startsWith("#EXTM3U") || it.startsWith("#MUSIKPLAYER-") || it.isBlank() }.size
+            val i = (0 until h).firstOrNull { lines[it].startsWith(MARK_PIN) }
+            if (pin && i == null) lines.add(h, MARK_PIN + "1")
+            if (!pin && i != null) lines.removeAt(i)
+        }
+        f.writeText(lines.joinToString("\n") + "\n", Charsets.UTF_8)
+    }
+
     fun fileFor(name: String): File? = dir()?.let { File(it, name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.').ifEmpty { "Playlist" } + ".m3u8") }
 
     /** Schreibt „<Musikordner>/<Name>.m3u8“. Ergebnis: (geschrieben, fehlen am PC); null = kein Musikordner. */

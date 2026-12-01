@@ -28,6 +28,8 @@ object SyncActivity {
         private set
     /** Neue Dateien vom PC in die Bibliothek holen (setzt das ViewModel). */
     @Volatile var onIndex: (() -> Unit)? = null
+    /** Vom PC übernommene App-Daten: Bibliothek neu laden. */
+    @Volatile var onShared: (() -> Unit)? = null
 
     /** Vom Zeichen am Reiter: gleich die Seite „Abgleich & Sync“ öffnen. */
     var openSync by mutableStateOf(false)
@@ -73,6 +75,8 @@ object SyncActivity {
             // während großer Übertragungen zwischendurch alle ~2 Minuten, damit schon Angekommenes erscheint
             if (busy && n % 60 == 59) onIndex?.invoke()
             if (n % 6 == 0) refreshInbox()
+            // gemeinsame App-Daten (Zuordnungen, Genres, gesperrt …) mit dem PC abgleichen
+            if (n % 6 == 3) Library.appContext?.let { c -> if (withContext(Dispatchers.IO) { try { SharedData.sync(c) } catch (e: Exception) { false } }) onShared?.invoke() }
             n++
             delay(if (transferring) 2000 else 5000)
         }

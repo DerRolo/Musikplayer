@@ -196,12 +196,11 @@ object CsvImport {
         if (files.isEmpty()) return
         scope.launch {
             busy = "Bibliothek wird aktualisiert …"
-            if (!Local.on) {
-                PhoneLink.loadLibrary()
-                kotlinx.coroutines.delay(300)
-                var t = 0
-                while (PhoneLink.libraryLoading && t < 100) { kotlinx.coroutines.delay(200); t++ }
-            }
+            // eigener Musikordner (frisch eingelesen) – das Handy braucht es dafür nicht
+            PcLibrary.rescan()
+            kotlinx.coroutines.delay(300)
+            var t = 0
+            while (PcLibrary.scanning && t < 600) { kotlinx.coroutines.delay(200); t++ }
             val lib = PhoneLink.library?.tracks.orEmpty()
             val add = ArrayList<Job>()
             for ((i, f) in files.withIndex()) {
@@ -379,8 +378,8 @@ private fun ImportRow(h: CsvImport.Hit, onAssign: () -> Unit, onSkip: () -> Unit
         )
         if (t != null) Box(Modifier.size(40.dp)) {
             Cover(t.id, 40)
-            val on = Preview.playing == (if (Local.on) "pc:" else "ph:") + t.id
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.45f)).clickable { Preview.toggle(t.id, Local.on, t.durationMs) },
+            val on = Preview.playing == "pc:" + t.id
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.45f)).clickable { Preview.toggle(t.id, true, t.durationMs) },
                 contentAlignment = Alignment.Center) { Icon(if (on) Icons.Filled.Stop else Icons.Filled.PlayArrow, "Reinhören", tint = Color.White) }
         } else Box(Modifier.size(40.dp))
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
@@ -414,10 +413,10 @@ private fun AssignDialog(h: CsvImport.Hit, onDismiss: () -> Unit, onPick: (RTrac
                 if (res.isEmpty()) Text("Nichts gefunden – weniger Wörter versuchen", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ScrollColumn(Modifier.fillMaxWidth().height(380.dp)) {
                     items(res, key = { it.id }) { t ->
-                        val on = Preview.playing == (if (Local.on) "pc:" else "ph:") + t.id
+                        val on = Preview.playing == "pc:" + t.id
                         val dd = if (h.row.durationMs > 0) Math.abs(t.durationMs - h.row.durationMs) else Long.MAX_VALUE
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { Preview.stop(); onPick(t) }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { Preview.toggle(t.id, Local.on, t.durationMs) }) { Icon(if (on) Icons.Filled.Stop else Icons.Filled.PlayArrow, "Reinhören", tint = ORANGE) }
+                            IconButton(onClick = { Preview.toggle(t.id, true, t.durationMs) }) { Icon(if (on) Icons.Filled.Stop else Icons.Filled.PlayArrow, "Reinhören", tint = ORANGE) }
                             Column(Modifier.weight(1f)) {
                                 Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("${t.artist} · ${t.fileName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

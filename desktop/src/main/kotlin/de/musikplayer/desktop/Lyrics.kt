@@ -92,14 +92,16 @@ object Lyrics {
     }
 
     private fun find(t: RTrack, retry: Boolean): LyricsData? {
-        // ohne Handy: .lrc neben der Datei, sonst LRCLIB
-        if (Local.on) {
-            val f = PcLibrary.byId(t.id)?.let { PcLibrary.fileOf(it) }
+        // Lied am PC: .lrc neben der Datei; dann – wenn verbunden – der Speicher des Handys; sonst LRCLIB
+        val pc = PcLibrary.byId(t.id)
+        if (pc != null) {
+            val f = PcLibrary.fileOf(pc)
             val lrc = f?.let { java.io.File(it.parentFile, it.nameWithoutExtension + ".lrc") }?.takeIf { it.isFile }
             if (lrc != null) return parse(try { lrc.readText() } catch (e: Exception) { null }, "Datei")
-            return parse(fetchLrclib(t), "LRCLIB")
         }
-        val j = PhoneLink.lyricsJson(t.id, retry)
+        val phoneId = if (pc == null) t.id else Local.phoneIdOf(t.id)
+        if (phoneId == null || !PhoneLink.connected) return parse(fetchLrclib(t), "LRCLIB")
+        val j = PhoneLink.lyricsJson(phoneId, retry)
         if (j != null && j != "OLD") {
             val o = try { JSONObject(j) } catch (e: Exception) { return null }
             if (o.optBoolean("none")) return null

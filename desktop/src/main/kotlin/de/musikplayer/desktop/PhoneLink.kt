@@ -28,14 +28,16 @@ data class RTrack(
     val proposal: String? = null, val proposalUnsure: Boolean = false, val proposalTaken: Boolean = false,
     val fav: Boolean = false, val genres: List<String> = emptyList(),
     /** Genres selbst gesetzt (sonst automatisch erkannt ✦). */
-    val genresManual: Boolean = false
+    val genresManual: Boolean = false,
+    /** Pfad im gemeinsamen Ordner (Handy: „rp“, PC: Pfad im Musikordner) – damit finden beide Seiten dasselbe Lied. */
+    val rel: String = ""
 ) {
     companion object {
         fun from(o: JSONObject) = RTrack(
             o.optLong("id"), o.optString("t"), o.optString("a"), o.optString("al"), o.optLong("d"), o.optInt("p"), o.optLong("ad"), o.optString("g"),
             o.optString("f"), o.optLong("s"),
             o.optString("pr").ifEmpty { null }, o.optBoolean("pu"), o.optBoolean("pt"), o.optBoolean("fav"),
-            o.optJSONArray("gl")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty(), o.optBoolean("gm")
+            o.optJSONArray("gl")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty(), o.optBoolean("gm"), o.optString("rp")
         )
     }
 }
@@ -43,7 +45,9 @@ data class RTrack(
 data class RPlaylist(
     val id: String, val name: String, val audio: Boolean, val favorites: Boolean, val trackIds: List<Long>,
     /** wie am Handy: fixiert, eigenes Bild (0 = keins), Rang nach Nutzung (0 = meistgehört). */
-    val pinned: Boolean = false, val coverStamp: Long = 0L, val useRank: Int = 0
+    val pinned: Boolean = false, val coverStamp: Long = 0L, val useRank: Int = 0,
+    /** Gleiche Playlist am Handy (über die Kennung in der Datei) – für ihr eigenes Bild. */
+    val phoneId: String = ""
 )
 
 data class RLibrary(val tracks: List<RTrack>, val playlists: List<RPlaylist>) {
@@ -135,9 +139,28 @@ object PhoneLink {
     /** Verbindungs-Version (gleiche Zahl wie Devices.PROTO am Handy). Erhöhen, wenn sich /c/… oder /pc/… unverträglich ändert. */
     const val PROTO = 1
 
-    /** Stand vom Handy; ohne Handy (oder bei unverträglicher Version) der eigene Stand des PCs ([Local]). */
+    /**
+     * Stand der Wiedergabe: normalerweise der eigene des PCs ([Local]). Nur wenn das Handy hier ausgibt oder der PC das Handy
+     * steuert ([Local.remote]), der des Handys – mit den Liedern dieses PCs (gleicher Pfad), damit Cover, Herz, Bearbeiten passen.
+     */
     private var phoneState by mutableStateOf<PState?>(null)
-    val state: PState? get() = if (Local.on) Local.state else phoneState
+    val state: PState? get() = if (Local.on) Local.state else phoneState?.let { mapped(it) }
+    /** Stand des Handys, wie er kam (Handy-Nummern). */
+    val phoneRaw: PState? get() = phoneState
+    /** Das Handy gibt gerade auf diesem PC aus. */
+    val phoneCasting: Boolean get() = connected && phoneState?.out == Prefs.pcId
+
+    private var mappedFrom: PState? = null
+    private var mappedLib: RLibrary? = null
+    private var mappedRes: PState? = null
+    private fun mapped(s: PState): PState {
+        val lib = Local.library
+        if (s === mappedFrom && lib === mappedLib) mappedRes?.let { return it }
+        fun m(r: RTrack): RTrack = Local.pcIdOf(r.id)?.let { lib?.byId?.get(it) } ?: r
+        val res = s.copy(track = s.track?.let { m(it) }, queue = s.queue.map { m(it) })
+        mappedFrom = s; mappedLib = lib; mappedRes = res
+        return res
+    }
     var connected by mutableStateOf(false)
         private set
     /** Adresse, unter der das Handy zuletzt antwortete (z. B. „192.168.178.31:47820“). */
@@ -145,10 +168,13 @@ object PhoneLink {
         private set
     var status by mutableStateOf("Suche Handy …")
         private set
-    private var phoneLibrary by mutableStateOf<RLibrary?>(null)
-    val library: RLibrary? get() = if (Local.on) Local.library else phoneLibrary
-    /** Kann die App gerade etwas zeigen/abspielen – übers Handy oder ohne Handy ([Local])? */
-    val ready: Boolean get() = Local.on || connected
+    /** Bibliothek des Handys – nur noch als Zusatz (Namensvorschläge, erkannte Genres, Höranzahl, Playlist-Bilder). */
+    var phoneLib by mutableStateOf<RLibrary?>(null)
+        private set
+    /** Bibliothek der App: immer die eigene des PCs. */
+    val library: RLibrary? get() = Local.library
+    /** Die PC-App kann immer etwas zeigen und abspielen – auch ganz ohne Handy. */
+    val ready: Boolean get() = true
     var libraryLoading by mutableStateOf(false)
         private set
     var message by mutableStateOf<String?>(null)
@@ -181,7 +207,7 @@ object PhoneLink {
 
     /** Handy gewechselt oder neu gekoppelt: von vorn suchen. */
     fun reset() {
-        address = null; phoneState = null; connected = false; phoneLibrary = null; failures = 0
+        address = null; phoneState = null; connected = false; phoneLib = null; failures = 0; Local.controlPhone = false
         engine.stop(); loadedSeq = -1; loadedTrack = -1
         status = "Suche Handy …"
     }
@@ -200,19 +226,22 @@ object PhoneLink {
                 phoneState = res
                 rememberAddrs(p, res.addrs)
                 follow(res)
-                if (phoneLibrary == null && !libraryLoading) loadLibrary()
+                if (phoneLib == null && !libraryLoading) loadPhoneLibrary()
             } else {
                 failures++
                 if (failures >= 3) {
-                    // gerade eben noch verbunden: der PC übernimmt Warteschlange und Stelle und spielt selbst weiter
+                    // Lief gerade die Wiedergabe des Handys (hier ausgegeben oder vom PC gesteuert): der PC übernimmt
+                    // Warteschlange und Stelle und spielt selbst weiter. Spielte der PC ohnehin selbst, ändert sich nichts.
                     val wasConnected = connected
+                    val wasRemote = Local.remote
                     val ps = phoneState
                     val pos = engine.positionMs; val wasActive = engine.active
                     connected = false
-                    if (wasConnected && Local.on) Local.adopt(ps, pos, wasActive)
+                    Local.controlPhone = false
+                    if (wasConnected && wasRemote) Local.adopt(ps, pos, wasActive)
                     status = "${p.name} nicht erreichbar – ist „Für meine Geräte erreichbar“ an und das Handy im selben Netz" +
                         (if (p.addrs.any { isTailscale(it) }) " oder Tailscale auf beiden an?" else "? Für unterwegs: Tailscale (siehe Optionen).")
-                    if (phoneState?.out == Prefs.pcId && !Local.owns && !Local.on) engine.stop()
+                    if (!Local.owns && loadedSeq >= 0) { engine.stop(); loadedSeq = -1; loadedTrack = -1 }
                 }
             }
             // Unterwegs etwas seltener fragen (spart mobile Daten am Handy)
@@ -364,9 +393,41 @@ object PhoneLink {
 
     // ---------- Befehle ----------
 
-    /** Befehl ans Handy; der neue Stand kommt gleich mit zurück. */
+    /** Befehl an die Wiedergabe: der PC selbst ([Local]) oder – wenn gerade das Handy gilt – ans Handy (Nummern umgerechnet). */
     fun cmd(o: JSONObject) {
         if (Local.on) { Local.cmd(o); return }
+        // Herz: immer die Lieblingssongs-Datei (wie alle Playlists)
+        if (o.optString("cmd") == "fav") { state?.track?.let { Local.toggleFav(listOf(it.id)) }; return }
+        phoneCmd(toPhone(o))
+    }
+
+    /** PC-Nummern in Handy-Nummern umrechnen (gleicher Pfad im Sync-Ordner); Lieder, die das Handy nicht hat, fallen weg. */
+    private fun toPhone(o: JSONObject): JSONObject {
+        val x = JSONObject(o.toString())
+        fun one(id: Long): Long? = Local.phoneIdOf(id) ?: id.takeIf { PcLibrary.byId(id) == null }
+        o.optJSONArray("ids")?.let { a -> x.put("ids", JSONArray(List(a.length()) { a.optLong(it) }.mapNotNull { one(it) })) }
+        if (o.has("id")) one(o.optLong("id"))?.let { x.put("id", it) }
+        return x
+    }
+
+    /** Befehle der Reihe nach ans Handy (z. B. Liste übergeben, dann an die Stelle springen). */
+    fun phoneCmds(list: List<JSONObject>) {
+        val p = phone() ?: return
+        val a = address ?: run { message = "Handy nicht verbunden"; return }
+        scope.launch {
+            for (o in list) {
+                val res = withContext(Dispatchers.IO) { try { post(a, "/c/cmd", p, o.toString()) } catch (e: Exception) { null } }
+                if (res == null || res.first !in 200..299) {
+                    message = if (res == null) "Handy antwortet nicht" else try { JSONObject(res.second).optString("error") } catch (e: Exception) { "Fehler ${res.first}" }
+                    break
+                }
+                try { PState.from(JSONObject(res.second)).also { phoneState = it; follow(it) } } catch (e: Exception) { }
+            }
+        }
+    }
+
+    /** Befehl direkt ans Handy (Handy-Nummern). */
+    fun phoneCmd(o: JSONObject) {
         val p = phone() ?: return
         val a = address ?: run { message = "Handy nicht verbunden"; return }
         scope.launch {
@@ -381,17 +442,9 @@ object PhoneLink {
 
     fun cmd(name: String): Unit = cmd(JSONObject().put("cmd", name))
 
-    /** Lieder zu Handy-Playlists hinzufügen (und ggf. eine neue anlegen); danach die Bibliothek neu holen. */
+    /** Lieder zu Playlists hinzufügen (und ggf. eine neue anlegen) – Playlist-Dateien am PC, Syncthing bringt sie aufs Handy. */
     fun addToPlaylists(ids: List<Long>, pls: List<String>, newName: String?) {
-        if (Local.on) { message = "Handy-Playlists gehen nur mit verbundenem Handy"; return }
-        val p = phone() ?: return
-        val a = address ?: run { message = "Handy nicht verbunden"; return }
-        scope.launch {
-            val o = JSONObject().put("cmd", "plAdd").put("ids", JSONArray(ids)).put("pls", JSONArray(pls)).put("new", newName ?: "")
-            val res = withContext(Dispatchers.IO) { try { post(a, "/c/cmd", p, o.toString()) } catch (e: Exception) { null } }
-            message = if (res != null && res.first in 200..299) "Zur Playlist hinzugefügt" else "Handy hat es nicht angenommen"
-            loadLibrary()
-        }
+        Local.cmd(JSONObject().put("cmd", "act").put("a", "plSet").put("ids", JSONArray(ids)).put("add", JSONArray(pls)).put("rem", JSONArray()).put("new", newName ?: ""))
     }
 
     /** Eingebautes Syncthing am Handy: Kennung, Ordner, Port (null = nicht erreichbar/ältere App). */
@@ -412,46 +465,30 @@ object PhoneLink {
     fun phoneHost(): String? = address?.substringBefore(':')
 
     /**
-     * Bearbeiten am PC – ausgeführt am Handy (gleiche Logik wie dort). Danach Bibliothek und Stand neu holen.
-     * [op]: rename, artist, album, genres, block, unblock, fav, cover.
+     * Bearbeiten direkt am PC (ohne Handy): Dateiname am PC ändern, alles andere in den gemeinsamen Daten im Sync-Ordner –
+     * das Handy übernimmt es von dort. [op]: rename, artist, album, genres, block, unblock, fav, cover.
      */
     fun edit(op: String, ids: List<Long>, value: String = "", values: List<String>? = null, after: (() -> Unit)? = null) {
-        if (Local.on) { message = "Bearbeiten geht nur mit verbundenem Handy"; return }
-        val p = phone() ?: return
-        val a = address ?: run { message = "Handy nicht verbunden"; return }
-        scope.launch {
-            val o = JSONObject().put("cmd", "edit").put("op", op).put("ids", JSONArray(ids)).put("value", value)
-            if (values != null) o.put("values", JSONArray(values))
-            val res = withContext(Dispatchers.IO) { try { post(a, "/c/cmd", p, o.toString(), 15000) } catch (e: Exception) { null } }
-            message = when {
-                res == null -> "Handy nicht erreichbar"
-                res.first !in 200..299 -> try { JSONObject(res.second).optString("error").ifBlank { "Hat nicht geklappt" } } catch (e: Exception) { "Hat nicht geklappt" }
-                else -> "Erledigt"
-            }
-            loadLibrary()
-            after?.invoke()
-        }
+        Local.edit(op, ids, value, values)
+        after?.invoke()
     }
 
-    /** Cover-Suche über das Handy (gleiche Quellen, ohne Karaoke). (Vorschau, groß, Beschriftung). */
-    fun coverSearch(q: String): List<Triple<String, String, String>> {
-        val p = phone() ?: return emptyList()
-        val a = address ?: return emptyList()
-        return try {
-            val arr = JSONArray(get(a, "/c/covers?q=" + java.net.URLEncoder.encode(q, "UTF-8"), p, 30000))
-            List(arr.length()) { arr.getJSONObject(it).let { o -> Triple(o.optString("thumb"), o.optString("full"), o.optString("label")) } }
-        } catch (e: Exception) { emptyList() }
-    }
+    /** Cover-Suche am PC selbst (iTunes, Deezer, MusicBrainz – wie am Handy). (Vorschau, groß, Beschriftung). */
+    fun coverSearch(q: String): List<Triple<String, String, String>> = PcCovers.search(q)
 
-    /** Songradio auf dem Handy starten (dieses Lied + ähnliche). */
-    /** Aktionsmenü wie am Handy (ausgeführt dort): next, queue, fav, aradio, sleep, sleepOff, fade, fadeOff. */
+    /**
+     * Aktionsmenü wie am Handy: next, queue, aradio, sleep, sleepOff, fade, fadeOff – an die Wiedergabe, die gerade gilt.
+     * Herz und Playlists (fav, pl…) sind immer die Dateien am PC; „remap“ geht immer ans Handy.
+     */
     fun act(a: String, ids: List<Long> = emptyList(), extra: JSONObject.() -> Unit = {}) {
         val o = JSONObject().put("cmd", "act").put("a", a).put("ids", JSONArray(ids)).apply(extra)
-        if (Local.on) { Local.cmd(o); return }
+        val local = a == "fav" || a.startsWith("pl")
+        if (a != "remap" && (Local.on || local)) { Local.cmd(o); return }
         val p = phone() ?: return
-        val addr = address ?: run { message = "Handy nicht verbunden"; return }
+        val addr = address ?: run { if (a != "remap") message = "Handy nicht verbunden"; return }
+        val send = toPhone(o)
         scope.launch {
-            val res = withContext(Dispatchers.IO) { try { post(addr, "/c/cmd", p, o.toString(), 8000) } catch (e: Exception) { null } }
+            val res = withContext(Dispatchers.IO) { try { post(addr, "/c/cmd", p, send.toString(), 8000) } catch (e: Exception) { null } }
             message = when {
                 res == null -> "Handy nicht erreichbar"
                 res.first !in 200..299 -> try { JSONObject(res.second).optString("error").ifBlank { "Hat nicht geklappt" } } catch (e: Exception) { "Hat nicht geklappt" }
@@ -460,7 +497,6 @@ object PhoneLink {
                 a == "aradio" -> "Interpreten-Radio"
                 else -> message
             }
-            if (a == "fav" || a.startsWith("pl")) loadLibrary()
         }
     }
 
@@ -501,8 +537,18 @@ object PhoneLink {
     }
     /** Herz für das laufende Lied an/aus (wie am Handy). */
     fun toggleFavorite(): Unit = cmd("fav")
-    fun outputToPc(): Unit = cmd(JSONObject().put("cmd", "out").put("to", "pc"))
-    fun outputToPhone(): Unit = cmd(JSONObject().put("cmd", "out").put("to", "phone"))
+    /** Ausgabe „Dieser PC“: steuert der PC gerade das Handy, holt er die Musik hierher (gleiche Stelle) und spielt selbst. */
+    fun outputToPc() {
+        if (Local.on || phoneCasting) return
+        Local.takeFromPhone()
+    }
+
+    /** Ausgabe „Handy“: der PC gibt seine Warteschlange ans Handy und steuert es; gibt das Handy hier aus, geht es zurück aufs Handy. */
+    fun outputToPhone() {
+        if (!connected) { message = "Handy nicht verbunden"; return }
+        if (phoneCasting) { Local.controlPhone = true; phoneCmd(JSONObject().put("cmd", "out").put("to", "phone")); return }
+        if (Local.on) Local.pushToPhone()
+    }
 
     // ---------- Lautstärke: eine für Handy und PC (wie bei Spotify) ----------
 
@@ -537,8 +583,13 @@ object PhoneLink {
         }
     }
 
+    /** Bibliothek neu einlesen: eigener Musikordner (und – wenn verbunden – die Zusatzangaben vom Handy). */
     fun loadLibrary() {
-        if (Local.on) { Local.reload(); return }
+        Local.reload()
+        loadPhoneLibrary()
+    }
+
+    private fun loadPhoneLibrary() {
         val p = phone() ?: return
         val a = address ?: return
         libraryLoading = true
@@ -559,7 +610,7 @@ object PhoneLink {
                 } catch (e: Exception) { null }
             }
             libraryLoading = false
-            if (lib != null) { phoneLibrary = lib; LocalPlays.learn(lib); LocalPlays.upload() }
+            if (lib != null) { phoneLib = lib; LocalPlays.learn(lib); PhoneExtras.learn(lib); LocalPlays.upload() }
         }
     }
 
@@ -585,9 +636,14 @@ object PhoneLink {
 
     private fun follow(s: PState) {
         // Handy hat seine Bibliothek neu eingelesen (neue Lieder, umbenannt …): hier auch neu holen
-        if (s.libV >= 0 && s.libV != seenLibV) { val first = seenLibV < 0; seenLibV = s.libV; if (!first && !libraryLoading) loadLibrary() }
-        // ohne Handy bzw. Versionen unverträglich: der PC spielt selbst – nicht dazwischenfunken
-        if (Local.on) return
+        if (s.libV >= 0 && s.libV != seenLibV) { val first = seenLibV < 0; seenLibV = s.libV; if (!first && !libraryLoading) loadPhoneLibrary() }
+        // Der PC spielt selbst: nicht dazwischenfunken (lief hier eben noch die Musik des Handys, die anhalten)
+        if (Local.on) {
+            if (loadedSeq >= 0 && !Local.owns) { engine.stop(); loadedSeq = -1; loadedTrack = -1 }
+            return
+        }
+        // Ab jetzt gilt das Handy (es gibt hier aus bzw. der PC steuert es): eigene Wiedergabe anhalten
+        if (Local.owns) Local.release()
         if (System.currentTimeMillis() - volAt > 1500) localVolume = null
         val t = s.track
         // Versionen passen nicht (und kein „Trotzdem nutzen“): hier nichts abspielen
@@ -599,7 +655,8 @@ object PhoneLink {
         if (s.seq != loadedSeq || !engine.active && endedSent != s.seq) {
             if (t.id == loadedTrack && engine.active) engine.seek(s.pos)
             else {
-                val url = fileUrl(t.id) ?: return
+                // Liegt das Lied auch hier (gleicher Pfad): direkt aus der Datei, sonst vom Handy
+                val url = Local.pcIdOf(t.id)?.let { PcLibrary.byId(it) }?.let { PcLibrary.fileOf(it) }?.takeIf { it.isFile }?.absolutePath ?: fileUrl(t.id) ?: return
                 engine.load(url, s.pos, s.clipE, s.playing, s.seq)
             }
             loadedSeq = s.seq; loadedTrack = t.id

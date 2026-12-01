@@ -62,14 +62,14 @@ import org.jetbrains.skia.Image as SkiaImage
 import java.net.URL
 
 /**
- * Bearbeiten am PC – nur wenn der Schalter „Bearbeiten“ an ist und das Handy verbunden ist.
- * Ausgeführt wird alles am Handy (gleiche Logik); Dateiänderungen kommen per Syncthing/Abgleich zurück.
+ * Bearbeiten am PC – wenn der Schalter „Bearbeiten“ an ist, auch ganz ohne Handy: Dateinamen direkt am PC,
+ * Interpret/Album/Genres/Sperren/Cover in den gemeinsamen Daten im Sync-Ordner (das Handy übernimmt sie von dort).
  */
 object Edit {
     var on by mutableStateOf(Prefs.editMode)
         private set
     fun set(v: Boolean) { on = v; Prefs.editMode = v; Prefs.save() }
-    val usable: Boolean get() = on && PhoneLink.connected && !Local.on
+    val usable: Boolean get() = on
 
     /** Offener Dialog (einer zur Zeit, angezeigt von [EditDialogHost]). */
     sealed class Dialog {
@@ -198,7 +198,7 @@ private fun GenresEditDialog(t: RTrack) {
     )
 }
 
-/** Cover suchen (über das Handy, gleiche Quellen) und eins anklicken. */
+/** Cover suchen (am PC, gleiche Quellen wie am Handy) und eins anklicken. */
 @Composable
 private fun CoverEditDialog(t: RTrack) {
     var q by remember(t) { mutableStateOf(listOf(t.artist, t.album.ifBlank { t.title }).filter { it.isNotBlank() }.joinToString(" ")) }
@@ -269,8 +269,7 @@ fun WebImage(url: String, modifier: Modifier) {
 @Composable
 fun RenameChip(t: RTrack, modifier: Modifier) {
     val pr = t.proposal ?: return
-    // wie am Handy: Vorschlag immer zeigen, sobald das Handy verbunden ist (Speichern ist ein bewusster Klick)
-    if (!PhoneLink.connected || Local.on) return
+    // wie am Handy: Vorschlag immer zeigen (Speichern ist ein bewusster Klick) – umbenannt wird direkt am PC
     Row(
         modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
             .padding(start = 12.dp),

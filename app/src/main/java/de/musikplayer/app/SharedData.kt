@@ -1,0 +1,163 @@
+package de.musikplayer.app
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Gemeinsame App-Daten im Sync-Ordner: „<Ordner>/.musikplayer/<Geräte-Id>.json“. Jedes Gerät schreibt nur seine eigene Datei
+ * (so gibt es nie Konflikte), liest die der anderen und übernimmt pro Lied, was dort NEUER geändert wurde (zuletzt geändert gewinnt).
+ * Ändern Handy und PC verschiedene Dinge, gilt beides. Inhalt je Lied (Pfad relativ zum Ordner):
+ * Interpret- und Album-Zuordnung, Genres von Hand, gesperrt, Höranzahl, Zeitpunkt der letzten Änderung. Dazu Verschiebungen/Umbenennungen.
+ */
+object SharedData {
+    private const val DIR = ".musikplayer"
+
+    private class E(val artist: String?, val album: String?, val genres: List<String>?, val blocked: Int, val plays: Int, val cover: String?) {
+        /** nur was „gemeinsam“ ist – Höranzahl ändert den Zeitpunkt nicht */
+        fun key() = listOf(artist, album, genres?.joinToString("\u0001"), blocked, cover).joinToString("\u0002")
+    }
+
+    /** rel → (Inhalt-Schlüssel, Zeitpunkt) – was zuletzt geschrieben bzw. übernommen wurde */
+    private val stamps = HashMap<String, Pair<String, Long>>()
+    private var loaded = false
+    private var lastWritten = ""
+    private var movesApplied = 0L
+
+    private fun stampFile(ctx: Context) = File(ctx.filesDir, "shared_stamps.json")
+
+    private fun loadStamps(ctx: Context) {
+        if (loaded) return
+        loaded = true
+        try {
+            val o = JSONObject(stampFile(ctx).readText())
+            o.optJSONObject("s")?.let { s -> for (k in s.keys()) { val a = s.getJSONArray(k); stamps[k] = a.getString(0) to a.getLong(1) } }
+            movesApplied = o.optLong("m")
+            o.optJSONArray("mv")?.let { a -> Store.sharedMoves = (0 until a.length()).mapNotNull { a.optJSONObject(it) } }
+        } catch (e: Exception) { }
+    }
+
+    private fun saveStamps(ctx: Context) {
+        try {
+            val s = JSONObject(); for ((k, v) in stamps) s.put(k, JSONArray().put(v.first).put(v.second))
+            stampFile(ctx).writeText(JSONObject().put("s", s).put("m", movesApplied).put("mv", JSONArray(Store.sharedMoves)).toString())
+        } catch (e: Exception) { }
+    }
+
+    private fun rel(root: File, path: String): String? = if (path.startsWith(root.path + "/")) path.substring(root.path.length + 1) else null
+
+    private fun current(): Map<String, E> {
+        val root = PlaylistFiles.root()
+        val out = HashMap<String, E>()
+        for (t in Library.allTracks) {
+            val r = rel(root, t.path) ?: continue
+            val b = if (t.path in Store.blockedTracks) 1 else if (t.path in Store.softBlockedTracks) 2 else 0
+            val e = E(Store.trackArtists[t.path], Store.trackAlbums[t.path], Store.trackGenres[t.path], b, Store.playCounts[t.path] ?: 0, Store.trackCovers[t.path])
+            if (e.artist != null || e.album != null || e.genres != null || e.blocked != 0 || e.plays > 0 || e.cover != null || stamps.containsKey(r)) out[r] = e
+        }
+        return out
+    }
+
+    /**
+     * Abgleichen: erst Neueres der anderen Geräte übernehmen, dann die eigene Datei schreiben.
+     * true = hier hat sich etwas geändert (Bibliothek neu laden).
+     */
+    @Synchronized
+    fun sync(ctx: Context): Boolean {
+        if (Store.syncMode != 1) return false
+        loadStamps(ctx)
+        val root = PlaylistFiles.root()
+        val dir = File(root, DIR)
+        if (!dir.isDirectory && !dir.mkdirs()) return false
+        val changed = importOthers(ctx, root, dir)
+        exportMine(ctx, dir)
+        saveStamps(ctx)
+        return changed
+    }
+
+    private fun importOthers(ctx: Context, root: File, dir: File): Boolean {
+        val mine = Store.deviceId + ".json"
+        val now = current()
+        var changed = false
+        val artists = HashMap<String, String?>(); val albums = HashMap<String, String?>(); val genres = HashMap<String, List<String>?>()
+        val block = ArrayList<String>(); val soft = ArrayList<String>(); val unblock = ArrayList<String>()
+        val moves = HashMap<String, String>()
+        val covers = HashMap<String, String?>()
+        var newestMove = movesApplied
+        for (f in dir.listFiles { x -> x.isFile && x.name.endsWith(".json") && x.name != mine && !x.name.contains("sync-conflict") }.orEmpty()) {
+            val o = try { JSONObject(f.readText()) } catch (e: Exception) { continue }
+            // Umbenennungen/Verschiebungen am anderen Gerät: Pfade hier nachziehen (Playlists, Höranzahl …)
+            o.optJSONArray("moves")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val m = a.optJSONObject(i) ?: continue
+                    val t = m.optLong("t"); if (t <= movesApplied) continue
+                    moves[File(root, m.optString("from")).path] = File(root, m.optString("to")).path
+                    if (t > newestMove) newestMove = t
+                }
+            }
+            val tr = o.optJSONObject("tracks") ?: continue
+            for (r in tr.keys()) {
+                val x = tr.optJSONObject(r) ?: continue
+                val t = x.optLong("t")
+                val mineStamp = stamps[r]?.second ?: 0L
+                if (t <= mineStamp) continue
+                val path = File(root, r).path
+                val e = E(x.optString("a").takeIf { x.has("a") && !x.isNull("a") }, x.optString("al").takeIf { x.has("al") && !x.isNull("al") },
+                    x.optJSONArray("g")?.let { g -> List(g.length()) { g.optString(it) } }, x.optInt("b"), 0,
+                    x.optString("cv").takeIf { x.has("cv") && !x.isNull("cv") })
+                val cur = now[r]
+                if (cur == null || cur.key() != e.key()) {
+                    if (cur?.artist != e.artist) artists[path] = e.artist
+                    if (cur?.album != e.album) albums[path] = e.album
+                    if (cur?.genres != e.genres) genres[path] = e.genres
+                    if ((cur?.blocked ?: 0) != e.blocked) when (e.blocked) { 1 -> block += path; 2 -> soft += path; else -> unblock += path }
+                    // Cover vom anderen Gerät: Bild aus „.musikplayer/covers“ zu den eigenen Covers kopieren
+                    if (cur?.cover != e.cover) covers[path] = e.cover?.let { n ->
+                        val src = File(dir, "covers/$n"); val dst = File(File(ctx.filesDir, "trackcovers").apply { mkdirs() }, n)
+                        try { if (!dst.isFile && src.isFile) src.copyTo(dst); if (dst.isFile) n else null } catch (ex: Exception) { null }
+                    }
+                    changed = true
+                }
+                stamps[r] = e.key() to t
+            }
+        }
+        // übernommene Verschiebungen nicht selbst wieder melden (sonst hin und her)
+        if (moves.isNotEmpty()) { Store.remapPaths(ctx, moves, record = false); changed = true }
+        movesApplied = newestMove
+        for ((p, a) in artists) Store.setTrackArtist(ctx, p, a)
+        for ((p, a) in albums) if (a == null) Store.setAlbum(ctx, listOf(p), null) else if (a.isEmpty()) Store.setNoAlbum(ctx, listOf(p), true) else Store.setAlbum(ctx, listOf(p), a)
+        if (genres.isNotEmpty()) Store.setTrackGenres(ctx, genres)
+        if (unblock.isNotEmpty()) Store.unblockTracks(ctx, unblock)
+        if (block.isNotEmpty()) Store.blockTracks(ctx, block)
+        if (soft.isNotEmpty()) Store.softBlockTracks(ctx, soft)
+        for ((p, n) in covers) Store.setTrackCover(ctx, listOf(p), n)
+        if (covers.isNotEmpty()) try { Art.invalidate() } catch (e: Exception) { }
+        return changed
+    }
+
+    private fun exportMine(ctx: Context, dir: File) {
+        val now = System.currentTimeMillis()
+        val tracks = JSONObject()
+        for ((r, e) in current()) {
+            val prev = stamps[r]
+            val t = if (prev != null && prev.first == e.key()) prev.second else now
+            stamps[r] = e.key() to t
+            // eigenes Cover für die anderen Geräte in den Sync-Ordner legen (einmal)
+            e.cover?.let { n ->
+                val dst = File(dir, "covers/$n")
+                if (!dst.isFile) try { File(File(ctx.filesDir, "trackcovers"), n).takeIf { it.isFile }?.copyTo(dst.apply { parentFile?.mkdirs() }) } catch (ex: Exception) { }
+            }
+            tracks.put(r, JSONObject().put("a", e.artist ?: JSONObject.NULL).put("al", e.album ?: JSONObject.NULL)
+                .put("g", e.genres?.let { JSONArray(it) } ?: JSONObject.NULL).put("b", e.blocked).put("p", e.plays)
+                .put("cv", e.cover ?: JSONObject.NULL).put("t", t))
+        }
+        val text = JSONObject().put("device", Store.deviceId).put("name", "Handy").put("tracks", tracks).put("moves", JSONArray(Store.sharedMoves)).toString()
+        if (text == lastWritten) return
+        try {
+            val f = File(dir, Store.deviceId + ".json")
+            if (!f.isFile || f.readText() != text) f.writeText(text)
+            lastWritten = text
+        } catch (e: Exception) { }
+    }
+}

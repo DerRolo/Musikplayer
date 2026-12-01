@@ -84,13 +84,13 @@ private val coverMissing = ConcurrentHashMap.newKeySet<String>()
 /** Cover eines Handy-Lieds (zwischengespeichert); null, solange es lädt oder keins gibt. */
 @Composable
 fun rememberCover(id: Long?, px: Int): ImageBitmap? {
-    val key = "$id:$px:${if (Local.on) "pc" else PhoneLink.address}"
+    val key = "$id:$px:${Local.coverGen}"
     val img by produceState(coverCache[key], key) {
         // Wichtig: bei jedem Liedwechsel neu ansetzen – sonst bleibt das Bild des vorigen Liedes stehen
         value = coverCache[key]
         if (id == null || value != null || key in coverMissing) return@produceState
-        // ohne Handy: Cover aus der Datei bzw. cover.jpg/folder.jpg daneben
-        if (Local.on) { value = withContext(Dispatchers.IO) { LocalCovers.load(id, px) }?.also { coverCache[key] = it }; if (value == null) coverMissing.add(key); return@produceState }
+        // Lied liegt am PC: eigenes Cover, cover.jpg/folder.jpg daneben oder aus der Datei; sonst (Lied nur am Handy) vom Handy
+        if (withContext(Dispatchers.Default) { PcLibrary.byId(id) != null }) { value = withContext(Dispatchers.IO) { LocalCovers.load(id, px) }?.also { coverCache[key] = it }; if (value == null) coverMissing.add(key); return@produceState }
         val url = PhoneLink.coverUrl(id, px) ?: return@produceState
         value = withContext(Dispatchers.IO) {
             try {
@@ -249,9 +249,10 @@ fun SettingsPage(onPair: () -> Unit) {
         Text("Bearbeiten", style = MaterialTheme.typography.titleMedium, color = ORANGE)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             androidx.compose.material3.Switch(Edit.on, { Edit.set(it) })
-            Text("Am PC bearbeiten (Handy muss verbunden sein)")
-            InfoButton("Bearbeiten am PC", "Ist der Schalter an und das Handy verbunden, kannst du am PC Namen übernehmen, Interpret, Album, Genres und Cover ändern, Herz setzen und sperren – über ⋮ an jedem Lied oder durch Anklicken im großen Player.\n\nAusgeführt wird alles am Handy, genau wie dort. Geänderte Dateien kommen per Syncthing bzw. Abgleich auf den PC. Im Jam ist Bearbeiten gesperrt.")
+            Text("Am PC bearbeiten")
+            InfoButton("Bearbeiten am PC", "Ist der Schalter an, kannst du am PC Namen übernehmen, Interpret, Album, Genres und Cover ändern, Herz setzen und sperren – über ⋮ an jedem Lied oder durch Anklicken im großen Player. Das Handy muss dafür nicht verbunden sein.\n\nDateinamen ändert der PC direkt; alles andere steht in den gemeinsamen Daten im Sync-Ordner (.musikplayer). Das Handy übernimmt es von dort – und umgekehrt. Haben beide dasselbe Lied geändert, gilt die neuere Änderung; verschiedene Änderungen gelten beide.")
         }
+        BlockedSongs()
         HorizontalDivider()
         DesignSection()
 
@@ -390,4 +391,22 @@ private fun TailscaleSection() {
     OutlinedButton(onClick = {
         try { java.awt.Desktop.getDesktop().browse(java.net.URI("https://tailscale.com/download/windows")) } catch (e: Exception) { }
     }) { Text("Tailscale für Windows herunterladen") }
+}
+
+/** Gesperrte Lieder (am PC oder Handy gesperrt) – hier wieder entsperren. */
+@Composable
+private fun BlockedSongs() {
+    @Suppress("UNUSED_VARIABLE") val tick = PcShared.tick
+    PhoneLink.library // baut die Liste der gesperrten Lieder mit auf
+    val list = Local.blocked
+    if (list.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    TextButton(onClick = { open = !open }) { Text((if (open) "▾ " else "▸ ") + "Gesperrte Lieder (${list.size})") }
+    if (open) for (t in list.take(300)) Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(t.title, maxLines = 1)
+            Text(t.artist + " · " + t.fileName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        TextButton(onClick = { PhoneLink.edit("unblock", listOf(t.id)) }) { Text("Entsperren", color = ORANGE) }
+    }
 }

@@ -215,14 +215,15 @@ private fun TopBar(onPair: () -> Unit) {
             }
         }
         Text(
-            if (Local.on) "PC spielt eigene Musik" + (if (Local.sticky && PhoneLink.connected) " · Handy ist wieder da" else if (Prefs.phones.isEmpty()) "" else " · ${PhoneLink.status}") else PhoneLink.status,
+            when {
+                Prefs.phones.isEmpty() -> "Eigene Musik auf diesem PC"
+                Local.remote && PhoneLink.phoneCasting -> PhoneLink.status + " · Handy spielt hier"
+                Local.remote -> PhoneLink.status + " · PC steuert das Handy"
+                else -> PhoneLink.status
+            },
             Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
         )
-        // PC spielt selbst, Handy ist wieder da: auf Wunsch zurück ans Handy
-        if (Local.sticky && PhoneLink.connected && PhoneLink.versionMismatch() == null) TextButton(onClick = { Local.handBack(); PhoneLink.loadLibrary() }) {
-            Icon(Icons.Filled.Smartphone, null, Modifier.size(18.dp)); Text("  Übers Handy weiter", color = ORANGE)
-        }
         // Glocke: was gerade läuft (Abgleich, Eingang, Klang-IDs) – Zahl = offene Entscheidungen im Eingang
         ActivityBell()
         OutlinedButton(onClick = onPair) { Icon(Icons.Filled.QrCode, null, Modifier.size(18.dp)); Text("  Handy koppeln") }
@@ -313,6 +314,7 @@ internal fun OutputButton(enabled: Boolean) {
     var open by remember { mutableStateOf(false) }
     val s = PhoneLink.state
     val onPc = PhoneLink.outputIsPc
+    val phoneName = PhoneLink.phoneRaw?.name?.ifBlank { null } ?: PhoneLink.phone()?.name ?: "Handy"
     Box {
         Surface(
             shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceVariant,
@@ -324,7 +326,7 @@ internal fun OutputButton(enabled: Boolean) {
                     "  Ausgabe: " + when {
                         s == null -> "–"
                         onPc -> "Dieser PC"
-                        s.out == "phone" -> s.name.ifBlank { "Handy" }
+                        s.out == "phone" -> phoneName
                         else -> s.outName
                     },
                     style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -338,9 +340,10 @@ internal fun OutputButton(enabled: Boolean) {
                 onClick = { open = false; if (!onPc) PhoneLink.outputToPc() }
             )
             DropdownMenuItem(
-                text = { Text(s?.name?.ifBlank { null } ?: "Handy") }, leadingIcon = { Icon(Icons.Filled.Smartphone, null) },
-                trailingIcon = { if (s?.out == "phone") Icon(Icons.Filled.Check, null, tint = ORANGE) },
-                onClick = { open = false; if (s?.out != "phone") PhoneLink.outputToPhone() }
+                text = { Text(phoneName + if (PhoneLink.connected) "" else " (nicht verbunden)") }, leadingIcon = { Icon(Icons.Filled.Smartphone, null) },
+                trailingIcon = { if (Local.remote && s?.out == "phone") Icon(Icons.Filled.Check, null, tint = ORANGE) },
+                enabled = PhoneLink.connected && PhoneLink.versionMismatch() == null,
+                onClick = { open = false; if (!(Local.remote && s?.out == "phone")) PhoneLink.outputToPhone() }
             )
             if (s?.jam == true) Text(
                 "Auf dem Handy läuft ein Jam – Ausgabe am PC geht dann nicht.",

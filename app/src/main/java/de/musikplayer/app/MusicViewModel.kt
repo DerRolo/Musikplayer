@@ -142,6 +142,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Devices.onPlaylistsChanged = { syncPlaylists() }
         Devices.onEdit = { o -> remoteEdit(o) }
         SyncActivity.onIndex = { indexSyncFolder() }
+        SyncActivity.onShared = { playlists = Store.playlists; refresh() }
         Devices.onAction = { o -> remoteAction(o) }
         Devices.onRadio = { id -> Library.tracks.firstOrNull { it.id == id }?.let { startSongRadio(it) } }
         Devices.onAutoAdd = { current?.let { Library.trackOf(it) }?.let { toggleInAutoSource(it) } ?: false }
@@ -1856,6 +1857,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Devices.onPlaylistsChanged = null
         Devices.onEdit = null
         SyncActivity.onIndex = null
+        SyncActivity.onShared = null
         Devices.onAction = null
         Devices.onRadio = null
         Devices.onAutoAdd = null

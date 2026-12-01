@@ -50,6 +50,11 @@ object PlaylistFiles {
             }
             val text = sb.toString()
             val file = fileFor(p)
+            // umbenannt: alte Datei mit derselben Kennung wegräumen (sonst gäbe es die Playlist doppelt bzw. sie würde zurückbenannt)
+            d.listFiles { x -> x.isFile && x.extension.lowercase() in setOf("m3u8", "m3u") && x.name != file.name }?.forEach { old ->
+                val oldId = try { old.useLines { l -> l.take(6).firstOrNull { it.startsWith(MARK_ID) } }?.removePrefix(MARK_ID)?.trim() } catch (e: Exception) { null }
+                if (oldId == p.id) old.delete()
+            }
             if (written[p.id] == text && file.isFile) continue
             if (file.isFile && file.readText() == text) { written[p.id] = text; continue }
             try {
@@ -88,7 +93,14 @@ object PlaylistFiles {
             }
             // neu: Art aus dem Kennzeichen übernehmen – Hörbücher bleiben Hörbücher
             val id = pl?.id ?: Store.createPlaylist(ctx, name, audio = markType == "audio").id
-            if (pl == null && head.any { it.startsWith(MARK_PIN) }) Store.setPinned(ctx, id, true)
+            val pinMark = head.any { it.startsWith(MARK_PIN) }
+            if (pl == null && pinMark) Store.setPinned(ctx, id, true)
+            // am PC geändert: umbenannt (gleiche Kennung, anderer Dateiname), Hörbuch/Playlist, fixiert
+            if (pl != null && pl.id != FAV_ID) {
+                if (markId == pl.id && !pl.name.equals(name, ignoreCase = true)) { Store.renamePlaylist(ctx, pl.id, name); changed = true }
+                if (markType == "audio" && !pl.audio || markType == "music" && pl.audio) { Store.setAudio(ctx, pl.id, markType == "audio"); changed = true }
+                if (head.any { it.startsWith(MARK_TYPE) } && pinMark != pl.pinned) { Store.setPinned(ctx, pl.id, pinMark); changed = true }
+            }
             if (pl == null || pl.trackPaths != paths) { Store.setPlaylistPaths(ctx, id, paths); changed = true }
             written[id] = text
             Store.setPlStamp(ctx, id, f.lastModified())
