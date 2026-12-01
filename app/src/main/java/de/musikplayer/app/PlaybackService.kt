@@ -74,7 +74,8 @@ class PlaybackService : MediaLibraryService() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        session = MediaLibrarySession.Builder(this, player, LibraryCallback())
+        // spielt der PC: Lautstärketasten am Handy (auch gesperrt) steuern den PC
+        session = MediaLibrarySession.Builder(this, RemoteVolumePlayer(this, player), LibraryCallback())
             .setSessionActivity(open)
             .build()
     }

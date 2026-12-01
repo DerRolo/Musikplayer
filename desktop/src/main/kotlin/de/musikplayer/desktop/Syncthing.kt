@@ -169,6 +169,28 @@ object Syncthing {
         return Triple(conns?.optJSONObject(dev)?.optBoolean("connected") == true, c.optDouble("completion", 0.0).toInt(), c.optLong("needBytes"))
     }
 
+    /** Zustand für die Glocke: was Syncthing hier gerade tut und was das Handy noch braucht. */
+    class Live(val connected: Boolean, val percent: Int, val phoneNeedItems: Int, val phoneNeedBytes: Long, val state: String, val needItems: Int)
+
+    fun live(dir: String?): Live? = try {
+        val f = status(dir).folder
+        if (f == null) null else {
+            val st = call("GET", "/rest/db/status?folder=${enc(f.id)}")?.let { JSONObject(it) }
+            val folder = JSONObject(call("GET", "/rest/config/folders/${enc(f.id)}") ?: "{}")
+            val myId = call("GET", "/rest/system/status")?.let { JSONObject(it).optString("myID") }
+            val devs = folder.optJSONArray("devices")
+            val others = if (devs == null) emptyList() else (0 until devs.length()).mapNotNull { devs.optJSONObject(it)?.optString("deviceID") }.filter { it != myId }
+            val conns = call("GET", "/rest/system/connections")?.let { JSONObject(it).optJSONObject("connections") }
+            val dev = others.firstOrNull { conns?.optJSONObject(it)?.optBoolean("connected") == true } ?: others.firstOrNull()
+            val c = dev?.let { d -> call("GET", "/rest/db/completion?folder=${enc(f.id)}&device=${enc(d)}")?.let { JSONObject(it) } }
+            Live(
+                dev != null && conns?.optJSONObject(dev)?.optBoolean("connected") == true,
+                c?.optDouble("completion", 0.0)?.toInt() ?: 0, c?.optInt("needItems") ?: 0, c?.optLong("needBytes") ?: 0L,
+                st?.optString("state").orEmpty(), st?.optInt("needFiles") ?: 0
+            )
+        }
+    } catch (e: Exception) { null }
+
     /** Andere Geräte im Ordner (z. B. eine frühere Syncthing-App am Handy): Kennung → Name. */
     fun otherDevices(dir: String?, keep: Set<String>): List<Pair<String, String>> {
         val f = status(dir).folder ?: return emptyList()

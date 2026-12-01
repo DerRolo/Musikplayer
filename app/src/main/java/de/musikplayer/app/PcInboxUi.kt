@@ -236,15 +236,24 @@ fun SyncActivityCard(onOpenInbox: () -> Unit) {
                         Store.syncMode != 1 -> "Abgleich startest du unter Meine Geräte"
                         st == null -> "Syncthing startet …"
                         !st.connected -> "PC nicht verbunden"
+                        st.folderState == "scanning" -> "Prüft den Ordner auf Änderungen …"
                         st.percent >= 100 -> "Alles abgeglichen ✓"
                         else -> "Überträgt … ${st.percent} % · ${"%.0f".format(st.needBytes / 1048576.0)} MB offen"
                     },
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            TextButton(enabled = !busy, onClick = { busy = true; scope.launch { SyncActivity.syncNow(); busy = false } }) { Text(if (busy) "Läuft …" else "Jetzt abgleichen", color = ORANGE) }
+            TextButton(enabled = !busy && SyncActivity.step == null, onClick = { busy = true; scope.launch { SyncActivity.syncNow(); busy = false } }) {
+                Text(if (busy || SyncActivity.step != null) "Läuft …" else "Jetzt abgleichen", color = ORANGE)
+            }
         }
         if (st != null && st.connected && st.percent < 100) LinearProgressIndicator(progress = { st.percent / 100f }, modifier = Modifier.fillMaxWidth(), color = ORANGE)
+        // was gerade passiert bzw. das Ergebnis
+        SyncActivity.step?.let { step ->
+            Text(step, style = MaterialTheme.typography.bodySmall, color = ORANGE)
+            LinearProgressIndicator(Modifier.fillMaxWidth(), color = ORANGE)
+        }
+        if (SyncActivity.step == null) SyncActivity.result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF66BB6A)) }
         val n = SyncActivity.pending
         if (n > 0) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onOpenInbox() }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Eingang am PC · $n warten auf deine Entscheidung", Modifier.weight(1f), color = ORANGE, style = MaterialTheme.typography.bodyMedium)

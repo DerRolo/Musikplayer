@@ -95,7 +95,11 @@ object Local {
     private var queue = listOf<Long>()      // aktuelle Reihenfolge (ggf. gemischt)
     private var index = 0
     private var shuffle = false
-    private var repeat = 0                  // 0 aus, 2 alle, 1 eins (wie am Handy)
+    private var repeat = 0                  // wie am Handy: 0 aus, 2 Liste, 1 Lied, 3 nur dieses Lied
+    /** Ab hier laufen Vorschläge (Liste zu Ende, Wiederholen aus) – wie am Handy. */
+    private var autoFrom = -1
+    private val disliked = HashSet<Long>()
+    private var lastPrevAt = 0L
     private var playing = false
     private var seq = 1L shl 40   // eigener Bereich, damit sich nichts mit den Nummern vom Handy überschneidet
     private var pausedAt = 0L
@@ -112,6 +116,8 @@ object Local {
             shuffle = shuffle, repeat = repeat, out = Prefs.pcId, outName = "Dieser PC", jam = false, fav = false,
             vol = Prefs.volume, queue = up, seq = seq, name = "Dieser PC", addrs = emptyList(), receivedAt = System.currentTimeMillis(),
             ver = BuildInfo.VERSION,
+            auto = autoFrom in 0..index, autoPl = srcPlaylist()?.name, autoIn = srcPlaylist()?.trackIds?.contains(queue.getOrNull(index)) == true,
+            autoFrom = if (autoFrom in 0..index) (srcPlaylist()?.name ?: "deiner Bibliothek") else null,
             ctx = ctx, ctxName = if (ctx.startsWith("p:")) library?.playlists?.firstOrNull { it.id == ctx.substring(2) }?.name.orEmpty() else ""
         )
     }
@@ -184,8 +190,12 @@ object Local {
         countCurrent()
         when {
             repeat == 1 -> load(true)
+            // „Nur dieses Lied“: danach Stopp
+            repeat == 3 -> { playing = false; pausedAt = 0L; publish() }
             index + 1 < queue.size -> { index++; load(true) }
             repeat == 2 && queue.isNotEmpty() -> { if (shuffle) queue = queue.shuffled(); index = 0; load(true) }
+            // Liste zu Ende, Wiederholen aus: ähnliche Musik (Vorschläge) wie am Handy
+            addSuggestions() -> { index++; load(true) }
             else -> { playing = false; pausedAt = 0L; owns = false; sticky = false; publish() }
         }
     }
@@ -215,6 +225,31 @@ object Local {
         } catch (e: Exception) { PhoneLink.message = "Ging nicht: ${e.message}" }
     }
 
+    /** Playlist, aus der gerade gespielt wird (für „Ähnlich wie …“ und „+ zur Playlist“). */
+    private fun srcPlaylist(): RPlaylist? = if (ctx.startsWith("p:")) library?.playlists?.firstOrNull { it.id == ctx.substring(2) } else null
+
+    /**
+     * Vorschläge ohne Handy: ähnliche Musik aus dem eigenen Ordner – erst dieselben Interpreten wie in der Liste,
+     * dann Lieder aus denselben Ordnern, dann Zufall; nichts, was gerade lief oder abgelehnt wurde. true = welche angehängt.
+     */
+    private fun addSuggestions(): Boolean {
+        if (repeat != 0) return false
+        val all = PcLibrary.tracks
+        if (all.isEmpty()) return false
+        val seeds = (if (autoFrom >= 0) queue.take(autoFrom) else queue).takeLast(30).mapNotNull { PcLibrary.byId(it) }
+        val have = queue.toHashSet() + disliked
+        val artists = seeds.map { it.artist.lowercase() }.filter { it.isNotBlank() }.toSet()
+        val folders = seeds.map { it.rel.substringBeforeLast('/', "").substringBefore('/') }.filter { it.isNotEmpty() }.toSet()
+        val pool = all.filter { it.id !in have }
+        val byArtist = pool.filter { it.artist.lowercase() in artists }.shuffled()
+        val byFolder = pool.filter { it.rel.substringBefore('/') in folders && it.artist.lowercase() !in artists }.shuffled()
+        val pick = (byArtist.take(5) + byFolder.take(3) + pool.shuffled().take(10)).distinctBy { it.id }.take(10).map { it.id }
+        if (pick.isEmpty()) return false
+        if (autoFrom < 0) autoFrom = queue.size
+        queue = queue + pick
+        return true
+    }
+
     /** Gleiche Befehle wie ans Handy ([PhoneLink.cmd]); was ohne Handy nicht geht, wird gemeldet. */
     fun cmd(o: JSONObject) {
         val e = PhoneLink.engine
@@ -226,12 +261,33 @@ object Local {
             }
             "play" -> if (!e.active || !owns) load(true, pausedAt) else { playing = true; e.setPaused(false) }
             "pause" -> { playing = false; e.setPaused(true); pausedAt = e.positionMs }
+            // wie am Handy: bei „Lied wiederholen“ spielen Weiter und Zurück dasselbe Lied von vorn
             "next" -> when {
+                repeat == 1 -> load(true)
                 index + 1 < queue.size -> { index++; load(true) }
                 repeat == 2 && queue.isNotEmpty() -> { index = 0; load(true) }
+                repeat == 0 && addSuggestions() -> { index++; load(true) }
                 else -> PhoneLink.message = "Ende der Warteschlange"
             }
-            "prev" -> if (e.active && e.positionMs > 3000 || index == 0) { if (e.active && owns) e.seek(0) else load(playing) } else { index--; load(true) }
+            "prev" -> {
+                // zweimal kurz hintereinander = wirklich ein Lied zurück
+                val quick = System.currentTimeMillis() - lastPrevAt < 3000
+                lastPrevAt = System.currentTimeMillis()
+                when {
+                    repeat == 1 -> load(true)
+                    (e.active && e.positionMs > 3000 && !quick) || index == 0 -> if (e.active && owns) e.seek(0) else load(playing)
+                    else -> { index--; load(true) }
+                }
+            }
+            "dislike" -> {
+                queue.getOrNull(index)?.let { disliked += it }
+                if (index + 1 < queue.size || addSuggestions()) { index++; load(true) }
+            }
+            "autoAdd" -> {
+                val p = srcPlaylist(); val id = queue.getOrNull(index)
+                if (p == null || id == null) PhoneLink.message = "Keine Playlist zum Hinzufügen"
+                else { cmd(JSONObject().put("cmd", "act").put("a", "plSet").put("ids", org.json.JSONArray(listOf(id))).put("add", org.json.JSONArray(listOf(p.id)))); PhoneLink.message = "Zu „${p.name}“ hinzugefügt" }
+            }
             "seek" -> { val ms = o.optLong("ms"); if (e.active && owns) e.seek(ms) else { pausedAt = ms; load(false, ms) } }
             "jump" -> { val i = (index + o.optInt("i")).coerceIn(0, (queue.size - 1).coerceAtLeast(0)); index = i; load(true) }
             "shuffle" -> {
@@ -240,12 +296,17 @@ object Local {
                 queue = if (shuffle) listOfNotNull(now) + (queue.filter { it != now }).shuffled() else order
                 index = now?.let { queue.indexOf(it).coerceAtLeast(0) } ?: 0
             }
-            "repeat" -> repeat = when (repeat) { 0 -> 2; 2 -> 1; else -> 0 }
+            // Aus → Liste wiederholen → Lied wiederholen → Nur dieses Lied → Aus (wie am Handy); Vorschläge fallen dabei weg
+            "repeat" -> {
+                repeat = when (repeat) { 0 -> 2; 2 -> 1; 1 -> 3; else -> 0 }
+                if (repeat != 0 && autoFrom >= 0) { queue = queue.take(maxOf(index + 1, autoFrom)); autoFrom = -1 }
+                PhoneLink.message = when (repeat) { 2 -> "Liste wiederholen"; 1 -> "Lied wiederholen"; 3 -> "Nur dieses Lied – danach Stopp"; else -> "Wiederholen aus" }
+            }
             "playList" -> {
                 val a = o.optJSONArray("ids") ?: return
                 val ids = List(a.length()) { a.optLong(it) }.filter { PcLibrary.byId(it) != null }
                 if (ids.isEmpty()) { PhoneLink.message = "Diese Lieder liegen nicht auf diesem PC"; return }
-                order = ids; queue = ids; shuffle = false; ctx = o.optString("ctx")
+                order = ids; queue = ids; shuffle = false; ctx = o.optString("ctx"); autoFrom = -1
                 index = o.optInt("index").coerceIn(0, ids.lastIndex)
                 load(true)
             }

@@ -95,7 +95,9 @@ data class PState(
     val proto: Int = 0,
     /** Woher es spielt (wie „Spielt aus …“ am Handy): "p:<Playlist-ID>", "radio:…", "aradio:…"; [ctxName] = lesbarer Name. */
     val ctx: String = "",
-    val ctxName: String = ""
+    val ctxName: String = "",
+    /** Zähler der Handy-Bibliothek: ändert er sich, holt der PC sie neu (z. B. neue Lieder vom PC eingelesen). */
+    val libV: Long = -1L
 ) {
     companion object {
         fun from(o: JSONObject): PState {
@@ -114,7 +116,7 @@ data class PState(
                 o.optString("autoFrom").takeIf { it.isNotEmpty() && !o.isNull("autoFrom") },
                 if (o.has("sm")) o.optInt("sm") else null,
                 o.optLong("sleep"), o.optLong("fade"), o.optInt("fv", 100), o.optInt("proto"),
-                o.optString("ctx"), o.optString("ctxN")
+                o.optString("ctx"), o.optString("ctxN"), o.optLong("libV", -1L)
             )
         }
     }
@@ -579,7 +581,11 @@ object PhoneLink {
     private var endedSent = -1L
 
     /** Dem Stand des Handys folgen: Liegt die Ausgabe hier, das aktuelle Lied an der richtigen Stelle spielen. */
+    private var seenLibV = -1L
+
     private fun follow(s: PState) {
+        // Handy hat seine Bibliothek neu eingelesen (neue Lieder, umbenannt …): hier auch neu holen
+        if (s.libV >= 0 && s.libV != seenLibV) { val first = seenLibV < 0; seenLibV = s.libV; if (!first && !libraryLoading) loadLibrary() }
         // ohne Handy bzw. Versionen unverträglich: der PC spielt selbst – nicht dazwischenfunken
         if (Local.on) return
         if (System.currentTimeMillis() - volAt > 1500) localVolume = null

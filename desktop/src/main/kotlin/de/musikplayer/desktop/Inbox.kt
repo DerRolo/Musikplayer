@@ -86,11 +86,39 @@ object Inbox {
      * Offene Entscheidungen im Eingang halten das nicht auf.
      */
     fun sync() {
-        PhoneLink.message = "Sync läuft …"
+        if (Activity.step != null) return
+        Activity.result = null
+        Activity.step = "Musikordner einlesen …"
+        val before = PcLibrary.tracks.size
+        val movedBefore = lastMoved
         PcLibrary.rescan {
+            Activity.step = "Eingang prüfen …"
             check()
-            PhoneLink.loadLibrary()
-            if (Prefs.syncMode == 1) scope.launch(Dispatchers.IO) { Syncthing.rescan(PcLibrary.dir?.path) }
+            scope.launch {
+                while (busy) delay(500)
+                Activity.step = "Syncthing prüft den Ordner …"
+                if (Prefs.syncMode == 1) withContext(Dispatchers.IO) { Syncthing.rescan(PcLibrary.dir?.path) }
+                PhoneLink.loadLibrary()
+                delay(2500)
+                var t = 0
+                while (t < 60 && Activity.live?.state == "scanning") { delay(1000); t++ }
+                val added = (PcLibrary.tracks.size - before).coerceAtLeast(0)
+                val l = Activity.live
+                val parts = listOfNotNull(
+                    if (added > 0) "$added neue Lieder im Musikordner" else "nichts Neues im Musikordner",
+                    if (lastMoved > 0 && lastMoved != movedBefore) "$lastMoved aus dem Eingang übernommen" else null,
+                    if (Prefs.syncMode != 1) null else when {
+                        l == null -> "Syncthing läuft nicht"
+                        !l.connected -> "Handy nicht verbunden – geht rüber, sobald es da ist"
+                        l.percent < 100 -> "überträgt noch ${l.phoneNeedItems} Dateien ans Handy"
+                        else -> "Handy ist auf dem gleichen Stand"
+                    },
+                    if (pending.isNotEmpty()) "${pending.size} im Eingang warten auf dich" else null
+                )
+                Activity.result = "Fertig ${Activity.clock(System.currentTimeMillis())}: " + parts.joinToString(" · ")
+                Activity.step = null
+                PhoneLink.message = Activity.result
+            }
         }
     }
 

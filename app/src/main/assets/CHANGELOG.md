@@ -6,6 +6,16 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 55 · 01.12.2026
++ PC Import: ganzen Ordner mit CSVs wählen; Übersicht sortierbar (Meiste gefunden, Bester Anteil, Name); Playlist öffnen → Filter (Nicht gefunden, Unsicher, Gefunden), ▶ reinhören, „Zuordnen“ mit Suche in der Bibliothek, „Raus“, dann übernehmen
+! PC Import: Suche deutlich besser – Groß/Klein, Interpret und Album im Dateinamen egal, Länge zählt stark; vorher wird die Bibliothek frisch vom Handy geholt (neue Lieder wurden nicht gefunden)
+! PC holt die Handy-Bibliothek neu, sobald das Handy neue Lieder eingelesen hat
++ Handy: Lautstärketasten steuern den PC auch bei gesperrtem Bildschirm / App im Hintergrund, solange die Musik am PC spielt
++ Mehr Rückmeldung beim Abgleich: PC-Glocke und Handy zeigen jeden Schritt („Musikordner einlesen“, „Prüft den Ordner“, „Neue Lieder einlesen … 400 von 2124“) und danach das Ergebnis mit Uhrzeit; „abgeglichen“ nur, wenn es gerade stimmt (sonst „zuletzt abgeglichen 19:41“)
+! PC-Glocke: Zahl wird nicht mehr abgeschnitten
+! PC-Steuerung wie am Handy: Zufall mischt wie die App (nicht mehr der eingebaute Zufall), Wiederholen wird auch bei geschlossener App je Liste gemerkt, gestartete Listen übernehmen ihren gemerkten Modus, zweimal schnell Zurück = wirklich ein Lied zurück
+! PC ohne Handy: Wiederholen wie am Handy (Liste, Lied, Nur dieses Lied), bei „Lied wiederholen“ spielen Weiter/Zurück dasselbe Lied von vorn, am Listenende ähnliche Musik (Vorschläge mit ⊘ und „+ zur Playlist“)
+
 ## Update 54 · 01.12.2026
 + PC: „Import“ links über Sync – Spotify-Playlists per Exportify-CSV übernehmen: mehrere Dateien auf einmal, jedes Lied wird in der Bibliothek gesucht (auch umbenannt: Titel, Interpret, Dateiname, Länge), „x von y gefunden“, Liste mit ✓/?/✗, Name aus dem Dateinamen (änderbar), anlegen oder in gleichnamige Playlist ergänzen
 ! Handy: Lieder, die per Syncthing vom PC kommen, erscheinen jetzt in der Bibliothek – die App meldet neue/gelöschte Dateien im gemeinsamen Ordner selbst bei Android an (beim Start, nach jeder Übertragung, alle ~2 Minuten während großer Übertragungen und bei „Jetzt abgleichen“)

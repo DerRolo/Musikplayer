@@ -284,22 +284,33 @@ fun SyncRailItem() {
     LaunchedEffect(Unit) { Inbox.startWatching() }
 }
 
-/** Was gerade läuft (für die Glocke): Syncthing, Eingang, Musikordner, Klang-IDs. */
+/** Was gerade läuft (für die Glocke): Syncthing, Eingang, Musikordner, Klang-IDs – mit Schritt und Ergebnis von „Jetzt abgleichen“. */
 object Activity {
-    /** Syncthing: (verbunden, Prozent, offene Bytes) */
-    var st by mutableStateOf<Triple<Boolean, Int, Long>?>(null)
+    var live by mutableStateOf<Syncthing.Live?>(null)
         private set
+    /** Zuletzt vollständig mit dem Handy abgeglichen (Uhrzeit), null = in dieser Sitzung noch nicht. */
+    var lastOk by mutableStateOf<Long?>(null)
+        private set
+    /** Schritt von „Jetzt abgleichen“ (null = nichts läuft) und das Ergebnis danach. */
+    var step by mutableStateOf<String?>(null)
+    var result by mutableStateOf<String?>(null)
     private var polling = false
+
     suspend fun poll() {
         if (polling) return
         polling = true
         while (true) {
-            st = if (Prefs.syncMode == 1) withContext(Dispatchers.IO) { try { Syncthing.phoneProgress(PcLibrary.dir?.path) } catch (e: Exception) { null } } else null
-            delay(3000)
+            val l = if (Prefs.syncMode == 1) withContext(Dispatchers.IO) { Syncthing.live(PcLibrary.dir?.path) } else null
+            live = l
+            if (l != null && l.connected && l.percent >= 100 && l.state == "idle") lastOk = System.currentTimeMillis()
+            delay(if (working) 1500 else 4000)
         }
     }
-    val transferring: Boolean get() = st?.let { it.first && it.second < 100 } == true
-    val working: Boolean get() = transferring || Inbox.busy || PcLibrary.scanning || PcSoundPrints.running
+    val syncthingBusy: Boolean get() = live?.let { (it.connected && it.percent < 100) || it.state == "scanning" || it.state == "syncing" || it.state.startsWith("sync-") } == true
+    val transferring: Boolean get() = syncthingBusy
+    val working: Boolean get() = syncthingBusy || Inbox.busy || PcLibrary.scanning || PcSoundPrints.running || step != null
+
+    fun clock(t: Long): String = java.text.SimpleDateFormat("HH:mm").format(java.util.Date(t))
 }
 
 /** Glocke oben rechts: Zahl = offene Entscheidungen, dreht sich, solange etwas läuft; Klick zeigt was. */
@@ -308,28 +319,37 @@ fun ActivityBell() {
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { Activity.poll() }
     Box {
-        IconButton(onClick = { open = true }) {
-            BadgedBox(badge = { if (Inbox.pending.isNotEmpty()) Badge { Text("${Inbox.pending.size}") } }) {
+        // Zahl außerhalb des Knopfs, damit sie nicht abgeschnitten wird
+        BadgedBox(
+            badge = { if (Inbox.pending.isNotEmpty()) Badge(containerColor = ORANGE, contentColor = Color.Black) { Text("${Inbox.pending.size}", maxLines = 1, softWrap = false) } },
+            modifier = Modifier.padding(top = 6.dp, end = 10.dp)
+        ) {
+            IconButton(onClick = { open = true }) {
                 if (Activity.working) CircularProgressIndicator(Modifier.size(22.dp), color = ORANGE, strokeWidth = 2.dp)
                 else Icon(Icons.Filled.Notifications, "Aktivität", tint = if (Inbox.pending.isNotEmpty()) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         DropdownMenu(open, { open = false }) {
-            Column(Modifier.width(380.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.width(400.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Aktivität", style = MaterialTheme.typography.titleMedium)
-                // Abgleich mit dem Handy
-                val st = Activity.st
+                // „Jetzt abgleichen“: Schritt bzw. Ergebnis
+                Activity.step?.let { ActivityRow("Jetzt abgleichen", it, -1f) }
+                if (Activity.step == null) Activity.result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF66BB6A)) }
+                // Abgleich mit dem Handy – nur „abgeglichen“, wenn das auch gerade stimmt
+                val l = Activity.live
                 if (Prefs.syncMode == 1) ActivityRow(
                     "Abgleich mit dem Handy",
                     when {
-                        st == null -> "Syncthing startet …"
-                        !st.first -> "Handy nicht verbunden"
-                        st.second >= 100 -> "Alles abgeglichen ✓"
-                        else -> "Überträgt … ${st.second} % · ${mb(st.third)} offen"
+                        l == null -> "Syncthing startet …"
+                        l.state == "scanning" -> "Prüft den Musikordner auf Änderungen …"
+                        !l.connected -> "Handy nicht verbunden – " + (Activity.lastOk?.let { "zuletzt abgeglichen ${Activity.clock(it)}" } ?: "Stand unbekannt")
+                        l.percent < 100 -> "Überträgt ans Handy … ${l.percent} % · noch ${l.phoneNeedItems} Dateien, ${mb(l.phoneNeedBytes)}"
+                        l.needItems > 0 || l.state.startsWith("sync") -> "Holt ${l.needItems} Dateien vom Handy …"
+                        else -> "Alles abgeglichen ✓" + (Activity.lastOk?.let { " · ${Activity.clock(it)}" } ?: "")
                     },
-                    if (st != null && st.first && st.second < 100) st.second / 100f else null
+                    if (l != null && l.connected && l.percent < 100) l.percent / 100f else if (l?.state == "scanning" || l?.state?.startsWith("sync") == true) -1f else null
                 )
-                if (PcLibrary.scanning) ActivityRow("Musikordner", "wird eingelesen …", -1f)
+                if (PcLibrary.scanning) ActivityRow("Musikordner", PcLibrary.scanInfo ?: "wird eingelesen …", -1f)
                 if (PcSoundPrints.running) ActivityRow("Klang-IDs", "${PcSoundPrints.done} von ${PcSoundPrints.total}",
                     if (PcSoundPrints.total > 0) PcSoundPrints.done.toFloat() / PcSoundPrints.total else -1f)
                 if (Inbox.busy) ActivityRow("Eingang", Inbox.info ?: "wird geprüft …", -1f)
@@ -341,7 +361,9 @@ fun ActivityBell() {
                     TextButton(onClick = { open = false; Nav.page = Page.Inbox; Nav.playerOpen = false }) { Text("Prüfen", color = ORANGE) }
                 }
                 HorizontalDivider()
-                TextButton(onClick = { open = false; Inbox.sync() }) { Icon(Icons.Filled.Sync, null, Modifier.size(18.dp)); Text("  Jetzt abgleichen") }
+                TextButton(onClick = { Inbox.sync() }, enabled = Activity.step == null) {
+                    Icon(Icons.Filled.Sync, null, Modifier.size(18.dp)); Text(if (Activity.step != null) "  Läuft …" else "  Jetzt abgleichen")
+                }
             }
         }
     }

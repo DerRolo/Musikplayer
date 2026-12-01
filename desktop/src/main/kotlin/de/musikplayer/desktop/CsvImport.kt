@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,12 +16,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material3.Button
@@ -54,15 +61,18 @@ import java.text.Normalizer
  */
 object CsvImport {
     class Row(val title: String, val artists: List<String>, val album: String, val durationMs: Long, val uri: String)
-    /** Zeile + gefundenes Lied (null = nicht gefunden) + sicher? */
-    class Hit(val row: Row, val track: RTrack?, val sure: Boolean)
-    class Job(val file: File, name: String, val hits: List<Hit>) {
+    /** Zeile + gefundenes Lied (null = nicht gefunden) + sicher? + von Hand gewählt / rausgenommen */
+    data class Hit(val row: Row, val track: RTrack?, val sure: Boolean, val manual: Boolean = false, val skip: Boolean = false)
+    class Job(val file: File, name: String, hits: List<Hit>) {
         var name by mutableStateOf(name)
         var done by mutableStateOf<String?>(null)
-        val found get() = hits.count { it.track != null }
+        val hits = androidx.compose.runtime.mutableStateListOf<Hit>().also { it.addAll(hits) }
+        val found get() = hits.count { it.track != null && !it.skip }
+        val ratio get() = if (hits.isEmpty()) 0f else found.toFloat() / hits.size
     }
 
     var jobs by mutableStateOf<List<Job>>(emptyList())
+    var busy by mutableStateOf<String?>(null)
 
     /** Name aus dem Dateinamen: „Etwas_andere_Vibes.csv“ → „Etwas andere Vibes“. */
     fun nameOf(f: File): String = f.nameWithoutExtension.replace('_', ' ').replace(Regex("\\s+"), " ").trim()
@@ -112,65 +122,110 @@ object CsvImport {
     // ---------- Suche in der Bibliothek ----------
 
     private fun fold(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
-        .replace('ø', 'o').replace("ß", "ss").replace('&', ' ')
-    private fun tokens(s: String): List<String> = fold(s).split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
-    /** Zusätze, die oft fehlen oder anders heißen: „- Remastered 2016“, „(Original-Version)“, „feat. …“ */
-    private val noise = setOf("remastered", "remaster", "version", "original", "edit", "radio", "mix", "feat", "ft", "featuring", "the", "a", "der", "die", "das", "and", "und")
+        .replace('ø', 'o').replace("ß", "ss").replace('&', ' ').replace("'", "").replace("’", "")
+    fun tokens(s: String): List<String> = fold(s).split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+    /** Füllwörter und Zusätze, die in umbenannten Dateien oft fehlen */
+    private val noise = setOf("remastered", "remaster", "version", "original", "edit", "radio", "mix", "feat", "ft", "featuring", "prod",
+        "the", "a", "an", "der", "die", "das", "and", "und", "of", "mp3", "official", "video", "audio", "lyrics")
+    private val versions = setOf("slowed", "live", "acoustic", "reverb", "instrumental", "remix", "sped", "nightcore", "extended")
     private fun core(s: String): List<String> {
-        val cut = s.replace(Regex("\\s+-\\s+.*(remaster|version|edit|mix|live).*$", RegexOption.IGNORE_CASE), "")
-        return tokens(cut).filter { it !in noise && !(it.length == 4 && it.all(Char::isDigit)) }
+        val cut = s.replace(Regex("\\s+-\\s+.*(remaster|version|edit|mix).*$", RegexOption.IGNORE_CASE), "")
+        return tokens(cut).filter { it !in noise && !(it.length == 4 && it.all(Char::isDigit) && it.startsWith("19") || it.length == 4 && it.startsWith("20") && it.all(Char::isDigit)) }
     }
 
-    /** Passendes Lied suchen: Titel-Wörter müssen im Titel oder Dateinamen stehen, dazu Interpret und/oder Länge. */
+    private class C(val t: RTrack, val words: Set<String>, val artist: Set<String>)
+
+    /**
+     * Passendes Lied suchen – Groß/Klein, Interpret und Album im Dateinamen spielen keine Rolle:
+     * Alle Titel-Wörter müssen im Titel oder Dateinamen stehen (bei langen Titeln reicht fast alles),
+     * dazu zählen Länge (fast gleich = starkes Zeichen) und Interpret. Fassungen (slowed, live …) müssen passen.
+     */
     fun match(rows: List<Row>, lib: List<RTrack>): List<Hit> {
-        class C(val t: RTrack, val words: Set<String>, val artist: Set<String>)
-        val cands = lib.map { t -> C(t, (tokens(t.title) + tokens(t.fileName.substringBeforeLast('.'))).toHashSet(), (tokens(t.artist) + tokens(t.fileName)).toHashSet()) }
-        // schneller suchen: nach erstem Titelwort vorsortieren
+        val cands = lib.map { t ->
+            val base = t.fileName.substringBeforeLast('.')
+            C(t, (tokens(t.title) + tokens(base)).toHashSet(), (tokens(t.artist) + tokens(base)).toHashSet())
+        }
         val byWord = HashMap<String, MutableList<C>>()
         for (c in cands) for (w in c.words) byWord.getOrPut(w) { ArrayList() }.add(c)
         val used = HashSet<Long>()
-        return rows.map { r ->
-            val tw = core(r.title).ifEmpty { tokens(r.title) }
-            val aw = r.artists.flatMap { tokens(it) }.filter { it !in noise }
-            val pool = tw.minByOrNull { byWord[it]?.size ?: 0 }?.let { byWord[it] }.orEmpty()
-            var best: C? = null; var bestScore = 0.0
-            for (c in pool) {
-                val hitT = tw.count { it in c.words }.toDouble() / tw.size
-                if (hitT < 1.0) continue
-                val hitA = if (aw.isEmpty()) 0.5 else aw.count { it in c.artist }.toDouble() / aw.size
-                val dd = if (r.durationMs > 0 && c.t.durationMs > 0) Math.abs(r.durationMs - c.t.durationMs) else Long.MAX_VALUE
-                val dur = when { dd <= 3000 -> 1.0; dd <= 8000 -> 0.6; dd == Long.MAX_VALUE -> 0.3; else -> 0.0 }
-                // Version im Titel („slowed“, „live“ …) muss zusammenpassen
-                val extra = c.words.count { it in setOf("slowed", "live", "acoustic", "reverb", "instrumental", "remix") } -
-                    tokens(r.title).count { it in setOf("slowed", "live", "acoustic", "reverb", "instrumental", "remix") }
-                val score = hitT * 2 + hitA * 2 + dur * 1.5 - (if (extra != 0) 1.5 else 0.0) - (if (c.t.id in used) 0.5 else 0.0)
-                if (score > bestScore) { bestScore = score; best = c }
-            }
-            // mindestens Titel + (Interpret oder Länge)
-            val ok = best != null && bestScore >= 3.0
-            if (ok) used += best!!.t.id
-            Hit(r, if (ok) best!!.t else null, bestScore >= 4.5)
-        }
+        return rows.map { r -> best(r, byWord, used)?.let { (c, sure) -> used += c.t.id; Hit(r, c.t, sure) } ?: Hit(r, null, false) }
     }
 
-    fun load(files: List<File>) {
-        val lib = PhoneLink.library?.tracks.orEmpty()
-        val add = files.mapNotNull { f ->
-            try { Job(f, nameOf(f), match(read(f), lib)) } catch (e: Exception) { PhoneLink.message = "${f.name}: ${e.message}"; null }
+    private fun best(r: Row, byWord: Map<String, List<C>>, used: Set<Long>): Pair<C, Boolean>? {
+        val tw = core(r.title).ifEmpty { tokens(r.title) }.distinct()
+        if (tw.isEmpty()) return null
+        val aw = r.artists.flatMap { tokens(it) }.filter { it !in noise }.toSet()
+        val rv = tokens(r.title).filter { it in versions }.toSet()
+        // alle Lieder, die mindestens ein Titel-Wort teilen
+        val pool = LinkedHashSet<C>()
+        for (w in tw) byWord[w]?.let { pool.addAll(it) }
+        var best: C? = null; var bestScore = 0.0; var bestFrac = 0.0; var bestDd = Long.MAX_VALUE; var bestArt = false
+        for (c in pool) {
+            val frac = tw.count { it in c.words }.toDouble() / tw.size
+            if (frac < 0.6) continue
+            val dd = if (r.durationMs > 0 && c.t.durationMs > 0) Math.abs(r.durationMs - c.t.durationMs) else Long.MAX_VALUE
+            val art = aw.isNotEmpty() && aw.any { it in c.artist }
+            val cv = c.words.filter { it in versions }.toSet()
+            var score = frac * 4
+            score += when { dd <= 2000 -> 3.0; dd <= 5000 -> 2.0; dd <= 12000 -> 0.8; dd == Long.MAX_VALUE -> 0.5; else -> -1.0 }
+            if (art) score += 1.5
+            if (cv != rv) score -= 2.0
+            if (c.t.id in used) score -= 0.5
+            if (score > bestScore) { bestScore = score; best = c; bestFrac = frac; bestDd = dd; bestArt = art }
         }
-        jobs = jobs.filter { j -> add.none { it.file == j.file } } + add
+        val b = best ?: return null
+        // Titel komplett + (Länge fast gleich oder Interpret) = gefunden; sonst nur mit sehr ähnlicher Länge
+        val ok = (bestFrac >= 0.999 && (bestDd <= 5000 || bestArt)) || (bestFrac >= 0.75 && bestDd <= 2000)
+        if (!ok) return null
+        val sure = bestFrac >= 0.999 && bestDd <= 3000
+        return b to sure
+    }
+
+    /** Für „Selbst zuordnen“: Lieder, die zum Suchtext passen (Titel, Interpret, Dateiname), passende Länge zuerst. */
+    fun search(q: String, lib: List<RTrack>, durationMs: Long): List<RTrack> {
+        val w = tokens(q)
+        if (w.isEmpty()) return emptyList()
+        return lib.filter { t -> val all = (tokens(t.title) + tokens(t.artist) + tokens(t.fileName)).toHashSet(); w.all { x -> all.any { it.startsWith(x) } } }
+            .sortedBy { if (durationMs > 0) Math.abs(it.durationMs - durationMs) else 0L }.take(60)
+    }
+
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+
+    /** Erst die Bibliothek frisch holen (neue Lieder vom Handy), dann suchen. */
+    fun load(files: List<File>) {
+        if (files.isEmpty()) return
+        scope.launch {
+            busy = "Bibliothek wird aktualisiert …"
+            if (!Local.on) {
+                PhoneLink.loadLibrary()
+                kotlinx.coroutines.delay(300)
+                var t = 0
+                while (PhoneLink.libraryLoading && t < 100) { kotlinx.coroutines.delay(200); t++ }
+            }
+            val lib = PhoneLink.library?.tracks.orEmpty()
+            val add = ArrayList<Job>()
+            for ((i, f) in files.withIndex()) {
+                busy = "Suche Lieder … ${i + 1} von ${files.size}: ${nameOf(f)}"
+                val j = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    try { Job(f, nameOf(f), match(read(f), lib)) } catch (e: Exception) { null }
+                }
+                if (j != null) add += j else PhoneLink.message = "${f.name} ließ sich nicht lesen"
+            }
+            jobs = jobs.filter { j -> add.none { it.file == j.file } } + add
+            busy = null
+        }
     }
 
     /** Als Playlist anlegen bzw. in die gleichnamige ergänzen. */
     fun create(j: Job) {
-        val ids = j.hits.mapNotNull { it.track?.id }.distinct()
+        val ids = j.hits.filter { !it.skip }.mapNotNull { it.track?.id }.distinct()
         if (ids.isEmpty()) { PhoneLink.message = "Keine Lieder gefunden"; return }
         val existing = PhoneLink.library?.playlists?.firstOrNull { it.name.equals(j.name.trim(), true) && !it.favorites }
         PhoneLink.act("plSet", ids) {
             if (existing != null) put("add", org.json.JSONArray(listOf(existing.id))).put("rem", org.json.JSONArray())
             else put("add", org.json.JSONArray()).put("rem", org.json.JSONArray()).put("new", j.name.trim()).put("audio", false)
         }
-        j.done = if (existing != null) "In „${existing.name}“ ergänzt" else "Playlist angelegt"
+        j.done = if (existing != null) "In „${existing.name}“ ergänzt (${ids.size})" else "Playlist angelegt (${ids.size} Lieder)"
     }
 
     fun pickFiles(): List<File> {
@@ -181,87 +236,199 @@ object CsvImport {
         d.isVisible = true
         return d.files?.toList().orEmpty()
     }
+
+    /** Ganzen Ordner wählen: alle CSV-Dateien darin (auch in Unterordnern). */
+    fun pickFolder(): List<File> {
+        val ch = javax.swing.JFileChooser().apply { fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY; dialogTitle = "Ordner mit Exportify-CSVs wählen" }
+        if (ch.showOpenDialog(null) != javax.swing.JFileChooser.APPROVE_OPTION) return emptyList()
+        return ch.selectedFile?.walkTopDown()?.maxDepth(3)?.filter { it.isFile && it.extension.equals("csv", true) }?.sortedBy { it.name.lowercase() }?.toList().orEmpty()
+    }
 }
 
-/** Seite „Import“: Exportify-Link, CSV wählen, je Datei gefunden x von y, Liste aufklappbar, anlegen. */
+/** Seite „Import“: Exportify-Link, CSV oder Ordner wählen, Übersicht sortierbar, je Playlist prüfen, reinhören, selbst zuordnen, anlegen. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ImportScreen() {
     if (!PhoneLink.ready) { NotConnectedPane(); return }
+    var sort by remember { mutableStateOf(Prefs.ui("import.sort", 0)) }
+    var openJob by remember { mutableStateOf<CsvImport.Job?>(null) }
+    val oj = openJob
+    if (oj != null && oj in CsvImport.jobs) { ImportDetail(oj) { openJob = null }; return }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Playlists importieren", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
             InfoButton(
                 "Playlists importieren",
                 "1. Auf exportify.net mit Spotify anmelden und die Playlists als CSV exportieren.\n" +
-                    "2. Hier „CSV-Dateien wählen“ – mehrere auf einmal gehen.\n" +
-                    "3. Die App sucht jedes Lied in deiner Bibliothek, auch wenn es umbenannt ist (Titel, Interpret, Dateiname, Länge). " +
-                    "Doppelte Lieder in einer Liste zählen einmal.\n" +
-                    "4. „Als Playlist anlegen“ – gibt es schon eine mit dem Namen, werden die Lieder dort ergänzt.\n\n" +
-                    "Der Name kommt aus dem Dateinamen (Unterstriche werden Leerzeichen) und lässt sich vorher ändern. Nicht gefundene Lieder siehst du in der Liste."
+                    "2. Hier einzelne CSV-Dateien oder gleich einen ganzen Ordner wählen.\n" +
+                    "3. Die App sucht jedes Lied in deiner Bibliothek – Groß/Klein, Interpret und Album im Dateinamen spielen keine Rolle, " +
+                    "die Länge hilft. Doppelte Lieder in einer Liste zählen einmal.\n" +
+                    "4. Playlist öffnen: reinhören, Nicht-Gefundene selbst zuordnen, Falsches rausnehmen, Namen ändern – dann übernehmen.\n\n" +
+                    "Gibt es schon eine Playlist mit dem Namen, werden die Lieder dort ergänzt."
             )
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(onClick = { try { java.awt.Desktop.getDesktop().browse(java.net.URI("https://exportify.net")) } catch (e: Exception) { } }) {
                 Icon(Icons.Filled.OpenInBrowser, null, Modifier.size(18.dp)); Text("  Exportify öffnen")
             }
-            Button(
-                onClick = { val f = CsvImport.pickFiles(); if (f.isNotEmpty()) CsvImport.load(f) },
-                colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)
-            ) { Icon(Icons.Filled.FileOpen, null, Modifier.size(18.dp)); Text("  CSV-Dateien wählen") }
+            Button(onClick = { CsvImport.load(CsvImport.pickFiles()) }, enabled = CsvImport.busy == null,
+                colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) { Icon(Icons.Filled.FileOpen, null, Modifier.size(18.dp)); Text("  CSV-Dateien wählen") }
+            Button(onClick = { CsvImport.load(CsvImport.pickFolder()) }, enabled = CsvImport.busy == null,
+                colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) { Icon(Icons.Filled.FolderOpen, null, Modifier.size(18.dp)); Text("  Ganzen Ordner wählen") }
             val open = CsvImport.jobs.filter { it.done == null && it.found > 0 }
-            if (open.size > 1) OutlinedButton(onClick = { open.forEach { CsvImport.create(it) } }) { Text("Alle ${open.size} anlegen", color = ORANGE) }
+            if (open.size > 1) OutlinedButton(onClick = { open.forEach { CsvImport.create(it) } }) { Text("Alle ${open.size} übernehmen", color = ORANGE) }
+        }
+        CsvImport.busy?.let { b ->
+            Text(b, Modifier.padding(horizontal = 20.dp), color = ORANGE, style = MaterialTheme.typography.bodySmall)
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), color = ORANGE)
         }
         if (CsvImport.jobs.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Noch keine Datei gewählt", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (CsvImport.busy != null) "" else "Noch keine Datei gewählt", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             return@Column
         }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${CsvImport.jobs.size} Playlists", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            listOf("Meiste gefunden", "Bester Anteil", "Name").forEachIndexed { i, l ->
+                androidx.compose.material3.FilterChip(sort == i, { sort = i; Prefs.setUi("import.sort", i) }, { Text(l) }, Modifier.padding(start = 6.dp))
+            }
+        }
+        val list = when (sort) {
+            1 -> CsvImport.jobs.sortedByDescending { it.ratio }
+            2 -> CsvImport.jobs.sortedBy { it.name.lowercase() }
+            else -> CsvImport.jobs.sortedByDescending { it.found }
+        }
         ScrollColumn(Modifier.fillMaxSize()) {
-            items(CsvImport.jobs, key = { it.file.path }) { j -> ImportCard(j) }
+            items(list, key = { it.file.path }) { j -> ImportCard(j) { openJob = j } }
         }
     }
 }
 
+/** Übersicht einer Datei: Name, x von y, Balken, öffnen / übernehmen. */
 @Composable
-private fun ImportCard(j: CsvImport.Job) {
-    var open by remember { mutableStateOf(false) }
+private fun ImportCard(j: CsvImport.Job, onOpen: () -> Unit) {
     val total = j.hits.size
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)).padding(12.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)).clickable(onClick = onOpen).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).background(placeholderColor(j.name)), contentAlignment = Alignment.Center) {
+            Text("${(j.ratio * 100).toInt()}%", color = Color.White, fontWeight = FontWeight.Bold)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(j.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${j.found} von $total gefunden" + (j.hits.count { it.track != null && !it.sure && !it.manual }.takeIf { it > 0 }?.let { " · $it unsicher" } ?: ""),
+                style = MaterialTheme.typography.bodySmall, color = if (j.found == total) Color(0xFF66BB6A) else MaterialTheme.colorScheme.onSurfaceVariant)
+            LinearProgressIndicator(progress = { j.ratio }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(5.dp).clip(RoundedCornerShape(3.dp)), color = ORANGE)
+        }
+        val done = j.done
+        if (done != null) Text("✓ $done", color = Color(0xFF66BB6A), style = MaterialTheme.typography.bodySmall)
+        else Button(onClick = { CsvImport.create(j) }, enabled = j.found > 0, colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) {
+            Text(if (PhoneLink.library?.playlists?.any { it.name.equals(j.name.trim(), true) } == true) "Ergänzen" else "Übernehmen")
+        }
+        IconButton(onClick = { CsvImport.jobs = CsvImport.jobs - j }) { Icon(Icons.Filled.Close, "Entfernen") }
+    }
+}
+
+/** Eine Playlist prüfen: Name, Filter, jede Zeile mit ▶, Selbst zuordnen, Rausnehmen. */
+@Composable
+private fun ImportDetail(j: CsvImport.Job, onBack: () -> Unit) {
+    var filter by remember { mutableStateOf(0) } // 0 alle, 1 nicht gefunden, 2 unsicher, 3 gefunden
+    var assign by remember { mutableStateOf<Int?>(null) }
+    Column(Modifier.fillMaxSize()) {
+        TextButton(onClick = onBack, Modifier.padding(start = 8.dp, top = 4.dp)) { Text("‹ Zurück") }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(j.name, { j.name = it }, Modifier.weight(1f), singleLine = true, label = { Text("Name der Playlist") }, enabled = j.done == null)
             Spacer(Modifier.width(12.dp))
             val done = j.done
             if (done != null) Text("✓ $done", color = Color(0xFF66BB6A))
             else Button(onClick = { CsvImport.create(j) }, enabled = j.found > 0, colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) {
-                Icon(Icons.Filled.PlaylistAdd, null, Modifier.size(18.dp))
-                val exists = PhoneLink.library?.playlists?.any { it.name.equals(j.name.trim(), true) } == true
-                Text(if (exists) "  Ergänzen" else "  Als Playlist anlegen")
+                Icon(Icons.Filled.PlaylistAdd, null, Modifier.size(18.dp)); Text("  ${j.found} Lieder übernehmen")
             }
-            IconButton(onClick = { CsvImport.jobs = CsvImport.jobs - j }) { Icon(Icons.Filled.Close, "Entfernen") }
         }
-        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${j.found} von $total gefunden", style = MaterialTheme.typography.titleSmall, color = if (j.found == total) Color(0xFF66BB6A) else ORANGE)
-            val unsure = j.hits.count { it.track != null && !it.sure }
-            if (unsure > 0) Text("  ·  $unsure unsicher", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { open = !open }) { Text(if (open) "Liste zu" else "Liste ansehen"); Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null) }
-        }
-        LinearProgressIndicator(progress = { if (total > 0) j.found.toFloat() / total else 0f }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = ORANGE)
-        if (open) Column(Modifier.padding(top = 8.dp)) {
-            // nicht gefundene zuerst – die interessieren
-            for (h in j.hits.sortedBy { if (it.track == null) 0 else if (!it.sure) 1 else 2 }) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (h.track == null) "✗" else if (h.sure) "✓" else "?", Modifier.width(22.dp),
-                        color = if (h.track == null) MaterialTheme.colorScheme.error else if (h.sure) Color(0xFF66BB6A) else ORANGE, fontWeight = FontWeight.Bold)
-                    Column(Modifier.weight(1f)) {
-                        Text("${h.row.title} – ${h.row.artists.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        h.track?.let { t -> Text("→ ${t.title} · ${t.artist}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    }
-                    Text(fmt(h.row.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+        val miss = j.hits.count { it.track == null }
+        val unsure = j.hits.count { it.track != null && !it.sure && !it.manual }
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Alle · ${j.hits.size}", "Nicht gefunden · $miss", "Unsicher · $unsure", "Gefunden · ${j.found}").forEachIndexed { i, l ->
+                androidx.compose.material3.FilterChip(filter == i, { filter = i }, { Text(l) })
             }
+        }
+        val shown = j.hits.withIndex().filter { (_, h) ->
+            when (filter) { 1 -> h.track == null; 2 -> h.track != null && !h.sure && !h.manual; 3 -> h.track != null && !h.skip; else -> true }
+        }
+        ScrollColumn(Modifier.fillMaxSize()) {
+            items(shown, key = { it.index }) { (i, h) -> ImportRow(h, onAssign = { assign = i }, onSkip = { j.hits[i] = h.copy(skip = !h.skip) }) }
         }
     }
+    assign?.let { i ->
+        val h = j.hits.getOrNull(i)
+        if (h != null) AssignDialog(h, { assign = null }) { t -> j.hits[i] = h.copy(track = t, sure = true, manual = true, skip = false); assign = null }
+    }
+}
+
+@Composable
+private fun ImportRow(h: CsvImport.Hit, onAssign: () -> Unit, onSkip: () -> Unit) {
+    val t = h.track
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onAssign).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            when { h.skip -> "–"; t == null -> "✗"; h.manual -> "✎"; h.sure -> "✓"; else -> "?" }, Modifier.width(24.dp), fontWeight = FontWeight.Bold,
+            color = when { h.skip -> MaterialTheme.colorScheme.onSurfaceVariant; t == null -> MaterialTheme.colorScheme.error; h.sure || h.manual -> Color(0xFF66BB6A); else -> ORANGE }
+        )
+        if (t != null) Box(Modifier.size(40.dp)) {
+            Cover(t.id, 40)
+            val on = Preview.playing == (if (Local.on) "pc:" else "ph:") + t.id
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.45f)).clickable { Preview.toggle(t.id, Local.on, t.durationMs) },
+                contentAlignment = Alignment.Center) { Icon(if (on) Icons.Filled.Stop else Icons.Filled.PlayArrow, "Reinhören", tint = Color.White) }
+        } else Box(Modifier.size(40.dp))
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text("${h.row.title} – ${h.row.artists.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (h.skip) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified)
+            Text(
+                if (t != null) "→ ${t.title} · ${t.artist} · ${fmt(t.durationMs)}" else "Nicht gefunden – anklicken zum Selbst-Zuordnen",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text(fmt(h.row.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = onAssign) { Text(if (t == null) "Zuordnen" else "Ändern", color = ORANGE) }
+        if (t != null) TextButton(onClick = onSkip) { Text(if (h.skip) "Wieder rein" else "Raus") }
+    }
+}
+
+/** Selbst zuordnen: in der Bibliothek suchen (vorbelegt mit dem Titel), reinhören, anklicken. */
+@Composable
+private fun AssignDialog(h: CsvImport.Hit, onDismiss: () -> Unit, onPick: (RTrack) -> Unit) {
+    var q by remember { mutableStateOf(h.row.title) }
+    val lib = PhoneLink.library?.tracks.orEmpty()
+    val res = remember(q, lib) { CsvImport.search(q, lib, h.row.durationMs) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Zuordnen: ${h.row.title}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(Modifier.width(600.dp)) {
+                Text("${h.row.artists.joinToString(", ")} · ${fmt(h.row.durationMs)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp), singleLine = true, shape = RoundedCornerShape(28.dp),
+                    leadingIcon = { Icon(Icons.Filled.Search, null) }, placeholder = { Text("Titel, Interpret oder Dateiname") })
+                if (res.isEmpty()) Text("Nichts gefunden – weniger Wörter versuchen", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ScrollColumn(Modifier.fillMaxWidth().height(380.dp)) {
+                    items(res, key = { it.id }) { t ->
+                        val on = Preview.playing == (if (Local.on) "pc:" else "ph:") + t.id
+                        val dd = if (h.row.durationMs > 0) Math.abs(t.durationMs - h.row.durationMs) else Long.MAX_VALUE
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { Preview.stop(); onPick(t) }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { Preview.toggle(t.id, Local.on, t.durationMs) }) { Icon(if (on) Icons.Filled.Stop else Icons.Filled.PlayArrow, "Reinhören", tint = ORANGE) }
+                            Column(Modifier.weight(1f)) {
+                                Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${t.artist} · ${t.fileName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text(fmt(t.durationMs), style = MaterialTheme.typography.bodySmall, color = if (dd <= 3000) Color(0xFF66BB6A) else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = { Preview.stop(); onDismiss() }) { Text("Abbrechen") } }
+    )
 }

@@ -32,7 +32,14 @@ object SyncActivity {
     /** Vom Zeichen am Reiter: gleich die Seite „Abgleich & Sync“ öffnen. */
     var openSync by mutableStateOf(false)
 
+    /** Was gerade passiert (z. B. „Neue Lieder einlesen …“) und das Ergebnis danach – damit man sieht, dass etwas läuft. */
+    var step by mutableStateOf<String?>(null)
+    var result by mutableStateOf<String?>(null)
+
     val transferring: Boolean get() = st?.let { it.connected && it.percent < 100 } == true
+    val working: Boolean get() = transferring || step != null || st?.folderState == "scanning" || st?.folderState?.startsWith("sync") == true
+
+    fun clock(): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date())
     val pending: Int get() = inbox?.size ?: 0
 
     /** Eine Seite des Vergleichs (wie am PC). */
@@ -126,11 +133,22 @@ object SyncActivity {
 
     /** „Jetzt abgleichen“: hier und am PC sofort einlesen und übertragen. */
     suspend fun syncNow() {
+        result = null
+        step = "Ordner prüfen und mit dem PC abgleichen …"
         withContext(Dispatchers.IO) {
             if (SyncEngine.running) try { SyncEngine.rescan() } catch (e: Exception) { }
             pc()?.let { (dev, base) -> http("$base/pc/sync/now", dev, "{}") }
         }
+        delay(2500)
+        // warten, bis Syncthing den Ordner durchgesehen hat (höchstens 1 Minute)
+        var t = 0
+        while (t < 30) {
+            st = withContext(Dispatchers.IO) { if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null }
+            if (st?.folderState != "scanning") break
+            delay(2000); t++
+        }
+        step = null
         onIndex?.invoke()
-        delay(1000); refreshInbox()
+        refreshInbox()
     }
 }

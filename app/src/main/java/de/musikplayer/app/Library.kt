@@ -81,11 +81,15 @@ object Library {
     }
 
     @Synchronized
+    /** Zählt jedes Neueinlesen (für den PC: Bibliothek neu holen). */
+    @Volatile var version = 0L
+
     fun load(ctx: Context): List<Track> {
         appContext = ctx.applicationContext
         Store.load(ctx)
         val all = unifyArtistCase(scan(ctx))
         allTracks = all
+        version++
         tracks = all.filter { !Store.isBlocked(it) && !Store.isSoftBlocked(it) }
         blocked = all.filter { Store.isBlocked(it) || Store.isSoftBlocked(it) }
         return tracks
@@ -404,7 +408,7 @@ object Library {
      * Was Syncthing in den gemeinsamen Ordner gelegt (oder daraus gelöscht) hat, kennt Androids Medien-Datenbank oft nicht –
      * dann fehlen die Lieder in der App. Hier den Ordner durchgehen und Neues/Fehlendes nachmelden. Ergebnis: (neu, weg).
      */
-    fun indexFolder(ctx: Context, root: File): Pair<Int, Int> {
+    fun indexFolder(ctx: Context, root: File, progress: (Int, Int) -> Unit = { _, _ -> }): Pair<Int, Int> {
         if (!root.isDirectory) return 0 to 0
         val audio = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "wma", "mka")
         val known = allTracks.map { it.path }.toHashSet()
@@ -414,7 +418,9 @@ object Library {
             .map { it.path }.toList()
         val gone = allTracks.filter { it.path.startsWith(root.path + "/") && !File(it.path).exists() }.map { it.path }
         // in Häppchen, damit die Medien-Datenbank nicht überläuft
-        (fresh + gone).chunked(200).forEach { rescan(ctx, it) }
+        val all = fresh + gone
+        var done = 0
+        all.chunked(200).forEach { rescan(ctx, it); done += it.size; progress(done, all.size) }
         return fresh.size to gone.size
     }
 

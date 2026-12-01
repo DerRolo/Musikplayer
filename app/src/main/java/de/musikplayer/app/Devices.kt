@@ -79,7 +79,19 @@ object Devices {
 
     /** Id des Geräts, auf dem gerade ausgegeben wird, oder null = auf diesem Handy. */
     @Volatile var outTarget: String? = null
-        private set
+        private set(v) { val changed = field != v; field = v; if (changed) remoteChanged() }
+
+    /** Meldet der Mediensitzung: Ausgabe/Lautstärke am PC hat sich geändert (Lautstärketasten auch bei gesperrtem Handy). */
+    @Volatile var onRemoteChanged: (() -> Unit)? = null
+    private fun remoteChanged() { onRemoteChanged?.let { f -> Handler(Looper.getMainLooper()).post { f() } } }
+
+    /** Lautstärke am PC in Stufen (wie das Handy: 0–15). */
+    const val PC_VOL_STEPS = 15
+    fun setPcVolumeSteps(ctx: Context, steps: Int) {
+        Store.pcVolume = (steps.toFloat() / PC_VOL_STEPS).coerceIn(0f, 1f)
+        Store.setPcVolume(ctx, Store.pcVolume)
+        remoteChanged()
+    }
     /** Für die Anzeige (Compose): Name des Ausgabegeräts oder null. */
     var outName by mutableStateOf<String?>(null)
         private set
@@ -159,7 +171,7 @@ object Devices {
     /** Lautstärke der aktuellen Ausgabe setzen (vom PC-Regler). */
     fun setVolume(v: Float) {
         val x = v.coerceIn(0f, 1f)
-        if (outTarget != null) { Store.pcVolume = x; return }
+        if (outTarget != null) { Store.pcVolume = x; remoteChanged(); return }
         try {
             val am = app.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
             val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
@@ -171,6 +183,7 @@ object Devices {
     fun nudgePcVolume(ctx: Context, up: Boolean) {
         Store.pcVolume = (Store.pcVolume + if (up) 1f / 15 else -1f / 15).coerceIn(0f, 1f)
         Store.setPcVolume(ctx, Store.pcVolume)
+        remoteChanged()
         onMessage?.invoke("${outName ?: "PC"}: ${Math.round(Store.pcVolume * 100)} %")
     }
 
@@ -623,6 +636,8 @@ object Devices {
             .put("sleep", SleepTimer.sleepRemainingMs.value).put("fade", SleepTimer.fadeRemainingMs.value).put("fv", SleepTimer.volumePercent.value)
             // App-Version: Der PC sperrt bei unterschiedlichen Versionen (mit „Trotzdem nutzen“)
             .put("ver", myVer).put("verOk", Store.versionOverride).put("proto", PROTO)
+            // Bibliothek geändert (z. B. neue Lieder vom PC eingelesen) → der PC holt sie neu
+            .put("libV", Library.version)
     } ?: JSONObject().put("ready", false)
 
     /** Befehl vom gekoppelten Gerät. Rückgabe: "" = ok, sonst Fehlertext. Läuft auf dem Hauptthread. */
@@ -639,8 +654,12 @@ object Devices {
             "next" -> if (h == null && c.repeatMode == Player.REPEAT_MODE_ONE) restartCurrent(c, remote) else c.seekToNextMediaItem()
             "prev" -> {
                 val pos = if (remote) estimatedPos() - clipStart(c.currentMediaItem) else c.currentPosition
+                // zweimal kurz hintereinander Zurück = wirklich ein Lied zurück (der PC sieht die Stelle etwas verzögert)
+                val quick = System.currentTimeMillis() - lastPrevAt < 3000
+                lastPrevAt = System.currentTimeMillis()
                 if (h == null && c.repeatMode == Player.REPEAT_MODE_ONE) restartCurrent(c, remote)
-                else if (pos > 3000 || !c.hasPreviousMediaItem()) c.seekTo(0) else c.seekToPreviousMediaItem()
+                else if ((pos > 3000 && !quick) || !c.hasPreviousMediaItem()) { c.seekTo(0); if (remote) { pcPos = clipStart(c.currentMediaItem); pcAt = System.currentTimeMillis() } }
+                else c.seekToPreviousMediaItem()
             }
             "seek" -> {
                 val abs = o.optLong("ms")
@@ -651,7 +670,8 @@ object Devices {
                 val i = c.currentMediaItemIndex + o.optInt("i")
                 if (i in 0 until c.mediaItemCount) c.seekTo(i, 0)
             }
-            "shuffle" -> if (h != null) h.jamShuffle() else c.shuffleModeEnabled = !c.shuffleModeEnabled
+            // Zufall wie in der App (eigenes Mischen, je Liste gemerkt) – nicht der eingebaute Zufall des Players
+            "shuffle" -> if (h != null) h.jamShuffle() else onShuffle?.invoke() ?: run { c.shuffleModeEnabled = !c.shuffleModeEnabled }
             // PC wird beendet/heruntergefahren: Ausgabe zurück aufs Handy (pausiert)
             "bye" -> if (outTarget == dev.id) {
                 backToPhone(play = false)
@@ -691,6 +711,9 @@ object Devices {
                 val nx = (cur + 1) % 4
                 c.repeatMode = when (nx) { 1 -> Player.REPEAT_MODE_ALL; 2 -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
                 PlayOnce.on = nx == 3
+                // auch ohne offene App merken (je Liste, wie in der App) – sonst setzt die App es beim nächsten Öffnen zurück
+                val k = modeKeyOf(contextOf(c.currentMediaItem))
+                Store.setMode(app, k, Store.modeOf(k).first, nx)
             }
             "playList" -> {
                 val ids = o.optJSONArray("ids") ?: return "Keine Lieder"
@@ -698,7 +721,12 @@ object Devices {
                 val tracks = List(ids.length()) { ids.optLong(it) }.mapNotNull { byId[it] }
                 if (tracks.isEmpty()) return "Lieder nicht gefunden"
                 val index = o.optInt("index").coerceIn(0, tracks.lastIndex)
-                val items = tracks.map { Library.mediaItem(it, o.optString("ctx").ifBlank { "pc" }) }
+                val ctxName = o.optString("ctx").ifBlank { "pc" }
+                val items = tracks.map { Library.mediaItem(it, ctxName) }
+                // gemerkten Wiederholen-Modus dieser Liste übernehmen (wie beim Starten in der App)
+                val (_, rep) = Store.modeOf(modeKeyOf(ctxName))
+                c.repeatMode = when (rep) { 1 -> Player.REPEAT_MODE_ALL; 2 -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
+                PlayOnce.on = rep == 3
                 if (h != null) h.jamPlay(items, index)
                 else { c.setMediaItems(items, index, 0L); c.prepare(); c.play() }
                 if (remote) { virtualPlaying = true; pcAt = System.currentTimeMillis() }
@@ -725,6 +753,9 @@ object Devices {
 
     /** Vom ViewModel gesetzt: Wiederholen weiterschalten wie in der App (merkt es pro Liste). */
     @Volatile var onRepeat: (() -> Unit)? = null
+    /** Vom ViewModel gesetzt: Zufall wie in der App. */
+    @Volatile var onShuffle: (() -> Unit)? = null
+    private var lastPrevAt = 0L
     /** Vorschläge: „Gefällt mir nicht“ bzw. „+ zur Playlist, aus der sie kommen“ vom PC (über die App). */
     @Volatile var onDislike: (() -> Unit)? = null
     /** Playlists vom PC geändert (App neu laden lassen) bzw. Songradio vom PC starten. */

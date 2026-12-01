@@ -206,11 +206,11 @@ fun MusicApp(vm: MusicViewModel) {
                                 if (!showPlayer && tab == i) resets[i] = resets[i] + 1
                                 backTo = null
                                 // Optionen mit Zeichen (Eingang am PC / überträgt): gleich zu „Abgleich & Sync“
-                                if (i == 4 && (SyncActivity.pending > 0 || SyncActivity.transferring)) SyncActivity.openSync = true
+                                if (i == 4 && (SyncActivity.pending > 0 || SyncActivity.working)) SyncActivity.openSync = true
                                 tab = i; showPlayer = false
                             },
                             icon = {
-                                if (i == 4 && (SyncActivity.pending > 0 || SyncActivity.transferring)) androidx.compose.material3.BadgedBox(badge = {
+                                if (i == 4 && (SyncActivity.pending > 0 || SyncActivity.working)) androidx.compose.material3.BadgedBox(badge = {
                                     androidx.compose.material3.Badge(containerColor = ORANGE, contentColor = androidx.compose.ui.graphics.Color.Black) {
                                         if (SyncActivity.pending > 0) Text("${SyncActivity.pending}") else Icon(Icons.Filled.Sync, null, Modifier.size(10.dp))
                                     }

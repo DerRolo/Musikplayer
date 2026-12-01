@@ -137,6 +137,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Voice.onPlay = { r -> viewModelScope.launch { playVoice(r) } }
         // PC-App: Wiederholen-Knopf schaltet genauso weiter wie hier (inkl. „Nur dieses Lied“)
         Devices.onRepeat = { cycleRepeat() }
+        Devices.onShuffle = { toggleShuffle() }
         Devices.onDislike = { dislikeAuto() }
         Devices.onPlaylistsChanged = { syncPlaylists() }
         Devices.onEdit = { o -> remoteEdit(o) }
@@ -730,14 +731,23 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun indexSyncFolder() {
         if (Store.syncMode != 1 || indexing) return
         indexing = true
+        SyncActivity.step = "Neue Lieder suchen …"
         viewModelScope.launch {
-            val (n, g) = withContext(Dispatchers.IO) { Library.ensureLoaded(app); Library.indexFolder(app, PlaylistFiles.root()) }
+            val (n, g) = withContext(Dispatchers.IO) { Library.ensureLoaded(app); Library.indexFolder(app, PlaylistFiles.root()) { done, total -> SyncActivity.step = "Neue Lieder einlesen … $done von $total" } }
             if (n > 0 || g > 0) {
+                SyncActivity.step = "Bibliothek aktualisieren …"
                 withContext(Dispatchers.IO) { Library.load(app) }
                 refreshFromLibrary()
                 message = listOfNotNull(if (n > 0) "$n neue Lieder vom PC" else null, if (g > 0) "$g entfernt" else null).joinToString(" · ")
                 importPlaylistFiles()
             }
+            val s = SyncActivity.st
+            SyncActivity.result = "Fertig ${SyncActivity.clock()}: " + listOfNotNull(
+                if (n > 0) "$n neue Lieder" else "keine neuen Lieder",
+                if (g > 0) "$g entfernt" else null,
+                when { s == null -> null; !s.connected -> "PC nicht verbunden"; s.percent < 100 -> "es kommen noch Lieder (${s.percent} %)"; else -> "gleicher Stand wie der PC" }
+            ).joinToString(" · ")
+            SyncActivity.step = null
             indexing = false
         }
     }
@@ -1841,6 +1851,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Devices.onMessage = null
         // sonst schaltet der PC-Knopf über ein beendetes ViewModel (ohne Player) – dann greift die Ersatzlogik in Devices
         Devices.onRepeat = null
+        Devices.onShuffle = null
         Devices.onDislike = null
         Devices.onPlaylistsChanged = null
         Devices.onEdit = null
