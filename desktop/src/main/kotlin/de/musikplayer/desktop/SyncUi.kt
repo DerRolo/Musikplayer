@@ -176,7 +176,7 @@ fun SyncPage() {
         if (mode == 1) {
             Card(Modifier.fillMaxWidth()) { Box(Modifier.padding(16.dp)) { SyncthingPanel() } }
             SoundIdStatus()
-            return@Column
+            return@ScrollPage
         }
 
         // ---------- Musikordner ----------
