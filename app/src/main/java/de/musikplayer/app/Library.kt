@@ -80,10 +80,10 @@ object Library {
         return list.map { t -> canon[t.artist.trim().lowercase()]?.takeIf { it != t.artist }?.let { t.copy(artist = it) } ?: t }
     }
 
-    @Synchronized
     /** Zählt jedes Neueinlesen (für den PC: Bibliothek neu holen). */
     @Volatile var version = 0L
 
+    @Synchronized
     fun load(ctx: Context): List<Track> {
         appContext = ctx.applicationContext
         Store.load(ctx)

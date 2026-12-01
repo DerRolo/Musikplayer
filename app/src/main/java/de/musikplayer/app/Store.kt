@@ -792,11 +792,11 @@ object Store {
         save(ctx)
     }
 
-    /** Nach Verschieben/Umbenennen von Dateien: Pfade in Playlists und Zuordnungen nachziehen. */
-    @Synchronized
     /** Umbenennungen/Verschiebungen im Sync-Ordner für die anderen Geräte (JSON-Objekte {from,to,t}, höchstens 500). */
     var sharedMoves: List<JSONObject> = emptyList()
 
+    /** Nach Verschieben/Umbenennen von Dateien: Pfade in Playlists und Zuordnungen nachziehen. */
+    @Synchronized
     fun remapPaths(ctx: Context, map: Map<String, String>, record: Boolean = true) {
         if (map.isEmpty()) return
         val root = PlaylistFiles.root().path + "/"
