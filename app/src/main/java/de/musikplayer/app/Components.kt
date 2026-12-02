@@ -384,13 +384,18 @@ fun TrackRow(
                             "  ·  " + track.albumName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = subStyle, color = muted,
                             modifier = Modifier.weight(1f, fill = false).then(if (canOpen) Modifier.clickable { openArtist?.invoke(track.artist + "\u0000" + track.albumName) } else Modifier)
                         )
+                        Spacer(Modifier.width(56.dp))
                     }
                 } else {
                     // Zeile 2: Album (nur wenn „Show Album“ an)
-                    if (showAlbum) Text(
-                        track.albumName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = subStyle, color = muted,
-                        modifier = Modifier.then(if (canOpen) Modifier.clickable { openArtist?.invoke(track.artist + "\u0000" + track.albumName) } else Modifier)
-                    )
+                    // Antippbar nur über dem Text selbst und rechts mit Abstand – sonst startet man bei langen Namen ständig das Album statt des Liedes
+                    if (showAlbum) Row {
+                        Text(
+                            track.albumName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = subStyle, color = muted,
+                            modifier = Modifier.weight(1f, fill = false).then(if (canOpen) Modifier.clickable { openArtist?.invoke(track.artist + "\u0000" + track.albumName) } else Modifier)
+                        )
+                        Spacer(Modifier.width(56.dp))
+                    }
                     // Zeile 3: Interpret · Dauer links (Dauer wird nie abgeschnitten), Schnellsymbole rechts
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
