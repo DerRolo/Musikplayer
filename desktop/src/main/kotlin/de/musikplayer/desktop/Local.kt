@@ -340,8 +340,7 @@ object Local {
                 }
                 "plDelete" -> {
                     val f = plFile(o.optString("pl")) ?: return
-                    val d = java.awt.Desktop.getDesktop()
-                    if (d.isSupported(java.awt.Desktop.Action.MOVE_TO_TRASH)) d.moveToTrash(f) else f.delete()
+                    if (!Recycle.sendOne(f)) PhoneLink.message = "Playlist ließ sich nicht löschen"
                 }
                 "plPin" -> plFile(o.optString("pl"))?.let { PcPlaylists.setMarks(it, pin = o.optBoolean("on")) }
                 "plAudio" -> plFile(o.optString("pl"))?.let { PcPlaylists.setMarks(it, type = if (o.optBoolean("on")) "audio" else "music") }

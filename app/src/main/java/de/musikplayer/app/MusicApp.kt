@@ -48,10 +48,15 @@ fun MusicApp(vm: MusicViewModel) {
     var tab by remember { mutableIntStateOf(0) }
     var showPlayer by remember { mutableStateOf(false) }
     val sel = remember { Selection() }
+    // Reiter gewechselt: Listen dürfen sich jetzt neu sortieren (innerhalb eines Reiters bleibt die Reihenfolge, auch nach Öffnen und Zurück)
+    val lastTab = remember { intArrayOf(tab) }
+    if (lastTab[0] != tab) { vm.releaseOrders(); lastTab[0] = tab }
     // Abgleich im Blick behalten (Zeichen am Reiter „Optionen“)
     androidx.compose.runtime.LaunchedEffect(Unit) { SyncActivity.poll() }
     // Gleich beim ersten Start nach dem echten Equalizer fragen (nicht erst, wenn man zufällig im Player draufdrückt)
     EqPermissionAsk()
+    // Schnell-Sync: Frage vom PC
+    FastSyncAsk()
 
     // Sprünge aus der Suche in die Interpreten-/Playlist-Reiter
     var artistToOpen by remember { mutableStateOf<String?>(null) }

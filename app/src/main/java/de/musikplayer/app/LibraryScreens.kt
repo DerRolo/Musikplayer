@@ -307,7 +307,8 @@ fun SongsTab(
     var picked by rememberSaveable { mutableStateOf("") }
     val ssel = remember { Selection() }
     val searchState = rememberLazyListState()
-    val all = remember(vm.tracks, vm.sortBy, vm.sortLevel) { Library.sorted(vm.tracks, vm.sortBy, vm.sortLevel) }
+    val allFresh = remember(vm.tracks, vm.sortBy, vm.sortLevel) { Library.sorted(vm.tracks, vm.sortBy, vm.sortLevel) }
+    val all = remember(allFresh) { vm.keepOrder("library", listOf(vm.sortBy, vm.sortLevel), allFresh) { it.path } }
     var lastSort by rememberSaveable { mutableIntStateOf(vm.sortBy.ordinal * 3 + vm.sortLevel) }
     LaunchedEffect(vm.sortBy, vm.sortLevel) {
         val now = vm.sortBy.ordinal * 3 + vm.sortLevel
@@ -416,7 +417,7 @@ fun AlbumsTab(vm: MusicViewModel, actions: TrackActions, reset: Int, switch: @Co
     }
     val available = remember(albums) { albums.map { Names.letterOf(it.name) }.toSet() }
     val active = letter?.takeIf { it in available }
-    val shown = remember(albums, query, active, sortKey) {
+    val shownFresh = remember(albums, query, active, sortKey) {
         val q = Names.fold(query.trim())
         val f = albums.filter { (q.isEmpty() || q in Names.fold(it.name) || q in Names.fold(it.artist)) && (active == null || Names.letterOf(it.name) == active) }
         val asc = when (sort.index) {
@@ -428,6 +429,8 @@ fun AlbumsTab(vm: MusicViewModel, actions: TrackActions, reset: Int, switch: @Co
         }
         sort.apply(asc)
     }
+    // Reihenfolge festhalten, bis der Reiter verlassen wird
+    val shown = remember(shownFresh) { vm.keepOrder("albums", listOf(query, active, sortKey), shownFresh) { it.artist + "\u0000" + it.name } }
     // Feste Leiste über der Liste: Anzahl · Kachel/Liste · Sortierung
     val sortRow: @Composable () -> Unit = {
         ListToolbar("${shown.size} Alben", sort = { SortMenu(sorts, sort) }) {
@@ -529,7 +532,7 @@ fun ArtistsTab(
     if (artist == null) {
         val available = remember(groups) { groups.keys.map { Names.letterOf(it) }.toSet() }
         val activeLetter = letter?.takeIf { it in available }
-        val names = remember(groups, query, activeLetter, aKey, vm.onlyFavArtists, vm.favArtists) {
+        val namesFresh = remember(groups, query, activeLetter, aKey, vm.onlyFavArtists, vm.favArtists) {
             val q = Names.fold(query.trim())
             val f = groups.keys.filter { (q.isEmpty() || q in Names.fold(it)) && (activeLetter == null || Names.letterOf(it) == activeLetter) && (!vm.onlyFavArtists || it in vm.favArtists) }
             // aufsteigend sortieren, die Richtung dreht SortChoice.apply um
@@ -545,6 +548,7 @@ fun ArtistsTab(
             }
             aSort.apply(asc)
         }
+        val names = remember(namesFresh) { vm.keepOrder("artists", listOf(query, activeLetter, aKey, vm.onlyFavArtists), namesFresh) { it } }
         val sortOptions = listOf(
             SortOpt("Meistgehört", Icons.Filled.Headphones), SortOpt("Name", Icons.Filled.SortByAlpha),
             SortOpt("Meiste Lieder", Icons.Filled.FormatListNumbered), SortOpt("Ohne Sortierung", Icons.Filled.SwapVert)
@@ -869,11 +873,7 @@ fun PlaylistsTab(
         // Reihenfolge einfrieren: Abspielen ändert „Meistgehört“, die Liste springt aber nicht unter dem Finger weg –
         // neu sortiert wird erst beim nächsten Öffnen des Reiters (oder bei anderer Sortierung/Suche/Fixierung)
         val pins = base.filter { it.pinned }.map { it.id }
-        val frozen = remember(query, letter, sortIdx, pins) { fresh.map { it.id } }
-        val ordered = run {
-            val byId = fresh.associateBy { it.id }
-            fresh.filter { it.id !in frozen } + frozen.mapNotNull { byId[it] }
-        }
+        val ordered = remember(fresh) { vm.keepOrder(sortKey, listOf(query, letter, sortIdx, pins), fresh) { it.id } }
         val grid = if (audio) vm.audiobookGrid else vm.playlistGrid
         Column(Modifier.fillMaxSize()) {
             // Gleicher Aufbau wie Bibliothek/Interpreten/Alben: Suche (nur in diesem Reiter), oranger Knopf, Buchstaben, Ansicht + Sortierung

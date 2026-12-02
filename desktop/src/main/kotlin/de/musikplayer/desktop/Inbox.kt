@@ -14,21 +14,28 @@ import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * „Eingang“: neue Musik am PC in den Unterordner „Eingang“ des Musikordners legen. Syncthing lässt ihn aus (.stignore),
+ * „_Eingang“: neue Musik am PC in den Unterordner „_Eingang“ des Musikordners legen (der Unterstrich hält ihn in der Ordnerliste ganz oben). Syncthing lässt ihn aus (.stignore),
  * die App prüft jedes Lied per Klang-ID gegen die Bibliothek: Neues kommt sofort nach „Interpret\Album\“ und geht ans Handy,
  * Doppeltes wartet auf deine Entscheidung – das hält den Rest nicht auf. Entscheiden geht am PC und am Handy.
  * Nichts wird ohne dich gelöscht (Löschen = Windows-Papierkorb bzw. 30 Tage Syncthing-Papierkorb am Handy).
  */
 object Inbox {
-    const val NAME = "Eingang"
+    const val NAME = "_Eingang"
+    /** So hieß der Ordner früher – wird beim Start in „_Eingang“ umbenannt. */
+    private const val LEGACY = "Eingang"
 
     /** Was mit einem doppelten Lied passieren soll. */
-    enum class Act(val label: String) { REPLACE("Neue behalten, alte ersetzen"), BOTH("Beide behalten"), DISCARD("Neue verwerfen") }
+    enum class Act(val label: String, val done: String) {
+        REPLACE("Neue behalten, alte ersetzen", "ersetzt"), BOTH("Beide behalten", "übernommen"), DISCARD("Neue verwerfen", "verworfen")
+    }
 
     /** Eine Seite des Vergleichs (neue Datei oder vorhandenes Lied). */
-    class Side(val file: File, val title: String, val artist: String, val album: String, val durationMs: Long, val size: Long, val cover: Boolean) {
+    class Side(val file: File, val title: String, val artist: String, val album: String, val genre: String, val durationMs: Long, val size: Long, val cover: Boolean) {
         val ext: String get() = file.extension.lowercase()
         val lossless: Boolean get() = ext in setOf("flac", "wav", "alac", "aiff", "ape")
         /** geschätzte Qualität in kbit/s (aus Größe und Länge) */
@@ -36,18 +43,25 @@ object Inbox {
         /** Angaben vollständig: Titel, Interpret, Album, Cover (0–4) */
         val tagScore: Int get() = listOf(title.isNotBlank(), artist.isNotBlank(), album.isNotBlank(), cover).count { it }
         fun toJson(): JSONObject = JSONObject().put("name", file.name).put("folder", file.parentFile?.name ?: "").put("t", title).put("a", artist)
-            .put("al", album).put("d", durationMs).put("s", size).put("kbps", kbps).put("ext", ext).put("cover", cover).put("tags", tagScore)
+            .put("al", album).put("g", genre).put("d", durationMs).put("s", size).put("kbps", kbps).put("ext", ext).put("cover", cover).put("tags", tagScore)
     }
 
     /** Empfehlung mit Grund; [group] für Filter, [sure] = eindeutig. */
     class Advice(val act: Act, val reason: String, val group: String, val sure: Boolean)
 
     /** Neues Lied, das es (wahrscheinlich) schon gibt – oder dessen Name schon vergeben ist ([old] null). */
-    class Item(val key: String, val new: Side, val old: Side?, val oldTrack: PcTrack?, val how: String) {
+    class Item(
+        val key: String, val new: Side, val old: Side?, val oldTrack: PcTrack?, val how: String,
+        /** Klang-ID der neuen Datei (schon im Eingang berechnet) – wird übernommen, wenn sie in die Bibliothek kommt */
+        val fp: IntArray = IntArray(0), val sKey: String? = null
+    ) {
         val advice: Advice by lazy { advise(this) }
+        /** Warum es beim letzten Versuch nicht ging (null = nichts) */
+        var failure by mutableStateOf<String?>(null)
         val artist: String get() = new.artist.ifBlank { old?.artist.orEmpty() }.ifBlank { "Unbekannter Interpret" }
         fun toJson(): JSONObject = JSONObject().put("key", key).put("how", how).put("new", new.toJson()).put("old", old?.toJson() ?: JSONObject.NULL)
             .put("act", advice.act.name).put("reason", advice.reason).put("group", advice.group).put("sure", advice.sure).put("artist", artist)
+            .put("failure", failure ?: "")
     }
 
     /** Filtergruppen in fester Reihenfolge (wie am Handy). */
@@ -63,6 +77,15 @@ object Inbox {
     var lastMoved by mutableStateOf(0)
         private set
 
+    /** Wie viele Entscheidungen noch erledigt werden (laufen im Hintergrund, die Liste ist sofort frei zum Weiterklicken). */
+    var working by mutableStateOf(0)
+        private set
+    /** Rückmeldung nach dem Erledigen („✓ 3 ersetzt · 2 verworfen“) – groß im Eingang zu sehen. */
+    var status by mutableStateOf<String?>(null)
+        private set
+    var statusOk by mutableStateOf(true)
+        private set
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     fun dir(): File? = PcLibrary.dir?.let { File(it, NAME) }
@@ -72,11 +95,20 @@ object Inbox {
         val root = PcLibrary.dir ?: return null
         val d = File(root, NAME)
         try {
+            // alter Name „Eingang“ → „_Eingang“ (steht in der Ordnerliste ganz oben); Reste werden hineingeschoben
+            val legacy = File(root, LEGACY)
+            if (legacy.isDirectory) {
+                if (!d.exists()) legacy.renameTo(d)
+                else legacy.listFiles()?.forEach { f -> try { Files.move(f.toPath(), File(d, f.name).toPath()) } catch (e: Exception) { } }
+                if (legacy.isDirectory && legacy.listFiles()?.isEmpty() == true) legacy.delete()
+            }
             d.mkdirs()
             val ign = File(root, ".stignore")
-            val line = "/$NAME"
+            // beide Namen für Syncthing ausschließen: der alte, falls noch etwas darin liegt
+            val wanted = listOf("/$NAME") + (if (File(root, LEGACY).isDirectory) listOf("/$LEGACY") else emptyList())
             val lines = if (ign.isFile) ign.readLines() else emptyList()
-            if (lines.none { it.trim().equals(line, true) }) ign.writeText((lines + line).joinToString("\n") + "\n")
+            val missing = wanted.filter { w -> lines.none { it.trim().equals(w, true) } }
+            if (missing.isNotEmpty()) ign.writeText((lines + missing).joinToString("\n") + "\n")
         } catch (e: Exception) { }
         return d
     }
@@ -133,6 +165,7 @@ object Inbox {
             ensure()
             loadSaved()
             while (true) {
+                FastSync.push()
                 if (!busy && files().any { f -> pending.none { it.new.file == f } }) check()
                 delay(30_000)
             }
@@ -151,7 +184,8 @@ object Inbox {
         busy = true
         scope.launch {
             // Klang-IDs der Bibliothek müssen fertig sein, sonst würde Doppeltes durchrutschen
-            while (PcSoundPrints.running || PcLibrary.scanning) { info = "Warte auf Klang-IDs der Bibliothek …"; delay(1500) }
+            // (im Schnell-Sync nicht warten: dann zählen Dateiname und Titel statt Klang)
+            while ((PcSoundPrints.running && !Prefs.fastSync) || PcLibrary.scanning) { info = "Warte auf Klang-IDs der Bibliothek …"; delay(1500) }
             val (moved, _) = withContext(Dispatchers.IO) { run() }
             busy = false
             info = null
@@ -164,36 +198,56 @@ object Inbox {
         }
     }
 
-    private fun sideOf(f: File, t: PcTrack) = Side(f, t.title, t.artist, t.album, t.durationMs, f.length().takeIf { it > 0 } ?: t.size, LocalCovers.hasCover(f))
+    private fun sideOf(f: File, t: PcTrack, genre: String = PcLibrary.genreOf(f)) =
+        Side(f, t.title, t.artist, t.album, genre, t.durationMs, f.length().takeIf { it > 0 } ?: t.size, LocalCovers.hasCover(f))
+
+    /** Genre eines vorhandenen Liedes: selbst gesetzt (gemeinsame Daten) vor dem Tag in der Datei. */
+    private fun oldSideOf(f: File, t: PcTrack) = sideOf(f, t, PcShared.of(t.rel)?.genres?.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: PcLibrary.genreOf(f))
+
+    private fun nameKey(t: PcTrack): String =
+        if (t.artist.isBlank() || t.title.isBlank()) "" else (t.artist + "|" + t.title).lowercase().filter { it.isLetterOrDigit() || it == '|' }
 
     private fun stamp(f: File) = "${f.length()}:${f.lastModified()}"
 
+    /** Neues Lied ohne Doppeltes: wohin, mit welcher Klang-ID. */
+    private class Plan(val file: File, val to: File, val key: String?, val fp: IntArray, val size: Long, val modified: Long)
+
     /** (übernommen, wartet auf Entscheidung) */
     private fun run(): Pair<Int, Int> {
+        // Schnell-Sync: keine Klang-ID vor dem Übernehmen – Doppeltes erkennt dann nur Datei, Dateiname und Titel + Länge
+        val fast = Prefs.fastSync
         val known = PcSoundPrints.known()
         val byKey = known.mapNotNull { (t, e) -> e.key?.let { it to t } }.toMap()
         val withFp = known.filter { it.second.fp.isNotEmpty() }
         val index = SoundId.Index(withFp.map { it.second.fp })
+        val byName = if (fast) PcLibrary.tracks.groupBy { nameKey(it) }.filterKeys { it.isNotEmpty() } else emptyMap()
         val cache = saved.toMap()
         val out = ArrayList<Item>()
+        val plan = ArrayList<Plan>()
+        val planned = HashSet<String>()
         var moved = 0
         val list = files()
         for ((i, f) in list.withIndex()) {
-            info = "Eingang: ${i + 1} von ${list.size} prüfen"
+            info = "Eingang: ${i + 1} von ${list.size} prüfen" + if (fast) "" else " · Klang-ID"
+            val key = f.path + "|" + stamp(f)
+            if (key in inFlight) continue // wird gerade im Hintergrund erledigt
             val already = pending.firstOrNull { it.new.file == f && it.key.endsWith(stamp(f)) }
             if (already != null) { out += already; continue }
             val tags = PcLibrary.readFile(f)
-            val key = f.path + "|" + stamp(f)
             // schon einmal geprüft (z. B. vor dem Neustart): ohne neue Klang-ID weiter
             val c = cache[key]
+            var sk: String? = null
+            var fp = IntArray(0)
             val dup: Pair<PcTrack?, String>? = if (c != null) {
                 val old = c.first?.let { rel -> PcLibrary.tracks.firstOrNull { it.rel == rel } }
                 if (c.first != null && old == null) null else old to c.second
             } else {
-                val sk = SoundId.audioKey(f)
+                sk = SoundId.audioKey(f)
                 val same = sk?.let { byKey[it] }
-                if (same != null) same to "Gleiche Datei" else {
-                    val fp = PcSoundPrints.fingerprint(f, tags.durationMs)
+                if (same != null) same to "Gleiche Datei"
+                else if (fast) byName[nameKey(tags)]?.firstOrNull { Math.abs(it.durationMs - tags.durationMs) <= 3000 }?.let { it to "Gleicher Titel" }
+                else {
+                    fp = PcSoundPrints.fingerprint(f, tags.durationMs)
                     val m = if (fp.isNotEmpty()) index.best(fp) else null
                     if (m != null && m.likely) withFp[m.item].first to (if (m.sure) "Gleicher Klang" else "Klingt sehr ähnlich") else null
                 }
@@ -201,12 +255,22 @@ object Inbox {
             if (dup != null && dup.first != null) {
                 val ot = dup.first!!
                 val of = PcLibrary.fileOf(ot)
-                out += Item(key, sideOf(f, tags), of?.let { sideOf(it, ot) }, ot, dup.second)
+                out += Item(key, sideOf(f, tags), of?.let { oldSideOf(it, ot) }, ot, dup.second, fp, sk)
                 continue
             }
             val target = targetFor(f, tags) ?: continue
-            if (target.exists()) { out += Item(key, sideOf(f, tags), null, null, "Name schon vergeben"); continue }
-            if (move(f, target)) moved++
+            if (target.exists() || !planned.add(target.path.lowercase())) { out += Item(key, sideOf(f, tags), null, null, "Name schon vergeben", fp, sk); continue }
+            if (fast) { if (moveRetry(f, target)) moved++ }
+            else plan += Plan(f, target, sk, fp, f.length(), f.lastModified())
+        }
+        // Erst die Klang-IDs ablegen (auch fürs Handy), dann die Dateien in die Bibliothek – so hat jedes Lied seine ID, bevor Syncthing es weitergibt
+        if (plan.isNotEmpty()) {
+            for (p in plan) rel(p.to)?.let { PcSoundPrints.adopt(it, p.size, p.modified, p.key, p.fp) }
+            PcSoundPrints.flushShared()
+            for ((i, p) in plan.withIndex()) {
+                info = "Eingang: ${i + 1} von ${plan.size} in die Bibliothek"
+                if (moveRetry(p.file, p.to)) moved++
+            }
         }
         pending = out
         save()
@@ -291,36 +355,22 @@ object Inbox {
         d.walkBottomUp().filter { it.isDirectory && it != d }.forEach { if (it.listFiles()?.isEmpty() == true) it.delete() }
     }
 
-    private fun trash(f: File): Boolean = try {
-        if (java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.MOVE_TO_TRASH)) java.awt.Desktop.getDesktop().moveToTrash(f)
-        else f.delete()
-    } catch (e: Exception) { false }
+    /** Verschieben mit ein paar Wiederholungen – Windows gibt eine Datei manchmal erst nach einem Moment frei (z. B. nach dem Probehören). */
+    private fun moveRetry(f: File, to: File): Boolean {
+        repeat(6) { n -> if (move(f, to)) return true; if (!f.exists()) return false; Thread.sleep(300L + n * 150L) }
+        return false
+    }
+
+    /** In den Papierkorb (ohne Windows-Fenster, mit Wiederholungen); gibt zurück, was nicht ging. */
+    private fun trashAll(files: List<File>): List<File> {
+        var left = files
+        repeat(3) { left = Recycle.send(left); if (left.isEmpty()) return left; Thread.sleep(700) }
+        return left
+    }
 
     private fun rel(f: File): String? {
         val root = PcLibrary.dir ?: return null
         return try { f.canonicalFile.relativeTo(root.canonicalFile).path.replace('\\', '/') } catch (e: Exception) { null }
-    }
-
-    /**
-     * Neue behalten, alte ersetzen. Gleiche Endung: die neue landet genau am Platz der alten – für Syncthing und das Handy
-     * ist das eine Änderung, keine Löschung, Playlists und Höranzahl bleiben. Andere Endung: Playlists (Dateien und am Handy) umschreiben.
-     * Die alte Datei kommt in den Windows-Papierkorb.
-     */
-    private fun replaceFile(it: Item): String? {
-        val oldT = it.oldTrack ?: return "Vorhandenes Lied nicht gefunden"
-        val old = PcLibrary.fileOf(oldT) ?: return "Vorhandenes Lied nicht gefunden"
-        val to = File(old.parentFile, old.nameWithoutExtension + "." + it.new.file.extension)
-        val sameName = to.canonicalPath.equals(old.canonicalPath, true)
-        // erst die neue danebenlegen, dann tauschen – so ist der Platz nie leer
-        val tmp = File(old.parentFile, ".mp-neu-" + System.nanoTime() + "." + it.new.file.extension)
-        if (!move(it.new.file, tmp)) return "Verschieben ging nicht"
-        if (!trash(old)) { move(tmp, it.new.file); return "Alte Datei ließ sich nicht löschen" }
-        if (!move(tmp, to)) return "Verschieben ging nicht"
-        if (!sameName) {
-            val from = rel(old); val now = rel(to)
-            if (from != null && now != null) remapPlaylists(from, now)
-        }
-        return null
     }
 
     /**
@@ -355,43 +405,145 @@ object Inbox {
         remaps.removeAll(list.toSet())
     }
 
-    /** Eine Entscheidung ausführen (ohne neu einzulesen – das macht [decide] am Ende einmal). */
-    private fun apply(it: Item, act: Act): String? = when (act) {
-        Act.DISCARD -> if (trash(it.new.file)) null else "Ließ sich nicht löschen"
-        Act.REPLACE -> replaceFile(it)
-        Act.BOTH -> {
-            val base = targetFor(it.new.file, PcLibrary.readFile(it.new.file))
-            if (base == null) "Kein Musikordner" else {
-                var to: File = base; var n = 2
-                while (to.exists()) { to = File(base.parentFile, base.nameWithoutExtension + " ($n)." + base.extension); n++ }
-                if (move(it.new.file, to)) null else "Verschieben ging nicht"
-            }
+    // ---------- Entscheiden: sofort aus der Liste, erledigt wird im Hintergrund ----------
+
+    private val queue = ConcurrentLinkedQueue<Pair<Item, Act>>()
+    private val inFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val workCount = AtomicInteger(0)
+    private val lock = Any()
+    private var workerOn = false
+    private val tally = HashMap<Act, Int>()
+    private val failedItems = ArrayList<Item>()
+
+    private class Step(val item: Item, val act: Act) {
+        var to: File? = null; var tmp: File? = null; var old: File? = null; var err: String? = null
+    }
+
+    /**
+     * Entscheidungen ausführen – eine oder viele; [acts] null = jeweils die Empfehlung. Die Lieder verschwinden sofort aus der Liste,
+     * damit man weiterklicken kann; erledigt wird im Hintergrund (Probehören wird dafür beendet, gesperrte Dateien werden nochmal versucht).
+     */
+    fun decide(items: List<Item>, acts: Map<String, Act>? = null) {
+        val take = items.filter { inFlight.add(it.key) }
+        if (take.isEmpty()) return
+        for (item in take) { item.failure = null; queue.add(item to (acts?.get(item.key) ?: item.advice.act)) }
+        pending = pending.filter { p -> take.none { it.key == p.key } }
+        status = null
+        working = workCount.addAndGet(take.size)
+        startWorker()
+    }
+
+    private fun startWorker() {
+        synchronized(lock) { if (workerOn) return; workerOn = true }
+        scope.launch(Dispatchers.IO) {
+            try {
+                while (true) {
+                    val chunk = ArrayList<Pair<Item, Act>>()
+                    while (chunk.size < 40) chunk += (queue.poll() ?: break)
+                    if (chunk.isEmpty()) {
+                        synchronized(lock) { if (queue.isEmpty()) { workerOn = false; return@launch } }
+                        continue
+                    }
+                    try { process(chunk) } catch (e: Throwable) {
+                        for ((item, _) in chunk) { inFlight.remove(item.key); item.failure = e.message ?: "Ging nicht"; failedItems += item }
+                    }
+                    working = workCount.addAndGet(-chunk.size)
+                    if (queue.isEmpty()) finishBatch()
+                }
+            } catch (e: Throwable) { synchronized(lock) { workerOn = false } }
         }
     }
 
-    /** Entscheidungen ausführen – eine oder viele auf einmal; [acts] null = jeweils die Empfehlung. */
-    fun decide(items: List<Item>, acts: Map<String, Act>? = null) {
-        if (items.isEmpty()) return
-        scope.launch {
-            busy = true
-            var ok = 0; var fail: String? = null
-            val done = HashSet<String>()
-            withContext(Dispatchers.IO) {
-                for ((i, it) in items.withIndex()) {
-                    info = "Übernehme ${i + 1} von ${items.size} …"
-                    val err = apply(it, acts?.get(it.key) ?: it.advice.act)
-                    if (err == null) { ok++; done += it.key } else fail = err
+    /** Einen Schub erledigen: planen → Klang-IDs ablegen → Papierkorb in einem Rutsch → fertig machen. */
+    private fun process(chunk: List<Pair<Item, Act>>) {
+        Preview.release() // Probehören gibt die Datei frei, sonst „ließ sich nicht verschieben“
+        val steps = chunk.map { (item, act) -> Step(item, act) }
+        val bin = ArrayList<File>()
+        // 1. planen
+        for (s in steps) {
+            val item = s.item
+            when (s.act) {
+                Act.DISCARD -> bin += item.new.file
+                Act.BOTH -> {
+                    val tg = PcLibrary.readFile(item.new.file)
+                    var base = targetFor(item.new.file, tg)
+                    // Name schon vergeben, aber anderes Lied: erst „Interpret - Titel“, erst dann nummerieren
+                    if (base != null && base.exists() && tg.title.isNotBlank()) {
+                        val nice = safe(listOfNotNull(tg.artist.takeIf { a -> a.isNotBlank() }, tg.title).joinToString(" - ")) + "." + item.new.file.extension
+                        val alt = File(base.parentFile, nice)
+                        if (!alt.exists()) base = alt
+                    }
+                    if (base == null) { s.err = "Kein Musikordner"; continue }
+                    var to: File = base; var n = 2
+                    while (to.exists()) { to = File(base.parentFile, base.nameWithoutExtension + " ($n)." + base.extension); n++ }
+                    s.to = to
+                }
+                Act.REPLACE -> {
+                    val old = item.oldTrack?.let { PcLibrary.fileOf(it) }
+                    if (old == null) { s.err = "Vorhandenes Lied nicht gefunden"; continue }
+                    val to = File(old.parentFile, old.nameWithoutExtension + "." + item.new.file.extension)
+                    if (!to.canonicalPath.equals(old.canonicalPath, true) && to.exists()) { s.err = "Name schon vergeben"; continue }
+                    s.old = old; s.to = to
+                    s.tmp = File(old.parentFile, ".mp-neu-" + System.nanoTime() + "." + item.new.file.extension)
                 }
             }
-            pending = pending.filter { it.key !in done }
-            save()
-            cleanEmpty()
-            busy = false; info = null
-            PhoneLink.message = if (fail == null) (if (ok == 1) "Erledigt" else "$ok erledigt") else "$ok erledigt – $fail"
-            Preview.stop()
-            PcLibrary.rescan()
-            if (Prefs.syncMode == 1) launch(Dispatchers.IO) { Syncthing.rescan(PcLibrary.dir?.path) }
         }
+        // 2. Klang-ID der neuen Dateien eintragen und fürs Handy ablegen (bevor sie in die Bibliothek kommen)
+        for (s in steps) {
+            if (s.err != null) continue
+            val to = s.to ?: continue
+            val r = rel(to) ?: continue
+            PcSoundPrints.adopt(r, s.item.new.size, s.item.new.file.lastModified(), s.item.sKey, s.item.fp)
+        }
+        PcSoundPrints.flushShared()
+        // 3. Ersetzen: die neue erst neben die alte legen, dann tauschen – so ist der Platz nie leer
+        for (s in steps) {
+            if (s.err != null || s.act != Act.REPLACE) continue
+            if (moveRetry(s.item.new.file, s.tmp!!)) bin += s.old!! else s.err = "Verschieben ging nicht (Datei gesperrt?)"
+        }
+        // 4. Papierkorb – alles in einem Rutsch, ohne Windows-Fenster
+        val failedBin = trashAll(bin).map { it.path.lowercase() }.toSet()
+        // 5. abschließen
+        for (s in steps) {
+            if (s.err != null) continue
+            val item = s.item
+            when (s.act) {
+                Act.DISCARD -> if (item.new.file.path.lowercase() in failedBin) s.err = "Ließ sich nicht löschen"
+                Act.BOTH -> if (!moveRetry(item.new.file, s.to!!)) s.err = "Verschieben ging nicht (Datei gesperrt?)"
+                Act.REPLACE -> {
+                    val old = s.old!!; val tmp = s.tmp!!; val to = s.to!!
+                    if (old.path.lowercase() in failedBin) { moveRetry(tmp, item.new.file); s.err = "Alte Datei ließ sich nicht löschen" }
+                    else if (!moveRetry(tmp, to)) s.err = "Neue Datei ließ sich nicht an den Platz legen (liegt als ${tmp.name} im Ordner)"
+                    // andere Endung: Playlists (Dateien und am Handy) auf den neuen Pfad umschreiben
+                    else if (!to.canonicalPath.equals(old.canonicalPath, true)) { val a = rel(old); val b = rel(to); if (a != null && b != null) remapPlaylists(a, b) }
+                }
+            }
+        }
+        for (s in steps) {
+            inFlight.remove(s.item.key)
+            val err = s.err
+            if (err == null) tally[s.act] = (tally[s.act] ?: 0) + 1
+            else { s.item.failure = err; failedItems += s.item }
+        }
+    }
+
+    /** Alles erledigt: Rückmeldung, Liste speichern, Bibliothek neu einlesen, Syncthing anstoßen. */
+    private fun finishBatch() {
+        val failed = failedItems.toList(); failedItems.clear()
+        if (failed.isNotEmpty()) pending = pending + failed.filter { it.new.file.exists() }
+        save()
+        cleanEmpty()
+        val parts = Act.values().mapNotNull { a -> tally[a]?.let { n -> "$n ${a.done}" } }
+        tally.clear()
+        val text = (if (parts.isEmpty()) "" else "✓ " + parts.joinToString(" · ")) +
+            (if (failed.isEmpty()) "" else (if (parts.isEmpty()) "" else "  ·  ") + "⚠ ${failed.size} ging nicht: ${failed.first().failure}")
+        statusOk = failed.isEmpty()
+        status = text
+        PhoneLink.message = text
+        PcLibrary.rescan()
+        if (Prefs.syncMode == 1) Syncthing.rescan(PcLibrary.dir?.path)
+        val mine = text
+        scope.launch { delay(15_000); if (status == mine && working == 0) status = null }
     }
 
     fun byKey(k: String) = pending.firstOrNull { it.key == k }
@@ -407,4 +559,44 @@ object Inbox {
 
     /** Datei zum Probehören: which = "new" | "old". */
     fun fileFor(key: String, which: String): File? = byKey(key)?.let { if (which == "old") it.old?.file else it.new.file }
+}
+
+/**
+ * Schnell-Sync: neue Lieder gehen ans Handy, ohne vorher eine Klang-ID zu bekommen (wird später nachgeholt).
+ * Der Schalter gilt am PC und am Handy gleich: wer umschaltet, fragt das andere Gerät – dort erscheint eine Bestätigung.
+ */
+object FastSync {
+    /** Das Handy möchte umschalten und wartet auf deine Antwort (true = einschalten, false = ausschalten, null = nichts offen). */
+    var ask by mutableStateOf<Boolean?>(null)
+    /** Rückmeldung vom Handy („Handy hat Schnell-Sync übernommen“). */
+    var note by mutableStateOf<String?>(null)
+
+    /** Am PC umgeschaltet: speichern und dem Handy melden (ist es nicht da, später beim nächsten Kontakt). */
+    fun set(on: Boolean) {
+        Prefs.fastSync = on; Prefs.fastSyncUnsent = true; Prefs.save()
+        note = null
+        push()
+    }
+
+    fun push() {
+        if (!Prefs.fastSyncUnsent || !PhoneLink.connected) return
+        Prefs.fastSyncUnsent = false; Prefs.save()
+        PhoneLink.act("fastsync") { put("on", Prefs.fastSync) }
+    }
+
+    /** Antwort auf die Frage vom Handy. */
+    fun answer(accept: Boolean) {
+        val on = ask ?: return
+        ask = null
+        if (accept) { Prefs.fastSync = on; Prefs.fastSyncUnsent = false; Prefs.save() }
+        PhoneLink.act("fastsync") { put("on", on); put("ack", true); put("accepted", accept) }
+    }
+
+    /** Vom Handy gekommen (Server): Frage oder Antwort. */
+    fun fromPhone(o: JSONObject) {
+        val on = o.optBoolean("on")
+        if (o.optBoolean("ack")) {
+            note = if (o.optBoolean("accepted")) "Handy: Schnell-Sync ${if (on) "an" else "aus"} ✓" else "Handy hat Schnell-Sync nicht umgestellt – am Handy ist es ${if (on) "aus" else "an"}"
+        } else if (on != Prefs.fastSync) ask = on
+    }
 }

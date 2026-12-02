@@ -7,7 +7,8 @@ import java.io.File
 /**
  * Syncthing-Modus: Playlists als Dateien im gemeinsamen Ordner – „<Syncthing-Ordner>/Playlists/<Name>.m3u8“.
  * Syncthing bringt sie auf den PC (und in jeden anderen Player); am PC geänderte Dateien liest die App wieder ein.
- * Wer zuletzt geändert hat, gilt (Zeitstempel der Datei). Gelöscht wird hier nie eine Playlist.
+ * Wer zuletzt geändert hat, gilt (Zeitstempel der Datei). Löscht man eine Playlist in der App, wird auch ihre Datei entfernt
+ * (sonst käme sie beim nächsten Einlesen als „vom PC übernommen“ zurück); Syncthing hebt sie im Papierkorb auf.
  */
 object PlaylistFiles {
     const val MARK_ID = "#MUSIKPLAYER-ID:"
@@ -25,6 +26,19 @@ object PlaylistFiles {
     private fun fileFor(p: Playlist): File {
         val safe = p.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.').ifEmpty { "Playlist" }
         return File(dir(), "$safe.m3u8")
+    }
+
+    /** Playlist in der App gelöscht: ihre Datei(en) im Ordner „Playlists“ (gleiche Kennung oder gleicher Name) mit entfernen. */
+    fun remove(p: Playlist) {
+        if (Store.syncMode != 1) return
+        written.remove(p.id)
+        try {
+            val own = fileFor(p)
+            dir().listFiles { x -> x.isFile && x.extension.lowercase() in setOf("m3u8", "m3u") }?.forEach { f ->
+                val id = try { f.useLines { l -> l.take(6).firstOrNull { it.startsWith(MARK_ID) } }?.removePrefix(MARK_ID)?.trim() } catch (e: Exception) { null }
+                if (id == p.id || (id == null && f.name.equals(own.name, true))) f.delete()
+            }
+        } catch (e: Exception) { }
     }
 
     /** Alle Playlists schreiben, deren Inhalt sich geändert hat (nur im Syncthing-Modus). */

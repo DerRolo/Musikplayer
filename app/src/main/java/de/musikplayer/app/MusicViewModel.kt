@@ -58,6 +58,27 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     var songGrid by mutableStateOf(false)
         private set
     /** Bibliothek: nur Lieblingssongs zeigen (Herz-Filter, wie der Stern bei Interpreten). */
+    /** Festgehaltene Reihenfolgen der Listen (je Reiter), damit „Meistgehört“ & Co. nicht springen, solange man im Reiter bleibt. */
+    private val frozenOrders = HashMap<String, Pair<Any, List<String>>>()
+
+    /** Beim Wechsel des Reiters: alle festgehaltenen Reihenfolgen vergessen – beim nächsten Öffnen wird neu sortiert. */
+    fun releaseOrders() { frozenOrders.clear() }
+
+    /**
+     * [fresh] = frisch sortierte Liste. Solange [inputs] (Sortierung, Suche, Filter …) gleich bleiben, behält die Liste ihre erste Reihenfolge –
+     * auch wenn man einen Eintrag öffnet und zurückgeht. Neue Einträge kommen vorn dazu, verschwundene fallen weg.
+     */
+    fun <T> keepOrder(key: String, inputs: Any, fresh: List<T>, id: (T) -> String): List<T> {
+        val c = frozenOrders[key]
+        if (c != null && c.first == inputs) {
+            val byId = fresh.associateBy(id)
+            val known = c.second.toHashSet()
+            return fresh.filter { id(it) !in known } + c.second.mapNotNull { byId[it] }
+        }
+        frozenOrders[key] = inputs to fresh.map(id)
+        return fresh
+    }
+
     var onlyFavSongs by mutableStateOf(false)
     var favArtists by mutableStateOf<Set<String>>(emptySet())
     var onlyFavArtists by mutableStateOf(false)
@@ -406,6 +427,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 }
                 if (map.isNotEmpty()) { Store.remapPaths(app, map); playlists = Store.playlists }
             }
+            // Schnell-Sync: der PC fragt (oder antwortet auf unsere Frage)
+            "fastsync" -> SyncActivity.fromPc(o)
             // Höranzahl vom PC (ohne Handy gehört): gleiche Lieder finden und dazurechnen
             "plays" -> {
                 val arr = o.optJSONArray("items") ?: return null
@@ -748,6 +771,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 if (g > 0) "$g entfernt" else null,
                 when { s == null -> null; !s.connected -> "PC nicht verbunden"; s.percent < 100 -> "es kommen noch Lieder (${s.percent} %)"; else -> "gleicher Stand wie der PC" }
             ).joinToString(" · ")
+            SyncActivity.note(if (n > 0 || g > 0) "Bibliothek: $n neue Lieder, $g entfernt" else "Bibliothek: nichts Neues")
             SyncActivity.step = null
             indexing = false
         }
@@ -1201,6 +1225,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun deletePlaylist(id: String) {
         java.io.File(java.io.File(app.filesDir, "covers"), "$id.jpg").delete()
+        // Datei mit entfernen – sonst kommt die Playlist beim nächsten Einlesen als „vom PC übernommen“ zurück
+        Store.playlists.firstOrNull { it.id == id }?.let { PlaylistFiles.remove(it) }
         Store.deletePlaylist(app, id)
         syncPlaylists()
     }

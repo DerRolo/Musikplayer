@@ -6,6 +6,26 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 58 · 02.12.2026
++ Eingang: neuer Name „_Eingang“ (steht in der Ordnerliste ganz oben); der alte Ordner „Eingang“ wird beim Start automatisch umbenannt
++ Klang-ID vor dem Sync: Neue Lieder aus dem Eingang bekommen ihre Klang-ID, bevor sie in die Bibliothek und ans Handy gehen – die ID wandert über den Sync-Ordner (.musikplayer/ids) mit, das Handy muss sie nicht nochmal berechnen. In der Glocke steht der Fortschritt („Eingang: 12 von 40 prüfen · Klang-ID“)
++ Schnell-Sync (Optionen am PC, Optionen › Abgleich & Sync am Handy): neue Lieder gehen ohne vorherige Klang-ID rüber, die IDs werden danach nachgeholt. Schaltet ein Gerät um, fragt das andere groß nach (Einschalten / Nein, so lassen); ist das andere nicht da, wird es später gemeldet
++ Klang-IDs: „N ohne Klang-ID – welche?“ klappt die Lieder auf, bei denen es nicht ging – am PC und am Handy
++ Handy: „Was passiert gerade?“ in der Aktivität zeigt Verbindung, Syncthing, offene MB, Klang-IDs, Eingang am PC, Schnell-Sync und letzten vollständigen Abgleich
++ Handy: Benachrichtigung mit Fortschrittsbalken (auch auf dem Sperrbildschirm), solange übertragen, geprüft oder berechnet wird; eigener Kanal „Sync-Fortschritt“
++ Playlist-Import am PC: „Zuordnen“ ergänzt die CSV in eine vorhandene Playlist, statt den Namen aus der Datei zu übernehmen („Lösen“ nimmt es zurück)
++ Eingang: neue wie vorhandene Lieder zeigen Titel, Interpret, Album, Genre und Cover; Fehlendes steht in Rot als „fehlt“ (PC und Handy)
+* Eingang: Entscheidungen laufen im Hintergrund – das Lied verschwindet sofort aus der Liste, man kann gleich weiterklicken. Ein großer Balken zeigt „Wird erledigt … noch N“ und danach „✓ 3 ersetzt · 2 verworfen“; was nicht ging, steht am Lied mit Grund
+* Handy: Optionen neu geordnet – App-Update, Abgleich & Sync, Meine Geräte, Profil, Design; die Werkzeuge stehen unter „Musik ordnen“ und „Verwalten“
+* Handy: Sortierung (z. B. Meistgehört) bleibt in Bibliothek, Interpreten, Alben, Playlists und Hörbüchern gleich, solange man im Reiter bleibt – auch nach dem Öffnen eines Eintrags und Zurück; neu sortiert wird erst nach einem Reiterwechsel
+* Handy: Scrollbalken auch auf den langen Seiten (Optionen, Abgleich & Sync, Meine Geräte, Profil, Update, Sicherung, Download, Ordner, Neue Lieder)
+* Handy: „PC nicht erreichbar“ statt „Überträgt …“, wenn der PC aus ist; die Aktivität dreht sich nur noch, wenn wirklich etwas läuft
+! Eingang: „Konnte nicht verschoben werden“ nach dem Probehören – die Datei wird jetzt freigegeben und gesperrte Dateien werden mehrmals versucht
+! Eingang/Playlists löschen am PC: kein Windows-Fenster („Möchten Sie … löschen?“) mehr – Löschen geht still in den Papierkorb
+! Handy: Eine gelöschte Playlist kam als „Playlist vom PC übernommen“ zurück, weil ihre Datei liegen blieb – die Datei wird jetzt mit gelöscht (Syncthing hebt sie 30 Tage im Papierkorb auf)
++ Handy: „Verlauf“ unter Abgleich & Sync (ausklappbar, mit Uhrzeit): PC verbunden/getrennt, Ordner prüft/überträgt, neue Lieder eingelesen – damit man sieht, warum der Abgleich gerade arbeitet
+* Eingang: „Anderes Lied mit gleichem Dateinamen“ wird als „Interpret - Titel“ übernommen statt „(2)“; nummeriert wird nur noch, wenn auch der Name schon existiert
+
 ## Update 56 · 01.12.2026
 * PC-App eigenständig: Bibliothek, Playlists, Hörbücher und Lieblingssongs kommen immer aus dem eigenen Musikordner – egal ob das Handy verbunden, aus oder auf einer anderen Version ist. Der PC spielt immer selbst; kein Umschalten mehr, kein „Übers Handy weiter“
 + Gemeinsame Daten im Sync-Ordner (.musikplayer): Interpret, Album, Genres, gesperrte Lieder, Cover, Umbenennungen und Höranzahl – jedes Gerät schreibt seine eigene Datei, Syncthing verteilt sie. Dasselbe Lied auf beiden geändert: die neuere Änderung gilt; verschiedene Änderungen gelten beide

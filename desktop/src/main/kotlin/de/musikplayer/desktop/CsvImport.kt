@@ -66,6 +66,8 @@ object CsvImport {
     class Job(val file: File, name: String, hits: List<Hit>) {
         var name by mutableStateOf(name)
         var done by mutableStateOf<String?>(null)
+        /** Statt eine Playlist mit diesem Namen anzulegen: in diese vorhandene Playlist ergänzen (Kennung), null = nach Namen. */
+        var target by mutableStateOf<String?>(null)
         val hits = androidx.compose.runtime.mutableStateListOf<Hit>().also { it.addAll(hits) }
         val found get() = hits.count { it.track != null && !it.skip }
         val ratio get() = if (hits.isEmpty()) 0f else found.toFloat() / hits.size
@@ -219,7 +221,8 @@ object CsvImport {
     fun create(j: Job) {
         val ids = j.hits.filter { !it.skip }.mapNotNull { it.track?.id }.distinct()
         if (ids.isEmpty()) { PhoneLink.message = "Keine Lieder gefunden"; return }
-        val existing = PhoneLink.library?.playlists?.firstOrNull { it.name.equals(j.name.trim(), true) && !it.favorites }
+        val lists = PhoneLink.library?.playlists.orEmpty()
+        val existing = j.target?.let { id -> lists.firstOrNull { it.id == id } } ?: lists.firstOrNull { it.name.equals(j.name.trim(), true) && !it.favorites }
         PhoneLink.act("plSet", ids) {
             if (existing != null) put("add", org.json.JSONArray(listOf(existing.id))).put("rem", org.json.JSONArray())
             else put("add", org.json.JSONArray()).put("rem", org.json.JSONArray()).put("new", j.name.trim()).put("audio", false)
@@ -323,7 +326,7 @@ private fun ImportCard(j: CsvImport.Job, onOpen: () -> Unit) {
         val done = j.done
         if (done != null) Text("✓ $done", color = Color(0xFF66BB6A), style = MaterialTheme.typography.bodySmall)
         else Button(onClick = { CsvImport.create(j) }, enabled = j.found > 0, colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) {
-            Text(if (PhoneLink.library?.playlists?.any { it.name.equals(j.name.trim(), true) } == true) "Ergänzen" else "Übernehmen")
+            Text(if (j.target != null || PhoneLink.library?.playlists?.any { it.name.equals(j.name.trim(), true) } == true) "Ergänzen" else "Übernehmen")
         }
         IconButton(onClick = { CsvImport.jobs = CsvImport.jobs - j }) { Icon(Icons.Filled.Close, "Entfernen") }
     }
@@ -334,10 +337,17 @@ private fun ImportCard(j: CsvImport.Job, onOpen: () -> Unit) {
 private fun ImportDetail(j: CsvImport.Job, onBack: () -> Unit) {
     var filter by remember { mutableStateOf(0) } // 0 alle, 1 nicht gefunden, 2 unsicher, 3 gefunden
     var assign by remember { mutableStateOf<Int?>(null) }
+    var pickList by remember { mutableStateOf(false) }
+    val targetName = j.target?.let { id -> PhoneLink.library?.playlists?.firstOrNull { it.id == id }?.name }
     Column(Modifier.fillMaxSize()) {
         TextButton(onClick = onBack, Modifier.padding(start = 8.dp, top = 4.dp)) { Text("‹ Zurück") }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(j.name, { j.name = it }, Modifier.weight(1f), singleLine = true, label = { Text("Name der Playlist") }, enabled = j.done == null)
+            if (targetName != null) OutlinedTextField(targetName, { }, Modifier.weight(1f), singleLine = true, readOnly = true, label = { Text("Wird ergänzt in Playlist") }, enabled = j.done == null)
+            else OutlinedTextField(j.name, { j.name = it }, Modifier.weight(1f), singleLine = true, label = { Text("Name der Playlist") }, enabled = j.done == null)
+            if (j.done == null) {
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = { if (targetName != null) j.target = null else pickList = true }) { Text(if (targetName != null) "Lösen" else "Zuordnen", color = ORANGE) }
+            }
             Spacer(Modifier.width(12.dp))
             val done = j.done
             if (done != null) Text("✓ $done", color = Color(0xFF66BB6A))
@@ -359,6 +369,7 @@ private fun ImportDetail(j: CsvImport.Job, onBack: () -> Unit) {
             items(shown, key = { it.index }) { (i, h) -> ImportRow(h, onAssign = { assign = i }, onSkip = { j.hits[i] = h.copy(skip = !h.skip) }) }
         }
     }
+    if (pickList) PickPlaylistDialog({ pickList = false }) { id -> j.target = id; pickList = false }
     assign?.let { i ->
         val h = j.hits.getOrNull(i)
         if (h != null) AssignDialog(h, { assign = null }) { t -> j.hits[i] = h.copy(track = t, sure = true, manual = true, skip = false); assign = null }
@@ -429,5 +440,34 @@ private fun AssignDialog(h: CsvImport.Hit, onDismiss: () -> Unit, onPick: (RTrac
         },
         confirmButton = {},
         dismissButton = { TextButton(onClick = { Preview.stop(); onDismiss() }) { Text("Abbrechen") } }
+    )
+}
+
+/** „Zuordnen“: eine vorhandene Playlist wählen, in die ergänzt wird (statt den Namen der CSV zu übernehmen). */
+@Composable
+private fun PickPlaylistDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    val all = PhoneLink.library?.playlists.orEmpty().sortedBy { it.name.lowercase() }
+    val shown = remember(q, all) { all.filter { q.isBlank() || it.name.contains(q, true) } }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("In welche Playlist ergänzen?") },
+        text = {
+            Column(Modifier.width(480.dp)) {
+                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp), singleLine = true, shape = RoundedCornerShape(28.dp),
+                    leadingIcon = { Icon(Icons.Filled.Search, null) }, placeholder = { Text("Playlist suchen") })
+                if (all.isEmpty()) Text("Keine Playlists gefunden", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ScrollColumn(Modifier.fillMaxWidth().height(340.dp)) {
+                    items(shown, key = { it.id }) { p ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onPick(p.id) }.padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(p.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${p.trackIds.size}" + if (p.audio) " · Hörbuch" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
     )
 }

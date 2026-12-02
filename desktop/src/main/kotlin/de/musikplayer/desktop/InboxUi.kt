@@ -89,10 +89,11 @@ fun InboxScreen() {
             Text("Eingang", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
             InfoButton(
                 "Eingang",
-                "Neue Musik in den Ordner „Eingang“ im Musikordner legen. Die App prüft jedes Lied per Klang-ID: Neues kommt sofort in die Bibliothek und geht ans Handy. " +
-                    "Was es schon gibt, wartet hier – das hält den Rest nicht auf.\n\n" +
+                "Neue Musik in den Ordner „_Eingang“ im Musikordner legen (der Unterstrich hält ihn ganz oben). Die App prüft jedes Lied per Klang-ID: Neues kommt sofort in die Bibliothek und geht ans Handy. " +
+                    "Was es schon gibt, wartet hier – das hält den Rest nicht auf. Jedes neue Lied bekommt seine Klang-ID, bevor es ans Handy geht (außer im Schnell-Sync, siehe Optionen).\n\n" +
                     "Die Empfehlung vergleicht Länge (andere Länge = andere Fassung, beide behalten), Qualität (kbit/s, verlustfrei zählt am meisten) und Angaben (Titel, Interpret, Album, Cover).\n\n" +
                     "Ersetzen legt die neue Datei an den Platz der alten – Playlists und Höranzahl bleiben. Die alte kommt in den Windows-Papierkorb.\n\n" +
+                    "Entscheidungen laufen im Hintergrund: das Lied verschwindet sofort aus der Liste, du kannst gleich weiterklicken. Vorher angehörte Dateien werden dafür freigegeben.\n\n" +
                     "Das geht genauso am Handy (Optionen › Sync), solange die PC-App offen ist."
             )
             TextButton(onClick = { Inbox.openFolder() }) { Icon(Icons.Filled.FolderOpen, null, Modifier.size(18.dp)); Text("  Eingang öffnen") }
@@ -100,6 +101,20 @@ fun InboxScreen() {
         Inbox.info?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = ORANGE, style = MaterialTheme.typography.bodySmall) }
         if (Inbox.lastMoved > 0) Text("✓ ${Inbox.lastMoved} neue Lieder sind schon in der Bibliothek und auf dem Weg zum Handy",
             Modifier.padding(horizontal = 20.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall, color = Color(0xFF66BB6A))
+
+        // Rückmeldung groß und eindeutig: läuft noch / fertig / etwas ging nicht
+        val st = Inbox.status
+        if (Inbox.working > 0 || st != null) Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (Inbox.working > 0) MaterialTheme.colorScheme.surfaceVariant else if (Inbox.statusOk) Color(0xFF1B3A22) else Color(0xFF4A1F1F))
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (Inbox.working > 0) {
+                CircularProgressIndicator(Modifier.size(22.dp), color = ORANGE, strokeWidth = 2.dp)
+                Text("   Wird erledigt … noch ${Inbox.working}", style = MaterialTheme.typography.titleMedium, color = ORANGE)
+            } else Text(st.orEmpty(), style = MaterialTheme.typography.titleMedium, color = if (Inbox.statusOk) Color(0xFF81C784) else Color(0xFFEF9A9A))
+        }
 
         if (all.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -123,7 +138,7 @@ fun InboxScreen() {
             Switch(byArtist, { byArtist = it; Prefs.setUi("inbox.byArtist", if (it) 1 else 0) })
             Spacer(Modifier.width(16.dp))
             Button(
-                onClick = { confirm = shown }, enabled = !Inbox.busy && shown.isNotEmpty(),
+                onClick = { confirm = shown }, enabled = shown.isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)
             ) { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)); Text("  Empfehlung für alle ${shown.size}") }
         }
@@ -136,7 +151,7 @@ fun InboxScreen() {
                     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(artist, style = MaterialTheme.typography.titleMedium, color = ORANGE, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${list.size}  ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { confirm = list }, enabled = !Inbox.busy) { Text("Empfehlung für alle ${list.size}", color = ORANGE) }
+                        TextButton(onClick = { confirm = list }) { Text("Empfehlung für alle ${list.size}", color = ORANGE) }
                     }
                 }
                 items(list, key = { it.key }) { InboxCard(it) }
@@ -194,12 +209,13 @@ private fun InboxCard(it: Inbox.Item) {
             Text((if (adv.sure) "★ " else "⚠ ") + adv.reason, Modifier.weight(1f), color = if (adv.sure) ORANGE else MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+        it.failure?.let { f -> Text("⚠ Letzter Versuch: $f – nochmal drücken", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp)) }
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { Inbox.decide(listOf(it)) }, enabled = !Inbox.busy, colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) {
+            Button(onClick = { Inbox.decide(listOf(it)) }, colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) {
                 Text("Empfehlung: ${adv.act.label}")
             }
             for (a in Inbox.Act.values()) if (a != adv.act && (it.old != null || a != Inbox.Act.REPLACE)) {
-                OutlinedButton(onClick = { Inbox.decide(listOf(it), mapOf(it.key to a)) }, enabled = !Inbox.busy) {
+                OutlinedButton(onClick = { Inbox.decide(listOf(it), mapOf(it.key to a)) }) {
                     Text(if (it.old == null && a == Inbox.Act.BOTH) "Mit neuem Namen übernehmen" else a.label,
                         color = if (a == Inbox.Act.DISCARD) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                 }
@@ -238,11 +254,22 @@ private fun SideBox(item: Inbox.Item, which: String, label: String, s: Inbox.Sid
         Spacer(Modifier.height(6.dp))
         Metric("Qualität", if (s.lossless) "verlustfrei (${s.ext.uppercase()})" else "${s.kbps} kbit/s · ${s.ext.uppercase()}", if (s.lossless) 1f else s.kbps.toFloat() / maxKbps)
         Text("Länge ${len(s.durationMs)}   ·   ${mb(s.size)}", style = MaterialTheme.typography.bodySmall)
-        Text(
-            listOf("Titel" to s.title.isNotBlank(), "Interpret" to s.artist.isNotBlank(), "Album" to s.album.isNotBlank(), "Cover" to s.cover)
-                .joinToString("  ") { (n, ok) -> (if (ok) "✓ " else "✗ ") + n },
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Spacer(Modifier.height(4.dp))
+        Detail("Titel", s.title)
+        Detail("Interpret", s.artist)
+        Detail("Album", s.album)
+        Detail("Genre", s.genre)
+        Detail("Cover", if (s.cover) "✓ vorhanden" else "")
+    }
+}
+
+/** Eine Angabe zum Lied: Name links, Wert rechts; fehlt sie, steht „fehlt“ in Rot. */
+@Composable
+private fun Detail(name: String, value: String) {
+    Row(Modifier.padding(vertical = 1.dp)) {
+        Text(name, Modifier.width(70.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (value.isBlank()) Text("fehlt", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        else Text(value, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -274,7 +301,7 @@ fun FileCover(f: File, modifier: Modifier) {
 /** Unten links: „Sync“ gleicht sofort ab (Musikordner, Eingang, Syncthing, Handy). Offene Entscheidungen halten nichts auf. */
 @Composable
 fun SyncRailItem() {
-    val working = Inbox.busy || PcLibrary.scanning
+    val working = Inbox.busy || Inbox.working > 0 || PcLibrary.scanning
     NavigationRailItem(
         selected = false,
         onClick = { Inbox.sync() },
@@ -308,7 +335,7 @@ object Activity {
     }
     val syncthingBusy: Boolean get() = live?.let { (it.connected && it.percent < 100) || it.state == "scanning" || it.state == "syncing" || it.state.startsWith("sync-") } == true
     val transferring: Boolean get() = syncthingBusy
-    val working: Boolean get() = syncthingBusy || Inbox.busy || PcLibrary.scanning || PcSoundPrints.running || step != null
+    val working: Boolean get() = syncthingBusy || Inbox.busy || Inbox.working > 0 || PcLibrary.scanning || PcSoundPrints.running || step != null
 
     fun clock(t: Long): String = java.text.SimpleDateFormat("HH:mm").format(java.util.Date(t))
 }
@@ -353,6 +380,7 @@ fun ActivityBell() {
                 if (PcSoundPrints.running) ActivityRow("Klang-IDs", "${PcSoundPrints.done} von ${PcSoundPrints.total}",
                     if (PcSoundPrints.total > 0) PcSoundPrints.done.toFloat() / PcSoundPrints.total else -1f)
                 if (Inbox.busy) ActivityRow("Eingang", Inbox.info ?: "wird geprüft …", -1f)
+                if (Inbox.working > 0) ActivityRow("Eingang", "Entscheidungen werden erledigt … noch ${Inbox.working}", -1f)
                 if (Inbox.pending.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Eingang", style = MaterialTheme.typography.labelLarge)
@@ -379,5 +407,46 @@ private fun ActivityRow(title: String, sub: String, progress: Float?) {
             progress < 0f -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp), color = ORANGE)
             else -> LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), color = ORANGE)
         }
+    }
+}
+
+// ---------------------------------------------------------------- Schnell-Sync
+
+/** Frage vom Handy: Schnell-Sync umschalten? Groß in der Mitte, damit man es nicht übersieht. */
+@Composable
+fun FastSyncHost() {
+    val on = FastSync.ask ?: return
+    AlertDialog(
+        onDismissRequest = { },
+        title = { Text(if (on) "Schnell-Sync einschalten?" else "Schnell-Sync ausschalten?", style = MaterialTheme.typography.headlineSmall) },
+        text = {
+            Text(
+                if (on) "Das Handy hat Schnell-Sync eingeschaltet. Neue Lieder gehen dann ohne vorherige Klang-ID ans Handy, die Klang-IDs werden später nachgeholt. " +
+                    "Doppelte im Eingang erkennt der PC dann nur an Datei, Dateiname und Titel + Länge."
+                else "Das Handy hat Schnell-Sync ausgeschaltet. Neue Lieder bekommen ihre Klang-ID, bevor sie ans Handy gehen."
+            )
+        },
+        confirmButton = { Button(onClick = { FastSync.answer(true) }, colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) { Text(if (on) "Einschalten" else "Ausschalten") } },
+        dismissButton = { TextButton(onClick = { FastSync.answer(false) }) { Text("Nein, so lassen") } }
+    )
+}
+
+/** Zeile für die Optionen: Schalter + ⓘ; Rückmeldung vom Handy darunter. */
+@Composable
+fun FastSyncRow() {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Switch(Prefs.fastSync, { FastSync.set(it) })
+            Text("Schnell-Sync")
+            InfoButton(
+                "Schnell-Sync",
+                "Aus (Standard): Jedes neue Lied aus dem Eingang bekommt zuerst seine Klang-ID und geht dann ans Handy – die ID wandert gleich mit, das Handy muss sie nicht nochmal berechnen. Doppelte werden am Klang erkannt.\n\n" +
+                    "An: Neue Lieder gehen sofort ans Handy. Klang-IDs werden danach nachgeholt (am PC und am Handy), für den Sync sind sie nicht nötig. " +
+                    "Doppelte im Eingang erkennt der PC dann nur an Datei, Dateiname und Titel + Länge.\n\n" +
+                    "Der Schalter gilt am PC und am Handy gleich: Schaltest du hier um, fragt das Handy groß nach – und umgekehrt."
+            )
+        }
+        FastSync.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ORANGE) }
+        if (Prefs.fastSyncUnsent) Text("Wird dem Handy gemeldet, sobald es verbunden ist", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -212,8 +213,11 @@ private fun PcSide(item: SyncActivity.InboxItem, which: String, label: String, s
         LinearProgressIndicator(progress = { if (s.lossless) 1f else (s.kbps.toFloat() / maxKbps).coerceIn(0.03f, 1f) },
             modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)), color = ORANGE)
         Text("${len(s.durationMs)} · ${"%.1f".format(s.size / 1048576.0)} MB", style = MaterialTheme.typography.bodySmall)
-        Text(listOf("Titel" to s.title.isNotBlank(), "Interpret" to s.artist.isNotBlank(), "Album" to s.album.isNotBlank(), "Cover" to s.cover)
-            .joinToString(" ") { (n, ok) -> (if (ok) "✓" else "✗") + n }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        PcDetail("Titel", s.title)
+        PcDetail("Interpret", s.artist)
+        PcDetail("Album", s.album)
+        PcDetail("Genre", s.genre)
+        PcDetail("Cover", if (s.cover) "✓" else "")
     }
 }
 
@@ -235,7 +239,7 @@ fun SyncActivityCard(onOpenInbox: () -> Unit) {
                     when {
                         Store.syncMode != 1 -> "Abgleich startest du unter Meine Geräte"
                         st == null -> "Syncthing startet …"
-                        !st.connected -> "PC nicht verbunden"
+                        !st.connected -> "PC nicht verbunden" + (SyncActivity.lastOk?.let { " · zuletzt abgeglichen $it" } ?: "")
                         st.folderState == "scanning" -> "Prüft den Ordner auf Änderungen …"
                         st.percent >= 100 -> "Alles abgeglichen ✓"
                         else -> "Überträgt … ${st.percent} % · ${"%.0f".format(st.needBytes / 1048576.0)} MB offen"
@@ -254,10 +258,74 @@ fun SyncActivityCard(onOpenInbox: () -> Unit) {
             LinearProgressIndicator(Modifier.fillMaxWidth(), color = ORANGE)
         }
         if (SyncActivity.step == null) SyncActivity.result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF66BB6A)) }
+        // Ausklappen: was passiert gerade genau?
+        var details by remember { mutableStateOf(false) }
+        Text(
+            (if (details) "▾ " else "▸ ") + "Was passiert gerade?", Modifier.fillMaxWidth().clickable { details = !details }.padding(vertical = 2.dp),
+            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (details) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val small = MaterialTheme.typography.bodySmall
+            Text("Verbindung zum PC: " + when { st == null -> "Syncthing startet …"; st.connected -> "verbunden"; else -> "nicht erreichbar (PC aus oder App zu)" }, style = small)
+            if (st != null) Text("Syncthing: " + when {
+                st.folderState == "scanning" -> "prüft den Ordner auf Änderungen"
+                st.folderState.startsWith("sync") && st.connected -> "gleicht ab"
+                st.folderState.startsWith("sync") -> "wartet auf den PC"
+                else -> "ruht"
+            } + (if (st.needBytes > 0) " · ${"%.1f".format(st.needBytes / 1e6)} MB offen" else ""), style = small)
+            Text("Klang-IDs: " + if (SoundPrints.running) "${SoundPrints.done} von ${SoundPrints.total} werden berechnet" else "nichts zu tun", style = small)
+            Text("Eingang am PC: " + if (SyncActivity.inbox == null) "PC nicht erreichbar" else "${SyncActivity.pending} warten", style = small)
+            Text("Schnell-Sync: " + if (Store.fastSync) "an" else "aus", style = small)
+            Text("Zuletzt vollständig abgeglichen: " + (SyncActivity.lastOk ?: "noch nicht in dieser Sitzung"), style = small)
+        }
         val n = SyncActivity.pending
         if (n > 0) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onOpenInbox() }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Eingang am PC · $n warten auf deine Entscheidung", Modifier.weight(1f), color = ORANGE, style = MaterialTheme.typography.bodyMedium)
             Text("Prüfen ›", color = ORANGE, style = MaterialTheme.typography.labelLarge)
         }
     }
+}
+
+/** Eine Angabe zum Lied (Name klein, Wert daneben); fehlt sie, steht „fehlt“ in Rot. */
+@Composable
+private fun PcDetail(name: String, value: String) {
+    Row(Modifier.padding(top = 1.dp)) {
+        Text(name, Modifier.width(62.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (value.isBlank()) Text("fehlt", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        else Text(value, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Frage vom PC: Schnell-Sync umschalten? Groß in der Mitte, damit man es nicht übersieht. */
+@Composable
+fun FastSyncAsk() {
+    val on = SyncActivity.fastAsk ?: return
+    val ctx = LocalContext.current.applicationContext
+    AlertDialog(
+        onDismissRequest = { },
+        title = { Text(if (on) "Schnell-Sync einschalten?" else "Schnell-Sync ausschalten?") },
+        text = {
+            Text(
+                if (on) "Der PC hat Schnell-Sync eingeschaltet. Neue Lieder kommen dann ohne vorherige Klang-ID rüber, die Klang-IDs werden später nachgeholt."
+                else "Der PC hat Schnell-Sync ausgeschaltet. Neue Lieder bekommen ihre Klang-ID, bevor sie rüberkommen."
+            )
+        },
+        confirmButton = { Button(onClick = { SyncActivity.answerFast(ctx, true) }, colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) { Text(if (on) "Einschalten" else "Ausschalten") } },
+        dismissButton = { TextButton(onClick = { SyncActivity.answerFast(ctx, false) }) { Text("Nein, so lassen") } }
+    )
+}
+
+/** Zeile in Optionen › Abgleich & Sync: Schalter wie am PC; Rückmeldung vom PC darunter. */
+@Composable
+fun FastSyncRow() {
+    val ctx = LocalContext.current.applicationContext
+    var on by remember { mutableStateOf(Store.fastSync) }
+    SettingRow(
+        Icons.Filled.Speed, "Schnell-Sync", sub = if (Store.fastSyncUnsent) "Wird dem PC gemeldet …" else null,
+        info = "Aus (Standard): Neue Lieder bekommen zuerst ihre Klang-ID und kommen dann rüber – die ID wandert vom PC mit, das Handy muss sie nicht nochmal berechnen.\n\n" +
+            "An: Neue Lieder kommen sofort rüber, die Klang-IDs werden danach nachgeholt. Für den Sync sind sie nicht nötig.\n\n" +
+            "Der Schalter gilt am Handy und am PC gleich: Schaltest du hier um, fragt der PC groß nach – und umgekehrt.",
+        onClick = { on = !on; SyncActivity.setFast(ctx, on) }
+    ) { Switch(on, { on = it; SyncActivity.setFast(ctx, it) }) }
+    SyncActivity.fastNote?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = ORANGE) }
 }

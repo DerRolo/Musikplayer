@@ -49,6 +49,10 @@ object Prefs {
     var syncthingDir: String = ""
     /** Schlüssel fürs mitgelieferte Syncthing. */
     var stKey: String = ""
+    /** Schnell-Sync: neue Lieder gehen ans Handy, ohne vorher eine Klang-ID zu bekommen (wird später nachgeholt). Gilt für PC und Handy gleich. */
+    var fastSync: Boolean = false
+    /** Die letzte Änderung von Schnell-Sync wurde dem Handy noch nicht gemeldet (Handy war nicht da). */
+    var fastSyncUnsent: Boolean = false
     /** Bearbeiten am PC an (sonst nur hören und steuern). */
     var editMode: Boolean = false
     /** Zuletzt gewählte Zeiten für Sleep-Timer und Ausklingen (Minuten). */
@@ -79,6 +83,8 @@ object Prefs {
         syncthingDir = o.optString("syncthingDir")
         stKey = o.optString("stKey")
         editMode = o.optBoolean("editMode", false)
+        fastSync = o.optBoolean("fastSync", false)
+        fastSyncUnsent = o.optBoolean("fastSyncUnsent", false)
         sleepMinutes = o.optInt("sleepMinutes", 30)
         fadeMinutes = o.optInt("fadeMinutes", 60)
         o.optJSONObject("ui")?.let { u -> ui.clear(); for (k in u.keys()) ui[k] = u.optInt(k) }
@@ -98,7 +104,7 @@ object Prefs {
             .put("musicDir", musicDir ?: "").put("musicDirs", JSONArray(musicDirs))
             .put("themeMode", themeMode).put("palette", palette).put("versionOverride", versionOverride)
             .put("lyricsMode", lyricsMode)
-            .put("syncMode", syncMode).put("syncthingDir", syncthingDir).put("stKey", stKey).put("editMode", editMode).put("sleepMinutes", sleepMinutes).put("fadeMinutes", fadeMinutes).put("ui", JSONObject(ui as Map<*, *>))
+            .put("syncMode", syncMode).put("syncthingDir", syncthingDir).put("stKey", stKey).put("editMode", editMode).put("fastSync", fastSync).put("fastSyncUnsent", fastSyncUnsent).put("sleepMinutes", sleepMinutes).put("fadeMinutes", fadeMinutes).put("ui", JSONObject(ui as Map<*, *>))
         try {
             val tmp = File(dir, "settings.json.tmp")
             tmp.writeText(o.toString(2))

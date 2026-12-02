@@ -483,9 +483,11 @@ object PhoneLink {
     fun act(a: String, ids: List<Long> = emptyList(), extra: JSONObject.() -> Unit = {}) {
         val o = JSONObject().put("cmd", "act").put("a", a).put("ids", JSONArray(ids)).apply(extra)
         val local = a == "fav" || a.startsWith("pl")
-        if (a != "remap" && (Local.on || local)) { Local.cmd(o); return }
+        // „remap“ und „fastsync“ gehen immer ans Handy
+        val toPhoneOnly = a == "remap" || a == "fastsync"
+        if (!toPhoneOnly && (Local.on || local)) { Local.cmd(o); return }
         val p = phone() ?: return
-        val addr = address ?: run { if (a != "remap") message = "Handy nicht verbunden"; return }
+        val addr = address ?: run { if (!toPhoneOnly) message = "Handy nicht verbunden"; return }
         val send = toPhone(o)
         scope.launch {
             val res = withContext(Dispatchers.IO) { try { post(addr, "/c/cmd", p, send.toString(), 8000) } catch (e: Exception) { null } }

@@ -28,6 +28,8 @@ object PcSoundPrints {
     class Entry(val size: Long, val modified: Long, val key: String?, val fp: IntArray)
 
     private val map = ConcurrentHashMap<String, Entry>()
+    /** Neu berechnet oder aus dem Eingang übernommen, aber noch nicht fürs Handy in den Sync-Ordner geschrieben. */
+    private val fresh = ConcurrentHashMap<String, Entry>()
     private val file = File(Prefs.dir, "soundprints.bin")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
@@ -53,6 +55,9 @@ object PcSoundPrints {
         for (t in all) { val e = of(t) ?: continue; if (e.fp.isEmpty()) bad++ else ok++ }
         total = all.size; done = ok + bad; failed = bad
     }
+
+    /** Lieder, bei denen die Klang-ID nicht möglich war (Datei nicht lesbar) – zum Anzeigen. */
+    fun failedTracks(): List<PcTrack> { load(); return PcLibrary.tracks.filter { of(it)?.fp?.isEmpty() == true } }
 
     /** Lieder ohne Klang-ID nochmal versuchen. */
     fun retryFailed() {
@@ -117,15 +122,54 @@ object PcSoundPrints {
                 val f = PcLibrary.fileOf(t) ?: continue
                 val key = SoundId.audioKey(f)
                 val fp = try { decode(f, t.durationMs) } catch (e: Throwable) { null } ?: IntArray(0)
-                map[t.rel] = Entry(t.size, t.modified, key, fp)
+                val entry = Entry(t.size, t.modified, key, fp)
+                map[t.rel] = entry
+                if (fp.isNotEmpty()) fresh[t.rel] = entry
                 done++
                 if (fp.isEmpty()) failed++
                 if (++dirty >= 40) { save(); dirty = 0 }
             }
             save()
+            flushShared()
             info = null
             running = false
         }
+    }
+
+    /**
+     * Klang-ID einer Datei übernehmen, die gleich unter [rel] in die Bibliothek kommt (im Eingang schon berechnet) –
+     * so hat sie ihre ID, bevor Syncthing sie ans Handy gibt, und niemand rechnet sie nochmal.
+     */
+    fun adopt(rel: String, size: Long, modified: Long, key: String?, fp: IntArray) {
+        if (fp.isEmpty()) return
+        load()
+        val e = Entry(size, modified, key, fp)
+        map[rel] = e
+        fresh[rel] = e
+    }
+
+    /**
+     * Neue Klang-IDs in den Sync-Ordner schreiben („.musikplayer/ids/<PC>-<Zeit>.bin“) – das Handy übernimmt sie von dort und
+     * muss sie nicht selbst berechnen. Immer nur die neuen (eine kleine Datei je Schub), alte Schübe werden nach 60 Tagen gelöscht.
+     */
+    fun flushShared() {
+        val list = fresh.entries.filter { !it.key.startsWith("@") }
+        if (list.isEmpty()) return
+        val d = PcShared.dir()?.let { File(it, "ids") } ?: return
+        try {
+            d.mkdirs()
+            val f = File(d, "${Prefs.pcId}-${System.currentTimeMillis()}.bin")
+            val tmp = File(d, f.name + ".tmp")
+            DataOutputStream(tmp.outputStream().buffered(1 shl 16)).use { o ->
+                o.writeInt(SoundId.VERSION)
+                o.writeInt(list.size)
+                for ((rel, e) in list) { o.writeUTF(rel); o.writeLong(e.size); o.writeUTF(e.key ?: ""); o.writeInt(e.fp.size); for (v in e.fp) o.writeInt(v) }
+            }
+            if (!tmp.renameTo(f)) { tmp.delete(); return }
+            for ((rel, e) in list) fresh.remove(rel, e)
+            val old = System.currentTimeMillis() - 60L * 86_400_000L
+            d.listFiles()?.filter { it.lastModified() < old }?.forEach { it.delete() }
+        } catch (e: Exception) { }
     }
 
     /** Fingerabdruck einer beliebigen Datei (z. B. im Eingang); leer = ging nicht. */

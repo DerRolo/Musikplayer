@@ -188,6 +188,11 @@ object Store {
         private set
     var stUserPaused: Boolean = false
         private set
+    /** Schnell-Sync (gilt am Handy und PC gleich): neue Lieder gehen ohne vorherige Klang-ID rüber. [fastSyncUnsent] = dem PC noch nicht gemeldet. */
+    var fastSync: Boolean = false
+        private set
+    var fastSyncUnsent: Boolean = false
+        private set
     /** Songtext-Zeitversatz je Lied (Schlüssel aus [Lyrics.keyOf]) in ms; + = Text kommt später. */
     var lyricsOffsets: Map<String, Long> = emptyMap()
         private set
@@ -340,6 +345,7 @@ object Store {
             syncFolder = o.optString("syncFolder")
             stKey = o.optString("stKey"); stWifiOnly = o.optBoolean("stWifiOnly", true); stChargingOnly = o.optBoolean("stChargingOnly", false)
             stUserPaused = o.optBoolean("stUserPaused", false)
+            fastSync = o.optBoolean("fastSync", false); fastSyncUnsent = o.optBoolean("fastSyncUnsent", false)
             plStamps = o.optJSONObject("plStamps")?.let { j -> j.keys().asSequence().associateWith { j.optLong(it) } }.orEmpty()
             lyricsOffsets = o.optJSONObject("lyricsOffsets")?.let { j -> j.keys().asSequence().associateWith { j.optLong(it) } }.orEmpty()
             silenceKeepMs = o.optInt("silenceKeepMs", 300)
@@ -453,6 +459,7 @@ object Store {
         o.put("lyricsMode", lyricsMode)
         o.put("syncMode", syncMode).put("syncFolder", syncFolder).put("plStamps", JSONObject(plStamps))
         o.put("stKey", stKey).put("stWifiOnly", stWifiOnly).put("stChargingOnly", stChargingOnly).put("stUserPaused", stUserPaused)
+        o.put("fastSync", fastSync).put("fastSyncUnsent", fastSyncUnsent)
         o.put("lyricsOffsets", JSONObject(lyricsOffsets))
         o.put("silenceKeepMs", silenceKeepMs)
         o.put("silenceStartSec", silenceStartSec)
@@ -608,6 +615,8 @@ object Store {
     fun setStWifiOnly(ctx: Context, on: Boolean) { stWifiOnly = on; save(ctx) }
     fun setStChargingOnly(ctx: Context, on: Boolean) { stChargingOnly = on; save(ctx) }
     fun setStUserPaused(ctx: Context, on: Boolean) { stUserPaused = on; save(ctx) }
+    fun setFastSync(ctx: Context, on: Boolean, unsent: Boolean) { fastSync = on; fastSyncUnsent = unsent; save(ctx) }
+    fun clearFastSyncUnsent(ctx: Context) { fastSyncUnsent = false; save(ctx) }
 
     fun setSyncMode(ctx: Context, m: Int) { syncMode = m.coerceIn(0, 1); save(ctx) }
     fun setSyncFolder(ctx: Context, path: String) { syncFolder = path; save(ctx) }

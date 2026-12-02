@@ -76,7 +76,7 @@ fun SyncSettingsPage(vm: MusicViewModel, onBack: () -> Unit) {
     }
     var inboxOpen by remember { mutableStateOf(false) }
     if (inboxOpen) { PcInboxPage(vm) { inboxOpen = false }; return }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    ScrollPage(Modifier.fillMaxSize()) {
         PageHeader("Abgleich & Sync", onBack, info = SYNC_MODE_INFO)
         // was gerade läuft, „Jetzt abgleichen“, Eingang am PC
         SyncActivityCard { inboxOpen = true }
@@ -103,7 +103,10 @@ fun SyncSettingsPage(vm: MusicViewModel, onBack: () -> Unit) {
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
+        FastSyncRow()
         SoundIdStatus()
+        HorizontalDivider(Modifier.padding(vertical = 12.dp))
+        SyncLog()
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
         TailscaleSection(remember { Devices.myAddresses() })
     }
@@ -147,6 +150,7 @@ private fun SyncthingStatus(ctx: android.content.Context) {
     if (s != null && s.folderPath != null) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         val txt = when {
             SyncEngine.pauseReason != null -> SyncEngine.pauseReason!!
+            !s.connected && s.needBytes > 0 -> "PC nicht erreichbar – ${"%.1f".format(s.needBytes / 1e9)} GB warten, bis er wieder da ist" + (SyncActivity.lastOk?.let { " (zuletzt abgeglichen $it)" } ?: "")
             s.needBytes > 0 -> "Überträgt … ${s.percent} % · ${"%.1f".format(s.needBytes / 1e9)} GB offen"
             s.folderState == "scanning" -> "Prüft den Ordner …"
             else -> "Alles gleich ✓"
@@ -202,3 +206,23 @@ private fun treeToPath(uri: Uri): String? = try {
     val base = if (vol.equals("primary", true)) Environment.getExternalStorageDirectory().path else "/storage/$vol"
     if (rel.isEmpty()) base else "$base/$rel"
 } catch (e: Exception) { null }
+
+/** Verlauf zum Ausklappen: was Syncthing und die App zuletzt gemacht haben (damit man sieht, warum etwas „arbeitet“). */
+@Composable
+private fun SyncLog() {
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+            Text("Verlauf", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text(SyncActivity.log.firstOrNull()?.text ?: "noch nichts", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(2f).padding(horizontal = 8.dp))
+            Text(if (open) "▲" else "▼")
+            InfoButton("Verlauf", "Zeigt, was Syncthing und die App in letzter Zeit gemacht haben – z. B. „Ordner: prüft den Ordner nach Änderungen“, „PC nicht (mehr) erreichbar“ oder „Bibliothek: 12 neue Lieder“. Hilft zu verstehen, warum der Abgleich arbeitet.")
+        }
+        if (open) {
+            val f = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.GERMANY)
+            if (SyncActivity.log.isEmpty()) Text("Noch nichts passiert, seit die App offen ist.", style = MaterialTheme.typography.bodySmall)
+            for (e in SyncActivity.log.take(40)) Text(f.format(java.util.Date(e.time)) + "  " + e.text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp))
+        }
+    }
+}

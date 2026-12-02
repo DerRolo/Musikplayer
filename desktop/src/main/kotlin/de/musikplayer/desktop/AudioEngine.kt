@@ -68,6 +68,16 @@ class AudioEngine {
     @Synchronized
     fun stop() { stopInternal() }
 
+    /** Anhalten und warten, bis die Datei wirklich freigegeben ist – Windows sperrt sie, solange sie gelesen wird (vor Verschieben/Löschen nötig). */
+    @Synchronized
+    fun stopAndWait() {
+        stopFlag = true
+        thread?.let { if (it !== Thread.currentThread()) it.join(4000) }
+        thread = null
+        active = false
+        lowLevel = 0f; highLevel = 0f
+    }
+
     private fun stopInternal() {
         stopFlag = true
         thread?.let { if (it !== Thread.currentThread()) it.join(300) } // ein alter Thread beendet sich über das Token selbst

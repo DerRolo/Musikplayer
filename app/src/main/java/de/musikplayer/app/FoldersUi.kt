@@ -202,8 +202,8 @@ private fun FolderCards(vm: MusicViewModel, folders: List<FolderInfo>, onInput: 
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), key = { folders[it].path }) { page ->
             val f = folders[page]
             val inFolder = remember(vm.tracks, f.path) { vm.tracks.filter { it.folder == f.path } }
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            ScrollPage(
+                Modifier.fillMaxSize(), padding = 16.dp,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

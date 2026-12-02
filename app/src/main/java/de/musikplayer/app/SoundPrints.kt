@@ -64,6 +64,9 @@ object SoundPrints {
         total = all.size; done = ok + bad; failed = bad
     }
 
+    /** Lieder, bei denen die Klang-ID nicht möglich war (Datei nicht lesbar) – zum Anzeigen. */
+    fun failedTracks(): List<Track> = Library.allTracks.filter { of(it)?.fp?.isEmpty() == true }
+
     /** Lieder ohne Klang-ID nochmal versuchen. */
     fun retryFailed(ctx: Context) {
         map.entries.removeAll { it.value.fp.isEmpty() }
@@ -135,6 +138,8 @@ object SoundPrints {
             // verschwundene Dateien vergessen
             val paths = all.map { it.path }.toHashSet()
             map.keys.filter { it !in paths }.forEach { map.remove(it); dirty++ }
+            // Vom PC mitgelieferte Klang-IDs übernehmen (spart die Berechnung hier)
+            adoptShared(all.filter { of(it) == null })
             val todo = all.filter { of(it) == null }
             total = all.size
             failed = all.count { of(it)?.fp?.isEmpty() == true }
@@ -152,6 +157,33 @@ object SoundPrints {
             running = false
             tick++
         }
+    }
+
+    /**
+     * Klang-IDs, die der PC schon berechnet und in den Sync-Ordner gelegt hat („.musikplayer/ids/*.bin“): übernehmen, wenn Pfad
+     * (relativ zum Musikordner) und Größe passen – dann muss das Handy diese Lieder nicht selbst berechnen.
+     */
+    private fun adoptShared(todo: List<Track>) {
+        if (todo.isEmpty()) return
+        try {
+            val rootFile = PlaylistFiles.root()
+            val files = File(rootFile, ".musikplayer/ids").listFiles { f -> f.isFile && f.name.endsWith(".bin") } ?: return
+            val root = rootFile.path.replace('\\', '/').trimEnd('/') + "/"
+            val want = HashMap<String, Track>()
+            for (t in todo) { val p = t.path.replace('\\', '/'); if (p.startsWith(root, true)) want[p.substring(root.length).lowercase()] = t }
+            if (want.isEmpty()) return
+            for (f in files.sortedBy { it.name }) try {
+                DataInputStream(f.inputStream().buffered(1 shl 16)).use { inp ->
+                    if (inp.readInt() != SoundId.VERSION) return@use
+                    repeat(inp.readInt()) {
+                        val rel = inp.readUTF(); val size = inp.readLong(); val key = inp.readUTF().ifEmpty { null }
+                        val fp = IntArray(inp.readInt()) { inp.readInt() }
+                        val t = want[rel.lowercase()]
+                        if (t != null && t.size == size && fp.isNotEmpty() && of(t) == null) { map[t.path] = Entry(size, File(t.path).lastModified(), key, fp); dirty++ }
+                    }
+                }
+            } catch (e: Exception) { }
+        } catch (e: Exception) { }
     }
 
     /** Sofort berechnen (z. B. für ein einzelnes Lied beim Übernehmen im Jam). */

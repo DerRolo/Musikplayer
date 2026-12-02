@@ -80,7 +80,7 @@ fun UpdatePage(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var auto by remember { mutableStateOf(Store.autoUpdate) }
     val rel = Updater.available
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    ScrollPage(Modifier.fillMaxSize()) {
         PageHeader(
             "App-Update", onBack,
             info = "Updates kommen aus den GitHub-Releases. Die App lädt die neue Version und öffnet den Android-Installer – dort einmal " +

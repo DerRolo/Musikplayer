@@ -45,4 +45,10 @@ object Preview {
         engine.stop()
         playing = null
     }
+
+    /** Vorhören beenden und warten, bis die Datei frei ist – vor dem Verschieben oder Löschen (sonst „ließ sich nicht verschieben“). */
+    fun release() {
+        engine.stopAndWait()
+        playing = null
+    }
 }

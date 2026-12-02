@@ -263,9 +263,20 @@ private fun SoundIdStatus() {
             )
         }
         if (total > 0 && !ready) LinearProgressIndicator(progress = { done.toFloat() / total }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-        if (failed > 0 && !PcSoundPrints.running) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("$failed ohne Klang-ID", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = { PcSoundPrints.retryFailed() }) { Text("Nochmal versuchen") }
+        var openFailed by remember { mutableStateOf(false) }
+        if (failed > 0 && !PcSoundPrints.running) {
+            Row(Modifier.fillMaxWidth().clickable { openFailed = !openFailed }, verticalAlignment = Alignment.CenterVertically) {
+                Text((if (openFailed) "▾ " else "▸ ") + "$failed ohne Klang-ID – welche?", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { PcSoundPrints.retryFailed() }) { Text("Nochmal versuchen") }
+            }
+            if (openFailed) {
+                val list = remember(failed, PcLibrary.tracks) { PcSoundPrints.failedTracks() }
+                ScrollColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+                    items(list, key = { it.rel }) { t ->
+                        Text("${t.title.ifBlank { t.fileName }} · ${t.artist.ifBlank { "?" }}  —  ${t.rel}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                }
+            }
         }
     }
 }

@@ -75,7 +75,7 @@ fun DownloadPage(onBack: () -> Unit, onOpenNew: () -> Unit) {
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    ScrollPage(Modifier.fillMaxSize()) {
         PageHeader("Musik herunterladen", onBack, info = DL_INFO) {
             TextButton(onClick = onOpenNew) { Text("Neue Lieder") }
         }

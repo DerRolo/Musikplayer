@@ -31,32 +31,93 @@ object SyncActivity {
     /** Vom PC übernommene App-Daten: Bibliothek neu laden. */
     @Volatile var onShared: (() -> Unit)? = null
 
+    /** Schnell-Sync: der PC möchte umschalten und wartet auf deine Antwort (null = nichts offen), und seine Rückmeldung. */
+    var fastAsk by mutableStateOf<Boolean?>(null)
+    var fastNote by mutableStateOf<String?>(null)
+
+    /** Am Handy umgeschaltet: speichern, dem PC melden (ist er nicht da, später). */
+    fun setFast(ctx: android.content.Context, on: Boolean) {
+        Store.setFastSync(ctx, on, unsent = true)
+        fastNote = null
+        pushFast(ctx)
+    }
+
+    /** Offene Änderung an den PC schicken (läuft auch beim regelmäßigen Nachsehen). */
+    fun pushFast(ctx: android.content.Context) {
+        if (!Store.fastSyncUnsent) return
+        val (dev, base) = pc() ?: return
+        Thread {
+            val ok = http("$base/pc/fastsync", dev, JSONObject().put("on", Store.fastSync).toString()) != null
+            if (ok) Store.clearFastSyncUnsent(ctx.applicationContext)
+        }.start()
+    }
+
+    /** Vom PC gekommen: Frage oder Antwort. */
+    fun fromPc(o: JSONObject) {
+        val on = o.optBoolean("on")
+        if (o.optBoolean("ack")) {
+            fastNote = if (o.optBoolean("accepted")) "PC: Schnell-Sync ${if (on) "an" else "aus"} ✓" else "Der PC hat Schnell-Sync nicht umgestellt – am PC ist es ${if (on) "aus" else "an"}"
+        } else if (on != Store.fastSync) fastAsk = on
+    }
+
+    /** Antwort auf die Frage vom PC. */
+    fun answerFast(ctx: android.content.Context, accept: Boolean) {
+        val on = fastAsk ?: return
+        fastAsk = null
+        if (accept) Store.setFastSync(ctx, on, unsent = false)
+        val (dev, base) = pc() ?: return
+        Thread { http("$base/pc/fastsync", dev, JSONObject().put("on", on).put("ack", true).put("accepted", accept).toString()) }.start()
+    }
+
     /** Vom Zeichen am Reiter: gleich die Seite „Abgleich & Sync“ öffnen. */
     var openSync by mutableStateOf(false)
 
     /** Was gerade passiert (z. B. „Neue Lieder einlesen …“) und das Ergebnis danach – damit man sieht, dass etwas läuft. */
     var step by mutableStateOf<String?>(null)
     var result by mutableStateOf<String?>(null)
+    /** Zuletzt vollständig mit dem PC abgeglichen (Uhrzeit), null = in dieser Sitzung noch nicht. */
+    var lastOk by mutableStateOf<String?>(null)
+        private set
 
     val transferring: Boolean get() = st?.let { it.connected && it.percent < 100 } == true
-    val working: Boolean get() = transferring || step != null || st?.folderState == "scanning" || st?.folderState?.startsWith("sync") == true
+    /** Nur „arbeitet“, wenn wirklich etwas passiert: Ordner prüfen, übertragen (PC da) – nicht, wenn Syncthing nur auf den ausgeschalteten PC wartet. */
+    val working: Boolean get() = transferring || step != null || st?.let { it.folderState == "scanning" || (it.connected && it.folderState.startsWith("sync")) } == true
 
     fun clock(): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date())
     val pending: Int get() = inbox?.size ?: 0
 
     /** Eine Seite des Vergleichs (wie am PC). */
-    class Side(val name: String, val folder: String, val title: String, val artist: String, val album: String, val durationMs: Long, val size: Long,
+    class Side(val name: String, val folder: String, val title: String, val artist: String, val album: String, val genre: String, val durationMs: Long, val size: Long,
                val kbps: Int, val ext: String, val cover: Boolean) {
         val lossless get() = ext in setOf("flac", "wav", "alac", "aiff", "ape")
         companion object {
             fun from(o: JSONObject?): Side? = o?.let {
-                Side(it.optString("name"), it.optString("folder"), it.optString("t"), it.optString("a"), it.optString("al"), it.optLong("d"), it.optLong("s"),
+                Side(it.optString("name"), it.optString("folder"), it.optString("t"), it.optString("a"), it.optString("al"), it.optString("g"), it.optLong("d"), it.optLong("s"),
                     it.optInt("kbps"), it.optString("ext"), it.optBoolean("cover"))
             }
         }
     }
 
     class InboxItem(val key: String, val how: String, val new: Side, val old: Side?, val act: String, val reason: String, val group: String, val sure: Boolean, val artist: String)
+
+    /** Verlauf: was in letzter Zeit passiert ist (verbunden/getrennt, prüft, überträgt, Lieder eingelesen …) – ausklappbar unter Abgleich & Sync. */
+    class Ev(val time: Long, val text: String)
+    val log = androidx.compose.runtime.mutableStateListOf<Ev>()
+    fun note(text: String) {
+        val l = log
+        if (l.firstOrNull()?.text == text) return
+        l.add(0, Ev(System.currentTimeMillis(), text))
+        while (l.size > 60) l.removeAt(l.lastIndex)
+    }
+
+    private fun stateName(s: String) = when (s) {
+        "scanning" -> "prüft den Ordner nach Änderungen"
+        "syncing" -> "überträgt Dateien"
+        "sync-preparing", "sync-waiting" -> "bereitet Übertragung vor"
+        "idle" -> "fertig – nichts zu tun"
+        "" -> "unbekannt"
+        else -> s
+    }
 
     private var loop = false
 
@@ -66,15 +127,28 @@ object SyncActivity {
         loop = true
         var n = 0
         var wasBusy = true   // beim Start einmal nachsehen
+        var prevRunning: Boolean? = null; var prevConn: Boolean? = null; var prevFolder: String? = null
         while (true) {
             st = withContext(Dispatchers.IO) { if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null }
+            // Verlauf: nur Änderungen notieren
+            val cur = st
+            if (cur == null) { if (prevRunning != null) note(if (SyncEngine.running) "Syncthing antwortet nicht" else "Syncthing läuft nicht"); prevRunning = null }
+            else {
+                if (prevRunning == null) note("Syncthing läuft")
+                prevRunning = true
+                if (prevConn != null && prevConn != cur.connected) note(if (cur.connected) "PC verbunden" else "PC nicht (mehr) erreichbar")
+                if (prevConn == null && !cur.connected) note("PC nicht erreichbar")
+                prevConn = cur.connected
+                if (prevFolder != cur.folderState) { note("Ordner: " + stateName(cur.folderState)); prevFolder = cur.folderState }
+            }
             // Übertragung fertig (oder App gerade gestartet): Angekommenes in die Bibliothek holen
             val busy = transferring
-            if (wasBusy && !busy && st != null) onIndex?.invoke()
+            st?.let { if (it.connected && it.percent >= 100 && it.folderState == "idle") lastOk = clock() }
+            if (wasBusy && !busy && st != null) { note("Neue Lieder im Ordner suchen (Übertragung vorbei oder App gestartet)"); onIndex?.invoke() }
             wasBusy = busy
             // während großer Übertragungen zwischendurch alle ~2 Minuten, damit schon Angekommenes erscheint
             if (busy && n % 60 == 59) onIndex?.invoke()
-            if (n % 6 == 0) refreshInbox()
+            if (n % 6 == 0) { refreshInbox(); Library.appContext?.let { pushFast(it) } }
             // gemeinsame App-Daten (Zuordnungen, Genres, gesperrt …) mit dem PC abgleichen
             if (n % 6 == 3) Library.appContext?.let { c -> if (withContext(Dispatchers.IO) { try { SharedData.sync(c) } catch (e: Exception) { false } }) onShared?.invoke() }
             n++

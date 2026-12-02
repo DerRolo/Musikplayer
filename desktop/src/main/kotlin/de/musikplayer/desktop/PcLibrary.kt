@@ -176,6 +176,15 @@ object PcLibrary {
     /** Tags einer beliebigen Datei lesen (z. B. im Eingang). */
     internal fun readFile(f: File): PcTrack = read(f, f.name)
 
+    /** Genre-Tag einer Datei (leer = keins) – für den Vergleich im Eingang. */
+    internal fun genreOf(f: File): String = try {
+        val g = FFmpegFrameGrabber(f)
+        try {
+            g.start()
+            (g.metadata ?: emptyMap()).entries.firstOrNull { it.key.equals("genre", true) }?.value?.trim().orEmpty()
+        } finally { try { g.stop(); g.release() } catch (e: Exception) { } }
+    } catch (e: Throwable) { "" }
+
     internal fun isAudio(f: File) = f.isFile && f.extension.lowercase() in AUDIO && f.length() > 0
 
     /**

@@ -205,8 +205,8 @@ private fun SinglePager(
             val similar = if (unknown) emptyList() else Names.similarArtists(t.artist, existing)
             val quick = (listOfNotNull(guess, folderHint) + similar).distinct()
             var menu by remember { mutableStateOf(false) }
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            ScrollPage(
+                Modifier.fillMaxSize(), padding = 16.dp,
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

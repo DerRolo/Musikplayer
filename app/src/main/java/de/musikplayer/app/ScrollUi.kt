@@ -11,6 +11,12 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.background
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -123,6 +129,33 @@ fun GridScrollbar(state: LazyGridState, modifier: Modifier = Modifier) {
         state.layoutInfo.totalItemsCount, state.firstVisibleItemIndex, state.layoutInfo.visibleItemsInfo.size,
         { i -> scope.launch { state.scrollToItem(i) } }, modifier
     )
+}
+
+/** Scrollbalken für normale Seiten (Spalte mit verticalScroll): erscheint beim Scrollen, am Griff ziehen springt durch die Seite. */
+@Composable
+fun PageScrollbar(state: ScrollState, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val max = state.maxValue
+    if (max <= 0) return
+    val total = 1000; val visible = 100
+    ScrollbarCore(
+        total, (state.value.toFloat() / max * (total - visible)).roundToInt(), visible,
+        { i -> scope.launch { state.scrollTo((i.toFloat() / (total - 1) * max).roundToInt()) } }, modifier
+    )
+}
+
+/** Scrollende Seite mit Scrollbalken – statt „Column(… verticalScroll …)“, damit lange Seiten überall gleich zu bedienen sind. */
+@Composable
+fun ScrollPage(
+    modifier: Modifier = Modifier, padding: Dp = 0.dp,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start, verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val state = rememberScrollState()
+    Box(modifier) {
+        Column(Modifier.fillMaxWidth().verticalScroll(state).padding(padding), horizontalAlignment = horizontalAlignment, verticalArrangement = verticalArrangement, content = content)
+        Box(Modifier.matchParentSize()) { PageScrollbar(state, Modifier.align(Alignment.CenterEnd)) }
+    }
 }
 
 /** Eine Sortier-Möglichkeit mit Symbol. */

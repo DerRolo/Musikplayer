@@ -105,12 +105,9 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
     }
     BackHandler(enabled = page != Page.Menu) { page = if (page == Page.DeveloperPreview) Page.Developer else Page.Menu }
     when (page) {
-        Page.Menu -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Page.Menu -> ScrollPage(Modifier.fillMaxSize()) {
             val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
             MenuEntry(Icons.Filled.SystemUpdate, "App-Update", "Version ${Updater.installedName(LocalContext.current)}") { page = Page.Update }
-            MenuEntry(Icons.Filled.Palette, "Design", "Hell, dunkel, Farben") { page = Page.Theme }
-            MenuEntry(Icons.Filled.AccountCircle, "Profil", "Name und Bild") { page = Page.Profile }
-            MenuEntry(Icons.Filled.Computer, "Meine Geräte", if (Store.pairedDevices.isEmpty()) "PC koppeln" else "${Store.pairedDevices.size} gekoppelt") { page = Page.Devices }
             MenuEntry(
                 Icons.Filled.Sync, "Abgleich & Sync",
                 when {
@@ -120,6 +117,9 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
                     else -> "Abgleich · Klang-IDs · unterwegs"
                 }
             ) { page = Page.Sync }
+            MenuEntry(Icons.Filled.Computer, "Meine Geräte", if (Store.pairedDevices.isEmpty()) "PC koppeln" else "${Store.pairedDevices.size} gekoppelt") { page = Page.Devices }
+            MenuEntry(Icons.Filled.AccountCircle, "Profil", "Name und Bild") { page = Page.Profile }
+            MenuEntry(Icons.Filled.Palette, "Design", "Hell, dunkel, Farben") { page = Page.Theme }
             // Im Jam sind die Bearbeiten-Werkzeuge gesperrt (außer alle erlauben es in den Developer Options)
             val locked = Jam.editLocked
             if (locked) Text(
@@ -127,6 +127,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
                 style = MaterialTheme.typography.bodySmall, color = ORANGE, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
             MenuEntry(Icons.Filled.Download, "Musik herunterladen", "Legale Seiten, Torrent") { page = Page.Download }
+            MenuSection("Musik ordnen")
             MenuEntry(Icons.Filled.FiberNew, "Neue Lieder", "Zuordnen und einsortieren") { page = Page.New }
             MenuEntry(Icons.Filled.Person, "Interpreten & Ordner", "Ordner prüfen, Interpret zuordnen", enabled = !locked) { page = Page.Folders }
             MenuEntry(Icons.Filled.DriveFileMove, "Nach Interpret einsortieren", "In Musik/<Interpret> verschieben", enabled = !locked) { page = Page.Sort }
@@ -135,6 +136,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
             MenuEntry(Icons.Filled.Build, "Aufräumen", "Duplikate und Namen zusammen", enabled = !locked) { page = Page.Cleanup }
             MenuEntry(Icons.Filled.ContentCut, "Stille prüfen", "Übersprungene Stille ansehen, anhören, zuschneiden", enabled = !locked) { page = Page.Silence }
             MenuEntry(Icons.Filled.FilterAlt, "Namen-Filter", "z. B. „Official Video“ entfernen", enabled = !locked) { page = Page.Strip }
+            MenuSection("Verwalten")
             MenuEntry(Icons.Filled.DeleteOutline, "Papierkorb", "${Trash.DAYS} Tage wiederherstellbar") { page = Page.Trash }
             MenuEntry(Icons.Filled.Lock, "Gesperrt", "Ansehen und entsperren") { page = Page.Blocked }
             MenuEntry(Icons.Filled.Tune, "Developer Options", "Developer tools") { page = Page.Developer }
@@ -259,7 +261,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
 @Composable
 private fun DeveloperOptionsPage(vm: MusicViewModel, onOpenPreview: () -> Unit, onBack: () -> Unit) {
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    ScrollPage(Modifier.fillMaxSize()) {
         PageHeader("Developer Options", onBack)
         SettingRow(Icons.Filled.Tune, "UI Preview", info = "Preview the actual song-list row and quick actions in all UI sizes.", onClick = onOpenPreview)
         var jamEdit by remember { mutableStateOf(Store.devJamEdit) }
@@ -305,6 +307,12 @@ private fun DeveloperPreviewPage(vm: MusicViewModel, onBack: () -> Unit) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
         }
     }
+}
+
+/** Überschrift über einer Gruppe von Einträgen im Optionen-Menü. */
+@Composable
+private fun MenuSection(title: String) {
+    Text(title, Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 2.dp), style = MaterialTheme.typography.labelLarge, color = ORANGE)
 }
 
 @Composable

@@ -85,7 +85,7 @@ fun BackupPage(onBack: () -> Unit) {
     var restoreFile by remember { mutableStateOf<File?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     val files = remember(Backup.tick) { Backup.list() }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    ScrollPage(Modifier.fillMaxSize()) {
         PageHeader(
             "Sicherung", onBack,
             info = "Für eine Neuinstallation: Die App sichert ihre Daten in den Ordner „${Backup.DIR}“ im Handyspeicher. Der bleibt beim Deinstallieren erhalten. " +

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.foundation.layout.Spacer
@@ -111,7 +112,7 @@ fun DevicesPage(onBack: () -> Unit) {
         if (info == null) note = "Das ist kein Kopplungs-Code der Musikplayer-PC-App." else doPair(info)
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    ScrollPage(Modifier.fillMaxSize()) {
         PageHeader(
             "Meine Geräte", onBack,
             info = "Höre die Musik von diesem Handy auf deinem PC – wie bei Spotify: Der PC sieht, was hier läuft, kann es steuern, " +
@@ -512,9 +513,20 @@ internal fun SoundIdStatus() {
         if (total > 0 && !ready) androidx.compose.material3.LinearProgressIndicator(
             progress = { done.toFloat() / total }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), color = ORANGE
         )
-        if (failed > 0 && !SoundPrints.running) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("$failed ohne Klang-ID", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = { SoundPrints.retryFailed(ctx) }) { Text("Nochmal versuchen") }
+        var openFailed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        if (failed > 0 && !SoundPrints.running) {
+            Row(Modifier.fillMaxWidth().clickable { openFailed = !openFailed }, verticalAlignment = Alignment.CenterVertically) {
+                Text((if (openFailed) "▾ " else "▸ ") + "$failed ohne Klang-ID – welche?", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { SoundPrints.retryFailed(ctx) }) { Text("Nochmal versuchen") }
+            }
+            if (openFailed) {
+                val list = androidx.compose.runtime.remember(failed) { SoundPrints.failedTracks() }
+                ScrollColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+                    items(list, key = { it.path }) { t ->
+                        Text("${t.title.ifBlank { t.fileName }} · ${t.artist.ifBlank { "?" }}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                }
+            }
         }
         if (total > 0 && !ready && !SoundPrints.running) TextButton(onClick = { SoundPrints.start(ctx) }) { Text("Jetzt berechnen") }
     }

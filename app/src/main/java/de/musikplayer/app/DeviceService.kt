@@ -12,6 +12,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
@@ -52,6 +53,69 @@ class DeviceService : Service() {
         Devices.start(this)
         // Syncthing-Modus: eingebautes Syncthing läuft im selben Dienst
         if (Store.syncMode == 1) SyncEngine.start(this)
+        startSyncNote()
+    }
+
+    // ---------- Fortschritt als Benachrichtigung (auch auf dem Sperrbildschirm) ----------
+
+    @Volatile private var noteAlive = false
+
+    /**
+     * Solange etwas läuft – Übertragung vom/zum PC, Ordner prüfen, Klang-IDs berechnen – zeigt eine zweite, leise Benachrichtigung
+     * den Stand (mit Balken). Ist alles ruhig, verschwindet sie wieder. Eigener Kanal, damit man sie getrennt abschalten kann.
+     */
+    private fun startSyncNote() {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(SYNC_CHANNEL) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(SYNC_CHANNEL, "Sync-Fortschritt", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Zeigt, was gerade abgeglichen wird (Übertragung, Klang-IDs)"
+                    setShowBadge(false)
+                }
+            )
+        }
+        noteAlive = true
+        Thread {
+            while (noteAlive) {
+                try { updateSyncNote() } catch (e: Exception) { }
+                try { Thread.sleep(3000) } catch (e: InterruptedException) { break }
+            }
+        }.apply { isDaemon = true; name = "SyncNote"; start() }
+    }
+
+    private fun updateSyncNote() {
+        val s = if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null
+        val transferring = s != null && s.connected && s.percent < 100
+        val scanning = s?.folderState == "scanning"
+        val ids = SoundPrints.running
+        val nmc = NotificationManagerCompat.from(this)
+        if (!transferring && !scanning && !ids) { nmc.cancel(SYNC_NOTE_ID); return }
+        val lines = ArrayList<String>()
+        if (transferring) lines += "Überträgt ${s!!.percent} % · ${"%.1f".format(s.needBytes / 1e9)} GB offen"
+        else if (scanning) lines += "Prüft den Ordner auf Änderungen …"
+        if (ids) lines += "Klang-IDs: ${SoundPrints.done} von ${SoundPrints.total}"
+        if (SyncActivity.pending > 0) lines += "Eingang am PC: ${SyncActivity.pending} warten auf dich"
+        val open = PendingIntent.getActivity(
+            this, 4, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val b = NotificationCompat.Builder(this, SYNC_CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Musikplayer gleicht ab")
+            .setContentText(lines.first())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(open)
+        when {
+            transferring -> b.setProgress(100, s!!.percent, false)
+            ids && SoundPrints.total > 0 -> b.setProgress(SoundPrints.total, SoundPrints.done, false)
+            else -> b.setProgress(0, 0, true)
+        }
+        try { nmc.notify(SYNC_NOTE_ID, b.build()) } catch (e: SecurityException) { } // Benachrichtigungen nicht erlaubt
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -60,6 +124,8 @@ class DeviceService : Service() {
     }
 
     override fun onDestroy() {
+        noteAlive = false
+        try { NotificationManagerCompat.from(this).cancel(SYNC_NOTE_ID) } catch (e: Exception) { }
         SyncEngine.stop()
         Devices.stop()
         super.onDestroy()
@@ -68,6 +134,8 @@ class DeviceService : Service() {
     companion object {
         private const val CHANNEL = "devices"
         private const val NOTE_ID = 4711
+        private const val SYNC_NOTE_ID = 4712
+        private const val SYNC_CHANNEL = "syncprogress"
         private const val ACTION_STOP = "de.musikplayer.app.DEVICES_STOP"
 
         fun start(ctx: Context) {

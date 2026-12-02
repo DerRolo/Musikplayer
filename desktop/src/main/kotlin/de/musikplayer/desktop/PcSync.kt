@@ -241,6 +241,11 @@ object PcSync {
                 if (f == null || !f.isFile) send(ex, 404, "{}") else sendFile(ex, f)
             }
             path == "/pc/sync/now" -> { Inbox.sync(); send(ex, 200, "{\"ok\":true}") }
+            // Schnell-Sync: Frage oder Antwort vom Handy
+            path == "/pc/fastsync" -> {
+                FastSync.fromPhone(JSONObject(String(ex.requestBody.readBytes(), Charsets.UTF_8)))
+                send(ex, 200, JSONObject().put("ok", true).put("on", Prefs.fastSync).toString())
+            }
             else -> send(ex, 404, "{}")
         }
     }

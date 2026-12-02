@@ -254,6 +254,9 @@ fun SettingsPage(onPair: () -> Unit) {
         }
         BlockedSongs()
         HorizontalDivider()
+        Text("Sync", style = MaterialTheme.typography.titleMedium, color = ORANGE)
+        FastSyncRow()
+        HorizontalDivider()
         DesignSection()
 
         HorizontalDivider()
