@@ -305,6 +305,7 @@ fun SyncRailItem() {
     NavigationRailItem(
         selected = false,
         onClick = { Inbox.sync() },
+        enabled = PhoneLink.syncBlock() == null,
         icon = { Icon(Icons.Filled.Sync, "Sync", tint = if (working) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant) },
         label = { Text(if (working) "Läuft …" else "Sync") }
     )
@@ -389,7 +390,7 @@ fun ActivityBell() {
                     TextButton(onClick = { open = false; Nav.page = Page.Inbox; Nav.playerOpen = false }) { Text("Prüfen", color = ORANGE) }
                 }
                 HorizontalDivider()
-                TextButton(onClick = { Inbox.sync() }, enabled = Activity.step == null) {
+                TextButton(onClick = { Inbox.sync() }, enabled = Activity.step == null && PhoneLink.syncBlock() == null) {
                     Icon(Icons.Filled.Sync, null, Modifier.size(18.dp)); Text(if (Activity.step != null) "  Läuft …" else "  Jetzt abgleichen")
                 }
             }
@@ -468,6 +469,13 @@ fun ActivityStrip() {
     else if (Prefs.syncMode == 1 && l != null && l.connected && l.needItems > 0) parts += "Holt ${l.needItems} Dateien vom Handy"
     if (Inbox.working > 0) parts += "Eingang: noch ${Inbox.working} Entscheidungen"
     val avail = SyncAuto.available
+    val block = PhoneLink.syncBlock()
+    if (block != null) {
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(block, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+        }
+        return
+    }
     if (parts.isEmpty() && !avail) return
     Row(
         Modifier.fillMaxWidth().background(if (avail && parts.isEmpty()) ORANGE.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 16.dp, vertical = 6.dp),

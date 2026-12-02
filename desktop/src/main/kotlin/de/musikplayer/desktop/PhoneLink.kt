@@ -262,6 +262,16 @@ object PhoneLink {
      * Unterschiedliche Versionen von Handy und PC? Dann (Handy, PC) – die PC-App sperrt dann Wiedergabe und Abgleich,
      * bis beide gleich sind oder „Trotzdem nutzen“ gewählt wurde (hier oder am Handy, nur für genau dieses Paar).
      */
+    /**
+     * Synchronisation gesperrt, solange Handy und PC verschiedene App-Versionen haben (null = erlaubt). Verbinden, Musik hören und
+     * Steuern gehen weiter; Sync, Syncthing und Abgleich ruhen auf beiden Seiten. „Trotzdem nutzen“ gilt hierfür bewusst nicht.
+     */
+    fun syncBlock(): String? {
+        val s = phoneState ?: return null
+        if (!connected || s.ver == BuildInfo.VERSION) return null
+        return "Version nicht aktuell (Handy ${s.ver.ifEmpty { "alt" }}, PC ${BuildInfo.VERSION}) – Synchronisation nicht möglich. Erst beide aktualisieren."
+    }
+
     fun versionMismatch(): Pair<String, String>? {
         val s = phoneState ?: return null
         if (!connected) return null

@@ -119,6 +119,7 @@ object Inbox {
      */
     fun sync(fromPeer: Boolean = false) {
         if (Activity.step != null) return
+        PhoneLink.syncBlock()?.let { Activity.result = it; return }
         SyncAuto.begin(fromPeer)
         Activity.result = null
         Activity.step = "Musikordner einlesen …"

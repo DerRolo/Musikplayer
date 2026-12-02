@@ -104,6 +104,20 @@ object SyncActivity {
         Link.NEED_SETUP -> "PC ist da, aber Syncthing noch nicht verbunden"
     }
 
+    /**
+     * Synchronisation gesperrt, solange Handy und PC verschiedene App-Versionen haben (null = erlaubt). Verbinden, Musik hören und
+     * Steuern gehen weiter; Sync, Syncthing und Abgleich ruhen auf beiden Seiten. „Trotzdem nutzen“ gilt hierfür bewusst nicht.
+     */
+    fun syncBlock(): String? {
+        Devices.seenTick
+        val ctx = Library.appContext ?: return null
+        val d = Store.pairedDevices.firstOrNull { Devices.isOnline(it.id) } ?: return null
+        val pv = Devices.pcVersion(d.id) ?: return null
+        val me = Devices.myVersion(ctx)
+        if (pv == me) return null
+        return "Version nicht aktuell (Handy $me, PC ${pv.ifEmpty { "alt" }}) – Synchronisation nicht möglich. Erst beide aktualisieren."
+    }
+
     fun clock(): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date())
     val pending: Int get() = inbox?.size ?: 0
 
@@ -150,8 +164,16 @@ object SyncActivity {
         var wasBusy = true   // beim Start einmal nachsehen
         var prevRunning: Boolean? = null; var prevConn: Boolean? = null; var prevFolder: String? = null
         var needSince = 0L; var lastAuto = 0L
+        var prevBlock: String? = null
         while (true) {
             st = withContext(Dispatchers.IO) { if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null }
+            // Versionen unterschiedlich: einmal kurz Bescheid sagen, Syncthing ruht (SyncEngine.applyConditions)
+            val blk = syncBlock()
+            if (blk != prevBlock) {
+                prevBlock = blk
+                if (blk != null) { Devices.onMessage?.invoke("Version nicht aktuell – Synchronisation nicht möglich"); note(blk) }
+                Library.appContext?.let { SyncEngine.recheck(it) }
+            }
             // Verlauf: nur Änderungen notieren
             val cur = st
             if (cur == null) { if (prevRunning != null) note(if (SyncEngine.running) "Syncthing antwortet nicht" else "Syncthing läuft nicht"); prevRunning = null }
@@ -257,7 +279,7 @@ object SyncActivity {
         private set
     @Volatile var availKey = ""
     /** Hinweis zeigen: Automatik aus, es gibt Änderungen, und er wurde nicht weggewischt. */
-    val available: Boolean get() = Store.syncMode == 1 && !Store.autoSync && (availOwn || availPeer) && availKey != Store.availDismissed && step == null
+    val available: Boolean get() = Store.syncMode == 1 && !Store.autoSync && syncBlock() == null && (availOwn || availPeer) && availKey != Store.availDismissed && step == null
 
     /** Stand des Musikordners: Anzahl, Größe, neueste Änderung (ohne Punkt-Ordner wie .musikplayer und ohne Eingang). Blockiert – nicht im Hauptthread. */
     fun folderSig(): String {
@@ -300,6 +322,7 @@ object SyncActivity {
      */
     suspend fun syncNow(peer: Boolean = false) {
         if (syncing) return
+        syncBlock()?.let { result = it; note(it); return }
         syncing = true
         result = null
         step = "Weckt den Abgleich …"

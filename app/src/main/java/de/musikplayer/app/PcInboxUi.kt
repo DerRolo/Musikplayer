@@ -247,11 +247,12 @@ fun SyncActivityCard(onOpenInbox: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            TextButton(enabled = !busy && SyncActivity.step == null, onClick = { busy = true; scope.launch { SyncActivity.syncNow(); busy = false } }) {
+            TextButton(enabled = !busy && SyncActivity.step == null && SyncActivity.syncBlock() == null, onClick = { busy = true; scope.launch { SyncActivity.syncNow(); busy = false } }) {
                 Text(if (busy || SyncActivity.step != null) "Läuft …" else "Jetzt synchronisieren", color = ORANGE)
             }
         }
         if (st != null && st.connected && st.percent < 100) LinearProgressIndicator(progress = { st.percent / 100f }, modifier = Modifier.fillMaxWidth(), color = ORANGE)
+        SyncActivity.syncBlock()?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         // was gerade passiert bzw. das Ergebnis
         SyncActivity.step?.let { step ->
             Text(step, style = MaterialTheme.typography.bodySmall, color = ORANGE)

@@ -6,6 +6,10 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 61 · 02.12.2026
++ Sync-Sperre bei unterschiedlichen App-Versionen: Sind Handy und PC nicht auf derselben Version, ruht die Synchronisation auf beiden Seiten – Syncthing pausiert, „Jetzt synchronisieren“ und „Sync“ sind aus, kein „Synchronisation verfügbar“. Einmal kurz der Hinweis „Version nicht aktuell – Synchronisation nicht möglich“. Verbinden, Musik hören und Steuern gehen weiter; „Trotzdem nutzen“ hebt diese Sperre bewusst nicht auf
+! PC: Kompilier-Fixes aus Update 60 (doppelte pause-Funktion, setAuto-Namenskonflikt)
+
 ## Update 60 · 02.12.2026
 + Neu: Schalter „Automatisch synchronisieren“ (Handy: Abgleich & Sync, PC: Abgleich, neben Schnell-Sync). Aus (Standard): Syncthing ruht auf beiden Seiten und verbraucht nichts
 + Neu: Ist die Automatik aus und hat sich am PC oder am Handy etwas geändert, erscheint „Synchronisation verfügbar“ – am Handy als Hinweis oben und als wegwischbare Benachrichtigung (auch bei geschlossener App), am PC als Leiste mit „Jetzt synchronisieren“ / „Ausblenden“

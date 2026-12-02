@@ -122,6 +122,9 @@ object Devices {
     private val forcedOnPc = ConcurrentHashMap<String, String>()
     @Volatile private var myVer: String = ""
 
+    /** App-Version des PCs (null = noch nicht gemeldet). */
+    fun pcVersion(id: String): String? = versions[id]
+
     /** Wie [myVersion], ohne Context (leer, solange noch nicht ermittelt). */
     val myVersionCached: String get() = myVer
 

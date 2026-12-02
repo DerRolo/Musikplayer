@@ -32,7 +32,7 @@ object SyncAuto {
     @Volatile var manual = false
     private var paused: Boolean? = null
 
-    val available: Boolean get() = !auto && (availOwn || availPeer) && dismissedKey != key
+    val available: Boolean get() = !auto && PhoneLink.syncBlock() == null && (availOwn || availPeer) && dismissedKey != key
 
     /** Änderungsmarke des Musikordners (ohne Eingang und versteckte Ordner). */
     fun sig(): String {
@@ -49,7 +49,7 @@ object SyncAuto {
     /** Schlafen legen bzw. aufwecken, wie es der Schalter und ein laufender Sync verlangen (nur bei Änderung). */
     fun applyPause() {
         if (Prefs.syncMode != 1) return
-        val want = !Prefs.autoSync && !manual
+        val want = PhoneLink.syncBlock() != null || (!Prefs.autoSync && !manual)
         if (paused != want) { Syncthing.pause(want); paused = want }
     }
 
