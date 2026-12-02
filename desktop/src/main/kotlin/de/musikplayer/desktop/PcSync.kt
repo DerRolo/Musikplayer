@@ -241,12 +241,15 @@ object PcSync {
                 if (f == null || !f.isFile) send(ex, 404, "{}") else sendFile(ex, f)
             }
             path == "/pc/sync/now" -> { Inbox.sync(fromPeer = query(ex)["peer"] == "1"); send(ex, 200, "{\"ok\":true}") }
+            // Das Handy möchte synchronisieren: Automatik an → sofort zusagen, sonst am PC fragen
+            path == "/pc/sync/ask" -> { SyncAuto.onAsk(); send(ex, 200, "{\"ok\":true}") }
+            path == "/pc/sync/answer" -> { SyncAuto.phoneAnswer = query(ex)["ok"] == "1"; send(ex, 200, "{\"ok\":true}") }
             path == "/pc/sync/avail" -> send(ex, 200, SyncAuto.status().toString())
             // Was am PC gerade synchronisiert wird – das Handy zeigt es mit an
             path == "/pc/sync/status" -> {
                 val l = Activity.live
                 send(ex, 200, JSONObject().put("active", Activity.step != null || SyncAuto.manual).put("step", Activity.step ?: "")
-                    .put("toPhone", l?.phoneNeedItems ?: 0).put("fromPhone", l?.needItems ?: 0).put("connected", l?.connected == true).toString())
+                    .put("prep", Activity.prep).put("state", l?.state ?: "idle").put("toPhone", l?.phoneNeedItems ?: 0).put("fromPhone", l?.needItems ?: 0).put("connected", l?.connected == true).toString())
             }
             // Schnell-Sync: Frage oder Antwort vom Handy
             path == "/pc/fastsync" -> {

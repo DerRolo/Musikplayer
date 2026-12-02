@@ -254,6 +254,8 @@ fun ImportScreen() {
     if (!PhoneLink.ready) { NotConnectedPane(); return }
     var sort by remember { mutableStateOf(Prefs.ui("import.sort", 0)) }
     var openJob by remember { mutableStateOf<CsvImport.Job?>(null) }
+    var pickFor by remember { mutableStateOf<CsvImport.Job?>(null) }
+    pickFor?.let { pj -> PickPlaylistDialog({ pickFor = null }) { id -> pj.target = id; pickFor = null } }
     val oj = openJob
     if (oj != null && oj in CsvImport.jobs) { ImportDetail(oj) { openJob = null }; return }
     Column(Modifier.fillMaxSize()) {
@@ -300,33 +302,45 @@ fun ImportScreen() {
             else -> CsvImport.jobs.sortedByDescending { it.found }
         }
         ScrollColumn(Modifier.fillMaxSize()) {
-            items(list, key = { it.file.path }) { j -> ImportCard(j) { openJob = j } }
+            items(list, key = { it.file.path }) { j -> ImportCard(j, { openJob = j }, { pickFor = j }) }
         }
     }
 }
 
-/** Übersicht einer Datei: Name, x von y, Balken, öffnen / übernehmen. */
+/** Übersicht einer Datei: Name, Ziel (neue oder bestehende Playlist), x von y mit Balken, Zuordnen und Übernehmen. */
 @Composable
-private fun ImportCard(j: CsvImport.Job, onOpen: () -> Unit) {
+private fun ImportCard(j: CsvImport.Job, onOpen: () -> Unit, onPick: () -> Unit) {
     val total = j.hits.size
+    val targetName = j.target?.let { id -> PhoneLink.library?.playlists?.firstOrNull { it.id == id }?.name }
+    val existing = targetName ?: PhoneLink.library?.playlists?.firstOrNull { it.name.equals(j.name.trim(), true) }?.name
+    val done = j.done
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)).clickable(onClick = onOpen).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).background(placeholderColor(j.name)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(placeholderColor(j.name)), contentAlignment = Alignment.Center) {
             Text("${(j.ratio * 100).toInt()}%", color = Color.White, fontWeight = FontWeight.Bold)
         }
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(j.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (existing != null) "Ergänzt „$existing“" else "Neue Playlist",
+                style = MaterialTheme.typography.bodySmall, color = if (existing != null) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        Column(Modifier.width(260.dp).padding(end = 14.dp)) {
             Text("${j.found} von $total gefunden" + (j.hits.count { it.track != null && !it.sure && !it.manual }.takeIf { it > 0 }?.let { " · $it unsicher" } ?: ""),
-                style = MaterialTheme.typography.bodySmall, color = if (j.found == total) Color(0xFF66BB6A) else MaterialTheme.colorScheme.onSurfaceVariant)
+                style = MaterialTheme.typography.bodySmall, color = if (j.found == total) Color(0xFF66BB6A) else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             LinearProgressIndicator(progress = { j.ratio }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(5.dp).clip(RoundedCornerShape(3.dp)), color = ORANGE)
         }
-        val done = j.done
         if (done != null) Text("✓ $done", color = Color(0xFF66BB6A), style = MaterialTheme.typography.bodySmall)
-        else Button(onClick = { CsvImport.create(j) }, enabled = j.found > 0, colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) {
-            Text(if (j.target != null || PhoneLink.library?.playlists?.any { it.name.equals(j.name.trim(), true) } == true) "Ergänzen" else "Übernehmen")
+        else {
+            OutlinedButton(onClick = { if (j.target != null) j.target = null else onPick() }) { Text(if (j.target != null) "Lösen" else "Zuordnen", color = ORANGE) }
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = { CsvImport.create(j) }, enabled = j.found > 0, colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) {
+                Text(if (existing != null) "Ergänzen" else "Übernehmen")
+            }
         }
         IconButton(onClick = { CsvImport.jobs = CsvImport.jobs - j }) { Icon(Icons.Filled.Close, "Entfernen") }
     }

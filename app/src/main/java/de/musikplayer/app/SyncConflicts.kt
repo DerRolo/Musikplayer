@@ -83,7 +83,29 @@ object SyncConflicts {
 @Composable
 fun SyncAvailBanner() {
     val prog = SyncActivity.progressText()
-    if (!SyncActivity.available && SyncActivity.step == null && prog == null) return
+    if (SyncActivity.askFromPc) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(ORANGE.copy(alpha = 0.18f)).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Sync, null, Modifier.size(20.dp), tint = ORANGE)
+            Text("Der PC möchte synchronisieren", Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = { SyncActivity.answerPc(false) }) { Text("Ablehnen") }
+            TextButton(onClick = { SyncActivity.answerPc(true) }) { Text("Annehmen", color = ORANGE) }
+        }
+        return
+    }
+    val res = SyncActivity.result
+    var shown by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(res) {
+        if (res != null) { shown = res; kotlinx.coroutines.delay(10_000); if (shown == res) shown = null } else shown = null
+    }
+    if (!SyncActivity.available && SyncActivity.step == null && prog == null) {
+        shown?.let { t ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(12.dp)) {
+                Text(t, style = MaterialTheme.typography.bodyMedium, color = if (t.startsWith("Synchronisation erfolgreich")) androidx.compose.ui.graphics.Color(0xFF66BB6A) else MaterialTheme.colorScheme.onSurface)
+            }
+        }
+        return
+    }
     val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var dx by remember { mutableStateOf(0f) }

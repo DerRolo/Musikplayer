@@ -431,6 +431,10 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             "fastsync" -> SyncActivity.fromPc(o)
             // Der PC hat „Synchronisieren“ gedrückt: Syncthing hier aufwecken und mitmachen
             "syncnow" -> viewModelScope.launch { SyncActivity.syncNow(peer = true) }
+            // Sync mit Rückfrage: der PC fragt an / antwortet auf unsere Anfrage
+            "syncask" -> SyncActivity.onAsk()
+            "syncyes" -> SyncActivity.pcAnswer = true
+            "syncno" -> SyncActivity.pcAnswer = false
             // Höranzahl vom PC (ohne Handy gehört): gleiche Lieder finden und dazurechnen
             "plays" -> {
                 val arr = o.optJSONArray("items") ?: return null

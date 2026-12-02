@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.FiberNew
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.VolumeUp
@@ -87,7 +88,7 @@ import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class Page { Library, Playlists, Audio, Sync, Settings, Inbox, Import }
+enum class Page { Library, Playlists, Audio, New, Sync, Settings, Inbox, Import }
 
 fun main() {
     Prefs.load()
@@ -142,6 +143,7 @@ fun App() {
                     NavItem(!Nav.playerOpen && Nav.page == Page.Library, Icons.Filled.LibraryMusic, "Bibliothek") { Nav.page = Page.Library; Nav.playerOpen = false; Nav.artist = null }
                     NavItem(!Nav.playerOpen && Nav.page == Page.Playlists, Icons.Filled.PlaylistPlay, "Playlists") { Nav.page = Page.Playlists; Nav.playerOpen = false }
                     NavItem(!Nav.playerOpen && Nav.page == Page.Audio, Icons.Filled.Headphones, "Hörbücher") { Nav.page = Page.Audio; Nav.playerOpen = false }
+                    NavItem(!Nav.playerOpen && Nav.page == Page.New, Icons.Filled.FiberNew, "Neue Lieder") { Nav.page = Page.New; Nav.playerOpen = false }
                     NavItem(!Nav.playerOpen && Nav.page == Page.Sync, Icons.Filled.SwapHoriz, "Abgleich") { Nav.page = Page.Sync; Nav.playerOpen = false }
                     // unten links: Sync (Ordner neu einlesen, Eingang prüfen) und Optionen
                     Spacer(Modifier.weight(1f))
@@ -162,6 +164,7 @@ fun App() {
                         Page.Audio -> PlaylistsScreen(audio = true)
                         Page.Inbox -> InboxScreen()
                         Page.Import -> ImportScreen()
+                        Page.New -> NewSongsScreen()
                         Page.Sync -> SyncPage()
                         Page.Settings -> SettingsPage(onPair = { pairOpen = true })
                     }
@@ -223,9 +226,9 @@ private fun TopBar(onPair: () -> Unit) {
         Spacer(Modifier.weight(1f))
         // Suche oben: springt zur Bibliothek (Titel, Interpreten, Alben); in Playlists und Hörbüchern filtert sie dort
         OutlinedTextField(
-            Nav.search, { Nav.search = it; if (it.isNotBlank()) { Nav.playerOpen = false; if (Nav.page != Page.Library && Nav.page != Page.Playlists && Nav.page != Page.Audio) Nav.page = Page.Library } },
+            Nav.search, { Nav.search = it; if (it.isNotBlank()) { Nav.playerOpen = false; if (Nav.page != Page.Library && Nav.page != Page.Playlists && Nav.page != Page.Audio && Nav.page != Page.New) Nav.page = Page.Library } },
             Modifier.width(480.dp).padding(end = 12.dp), singleLine = true,
-            placeholder = { Text(when (Nav.page) { Page.Playlists -> "Playlists suchen"; Page.Audio -> "Hörbücher & Podcasts suchen"; else -> "Alles suchen: Titel, Interpreten, Alben, Playlists, Hörbücher" }, maxLines = 1) },
+            placeholder = { Text(when (Nav.page) { Page.Playlists -> "Playlists suchen"; Page.Audio -> "Hörbücher & Podcasts suchen"; Page.New -> "Neue Lieder suchen"; else -> "Alles suchen: Titel, Interpreten, Alben, Playlists, Hörbücher" }, maxLines = 1) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = { if (Nav.search.isNotEmpty()) IconButton(onClick = { Nav.search = "" }) { Icon(Icons.Filled.Close, "Leeren") } },
             shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)

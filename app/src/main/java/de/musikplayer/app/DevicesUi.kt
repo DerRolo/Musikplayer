@@ -173,7 +173,12 @@ fun DevicesPage(onBack: () -> Unit) {
                 if (online && Store.syncMode == 0) TextButton(onClick = { DeviceSync.check(ctx, d) }, enabled = !DeviceSync.checking) {
                     Icon(Icons.Filled.Sync, null, Modifier.size(18.dp)); Text(" Abgleichen")
                 }
-                if (Store.syncMode == 1) Text("Syncthing", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (Store.syncMode == 1) TextButton(
+                    onClick = { scope.launch { SyncActivity.syncNow() } },
+                    enabled = online && SyncActivity.step == null && SyncActivity.syncBlock() == null
+                ) {
+                    Icon(Icons.Filled.Sync, null, Modifier.size(18.dp)); Text(if (SyncActivity.step != null) " Läuft …" else " Sync")
+                }
                 IconButton(onClick = { remove = d }) { Icon(Icons.Filled.Delete, "Entkoppeln") }
             }
             @Suppress("UNUSED_VARIABLE") val seen = Devices.seenTick

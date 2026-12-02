@@ -86,7 +86,7 @@ object Inbox {
     var statusOk by mutableStateOf(true)
         private set
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     fun dir(): File? = PcLibrary.dir?.let { File(it, NAME) }
 
@@ -120,6 +120,31 @@ object Inbox {
     fun sync(fromPeer: Boolean = false) {
         if (Activity.step != null) return
         PhoneLink.syncBlock()?.let { Activity.result = it; return }
+        // Wir lösen aus: erst das Handy fragen (es sagt bei eingeschalteter Automatik sofort zu)
+        if (!fromPeer && Prefs.syncMode == 1 && PhoneLink.connected) {
+            Activity.result = null
+            Activity.step = "Wartet auf Bestätigung am Handy …"
+            SyncAuto.phoneAnswer = null
+            PhoneLink.act("syncask")
+            scope.launch {
+                var t = 0
+                while (t < 60 && SyncAuto.phoneAnswer == null) { delay(1000); t++ }
+                val a = SyncAuto.phoneAnswer
+                Activity.step = null
+                if (a == true) doSync(true)
+                else {
+                    val txt = if (a == false) "Handy hat abgelehnt – nicht synchronisiert" else "Handy hat nicht geantwortet – nicht synchronisiert"
+                    Activity.result = txt
+                    delay(10_000); if (Activity.result == txt && Activity.step == null) Activity.result = null
+                }
+            }
+            return
+        }
+        doSync(fromPeer)
+    }
+
+    private fun doSync(fromPeer: Boolean) {
+        Activity.prep = true
         SyncAuto.begin(fromPeer)
         Activity.result = null
         Activity.step = "Musikordner einlesen …"
@@ -138,6 +163,7 @@ object Inbox {
                 var t = 0
                 while (t < 60 && Activity.live?.state == "scanning") { delay(1000); t++ }
                 var syncOk = false
+                Activity.prep = false
                 if (Prefs.syncMode == 1) { Activity.step = "Gleicht mit dem Handy ab …"; syncOk = SyncAuto.waitIdle(); SyncAuto.finish(syncOk) } else SyncAuto.finish(false)
                 val added = (PcLibrary.tracks.size - before).coerceAtLeast(0)
                 val l = Activity.live

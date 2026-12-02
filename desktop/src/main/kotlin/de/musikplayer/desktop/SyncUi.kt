@@ -412,7 +412,8 @@ private const val SYNC_MODE_INFO =
         "Syncthing (kostenlos, kein Konto, keine Cloud, kein Speicherlimit; am Handy in der App eingebaut, am PC mitgeliefert oder installiert) " +
         "hält einen Ordner auf PC und Handy von selbst gleich – direkt von Gerät zu Gerät, sobald beide an sind. Neue, umbenannte, " +
         "verschobene Lieder und die Playlists (Ordner „Playlists“) kommen drüben an. Einrichten: Ordner wählen, „Mit Handy verbinden“.\n\n" +
-        "Gelöschtes wird auch drüben gelöscht, liegt aber 30 Tage im Papierkorb (beim Verbinden auf beiden Seiten an).\n\n" +
+        "Gelöschtes wird auch drüben gelöscht, liegt aber immer 30 Tage im Papierkorb.\n\n" +
+        "Haken „eingerichtet“ heißt: Handy und PC kennen sich. Die Verbindung selbst besteht nur, solange synchronisiert wird (bei ausgeschalteter Automatik ruht sie).\n\n" +
         "Klang-IDs gelten in beiden Arten."
 
 /**
@@ -459,8 +460,8 @@ private fun SyncthingPanel() {
         }) { if (st?.installed != true) TextButton(onClick = { openUrl(Syncthing.DOWNLOAD) }) { Text("Herunterladen", color = ORANGE) } }
         val f = st?.folder
         val trashOn = f != null && f.versioning == "trashcan"
-        // Haken nur, wenn das Handy wirklich gerade verbunden ist (wie am Handy)
-        StepLine(prog?.first == true, if (prog?.first == true) "Mit dem Handy verbunden" else if (prog != null) "Eingerichtet – wartet aufs Handy" else "Mit dem Handy verbinden") {
+        // Haken = Handy und PC sind füreinander eingerichtet; die laufende Verbindung steht darunter als Zustand
+        StepLine(prog != null, if (prog != null) "Mit dem Handy eingerichtet" else "Mit dem Handy verbinden") {
             PrimaryButton(if (prog != null) "Neu verbinden" else "Mit Handy verbinden", {
                 busy = true; note = "Verbinde … (das Handy startet Syncthing, kann bis zu 30 s dauern)"
                 scope.launch {
@@ -470,19 +471,19 @@ private fun SyncthingPanel() {
             }, enabled = !busy && PhoneLink.connected && dir.isNotBlank())
         }
         if (!PhoneLink.connected) Text("Handy nicht verbunden – erst unter „Handy koppeln“ verbinden", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        StepLine(trashOn, if (trashOn) "Papierkorb an (${f?.days ?: 0} Tage)" else "Papierkorb: Gelöschtes 30 Tage aufheben") {
-            if (f != null && !trashOn) TextButton(onClick = { if (Syncthing.enableTrash(f)) tick++ }) { Text("Einschalten", color = ORANGE) }
-        }
+        // Papierkorb (30 Tage) ist immer an – ohne eigene Zeile
+        LaunchedEffect(f?.id, trashOn) { if (f != null && !trashOn) withContext(Dispatchers.IO) { Syncthing.enableTrash(f) }.let { if (it) tick++ } }
         note?.let { Text(it, color = ORANGE) }
         // Fortschritt zum Handy
         prog?.let { (conn, pct, need) ->
             Text(when {
-                paused -> "Pausiert"
-                !conn -> "Handy gerade nicht verbunden · $pct %"
-                need > 0 -> "Überträgt … $pct % · ${"%.1f".format(need / 1e9)} GB offen"
-                else -> "Alles gleich ✓"
-            })
-            LinearProgressIndicator(progress = { pct / 100f }, color = ORANGE, modifier = Modifier.fillMaxWidth())
+                paused -> "Verbindung: pausiert"
+                conn && need > 0 -> "Überträgt … $pct % · ${"%.1f".format(need / 1e9)} GB offen"
+                conn -> "Verbindung: aktiv · alles gleich ✓"
+                !SyncAuto.auto -> "Verbindung: ruht – startet mit „Sync“"
+                else -> "Verbindung: wartet aufs Handy"
+            }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (conn && need > 0) LinearProgressIndicator(progress = { pct / 100f }, color = ORANGE, modifier = Modifier.fillMaxWidth())
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { if (Syncthing.pause(!paused)) paused = !paused }, enabled = st?.running == true) { Text(if (paused) "Fortsetzen" else "Pausieren") }

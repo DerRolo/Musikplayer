@@ -471,6 +471,13 @@ object PhoneLink {
         return try { JSONObject(get(a, "/c/sync/avail", p, 8000)) } catch (e: Exception) { null }
     }
 
+    /** Was das Handy gerade tut: {prep, state, need} (null = nicht erreichbar). */
+    fun syncStatus(): JSONObject? {
+        val p = phone() ?: return null
+        val a = address ?: return null
+        return try { JSONObject(get(a, "/c/sync/status", p, 5000)) } catch (e: Exception) { null }
+    }
+
     /** Syncthing am Handy einrichten (PC-Gerät + Ordner). Wartet, bis das Handy fertig ist. */
     fun stSetup(body: JSONObject): JSONObject? {
         val p = phone() ?: return null
@@ -501,7 +508,7 @@ object PhoneLink {
         val o = JSONObject().put("cmd", "act").put("a", a).put("ids", JSONArray(ids)).apply(extra)
         val local = a == "fav" || a.startsWith("pl")
         // „remap“ und „fastsync“ gehen immer ans Handy
-        val toPhoneOnly = a == "remap" || a == "fastsync" || a == "syncnow"
+        val toPhoneOnly = a == "remap" || a == "fastsync" || a == "syncnow" || a == "syncask" || a == "syncyes" || a == "syncno"
         if (!toPhoneOnly && (Local.on || local)) { Local.cmd(o); return }
         val p = phone() ?: return
         val addr = address ?: run { if (!toPhoneOnly) message = "Handy nicht verbunden"; return }

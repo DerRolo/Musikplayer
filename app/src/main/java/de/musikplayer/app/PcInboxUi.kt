@@ -239,7 +239,8 @@ fun SyncActivityCard(onOpenInbox: () -> Unit) {
                     when {
                         Store.syncMode != 1 -> "Abgleich startest du unter Meine Geräte"
                         st == null -> "Syncthing startet …"
-                        !st.connected -> "PC nicht verbunden" + (SyncActivity.lastOk?.let { " · zuletzt abgeglichen $it" } ?: "")
+                        SyncEngine.pauseReason != null -> "Ruht · " + SyncEngine.pauseReason!!.substringBefore(" –").replaceFirstChar { it.lowercase() }
+                        !st.connected -> "Wartet auf den PC" + (SyncActivity.lastOk?.let { " · zuletzt abgeglichen $it" } ?: "")
                         st.folderState == "scanning" -> "Prüft den Ordner auf Änderungen …"
                         st.percent >= 100 -> "Alles abgeglichen ✓"
                         else -> "Überträgt … ${st.percent} % · ${"%.0f".format(st.needBytes / 1048576.0)} MB offen"

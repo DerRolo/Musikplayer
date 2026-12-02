@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -69,6 +70,49 @@ object SyncActivity {
         Thread { http("$base/pc/fastsync", dev, JSONObject().put("on", on).put("ack", true).put("accepted", accept).toString()) }.start()
     }
 
+    /** Der PC möchte synchronisieren und wartet auf unsere Antwort (Automatik aus). */
+    var askFromPc by mutableStateOf(false)
+        private set
+    private var askSince = 0L
+    /** Antwort des PCs auf unsere Anfrage (null = noch offen). */
+    @Volatile var pcAnswer: Boolean? = null
+    /** Wir bereiten gerade einen Sync vor (Ordner prüfen) – der PC wartet damit noch. */
+    @Volatile var prep = false
+
+    /** Der PC fragt an: Automatik an → sofort zusagen, sonst Annehmen/Ablehnen zeigen (der PC wartet 60 s). */
+    fun onAsk() {
+        if (syncBlock() != null) { answerPc(false); return }
+        if (Store.autoSync) { answerPc(true); return }
+        askFromPc = true; askSince = System.currentTimeMillis()
+        Devices.onMessage?.invoke("PC möchte synchronisieren")
+    }
+
+    fun answerPc(accept: Boolean) {
+        askFromPc = false
+        val (dev, base) = pc() ?: return
+        Thread { http("$base/pc/sync/answer?ok=${if (accept) 1 else 0}", dev, "{}") }.start()
+        if (accept) kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch { syncNow(peer = true) }
+    }
+
+    /** Wir wollen synchronisieren: den PC fragen (er sagt bei eingeschalteter Automatik sofort zu). true = weiter. */
+    private suspend fun askPc(): Boolean {
+        val (dev, base) = pc() ?: return true
+        pcAnswer = null
+        step = "Wartet auf Bestätigung am PC …"
+        val sent = withContext(Dispatchers.IO) { http("$base/pc/sync/ask", dev, "{}") } != null
+        if (!sent) return true
+        var t = 0
+        while (t < 60 && pcAnswer == null) { delay(1000); t++ }
+        return when (pcAnswer) {
+            true -> true
+            false -> { result = "Der PC hat abgelehnt – nicht synchronisiert"; note("PC hat die Synchronisation abgelehnt"); false }
+            else -> { result = "Keine Antwort vom PC – nicht synchronisiert"; note("PC hat nicht geantwortet"); false }
+        }
+    }
+
+    /** Fehlermeldung nach einer Weile wieder ausblenden. */
+    private suspend fun fadeResult(text: String?) { if (text == null) return; delay(10_000); if (result == text && step == null) result = null }
+
     /** Vom Zeichen am Reiter: gleich die Seite „Abgleich & Sync“ öffnen. */
     var openSync by mutableStateOf(false)
 
@@ -84,7 +128,7 @@ object SyncActivity {
     val working: Boolean get() = transferring || step != null || st?.let { it.folderState == "scanning" || (it.connected && it.folderState.startsWith("sync")) } == true
 
     /** Zwei getrennte Verbindungen: die App-Verbindung (Kopplung, „Handy verbunden“ am PC) und Syncthing (überträgt die Dateien). */
-    enum class Link { NOT_PAIRED, PC_OFFLINE, NEED_SETUP, CONNECTED }
+    enum class Link { NOT_PAIRED, PC_OFFLINE, NEED_SETUP, READY, CONNECTED }
 
     fun link(): Link {
         Devices.seenTick   // Zustand lesen, damit die Anzeige mitläuft
@@ -92,6 +136,7 @@ object SyncActivity {
             st?.connected == true -> Link.CONNECTED
             Store.pairedDevices.isEmpty() -> Link.NOT_PAIRED
             Store.pairedDevices.none { Devices.isOnline(it.id) } -> Link.PC_OFFLINE
+            st?.shared == true -> Link.READY
             else -> Link.NEED_SETUP
         }
     }
@@ -101,7 +146,8 @@ object SyncActivity {
         Link.CONNECTED -> "verbunden"
         Link.NOT_PAIRED -> "noch nicht mit dem PC gekoppelt (Optionen › Meine Geräte)"
         Link.PC_OFFLINE -> "PC nicht erreichbar (PC aus, PC-App zu oder anderes Netz)"
-        Link.NEED_SETUP -> "PC ist da, aber Syncthing noch nicht verbunden"
+        Link.NEED_SETUP -> "PC ist da, aber noch nicht eingerichtet"
+        Link.READY -> "eingerichtet"
     }
 
     /**
@@ -190,6 +236,7 @@ object SyncActivity {
         while (true) {
             st = withContext(Dispatchers.IO) { if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null }
             // Versionen unterschiedlich: einmal kurz Bescheid sagen, Syncthing ruht (SyncEngine.applyConditions)
+            if (askFromPc && System.currentTimeMillis() - askSince > 60_000) askFromPc = false
             val blk = syncBlock()
             if (blk != prevBlock) {
                 prevBlock = blk
@@ -211,14 +258,14 @@ object SyncActivity {
             }
             // PC ist über die App erreichbar, Syncthing aber nicht verbunden (z. B. neue IP, Syncthing am PC neu gestartet):
             // nach 20 s von selbst neu einrichten (beide Seiten bekommen die aktuellen Adressen), danach höchstens alle 90 s
-            if (Store.syncMode == 1 && SyncEngine.running && st != null && SyncEngine.pauseReason == null && link() == Link.NEED_SETUP) {
+            if (Store.syncMode == 1 && SyncEngine.running && st != null && SyncEngine.pauseReason == null && (link() == Link.NEED_SETUP || link() == Link.READY)) {
                 val now = System.currentTimeMillis()
                 if (needSince == 0L) needSince = now
-                if (now - needSince > 30_000 && now - lastAuto > 300_000) {
+                if (now - needSince > (if (link() == Link.READY) 180_000 else 30_000) && now - lastAuto > 300_000) {
                     lastAuto = now
                     val dev = Store.pairedDevices.firstOrNull { Devices.isOnline(it.id) }
                     if (dev != null) {
-                        note("PC erreichbar, Syncthing nicht verbunden – richte neu ein …")
+                        note("PC erreichbar, aber nicht verbunden – richte neu ein …")
                         val r = withContext(Dispatchers.IO) { DeviceSync.askPcSyncthing(dev) }
                         note("Neu einrichten: $r")
                     }
@@ -315,7 +362,7 @@ object SyncActivity {
         try {
             val root = PlaylistFiles.root()
             root.walkTopDown().onEnter { d -> d == root || (!d.name.startsWith(".") && !d.name.equals("_Eingang", true) && !d.name.equals("Eingang", true)) }
-                .filter { it.isFile }.forEach { n++; size += it.length(); if (it.lastModified() > newest) newest = it.lastModified() }
+                .filter { it.isFile && !it.name.startsWith(".") }.forEach { n++; size += it.length(); if (it.lastModified() > newest) newest = it.lastModified() }
         } catch (e: Exception) { }
         return "$n:$size:$newest"
     }
@@ -353,28 +400,34 @@ object SyncActivity {
         syncBlock()?.let { result = it; note(it); return }
         syncing = true
         result = null
-        step = "Weckt den Abgleich …"
         val ctx = Library.appContext
+        if (!peer && !askPc()) { step = null; syncing = false; fadeResult(result); return }
+        step = "Weckt den Abgleich …"
+        prep = true
         SyncEngine.manual = true
         var ok = false
         try {
             withContext(Dispatchers.IO) {
                 if (ctx != null) { try { PlaylistFiles.exportAll(ctx) } catch (e: Exception) { }; SyncEngine.applyConditions(ctx) }
                 if (SyncEngine.running) try { SyncEngine.rescan() } catch (e: Exception) { }
-                if (!peer) pc()?.let { (dev, base) -> http("$base/pc/sync/now?peer=1", dev, "{}") }
             }
             delay(2500)
             step = "Wartet auf die Verbindung zum PC …"
+            prep = false
             var calm = 0; var t = 0; var offline = 0
             while (t < 300) {   // höchstens ~10 Minuten
                 st = withContext(Dispatchers.IO) { if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null }
                 val s = st
+                // Der PC meldet, ob er selbst noch den Ordner prüft oder noch etwas vom Handy braucht
+                val pcSt = withContext(Dispatchers.IO) { pc()?.let { (dev, base) -> http("$base/pc/sync/status", dev)?.let { try { JSONObject(it) } catch (e: Exception) { null } } } }
+                if (pcSt != null) peerNeeds = pcSt.optInt("fromPhone")
+                val pcBusy = pcSt != null && (pcSt.optBoolean("prep") || pcSt.optInt("fromPhone") > 0 || pcSt.optString("state") != "idle")
                 if (s == null || !s.connected) { offline++; step = "Wartet auf die Verbindung zum PC … (${offline * 2} s)"; if (offline > 60) break; calm = 0 }
                 else {
                     offline = 0
-                    val busy = s.folderState != "idle" || s.percent < 100 || s.needBytes > 0
+                    val busy = s.folderState != "idle" || s.percent < 100 || s.needBytes > 0 || s.needFiles > 0 || pcBusy
                     if (busy) { calm = 0; step = if (s.percent < 100) "Überträgt … ${s.percent} %" else "Gleicht mit dem PC ab …" } else calm++
-                    if (calm >= 3) { ok = true; break }
+                    if (calm >= 6) { ok = true; break }   // 12 s Ruhe, damit nachgereichte Dateien nicht verpasst werden
                 }
                 delay(2000); t++
             }
@@ -382,6 +435,7 @@ object SyncActivity {
             onIndex?.invoke()
             refreshInbox()
             if (ok) {
+                delay(3000)
                 withContext(Dispatchers.IO) { ctx?.let { Store.setLastSyncSig(it, folderSig()) } }
                 result = "Synchronisation erfolgreich ✓ ${clock()}"; note("Sync auf Knopfdruck: fertig")
                 Devices.onMessage?.invoke("Synchronisation erfolgreich ✓")
@@ -392,9 +446,11 @@ object SyncActivity {
             }
         } finally {
             step = null
+            prep = false
             SyncEngine.manual = false
             withContext(Dispatchers.IO) { ctx?.let { SyncEngine.applyConditions(it) }; checkAvail() }
             syncing = false
         }
+        if (!ok) fadeResult(result)
     }
 }

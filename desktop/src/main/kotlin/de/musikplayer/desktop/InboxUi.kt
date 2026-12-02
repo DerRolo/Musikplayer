@@ -322,6 +322,11 @@ object Activity {
     /** Schritt von „Jetzt abgleichen“ (null = nichts läuft) und das Ergebnis danach. */
     var step by mutableStateOf<String?>(null)
     var result by mutableStateOf<String?>(null)
+    /** Sync wird noch vorbereitet (Ordner prüfen) – das Handy wartet damit. */
+    @Volatile var prep = false
+    /** Klang-IDs, die das Handy gerade noch berechnet: (offen, gesamt). */
+    var phoneKlang by mutableStateOf(0 to 0)
+        private set
     private var polling = false
     /** Größter offener Stand seit dem letzten „alles gleich“ – für „noch 12 von 40 Dateien“. */
     private var peakTo by mutableStateOf(0)
@@ -348,12 +353,14 @@ object Activity {
                 peakFrom = if (l.needItems == 0) 0 else maxOf(peakFrom, l.needItems)
             }
             if (l != null && l.connected && l.percent >= 100 && l.state == "idle") lastOk = System.currentTimeMillis()
+            // Klang-IDs am Handy (läuft dort im Hintergrund, z. B. nach neuen Liedern vom PC)
+            phoneKlang = if (PhoneLink.connected) withContext(Dispatchers.IO) { PhoneLink.syncStatus() }?.let { it.optInt("spRemaining") to it.optInt("spTotal") } ?: (0 to 0) else (0 to 0)
             delay(if (working) 1500 else 4000)
         }
     }
     val syncthingBusy: Boolean get() = live?.let { (it.connected && it.percent < 100) || it.state == "scanning" || it.state == "syncing" || it.state.startsWith("sync-") } == true
     val transferring: Boolean get() = syncthingBusy
-    val working: Boolean get() = syncthingBusy || Inbox.busy || Inbox.working > 0 || PcLibrary.scanning || PcSoundPrints.running || step != null
+    val working: Boolean get() = syncthingBusy || phoneKlang.first > 0 || Inbox.busy || Inbox.working > 0 || PcLibrary.scanning || PcSoundPrints.running || step != null
 
     fun clock(t: Long): String = java.text.SimpleDateFormat("HH:mm").format(java.util.Date(t))
 }
@@ -479,7 +486,8 @@ fun FastSyncRow() {
 fun ActivityStrip() {
     val parts = ArrayList<String>()
     val l = Activity.live
-    if (PcSoundPrints.running) parts += "Klang-IDs: noch ${(PcSoundPrints.batchTotal - PcSoundPrints.batchDone).coerceAtLeast(0)} von ${PcSoundPrints.batchTotal}"
+    Activity.phoneKlang.let { (r, t) -> if (r > 0) parts += "Klang-IDs am Handy: noch $r von $t" }
+    if (PcSoundPrints.running) parts += "Klang-IDs am PC: noch ${(PcSoundPrints.batchTotal - PcSoundPrints.batchDone).coerceAtLeast(0)} von ${PcSoundPrints.batchTotal}"
     if (PcLibrary.scanning) parts += "Musikordner wird eingelesen"
     val prog = if (Prefs.syncMode == 1) Activity.progress() else null
     if (Activity.step != null || prog != null) parts += "Synchronisation läuft" + (Activity.step?.let { " – $it" } ?: "")
@@ -490,6 +498,24 @@ fun ActivityStrip() {
     if (block != null) {
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(block, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+        }
+        return
+    }
+    if (SyncAuto.askFromPhone) {
+        Row(Modifier.fillMaxWidth().background(ORANGE.copy(alpha = 0.18f)).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Filled.Sync, null, Modifier.size(18.dp), tint = ORANGE)
+            Text("Das Handy möchte synchronisieren", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = ORANGE)
+            Button(onClick = { SyncAuto.answer(true) }) { Text("Annehmen") }
+            TextButton(onClick = { SyncAuto.answer(false) }) { Text("Ablehnen") }
+        }
+        return
+    }
+    val res = Activity.result
+    androidx.compose.runtime.LaunchedEffect(res) { if (res != null) { kotlinx.coroutines.delay(12_000); if (Activity.result == res && Activity.step == null) Activity.result = null } }
+    if (parts.isEmpty() && !avail && res != null) {
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(res, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                color = if (res.startsWith("Synchronisation erfolgreich") || res.startsWith("Fertig")) Color(0xFF66BB6A) else MaterialTheme.colorScheme.onSurface)
         }
         return
     }

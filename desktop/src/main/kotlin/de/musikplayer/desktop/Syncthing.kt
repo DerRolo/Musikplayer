@@ -140,7 +140,7 @@ object Syncthing {
         // Handy am PC eintragen
         val dev = JSONObject(call("GET", "/rest/config/devices/${enc(phoneId)}") ?: call("GET", "/rest/config/defaults/device") ?: "{}")
         val phoneAddr = PhoneLink.phoneHost()?.let { "tcp://$it:${info.optInt("port", 22001)}" }
-        dev.put("deviceID", phoneId).put("name", "Handy (Musikplayer)").put("addresses", JSONArray(listOfNotNull(phoneAddr)))
+        dev.put("deviceID", phoneId).put("name", "Handy (Musikplayer)").put("addresses", JSONArray(listOfNotNull(phoneAddr, "dynamic")))
         val had = call("GET", "/rest/config/devices/${enc(phoneId)}")?.let { JSONObject(it).optJSONArray("addresses")?.toString() }
         if (had != dev.optJSONArray("addresses").toString() &&
             call("PUT", "/rest/config/devices/${enc(phoneId)}", dev.toString()) == null && call("POST", "/rest/config/devices", dev.toString()) == null)

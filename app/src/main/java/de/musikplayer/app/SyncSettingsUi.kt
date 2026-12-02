@@ -59,7 +59,8 @@ private const val SYNC_MODE_INFO =
         "von selbst gleich – direkt von Gerät zu Gerät, sobald beide an sind. Neue, umbenannte und verschobene Lieder kommen drüben an, " +
         "Playlists als Dateien im Ordner „Playlists“ auch. Verbinden: einmal „Mit PC verbinden“ (PC-App muss offen und gekoppelt sein).\n\n" +
         "Gelöschtes wird auch drüben gelöscht – es landet aber 30 Tage im Papierkorb (wird beim Verbinden auf beiden Seiten eingeschaltet). " +
-        "„Nur im WLAN“ und „Nur beim Laden“ legen fest, wann übertragen wird.\n\nKlang-IDs gelten in beiden Arten."
+        "„Nur im WLAN“ und „Nur beim Laden“ legen fest, wann übertragen wird.\n\n" +
+        "Haken „eingerichtet“ heißt: Handy und PC kennen sich. Die Verbindung selbst besteht nur, solange synchronisiert wird (bei ausgeschalteter Automatik ruht sie) – dafür gibt es oben „Jetzt synchronisieren“.\n\nKlang-IDs gelten in beiden Arten."
 
 /** Optionen › Abgleich & Sync: wie Handy und PC gleich bleiben, Syncthing einrichten, Klang-IDs, unterwegs (Tailscale). */
 @Composable
@@ -135,46 +136,46 @@ private fun SyncthingStatus(ctx: android.content.Context, onPair: () -> Unit) {
     val link = SyncActivity.link()
     val pcDev = Store.pairedDevices.firstOrNull { Devices.isOnline(it.id) }
     StepRow(2, when (link) {
-        SyncActivity.Link.CONNECTED -> "Mit dem PC verbunden"
+        SyncActivity.Link.CONNECTED, SyncActivity.Link.READY -> "Mit dem PC eingerichtet"
         SyncActivity.Link.NOT_PAIRED -> "Noch nicht mit dem PC gekoppelt"
         SyncActivity.Link.PC_OFFLINE -> "PC nicht erreichbar"
-        SyncActivity.Link.NEED_SETUP -> "PC gefunden – Sync noch nicht verbunden"
-    }, done = link == SyncActivity.Link.CONNECTED) {
+        SyncActivity.Link.NEED_SETUP -> "Noch nicht mit dem PC eingerichtet"
+    }, done = link == SyncActivity.Link.CONNECTED || link == SyncActivity.Link.READY) {
         when (link) {
             SyncActivity.Link.NOT_PAIRED -> TextButton(onClick = onPair) { Text("Koppeln", color = ORANGE) }
             SyncActivity.Link.PC_OFFLINE -> TextButton(onClick = onPair) { Text("Meine Geräte", color = ORANGE) }
             else -> TextButton(enabled = pcDev != null && !busy && SyncEngine.running, onClick = {
-                busy = true; note = "Verbinde …"
-                // Läuft die Automatik nicht, Syncthing für das Verbinden kurz wecken
+                busy = true; note = "Richte ein …"
+                // Läuft die Automatik nicht, Syncthing für das Einrichten kurz wecken
                 SyncEngine.manual = true; SyncEngine.recheck(ctx)
                 scope.launch {
                     note = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { DeviceSync.askPcSyncthing(pcDev!!) }
                     busy = false
                     kotlinx.coroutines.delay(90_000); SyncEngine.manual = false; SyncEngine.recheck(ctx)
                 }
-            }) { Text(if (link == SyncActivity.Link.CONNECTED) "Neu verbinden" else "Jetzt verbinden", color = ORANGE) }
+            }) { Text(if (link == SyncActivity.Link.NEED_SETUP) "Einrichten" else "Neu einrichten", color = ORANGE) }
         }
     }
-    // Was als Nächstes zu tun ist (Kopplung und Syncthing sind zwei getrennte Verbindungen)
-    when (link) {
-        SyncActivity.Link.NOT_PAIRED -> "Am PC „Handy koppeln“ öffnen und den Code unter Meine Geräte hier eingeben."
-        SyncActivity.Link.PC_OFFLINE -> "PC einschalten, PC-App öffnen, beide im selben WLAN. Wenn der PC „Handy verbunden“ zeigt, muss hier nichts neu gekoppelt werden."
-        SyncActivity.Link.NEED_SETUP -> "Die App-Verbindung steht, Syncthing noch nicht. Die App richtet es von selbst neu ein; „Jetzt verbinden“ macht es sofort. Neu koppeln hilft hier nicht."
-        else -> null
-    }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 46.dp)) }
+    // Zustand der Verbindung (kein Schritt zum Abhaken): sie besteht nur, solange synchronisiert wird
+    if (link == SyncActivity.Link.CONNECTED || link == SyncActivity.Link.READY) Text(
+        when {
+            s?.connected == true -> "Verbindung: aktiv"
+            SyncEngine.pauseReason != null -> "Verbindung: ruht – " + SyncEngine.pauseReason!!.substringBefore(" –").replaceFirstChar { it.lowercase() }
+            else -> "Verbindung: wartet auf den PC"
+        }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 46.dp))
     note?.let { Text(it, color = ORANGE, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 46.dp)) }
     // Fortschritt
     if (s != null && s.folderPath != null) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         val txt = when {
             SyncEngine.pauseReason != null -> SyncEngine.pauseReason!!
-            !s.connected && link == SyncActivity.Link.NEED_SETUP -> "PC gefunden, Syncthing noch nicht verbunden – es wird neu eingerichtet"
-            !s.connected && s.needBytes > 0 -> "PC nicht erreichbar – ${"%.1f".format(s.needBytes / 1e9)} GB warten, bis er wieder da ist" + (SyncActivity.lastOk?.let { " (zuletzt abgeglichen $it)" } ?: "")
+            !s.connected && link == SyncActivity.Link.NEED_SETUP -> "Noch nicht eingerichtet"
+            !s.connected -> "Wartet auf den PC" + (SyncActivity.lastOk?.let { " · zuletzt abgeglichen $it" } ?: "")
             s.needBytes > 0 -> "Überträgt … ${s.percent} % · ${"%.1f".format(s.needBytes / 1e9)} GB offen"
             s.folderState == "scanning" -> "Prüft den Ordner …"
             else -> "Alles gleich ✓"
         }
         Text(txt, style = MaterialTheme.typography.bodyMedium)
-        androidx.compose.material3.LinearProgressIndicator(progress = { s.percent / 100f }, color = ORANGE, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+        if (s.connected && s.needBytes > 0) androidx.compose.material3.LinearProgressIndicator(progress = { s.percent / 100f }, color = ORANGE, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
     }
     // Falls etwas nicht startet: die letzten Zeilen von Syncthing (für Screenshots)
     var showLog by remember { mutableStateOf(false) }

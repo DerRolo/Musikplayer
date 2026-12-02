@@ -6,6 +6,17 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 64 · 02.12.2026
++ Synchronisation mit Rückfrage: wer „Sync“ drückt, fragt die andere Seite – ist dort die Automatik aus, kommt „Annehmen / Ablehnen“ (am PC in der Leiste oben, am Handy als Banner); bei „Abgelehnt“ oder keiner Antwort steht kurz „nicht synchronisiert“ und blendet sich wieder aus
++ „Meine Geräte“: Knopf „Sync“ am gekoppelten PC
++ PC: neuer Reiter „Neue Lieder“ (zwischen Hörbücher und Abgleich) – was neu in der Bibliothek ist, mit Sortierung und „Alle gesehen“
++ PC › Import: jede Playlist als breite Karte mit Ziel („Neue Playlist“ / „Ergänzt …“), Zuordnen zu einer bestehenden Playlist direkt in der Liste, Fortschritt rechts
++ PC: Leiste oben zeigt auch „Klang-IDs am Handy: noch x von y“
+* Sync meldet „fertig“ erst, wenn beide Seiten wirklich ruhig sind (PC prüft nicht mehr, nichts mehr offen, 12 s stabil) – vorher hörte es zu früh auf, deshalb kam „Synchronisation verfügbar“ gleich wieder und beim nächsten Mal neue Lieder
+* Status mit Haken statt Erklärtexten: „Syncthing läuft“ ✓ und „Mit PC/Handy eingerichtet“ ✓; die Verbindung selbst steht darunter nur als Zustand („aktiv“, „ruht“, „wartet auf …“)
+* Papierkorb (30 Tage) ist am PC immer an und ohne eigene Zeile
+* Handy: Temporäre Syncthing-Dateien zählen nicht mehr als Änderung
+
 ## Update 63 · 02.12.2026
 ! Syncthing verbindet sich wieder zuverlässig: nur noch direkt im eigenen Netz (keine Relais/globale Suche mehr – die lösten am Handy die Fehlerflut aus), Einrichtung schreibt nur noch bei echter Änderung, automatisches Neu-Einrichten höchstens alle 5 Minuten
 - Die ständige Meldung „Syncthing mit … verbunden“ ist weg; Protokoll ohne Relais-/DNS-Rauschen

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -25,6 +26,26 @@ object SyncAuto {
     /** Spiegel von [Prefs.autoSync] als Zustand, damit die Anzeige mitgeht. */
     var auto by mutableStateOf(Prefs.autoSync)
         private set
+
+    /** Das Handy möchte synchronisieren und wartet auf unsere Antwort (Automatik aus). */
+    var askFromPhone by mutableStateOf(false)
+        private set
+    /** Antwort des Handys auf unsere Anfrage (null = offen). */
+    @Volatile var phoneAnswer: Boolean? = null
+    private var askAt = 0L
+
+    fun onAsk() {
+        if (PhoneLink.syncBlock() != null) { answer(false); return }
+        if (Prefs.autoSync) { answer(true); return }
+        askFromPhone = true; askAt = System.currentTimeMillis()
+        Inbox.scope.launch { delay(60_000); if (askFromPhone && System.currentTimeMillis() - askAt >= 59_000) askFromPhone = false }
+    }
+
+    fun answer(accept: Boolean) {
+        askFromPhone = false
+        PhoneLink.act(if (accept) "syncyes" else "syncno")
+        if (accept) Inbox.sync(fromPeer = true)
+    }
 
     /** Schalter „Automatisch synchronisieren“. */
     fun switchAuto(on: Boolean) { Prefs.autoSync = on; Prefs.save(); auto = on; Thread { applyPause() }.start() }
@@ -86,7 +107,9 @@ object SyncAuto {
         while (t < maxSec) {
             delay(2000); t += 2
             val l = withContext(Dispatchers.IO) { Syncthing.live(PcLibrary.dir?.path) }
-            if (l != null && l.connected && l.percent >= 100 && l.needItems == 0 && l.phoneNeedItems == 0 && l.state == "idle") { if (++idle >= 3) return true } else idle = 0
+            val ph = if (l?.connected == true) withContext(Dispatchers.IO) { PhoneLink.syncStatus() } else null
+            val phoneBusy = ph != null && (ph.optBoolean("prep") || ph.optInt("need") > 0 || ph.optString("state") != "idle")
+            if (l != null && l.connected && l.percent >= 100 && l.needItems == 0 && l.phoneNeedItems == 0 && l.state == "idle" && !phoneBusy) { if (++idle >= 6) return true } else idle = 0
             if (t >= 120 && (l == null || !l.connected)) return false
         }
         return false
@@ -94,7 +117,7 @@ object SyncAuto {
 
     /** Sync fertig: Stand merken (bei Erfolg), Syncthing wieder schlafen legen, Hinweis neu bewerten. */
     suspend fun finish(ok: Boolean) {
-        if (ok) { val s = withContext(Dispatchers.IO) { sig() }; Prefs.lastSyncSig = s; Prefs.availDismissed = ""; dismissedKey = ""; Prefs.save() }
+        if (ok) { delay(3000); val s = withContext(Dispatchers.IO) { sig() }; Prefs.lastSyncSig = s; Prefs.availDismissed = ""; dismissedKey = ""; Prefs.save() }
         manual = false
         withContext(Dispatchers.IO) { applyPause() }
         tick()
