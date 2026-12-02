@@ -6,6 +6,18 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 60 · 02.12.2026
++ Neu: Schalter „Automatisch synchronisieren“ (Handy: Abgleich & Sync, PC: Abgleich, neben Schnell-Sync). Aus (Standard): Syncthing ruht auf beiden Seiten und verbraucht nichts
++ Neu: Ist die Automatik aus und hat sich am PC oder am Handy etwas geändert, erscheint „Synchronisation verfügbar“ – am Handy als Hinweis oben und als wegwischbare Benachrichtigung (auch bei geschlossener App), am PC als Leiste mit „Jetzt synchronisieren“ / „Ausblenden“
++ Neu: „Jetzt synchronisieren“ (Handy-Button und PC-„Sync“) weckt beide Seiten, gleicht ab, wartet bis nichts mehr offen ist, merkt sich den Stand und legt Syncthing wieder schlafen – so weiß die App auch, dass sich auf beiden Seiten nichts geändert hat
++ Neu: Unterschiedliche Versionen – wurde dieselbe Datei auf beiden Seiten geändert, zeigt die App beide mit Datum und Größe; du wählst „Aktuelle“, „Andere nehmen“ oder „Beide“
++ Neu PC: Suchleiste oben im Fenster (auch bei offenem großen Player); sie führt in die Bibliothek und filtert dort bzw. in Playlists und Hörbüchern
++ Neu PC: Prozess-Leiste unter der Titelzeile – Klang-IDs, Musikordner einlesen, Übertragung ans/vom Handy, Eingang – immer sichtbar, solange etwas läuft
++ Neu Handy: Kopplung mit dem PC steht jetzt in Abgleich & Sync
+* Klang-IDs zeigen überall nur noch, was in diesem Durchgang offen ist („noch 2000 von 2000“), nicht mehr die ganze Bibliothek – auch in der Benachrichtigung auf dem Sperrbildschirm
+* Handy: „Jetzt abgleichen“ heißt „Jetzt synchronisieren“
+- Entfernt PC: Statustext „Handy spielt hier / Eigene Musik auf diesem PC“ in der Titelzeile
+
 ## Update 59 · 02.12.2026
 ! Handy: Verbindung zum PC wird jetzt klar getrennt angezeigt – „nicht gekoppelt“, „PC nicht erreichbar“, „PC da, Syncthing nicht verbunden“, „verbunden“. Vorher stand bei funktionierender App-Verbindung fälschlich „PC aus oder App zu“
 ! Handy: „Verbinden“ tat nichts, wenn noch nicht gekoppelt oder der PC nicht erreichbar war – jetzt führt der Knopf dann zu „Meine Geräte“ (Kopplungscode); „Jetzt verbinden“ gibt es nur, wenn der PC wirklich da ist, und zeigt das Ergebnis

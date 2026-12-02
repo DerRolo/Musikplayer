@@ -240,7 +240,8 @@ object PcSync {
                 val f = Inbox.fileFor(q["key"].orEmpty(), q["w"].orEmpty())
                 if (f == null || !f.isFile) send(ex, 404, "{}") else sendFile(ex, f)
             }
-            path == "/pc/sync/now" -> { Inbox.sync(); send(ex, 200, "{\"ok\":true}") }
+            path == "/pc/sync/now" -> { Inbox.sync(fromPeer = query(ex)["peer"] == "1"); send(ex, 200, "{\"ok\":true}") }
+            path == "/pc/sync/avail" -> send(ex, 200, SyncAuto.status().toString())
             // Schnell-Sync: Frage oder Antwort vom Handy
             path == "/pc/fastsync" -> {
                 FastSync.fromPhone(JSONObject(String(ex.requestBody.readBytes(), Charsets.UTF_8)))

@@ -41,6 +41,9 @@ object PcSoundPrints {
     var total by mutableStateOf(-1)
         private set
     var done by mutableStateOf(0)
+    /** Nur das, was in diesem Durchgang noch zu berechnen war (nicht die ganze Bibliothek). */
+    var batchTotal by mutableStateOf(0)
+    var batchDone by mutableStateOf(0)
         private set
     var failed by mutableStateOf(0)
         private set
@@ -115,6 +118,7 @@ object PcSoundPrints {
             failed = tracks.count { of(it)?.fp?.isEmpty() == true }
             done = tracks.size - todo.size
             running = todo.isNotEmpty()
+            batchTotal = todo.size; batchDone = 0
             var dirty = 0
             for ((i, t) in todo.withIndex()) {
                 if (!isActive) break
@@ -125,7 +129,7 @@ object PcSoundPrints {
                 val entry = Entry(t.size, t.modified, key, fp)
                 map[t.rel] = entry
                 if (fp.isNotEmpty()) fresh[t.rel] = entry
-                done++
+                done++; batchDone++
                 if (fp.isEmpty()) failed++
                 if (++dirty >= 40) { save(); dirty = 0 }
             }

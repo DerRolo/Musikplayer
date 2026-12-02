@@ -256,6 +256,7 @@ fun SettingsPage(onPair: () -> Unit) {
         HorizontalDivider()
         Text("Sync", style = MaterialTheme.typography.titleMedium, color = ORANGE)
         FastSyncRow()
+        AutoSyncRow()
         HorizontalDivider()
         DesignSection()
 

@@ -39,6 +39,8 @@ object SyncEngine {
         private set
     var pauseReason by mutableStateOf<String?>(null)
         private set
+    /** Gerade von Hand synchronisiert („Jetzt synchronisieren“): Syncthing darf trotz ausgeschalteter Automatik laufen. */
+    @Volatile var manual = false
 
     fun binary(ctx: Context): File? = File(ctx.applicationInfo.nativeLibraryDir, "libsyncthing.so").takeIf { it.isFile }
     fun available(ctx: Context) = binary(ctx) != null
@@ -177,7 +179,7 @@ object SyncEngine {
     fun pause(on: Boolean) { call("POST", if (on) "/rest/system/pause" else "/rest/system/resume"); paused = on }
 
     /** Bedingungen aus den Optionen: nur im WLAN, nur beim Laden. Passt es nicht, pausieren. */
-    private fun applyConditions(ctx: Context) {
+    fun applyConditions(ctx: Context) {
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
         val wifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true || caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
@@ -185,6 +187,7 @@ object SyncEngine {
         val charging = (bat?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
         val reason = when {
             Store.stUserPaused -> "Pausiert"
+            !Store.autoSync && !manual -> "Automatik aus – Sync nur auf Knopfdruck"
             Store.stWifiOnly && !wifi -> "Wartet auf WLAN"
             Store.stChargingOnly && !charging -> "Wartet aufs Laden"
             else -> null

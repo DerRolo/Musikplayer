@@ -117,8 +117,9 @@ object Inbox {
      * „Sync“: Musikordner neu einlesen, Eingang prüfen, Syncthing sofort abgleichen lassen, Handy-Bibliothek neu holen.
      * Offene Entscheidungen im Eingang halten das nicht auf.
      */
-    fun sync() {
+    fun sync(fromPeer: Boolean = false) {
         if (Activity.step != null) return
+        SyncAuto.begin(fromPeer)
         Activity.result = null
         Activity.step = "Musikordner einlesen …"
         scope.launch(Dispatchers.IO) { try { PcShared.reload() } catch (e: Exception) { } }
@@ -135,6 +136,7 @@ object Inbox {
                 delay(2500)
                 var t = 0
                 while (t < 60 && Activity.live?.state == "scanning") { delay(1000); t++ }
+                if (Prefs.syncMode == 1) { Activity.step = "Gleicht mit dem Handy ab …"; SyncAuto.finish(SyncAuto.waitIdle()) } else SyncAuto.finish(false)
                 val added = (PcLibrary.tracks.size - before).coerceAtLeast(0)
                 val l = Activity.live
                 val parts = listOfNotNull(
@@ -166,6 +168,7 @@ object Inbox {
             loadSaved()
             while (true) {
                 FastSync.push()
+                SyncAuto.tick()
                 if (!busy && files().any { f -> pending.none { it.new.file == f } }) check()
                 delay(30_000)
             }

@@ -496,6 +496,11 @@ object Devices {
                 })
                 JamServer.Response.json(o.toString())
             }
+            // Hat sich hier etwas geändert, seit zuletzt abgeglichen wurde? (für „Synchronisation verfügbar“ am PC)
+            p == "/c/sync/avail" -> {
+                val sig = SyncActivity.folderSig()
+                JamServer.Response.json(JSONObject().put("changed", sig != Store.lastSyncSig).put("sig", sig).toString())
+            }
             // Abgleich mit dem Musikordner am PC
             p == "/c/sync/check" -> {
                 val o = try { JSONObject(r.bodyText()) } catch (e: Exception) { JSONObject() }

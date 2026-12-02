@@ -165,7 +165,7 @@ object SyncActivity {
             }
             // PC ist über die App erreichbar, Syncthing aber nicht verbunden (z. B. neue IP, Syncthing am PC neu gestartet):
             // nach 20 s von selbst neu einrichten (beide Seiten bekommen die aktuellen Adressen), danach höchstens alle 90 s
-            if (Store.syncMode == 1 && SyncEngine.running && st != null && link() == Link.NEED_SETUP) {
+            if (Store.syncMode == 1 && SyncEngine.running && st != null && SyncEngine.pauseReason == null && link() == Link.NEED_SETUP) {
                 val now = System.currentTimeMillis()
                 if (needSince == 0L) needSince = now
                 if (now - needSince > 20_000 && now - lastAuto > 90_000) {
@@ -186,6 +186,8 @@ object SyncActivity {
             // während großer Übertragungen zwischendurch alle ~2 Minuten, damit schon Angekommenes erscheint
             if (busy && n % 60 == 59) onIndex?.invoke()
             if (n % 6 == 0) { refreshInbox(); Library.appContext?.let { pushFast(it) } }
+            // Automatik aus: nachsehen, ob sich hier oder am PC etwas geändert hat (alle ~60 s)
+            if (n % 12 == 5) withContext(Dispatchers.IO) { checkAvail() }
             // gemeinsame App-Daten (Zuordnungen, Genres, gesperrt …) mit dem PC abgleichen
             if (n % 6 == 3) Library.appContext?.let { c -> if (withContext(Dispatchers.IO) { try { SharedData.sync(c) } catch (e: Exception) { false } }) onShared?.invoke() }
             n++
@@ -246,24 +248,97 @@ object SyncActivity {
         return "$base/pc/inbox/file?key=${URLEncoder.encode(key, "UTF-8")}&w=$which" to headers(dev)
     }
 
-    /** „Jetzt abgleichen“: hier und am PC sofort einlesen und übertragen. */
-    suspend fun syncNow() {
+    // ---------- „Automatisch synchronisieren“ aus: Hinweis „Synchronisation verfügbar“ ----------
+
+    /** Hat sich hier / am PC etwas geändert, seit zuletzt abgeglichen wurde? */
+    var availOwn by mutableStateOf(false)
+        private set
+    var availPeer by mutableStateOf(false)
+        private set
+    @Volatile var availKey = ""
+    /** Hinweis zeigen: Automatik aus, es gibt Änderungen, und er wurde nicht weggewischt. */
+    val available: Boolean get() = Store.syncMode == 1 && !Store.autoSync && (availOwn || availPeer) && availKey != Store.availDismissed && step == null
+
+    /** Stand des Musikordners: Anzahl, Größe, neueste Änderung (ohne Punkt-Ordner wie .musikplayer und ohne Eingang). Blockiert – nicht im Hauptthread. */
+    fun folderSig(): String {
+        var n = 0L; var size = 0L; var newest = 0L
+        try {
+            val root = PlaylistFiles.root()
+            root.walkTopDown().onEnter { d -> d == root || (!d.name.startsWith(".") && !d.name.equals("_Eingang", true) && !d.name.equals("Eingang", true)) }
+                .filter { it.isFile }.forEach { n++; size += it.length(); if (it.lastModified() > newest) newest = it.lastModified() }
+        } catch (e: Exception) { }
+        return "$n:$size:$newest"
+    }
+
+    /** Blockierend aufrufen (Hintergrund). Setzt [availOwn]/[availPeer]; mit Automatik an gibt es nichts anzuzeigen. */
+    fun checkAvail() {
+        if (Store.syncMode != 1 || Store.autoSync) { availOwn = false; availPeer = false; return }
+        val sig = folderSig()
+        availOwn = sig != Store.lastSyncSig
+        var peerSig = ""
+        pc()?.let { (dev, base) ->
+            http("$base/pc/sync/avail", dev)?.let { t -> try { val o = JSONObject(t); availPeer = o.optBoolean("changed"); peerSig = o.optString("sig") } catch (e: Exception) { } }
+        } ?: run { availPeer = false }
+        availKey = "$sig|$peerSig"
+    }
+
+    fun dismissAvail(ctx: android.content.Context) { Store.setAvailDismissed(ctx.applicationContext, availKey) }
+
+    fun setAuto(ctx: android.content.Context, on: Boolean) {
+        Store.setAutoSync(ctx.applicationContext, on)
+        SyncEngine.recheck(ctx)
+        Thread { checkAvail() }.start()
+        // dem PC mitteilen ist nicht nötig: der Schalter gilt pro Gerät
+    }
+
+    /** Läuft gerade ein manueller Sync? (verhindert Doppelstart) */
+    @Volatile private var syncing = false
+
+    /**
+     * „Jetzt synchronisieren“: Syncthing aufwecken (beide Seiten), Playlists schreiben, Ordner prüfen, warten bis nichts mehr offen ist,
+     * Stand merken, bei ausgeschalteter Automatik wieder schlafen legen. [peer] = der PC hat es ausgelöst (dann ihn nicht nochmal rufen).
+     */
+    suspend fun syncNow(peer: Boolean = false) {
+        if (syncing) return
+        syncing = true
         result = null
-        step = "Ordner prüfen und mit dem PC abgleichen …"
-        withContext(Dispatchers.IO) {
-            if (SyncEngine.running) try { SyncEngine.rescan() } catch (e: Exception) { }
-            pc()?.let { (dev, base) -> http("$base/pc/sync/now", dev, "{}") }
+        step = "Weckt den Abgleich …"
+        val ctx = Library.appContext
+        SyncEngine.manual = true
+        var ok = false
+        try {
+            withContext(Dispatchers.IO) {
+                if (ctx != null) { try { PlaylistFiles.exportAll(ctx) } catch (e: Exception) { }; SyncEngine.applyConditions(ctx) }
+                if (SyncEngine.running) try { SyncEngine.rescan() } catch (e: Exception) { }
+                if (!peer) pc()?.let { (dev, base) -> http("$base/pc/sync/now?peer=1", dev, "{}") }
+            }
+            delay(2500)
+            step = "Gleicht mit dem PC ab …"
+            var calm = 0; var t = 0; var offline = 0
+            while (t < 300) {   // höchstens ~10 Minuten
+                st = withContext(Dispatchers.IO) { if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null }
+                val s = st
+                if (s == null || !s.connected) { offline++; if (offline > 20) break; calm = 0 }
+                else {
+                    offline = 0
+                    val busy = s.folderState != "idle" || s.percent < 100 || s.needBytes > 0
+                    if (busy) { calm = 0; step = if (s.percent < 100) "Überträgt … ${s.percent} %" else "Gleicht mit dem PC ab …" } else calm++
+                    if (calm >= 3) { ok = true; break }
+                }
+                delay(2000); t++
+            }
+            step = "Neue Lieder einlesen …"
+            onIndex?.invoke()
+            refreshInbox()
+            if (ok) {
+                withContext(Dispatchers.IO) { ctx?.let { Store.setLastSyncSig(it, folderSig()) } }
+                result = "Abgeglichen um ${clock()} ✓"; note("Sync auf Knopfdruck: fertig")
+            } else { result = "Kein vollständiger Abgleich – PC nicht erreichbar oder noch Arbeit offen"; note("Sync auf Knopfdruck: unvollständig") }
+        } finally {
+            step = null
+            SyncEngine.manual = false
+            withContext(Dispatchers.IO) { ctx?.let { SyncEngine.applyConditions(it) }; checkAvail() }
+            syncing = false
         }
-        delay(2500)
-        // warten, bis Syncthing den Ordner durchgesehen hat (höchstens 1 Minute)
-        var t = 0
-        while (t < 30) {
-            st = withContext(Dispatchers.IO) { if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null }
-            if (st?.folderState != "scanning") break
-            delay(2000); t++
-        }
-        step = null
-        onIndex?.invoke()
-        refreshInbox()
     }
 }

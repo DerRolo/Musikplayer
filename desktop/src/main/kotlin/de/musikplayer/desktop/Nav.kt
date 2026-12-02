@@ -10,6 +10,8 @@ import androidx.compose.runtime.setValue
  */
 object Nav {
     var page by mutableStateOf(Page.Library)
+    /** Suche oben im Fenster: gilt für Bibliothek, Playlists und Hörbücher gleichermaßen. */
+    var search by mutableStateOf("")
     var playerOpen by mutableStateOf(true)
     /** Offener Interpretenordner in der Bibliothek (null = alle Lieder). */
     var artist by mutableStateOf<String?>(null)

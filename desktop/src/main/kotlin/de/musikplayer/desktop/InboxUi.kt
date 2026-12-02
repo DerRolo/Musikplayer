@@ -377,8 +377,8 @@ fun ActivityBell() {
                     if (l != null && l.connected && l.percent < 100) l.percent / 100f else if (l?.state == "scanning" || l?.state?.startsWith("sync") == true) -1f else null
                 )
                 if (PcLibrary.scanning) ActivityRow("Musikordner", PcLibrary.scanInfo ?: "wird eingelesen …", -1f)
-                if (PcSoundPrints.running) ActivityRow("Klang-IDs", "${PcSoundPrints.done} von ${PcSoundPrints.total}",
-                    if (PcSoundPrints.total > 0) PcSoundPrints.done.toFloat() / PcSoundPrints.total else -1f)
+                if (PcSoundPrints.running) ActivityRow("Klang-IDs", "noch ${(PcSoundPrints.batchTotal - PcSoundPrints.batchDone).coerceAtLeast(0)} von ${PcSoundPrints.batchTotal}",
+                    if (PcSoundPrints.batchTotal > 0) PcSoundPrints.batchDone.toFloat() / PcSoundPrints.batchTotal else -1f)
                 if (Inbox.busy) ActivityRow("Eingang", Inbox.info ?: "wird geprüft …", -1f)
                 if (Inbox.working > 0) ActivityRow("Eingang", "Entscheidungen werden erledigt … noch ${Inbox.working}", -1f)
                 if (Inbox.pending.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -448,5 +448,58 @@ fun FastSyncRow() {
         }
         FastSync.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ORANGE) }
         if (Prefs.fastSyncUnsent) Text("Wird dem Handy gemeldet, sobald es verbunden ist", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+// ---------------------------------------------------------------- Prozess-Leiste unter der Titelzeile
+
+/**
+ * Immer sichtbar, sobald etwas läuft: Klang-IDs (nur was noch fehlt), Syncthing, Musikordner, Eingang – und der Hinweis
+ * „Synchronisation verfügbar“ (wenn „Automatisch synchronisieren“ aus ist), mit Jetzt / Ausblenden.
+ */
+@Composable
+fun ActivityStrip() {
+    val parts = ArrayList<String>()
+    val l = Activity.live
+    if (PcSoundPrints.running) parts += "Klang-IDs: noch ${(PcSoundPrints.batchTotal - PcSoundPrints.batchDone).coerceAtLeast(0)} von ${PcSoundPrints.batchTotal}"
+    if (PcLibrary.scanning) parts += "Musikordner wird eingelesen"
+    if (Activity.step != null) parts += Activity.step!!
+    else if (Prefs.syncMode == 1 && l != null && l.connected && l.percent < 100) parts += "Überträgt ans Handy: ${l.percent} % · noch ${l.phoneNeedItems} Dateien"
+    else if (Prefs.syncMode == 1 && l != null && l.connected && l.needItems > 0) parts += "Holt ${l.needItems} Dateien vom Handy"
+    if (Inbox.working > 0) parts += "Eingang: noch ${Inbox.working} Entscheidungen"
+    val avail = SyncAuto.available
+    if (parts.isEmpty() && !avail) return
+    Row(
+        Modifier.fillMaxWidth().background(if (avail && parts.isEmpty()) ORANGE.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (parts.isNotEmpty()) {
+            CircularProgressIndicator(Modifier.size(16.dp), color = ORANGE, strokeWidth = 2.dp)
+            Text(parts.joinToString("   ·   "), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        } else {
+            Icon(Icons.Filled.Sync, null, Modifier.size(18.dp), tint = ORANGE)
+            Text(
+                "Synchronisation verfügbar" + (if (SyncAuto.availOwn && SyncAuto.availPeer) " – am PC und am Handy hat sich etwas geändert" else if (SyncAuto.availPeer) " – am Handy hat sich etwas geändert" else " – am PC hat sich etwas geändert"),
+                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = ORANGE
+            )
+            Button(onClick = { Inbox.sync() }) { Text("Jetzt synchronisieren") }
+            TextButton(onClick = { SyncAuto.dismiss() }) { Text("Ausblenden") }
+        }
+    }
+}
+
+/** Zeile für die Optionen: Schalter „Automatisch synchronisieren“ + ⓘ. */
+@Composable
+fun AutoSyncRow() {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Switch(SyncAuto.auto, { SyncAuto.setAuto(it) })
+        Text("Automatisch synchronisieren")
+        InfoButton(
+            "Automatisch synchronisieren",
+            "An: Syncthing läuft ständig und gleicht von selbst ab, sobald Handy und PC da sind.\n\n" +
+                "Aus (Standard): Syncthing ruht und verbraucht nichts. Mit „Sync“ (unten links) läuft es einmal los, gleicht beide Seiten ab und legt sich wieder schlafen – auch das Handy wird dafür geweckt. " +
+                "Ändert sich am PC oder am Handy etwas, erscheint oben „Synchronisation verfügbar“ mit „Jetzt synchronisieren“; du kannst es auch ausblenden.\n\n" +
+                "Die Einstellung gilt pro Gerät: Am Handy gibt es denselben Schalter unter Optionen › Abgleich & Sync. Damit etwas übertragen wird, müssen beide Seiten laufen – ein Sync von einer Seite weckt die andere mit."
+        )
     }
 }

@@ -259,7 +259,7 @@ fun LibraryScreen() {
     if (openArtist != null) { ArtistFolder(openArtist); return }
     val lib = PhoneLink.library ?: run { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
     var mode by remember { mutableStateOf(Prefs.ui("lib.mode", 0)) }
-    var query by remember { mutableStateOf("") }
+    var query by Nav::search
     var group by remember { mutableStateOf<Pair<String, List<RTrack>>?>(null) }
     // Titel im Player angeklickt: zur Liederliste
     LaunchedEffect(Nav.locate) { if (Nav.locate != null) { mode = 0; query = ""; group = null } }
@@ -469,7 +469,7 @@ fun PlaylistsScreen(audio: Boolean) {
     val open = lib.playlists.firstOrNull { it.id == openId }
     if (open != null) { PlaylistDetail(lib, open) { openId = null }; return }
 
-    var query by remember(audio) { mutableStateOf("") }
+    var query by Nav::search
     val key = if (audio) "audiobooks" else "playlists"
     val sort = rememberSort(key, listOf(true, false, true))
     val opts = listOf(SortOpt("Meistgehört", Icons.Filled.Headphones), SortOpt("Name", Icons.Filled.SortByAlpha), SortOpt("Anzahl Lieder", Icons.Filled.FormatListNumbered))

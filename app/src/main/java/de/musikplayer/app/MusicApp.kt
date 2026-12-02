@@ -230,6 +230,7 @@ fun MusicApp(vm: MusicViewModel) {
     ) { pad ->
         PullRefresh(onRefresh = { vm.refresh() }, modifier = Modifier.padding(pad)) {
         Column(Modifier.fillMaxSize()) {
+            SyncAvailBanner()
             if (showPlayer) {
                 NowPlayingScreen(
                     vm, actions, onAddToPlaylist = { addToPlaylist = listOf(it) },

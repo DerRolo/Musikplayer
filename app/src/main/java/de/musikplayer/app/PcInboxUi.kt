@@ -248,7 +248,7 @@ fun SyncActivityCard(onOpenInbox: () -> Unit) {
                 )
             }
             TextButton(enabled = !busy && SyncActivity.step == null, onClick = { busy = true; scope.launch { SyncActivity.syncNow(); busy = false } }) {
-                Text(if (busy || SyncActivity.step != null) "Läuft …" else "Jetzt abgleichen", color = ORANGE)
+                Text(if (busy || SyncActivity.step != null) "Läuft …" else "Jetzt synchronisieren", color = ORANGE)
             }
         }
         if (st != null && st.connected && st.percent < 100) LinearProgressIndicator(progress = { st.percent / 100f }, modifier = Modifier.fillMaxWidth(), color = ORANGE)
@@ -273,7 +273,7 @@ fun SyncActivityCard(onOpenInbox: () -> Unit) {
                 st.folderState.startsWith("sync") -> "wartet auf den PC"
                 else -> "ruht"
             } + (if (st.needBytes > 0) " · ${"%.1f".format(st.needBytes / 1e6)} MB offen" else ""), style = small)
-            Text("Klang-IDs: " + if (SoundPrints.running) "${SoundPrints.done} von ${SoundPrints.total} werden berechnet" else "nichts zu tun", style = small)
+            Text("Klang-IDs: " + if (SoundPrints.running) "noch ${SoundPrints.remaining} von ${SoundPrints.batchTotal}" else "nichts zu tun", style = small)
             Text("Eingang am PC: " + if (SyncActivity.inbox == null) "PC nicht erreichbar" else "${SyncActivity.pending} warten", style = small)
             Text("Schnell-Sync: " + if (Store.fastSync) "an" else "aus", style = small)
             Text("Zuletzt vollständig abgeglichen: " + (SyncActivity.lastOk ?: "noch nicht in dieser Sitzung"), style = small)

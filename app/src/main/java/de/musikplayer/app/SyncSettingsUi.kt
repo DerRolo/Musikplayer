@@ -75,11 +75,15 @@ fun SyncSettingsPage(vm: MusicViewModel, onBack: () -> Unit) {
         vm.importPlaylistFiles()
     }
     var inboxOpen by remember { mutableStateOf(false) }
+    var devOpen by remember { mutableStateOf(false) }
+    if (devOpen) { DevicesPage { devOpen = false }; return }
     if (inboxOpen) { PcInboxPage(vm) { inboxOpen = false }; return }
     ScrollPage(Modifier.fillMaxSize()) {
         PageHeader("Abgleich & Sync", onBack, info = SYNC_MODE_INFO)
         // was gerade läuft, „Jetzt abgleichen“, Eingang am PC
         SyncActivityCard { inboxOpen = true }
+        PairingSection { devOpen = true }
+        SyncConflictSection()
         // Zwei Arten als Karten – gewählt = orange umrandet
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ModeCard(Modifier.weight(1f), mode == 0, Icons.Filled.SyncAlt, "Abgleich", "Du startest, du wählst aus") {
@@ -97,13 +101,14 @@ fun SyncSettingsPage(vm: MusicViewModel, onBack: () -> Unit) {
             if (!SyncEngine.available(ctx)) Text(
                 "Syncthing ist für dieses Handy nicht in der App enthalten (nur 64-Bit-Handys).",
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)
-            ) else SyncthingStatus(ctx) { vm.settingsPageRequest = "devices"; onBack() }
+            ) else SyncthingStatus(ctx) { devOpen = true }
             if (installed) StepRow(0, "Syncthing-Fork wird nicht mehr gebraucht – nach dem Verbinden deinstallieren", icon = Icons.Filled.DeleteOutline) {
                 TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$SYNCTHING_PKG")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); tick++ }) { Text("Entfernen", color = ORANGE) }
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
         FastSyncRow()
+        AutoSyncRow()
         SoundIdStatus()
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
         SyncLog()

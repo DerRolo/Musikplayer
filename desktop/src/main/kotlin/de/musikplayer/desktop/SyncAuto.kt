@@ -1,0 +1,103 @@
+package de.musikplayer.desktop
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Automatisch synchronisieren (Schalter in den Optionen). Aus: Syncthing ruht, nur „Sync“ lässt es kurz laufen und legt es danach wieder schlafen.
+ * Ob etwas zu synchronisieren ist, merkt die App ohne Syncthing: jede Seite hat eine Änderungsmarke (Anzahl, Größe, jüngste Änderung der
+ * Dateien im Musikordner) vom letzten abgeschlossenen Sync; weicht sie ab – bei uns oder beim Handy –, erscheint „Synchronisation verfügbar“.
+ */
+object SyncAuto {
+    /** Eigene Änderungen / Änderungen am Handy seit dem letzten Sync. */
+    var availOwn by mutableStateOf(false)
+        private set
+    var availPeer by mutableStateOf(false)
+        private set
+    private var key by mutableStateOf("")
+    private var dismissedKey by mutableStateOf(Prefs.availDismissed)
+    /** Spiegel von [Prefs.autoSync] als Zustand, damit die Anzeige mitgeht. */
+    var auto by mutableStateOf(Prefs.autoSync)
+        private set
+
+    /** Schalter „Automatisch synchronisieren“. */
+    fun setAuto(on: Boolean) { Prefs.autoSync = on; Prefs.save(); auto = on; Thread { applyPause() }.start() }
+    /** Sync läuft gerade von Hand (Syncthing ist dafür aufgeweckt). */
+    @Volatile var manual = false
+    private var paused: Boolean? = null
+
+    val available: Boolean get() = !auto && (availOwn || availPeer) && dismissedKey != key
+
+    /** Änderungsmarke des Musikordners (ohne Eingang und versteckte Ordner). */
+    fun sig(): String {
+        val root = PcLibrary.dir ?: return ""
+        var n = 0; var size = 0L; var newest = 0L
+        root.walkTopDown().onEnter { d -> !(d.name.startsWith(".") || d.name.equals(Inbox.NAME, true) || d.name.equals("Eingang", true)) || d == root }
+            .filter { it.isFile && !it.name.startsWith(".") }.forEach { f -> n++; size += f.length(); newest = maxOf(newest, f.lastModified()) }
+        return "$n:$size:$newest"
+    }
+
+    /** Antwort für das Handy: haben wir Änderungen seit dem letzten Sync? */
+    fun status(): JSONObject { val s = sig(); return JSONObject().put("changed", Prefs.lastSyncSig.isNotEmpty() && s != Prefs.lastSyncSig).put("sig", s) }
+
+    /** Schlafen legen bzw. aufwecken, wie es der Schalter und ein laufender Sync verlangen (nur bei Änderung). */
+    fun applyPause() {
+        if (Prefs.syncMode != 1) return
+        val want = !Prefs.autoSync && !manual
+        if (paused != want) { Syncthing.pause(want); paused = want }
+    }
+
+    /** Alle 30 s: Ruhezustand abgleichen und prüfen, ob ein Sync verfügbar ist. */
+    suspend fun tick() {
+        if (Prefs.syncMode != 1) { availOwn = false; availPeer = false; return }
+        withContext(Dispatchers.IO) { applyPause() }
+        if (Prefs.autoSync) { availOwn = false; availPeer = false; return }
+        val own = withContext(Dispatchers.IO) { sig() }
+        if (own.isEmpty()) return
+        if (Prefs.lastSyncSig.isEmpty()) { Prefs.lastSyncSig = own; Prefs.save() }   // erster Start: Stand gilt als gleich
+        availOwn = own != Prefs.lastSyncSig
+        var peerSig = ""
+        availPeer = false
+        if (PhoneLink.connected) {
+            val r = withContext(Dispatchers.IO) { PhoneLink.syncAvail() }
+            if (r != null) { availPeer = r.optBoolean("changed"); peerSig = r.optString("sig") }
+        }
+        key = "$own|$peerSig"
+    }
+
+    fun dismiss() { Prefs.availDismissed = key; dismissedKey = key; Prefs.save() }
+
+    /** Sync beginnt: Syncthing aufwecken (und das Handy auch, wenn es nicht selbst angefragt hat). */
+    fun begin(fromPeer: Boolean) {
+        if (Prefs.syncMode != 1) return
+        manual = true
+        Thread { applyPause() }.start()
+        if (!fromPeer && PhoneLink.connected) PhoneLink.act("syncnow")
+    }
+
+    /** Warten, bis beide Seiten gleich sind (verbunden, nichts offen). Gibt true zurück, wenn es geklappt hat. */
+    suspend fun waitIdle(maxSec: Int = 600): Boolean {
+        var idle = 0; var t = 0
+        while (t < maxSec) {
+            delay(2000); t += 2
+            val l = withContext(Dispatchers.IO) { Syncthing.live(PcLibrary.dir?.path) }
+            if (l != null && l.connected && l.percent >= 100 && l.needItems == 0 && l.phoneNeedItems == 0 && l.state == "idle") { if (++idle >= 3) return true } else idle = 0
+            if (t >= 40 && (l == null || !l.connected)) return false
+        }
+        return false
+    }
+
+    /** Sync fertig: Stand merken (bei Erfolg), Syncthing wieder schlafen legen, Hinweis neu bewerten. */
+    suspend fun finish(ok: Boolean) {
+        if (ok) { val s = withContext(Dispatchers.IO) { sig() }; Prefs.lastSyncSig = s; Prefs.availDismissed = ""; dismissedKey = ""; Prefs.save() }
+        manual = false
+        withContext(Dispatchers.IO) { applyPause() }
+        tick()
+    }
+}

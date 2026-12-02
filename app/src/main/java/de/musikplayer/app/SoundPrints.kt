@@ -49,6 +49,12 @@ object SoundPrints {
         private set
     var done by mutableIntStateOf(0)
         private set
+    /** Nur der aktuelle Durchgang (was noch fehlte) – für Benachrichtigung und Anzeige „noch N von M“. */
+    var batchTotal by mutableIntStateOf(0)
+        private set
+    var batchDone by mutableIntStateOf(0)
+        private set
+    val remaining: Int get() = (batchTotal - batchDone).coerceAtLeast(0)
     var failed by mutableIntStateOf(0)
         private set
     var running by mutableStateOf(false)
@@ -145,11 +151,12 @@ object SoundPrints {
             failed = all.count { of(it)?.fp?.isEmpty() == true }
             done = all.size - todo.size
             running = todo.isNotEmpty()
+            batchTotal = todo.size; batchDone = 0
             for ((i, t) in todo.withIndex()) {
                 if (!isActive) break
-                if (i % 5 == 0) info = "Klang-IDs ${all.size - todo.size + i} von ${all.size}"
+                if (i % 5 == 0) info = "Klang-IDs: noch ${todo.size - i} von ${todo.size}"
                 compute(t)?.let { map[t.path] = it; dirty++; if (it.fp.isEmpty()) failed++ }
-                done++
+                done++; batchDone++
                 if (dirty >= 40) { save(app); tick++ }
             }
             if (dirty > 0) save(app)

@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.PlaylistAddCheck
@@ -120,6 +123,7 @@ fun App() {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
             TopBar(onPair = { pairOpen = true })
+            ActivityStrip()
             Updater.available?.takeIf { it.number != Prefs.dismissedUpdate }?.let { rel ->
                 Row(
                     Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp, vertical = 6.dp),
@@ -216,15 +220,14 @@ private fun TopBar(onPair: () -> Unit) {
                 )
             }
         }
-        Text(
-            when {
-                Prefs.phones.isEmpty() -> "Eigene Musik auf diesem PC"
-                Local.remote && PhoneLink.phoneCasting -> PhoneLink.status + " · Handy spielt hier"
-                Local.remote -> PhoneLink.status + " · PC steuert das Handy"
-                else -> PhoneLink.status
-            },
-            Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+        Spacer(Modifier.weight(1f))
+        // Suche oben: springt zur Bibliothek (Titel, Interpreten, Alben); in Playlists und Hörbüchern filtert sie dort
+        OutlinedTextField(
+            Nav.search, { Nav.search = it; if (it.isNotBlank()) { Nav.playerOpen = false; if (Nav.page != Page.Library && Nav.page != Page.Playlists && Nav.page != Page.Audio) Nav.page = Page.Library } },
+            Modifier.width(300.dp).padding(end = 8.dp), singleLine = true, placeholder = { Text("Suchen …") },
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = { if (Nav.search.isNotEmpty()) IconButton(onClick = { Nav.search = "" }) { Icon(Icons.Filled.Close, "Leeren") } },
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
         )
         // Glocke: was gerade läuft (Abgleich, Eingang, Klang-IDs) – Zahl = offene Entscheidungen im Eingang
         ActivityBell()

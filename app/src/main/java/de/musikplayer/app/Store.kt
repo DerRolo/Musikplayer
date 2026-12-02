@@ -193,6 +193,13 @@ object Store {
         private set
     var fastSyncUnsent: Boolean = false
         private set
+    /** „Automatisch synchronisieren“: aus = Syncthing ruht, bis man „Jetzt synchronisieren“ drückt. [lastSyncSig] = Stand des Ordners beim letzten Abgleich, [availDismissed] = weggewischter Hinweis. */
+    var autoSync: Boolean = false
+        private set
+    var lastSyncSig: String = ""
+        private set
+    var availDismissed: String = ""
+        private set
     /** Songtext-Zeitversatz je Lied (Schlüssel aus [Lyrics.keyOf]) in ms; + = Text kommt später. */
     var lyricsOffsets: Map<String, Long> = emptyMap()
         private set
@@ -346,6 +353,7 @@ object Store {
             stKey = o.optString("stKey"); stWifiOnly = o.optBoolean("stWifiOnly", true); stChargingOnly = o.optBoolean("stChargingOnly", false)
             stUserPaused = o.optBoolean("stUserPaused", false)
             fastSync = o.optBoolean("fastSync", false); fastSyncUnsent = o.optBoolean("fastSyncUnsent", false)
+            autoSync = o.optBoolean("autoSync", false); lastSyncSig = o.optString("lastSyncSig"); availDismissed = o.optString("availDismissed")
             plStamps = o.optJSONObject("plStamps")?.let { j -> j.keys().asSequence().associateWith { j.optLong(it) } }.orEmpty()
             lyricsOffsets = o.optJSONObject("lyricsOffsets")?.let { j -> j.keys().asSequence().associateWith { j.optLong(it) } }.orEmpty()
             silenceKeepMs = o.optInt("silenceKeepMs", 300)
@@ -460,6 +468,7 @@ object Store {
         o.put("syncMode", syncMode).put("syncFolder", syncFolder).put("plStamps", JSONObject(plStamps))
         o.put("stKey", stKey).put("stWifiOnly", stWifiOnly).put("stChargingOnly", stChargingOnly).put("stUserPaused", stUserPaused)
         o.put("fastSync", fastSync).put("fastSyncUnsent", fastSyncUnsent)
+        o.put("autoSync", autoSync).put("lastSyncSig", lastSyncSig).put("availDismissed", availDismissed)
         o.put("lyricsOffsets", JSONObject(lyricsOffsets))
         o.put("silenceKeepMs", silenceKeepMs)
         o.put("silenceStartSec", silenceStartSec)
@@ -617,6 +626,9 @@ object Store {
     fun setStUserPaused(ctx: Context, on: Boolean) { stUserPaused = on; save(ctx) }
     fun setFastSync(ctx: Context, on: Boolean, unsent: Boolean) { fastSync = on; fastSyncUnsent = unsent; save(ctx) }
     fun clearFastSyncUnsent(ctx: Context) { fastSyncUnsent = false; save(ctx) }
+    fun setAutoSync(ctx: Context, on: Boolean) { autoSync = on; save(ctx) }
+    fun setLastSyncSig(ctx: Context, sig: String) { lastSyncSig = sig; availDismissed = ""; save(ctx) }
+    fun setAvailDismissed(ctx: Context, key: String) { availDismissed = key; save(ctx) }
 
     fun setSyncMode(ctx: Context, m: Int) { syncMode = m.coerceIn(0, 1); save(ctx) }
     fun setSyncFolder(ctx: Context, path: String) { syncFolder = path; save(ctx) }
