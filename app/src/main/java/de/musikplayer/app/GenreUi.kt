@@ -249,7 +249,7 @@ fun GenresTab(vm: MusicViewModel, actions: TrackActions, switch: @Composable () 
                     )
                 }
             }
-            return@Column
+            return@CollapsingHeader
         }
         if (grid) ScrollGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), state = gridState, contentPadding = PaddingValues(8.dp)) {
             items(shown, key = { it.first }) { (name, list) -> GenreTile(vm, name, list, actions) { genre = name } }

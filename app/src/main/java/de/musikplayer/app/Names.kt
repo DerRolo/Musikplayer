@@ -251,8 +251,8 @@ object Names {
     /** Lieder je Einzelinterpret: ein Lied mit mehreren Interpreten steht bei jedem von ihnen, die Kombination ist kein eigener Eintrag. */
     fun groupByArtist(tracks: List<Track>): java.util.SortedMap<String, List<Track>> {
         standalone = tracks.map { it.artist }.filter { it != UNKNOWN_ARTIST && !ART_SPLIT.containsMatchIn(it) }.associateBy { fold(it) }
-        val out = java.util.TreeMap<String, MutableList<Track>>(String.CASE_INSENSITIVE_ORDER)
-        for (t in tracks) for (p in artistParts(t.artist)) out.getOrPut(p) { ArrayList() }.add(t)
+        val out = java.util.TreeMap<String, List<Track>>(String.CASE_INSENSITIVE_ORDER)
+        for (t in tracks) for (p in artistParts(t.artist)) { @Suppress("UNCHECKED_CAST") (out.getOrPut(p) { ArrayList<Track>() } as MutableList<Track>).add(t) }
         return out
     }
 

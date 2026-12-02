@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -76,7 +77,7 @@ private fun dateText(ms: Long): String = if (ms <= 0) "" else dateFmt.format(Dat
 private val W_DATE = 100.dp
 private val W_PLAYS = 64.dp
 private val W_LEN = 56.dp
-private val W_ACT = 4 * 36.dp + 4.dp
+private val W_ACT = 36.dp * 4 + 4.dp
 
 /** Kopfzeile: Titel, Album, Interpret, Datum, Hördauer (Kopfhörer), Länge, Aktionen – Klick sortiert. */
 @Composable
