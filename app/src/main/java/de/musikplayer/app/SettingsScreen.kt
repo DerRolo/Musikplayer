@@ -9,6 +9,9 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.heightIn
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.ui.draw.alpha
@@ -91,7 +94,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-private enum class Page { Menu, New, Folders, Sort, Names, Dupes, Cleanup, Silence, Strip, Blocked, Developer, DeveloperPreview, Trash, Profile, Update, Backup, Theme, Download, Devices, Sync }
+private enum class Page { Menu, New, Folders, Sort, Names, Dupes, Cleanup, Silence, Strip, Albums, Blocked, Developer, DeveloperPreview, Trash, Profile, Update, Backup, Theme, Download, Devices, Sync }
 
 @Composable
 fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset: Int) {
@@ -103,12 +106,35 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
         if (vm.settingsPageRequest == "blocked") { page = Page.Blocked; vm.settingsPageRequest = null }
         if (vm.settingsPageRequest == "trash") { page = Page.Trash; vm.settingsPageRequest = null }
         if (vm.settingsPageRequest == "devices") { page = Page.Devices; vm.settingsPageRequest = null }
+        if (vm.settingsPageRequest == "new") { page = Page.New; vm.settingsPageRequest = null }
     }
-    BackHandler(enabled = page != Page.Menu) { page = if (page == Page.DeveloperPreview) Page.Developer else Page.Menu }
+    val leaveNew = { if (vm.newFromLibrary) { vm.newFromLibrary = false; vm.wantTab = 0 }; page = Page.Menu }
+    BackHandler(enabled = page != Page.Menu) { if (page == Page.New) leaveNew() else page = if (page == Page.DeveloperPreview) Page.Developer else Page.Menu }
     when (page) {
         Page.Menu -> ScrollPage(Modifier.fillMaxSize()) {
             val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
-            MenuEntry(Icons.Filled.SystemUpdate, "App-Update", "Version ${Updater.installedName(LocalContext.current)}") { page = Page.Update }
+            MenuEntry(Icons.Filled.AccountCircle, "Profil", "Name und Bild") { page = Page.Profile }
+            // Einmal tippen: gleich nach Updates suchen und fragen; zweimal tippen: ausführliche Update-Seite
+            var updDialog by remember { mutableStateOf(false) }
+            val updScope = androidx.compose.runtime.rememberCoroutineScope()
+            val updCtx = LocalContext.current
+            MenuEntry(Icons.Filled.SystemUpdate, "Update", "Version ${Updater.installedName(updCtx)}" + if (Updater.available != null) " · neu verfügbar" else "",
+                onDoubleClick = { page = Page.Update }) {
+                updScope.launch { Updater.check(updCtx.applicationContext, manual = true); updDialog = true }
+            }
+            if (updDialog) {
+                val rel = Updater.available
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { updDialog = false },
+                    title = { Text(if (rel != null) "Version ${rel.label(Updater.installedName(updCtx))} ist da" else "Auf dem neuesten Stand") },
+                    text = { if (rel == null) Text(Updater.status ?: "Keine neue Version gefunden.") },
+                    confirmButton = {
+                        if (rel != null) TextButton(onClick = { updDialog = false; updScope.launch { Updater.install(updCtx.applicationContext, rel) } }) { Text("Installieren") }
+                        else TextButton(onClick = { updDialog = false }) { Text("OK") }
+                    },
+                    dismissButton = { if (rel != null) TextButton(onClick = { updDialog = false }) { Text("Nicht installieren") } }
+                )
+            }
             MenuEntry(
                 Icons.Filled.Sync, "Abgleich & Sync",
                 when {
@@ -119,7 +145,6 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
                 }
             ) { page = Page.Sync }
             MenuEntry(Icons.Filled.Computer, "Meine Geräte", if (Store.pairedDevices.isEmpty()) "PC koppeln" else "${Store.pairedDevices.size} gekoppelt") { page = Page.Devices }
-            MenuEntry(Icons.Filled.AccountCircle, "Profil", "Name und Bild") { page = Page.Profile }
             MenuEntry(Icons.Filled.Palette, "Design", "Hell, dunkel, Farben") { page = Page.Theme }
             // Im Jam sind die Bearbeiten-Werkzeuge gesperrt (außer alle erlauben es in den Developer Options)
             val locked = Jam.editLocked
@@ -129,10 +154,12 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
             )
             MenuEntry(Icons.Filled.Download, "Musik herunterladen", "Legale Seiten, Torrent") { page = Page.Download }
             MenuSection("Musik ordnen")
-            MenuEntry(Icons.Filled.FiberNew, "Neue Lieder", "Zuordnen und einsortieren") { page = Page.New }
+            val newCount = remember(vm.tracks, vm.seenTick) { vm.newTracks().size }
+            MenuEntry(Icons.Filled.FiberNew, "Neue Lieder", "Zuordnen und einsortieren", badge = newCount) { page = Page.New }
             MenuEntry(Icons.Filled.Person, "Interpreten & Ordner", "Ordner prüfen, Interpret zuordnen", enabled = !locked) { page = Page.Folders }
             MenuEntry(Icons.Filled.DriveFileMove, "Nach Interpret einsortieren", "In Musik/<Interpret> verschieben", enabled = !locked) { page = Page.Sort }
             MenuEntry(Icons.Filled.Edit, "Dateinamen übernehmen", "Dateien wie in der App benennen", enabled = !locked) { page = Page.Names }
+            MenuEntry(Icons.Filled.Album, "Alben prüfen", "Dubletten, Einzel-Titel-Alben, ähnliche Namen", enabled = !locked) { page = Page.Albums }
             MenuEntry(Icons.Filled.ContentCopy, "Duplikate", "Ähnliche Lieder finden", enabled = !locked) { page = Page.Dupes }
             MenuEntry(Icons.Filled.Build, "Aufräumen", "Duplikate und Namen zusammen", enabled = !locked) { page = Page.Cleanup }
             MenuEntry(Icons.Filled.ContentCut, "Stille prüfen", "Übersprungene Stille ansehen, anhören, zuschneiden", enabled = !locked) { page = Page.Silence }
@@ -239,9 +266,10 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
         }
         Page.Folders -> FoldersPage(vm, actions) { page = Page.Menu }
         Page.Sort -> SortPage(vm) { page = Page.Menu }
-        Page.New -> NewSongsPage(vm, actions, onDownload = { page = Page.Download }) { page = Page.Menu }
+        Page.New -> NewSongsPage(vm, actions, onDownload = { page = Page.Download }) { leaveNew() }
         Page.Names -> NamesPage(vm) { page = Page.Menu }
         Page.Dupes -> DupesPage(vm) { page = Page.Menu }
+        Page.Albums -> AlbumCheckPage(vm) { page = Page.Menu }
         Page.Cleanup -> CleanupPage(vm) { page = Page.Menu }
         Page.Silence -> SilencePage(vm) { page = Page.Menu }
         Page.Strip -> StripPage(vm) { page = Page.Menu }
@@ -317,14 +345,24 @@ private fun MenuSection(title: String) {
 }
 
 @Composable
-private fun MenuEntry(icon: ImageVector, title: String, sub: String, enabled: Boolean = true, onClick: () -> Unit) {
-    // Ausgegraut, wenn gerade nicht verfügbar (z. B. Bearbeiten im Jam)
-    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(16.dp).then(if (enabled) Modifier else Modifier.alpha(0.4f)), verticalAlignment = Alignment.CenterVertically) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun MenuEntry(icon: ImageVector, title: String, sub: String, enabled: Boolean = true, badge: Int = 0, onDoubleClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    // Ausgegraut, wenn gerade nicht verfügbar (z. B. Bearbeiten im Jam); Zahl = noch zu erledigen
+    Row(Modifier.fillMaxWidth().combinedClickable(enabled = enabled, onClick = onClick, onDoubleClick = onDoubleClick).padding(16.dp).then(if (enabled) Modifier else Modifier.alpha(0.4f)), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 16.dp))
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (badge > 0) CountBadge(badge)
+    }
+}
+
+/** Kleine rote Zahl: so viele Dinge warten noch auf dich. */
+@Composable
+internal fun CountBadge(n: Int, modifier: Modifier = Modifier) {
+    Box(modifier.heightIn(min = 20.dp).widthIn(min = 20.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(androidx.compose.ui.graphics.Color(0xFFE53935)).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+        Text(if (n > 999) "999+" else "$n", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }
 

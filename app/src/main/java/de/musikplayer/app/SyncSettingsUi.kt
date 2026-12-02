@@ -179,7 +179,10 @@ private fun SyncthingStatus(ctx: android.content.Context, onPair: () -> Unit) {
     }
     // Falls etwas nicht startet: die letzten Zeilen von Syncthing (für Screenshots)
     var showLog by remember { mutableStateOf(false) }
-    TextButton(onClick = { showLog = !showLog }, modifier = Modifier.padding(start = 36.dp)) { Text(if (showLog) "Protokoll ausblenden" else "Protokoll") }
+    Row(Modifier.padding(start = 36.dp)) {
+        TextButton(onClick = { showLog = !showLog }) { Text(if (showLog) "Protokoll ausblenden" else "Protokoll") }
+        TextButton(onClick = { note = ProtocolExport.save(ctx) }) { Text("Herunterladen", color = ORANGE) }
+    }
     if (showLog) Text(SyncEngine.lastLog().filterNot { it.contains("lookup ") || it.contains("elay") || it.contains("[::1]:53") }.takeLast(15).joinToString("\n").ifEmpty { "(noch nichts)" }, style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
     // Wann übertragen wird

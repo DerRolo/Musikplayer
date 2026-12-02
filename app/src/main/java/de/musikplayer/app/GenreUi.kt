@@ -216,10 +216,13 @@ fun GenresTab(vm: MusicViewModel, actions: TrackActions, switch: @Composable () 
         }
         sort.apply(asc)
     }
-    Column(Modifier.fillMaxSize()) {
-        SearchField(query, { query = it }, "Genre suchen")
-        switch()
-        LetterBar(active, available) { letter = it }
+    CollapsingHeader("genres", shown.size >= 12, header = {
+        Column(Modifier.fillMaxWidth()) {
+            SearchField(query, { query = it }, "Genre suchen")
+            switch()
+            LetterBar(active, available) { letter = it }
+        }
+    }) {
         ListToolbar("${shown.size} Genres", sort = { SortMenu(sorts, sort) }) {
             IconButton(onClick = { grid = !grid }) {
                 Icon(if (grid) Icons.Filled.ViewList else Icons.Filled.GridView, if (grid) "Listenansicht" else "Kachelansicht")

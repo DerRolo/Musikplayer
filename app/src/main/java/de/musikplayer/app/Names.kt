@@ -230,6 +230,32 @@ object Names {
     fun fileBaseName(title: String): String =
         stripExt(tidy(title)).replace(BAD_FILE_CHARS, "-").replace(SPACES, " ").trim().trim(*SEPS).ifEmpty { "_" }
 
+    // ---------- Mehrfachinterpreten ----------
+    private val ART_SPLIT = Regex("""\s*(?:,|;|/|&|\+|\bund\b|\band\b|\bx\b|\bfeat\.?|\bft\.?|\bfeaturing\b|\bvs\.?|\bwith\b)\s*""", RegexOption.IGNORE_CASE)
+    private val ART_FEAT = Regex("""\b(?:feat\.?|ft\.?|featuring)\b""", RegexOption.IGNORE_CASE)
+    @Volatile private var standalone: Map<String, String> = emptyMap()
+
+    /**
+     * Einzelne Interpreten eines Eintrags wie „A, B & C“. Aufgeteilt wird nur, wenn jeder Teil in der Bibliothek auch allein vorkommt
+     * oder „feat.“ dabeisteht – so bleiben „Simon & Garfunkel“, „AC/DC“ oder „Tyler, The Creator“ ganz.
+     */
+    fun artistParts(artist: String): List<String> {
+        if (artist == UNKNOWN_ARTIST || !ART_SPLIT.containsMatchIn(artist)) return listOf(artist)
+        val tokens = artist.split(ART_SPLIT).map { it.trim() }.filter { it.isNotEmpty() }
+        if (tokens.size < 2) return listOf(artist)
+        val known = standalone
+        if (!ART_FEAT.containsMatchIn(artist) && tokens.any { fold(it) !in known }) return listOf(artist)
+        return tokens.map { known[fold(it)] ?: it }.distinct()
+    }
+
+    /** Lieder je Einzelinterpret: ein Lied mit mehreren Interpreten steht bei jedem von ihnen, die Kombination ist kein eigener Eintrag. */
+    fun groupByArtist(tracks: List<Track>): java.util.SortedMap<String, List<Track>> {
+        standalone = tracks.map { it.artist }.filter { it != UNKNOWN_ARTIST && !ART_SPLIT.containsMatchIn(it) }.associateBy { fold(it) }
+        val out = java.util.TreeMap<String, MutableList<Track>>(String.CASE_INSENSITIVE_ORDER)
+        for (t in tracks) for (p in artistParts(t.artist)) out.getOrPut(p) { ArrayList() }.add(t)
+        return out
+    }
+
     /** Kleinschreibung ohne Akzente – für Sortierung und Suche. */
     fun fold(s: String): String =
         Normalizer.normalize(s.lowercase().replace("ß", "ss"), Normalizer.Form.NFD).replace(MARKS, "")

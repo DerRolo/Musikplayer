@@ -1,5 +1,8 @@
 package de.musikplayer.desktop
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -66,6 +69,9 @@ object Prefs {
     /** Zuletzt gewählte Zeiten für Sleep-Timer und Ausklingen (Minuten). */
     var sleepMinutes: Int = 30
     var fadeMinutes: Int = 60
+    /** Anzeige-Größe (Faktor, 1.0 = Windows-Skalierung) und Seitenleiste ausgeklappt. */
+    var uiScale: Float by mutableStateOf(1.15f)
+    var sidebarOpen: Boolean = true
     /** Ansicht wie am Handy: Sortierung, Richtung, Kacheln/Liste je Liste (z. B. "lib.sort" → 3). */
     val ui: MutableMap<String, Int> = HashMap()
     fun ui(key: String, def: Int) = ui[key] ?: def
@@ -97,6 +103,7 @@ object Prefs {
         seenInit = o.optBoolean("seenInit", false); seenIds.clear(); o.optJSONArray("seenIds")?.let { a -> for (i in 0 until a.length()) seenIds += a.optLong(i) }
         sleepMinutes = o.optInt("sleepMinutes", 30)
         fadeMinutes = o.optInt("fadeMinutes", 60)
+        uiScale = o.optDouble("uiScale", 1.15).toFloat().coerceIn(0.8f, 2f); sidebarOpen = o.optBoolean("sidebarOpen", true)
         o.optJSONObject("ui")?.let { u -> ui.clear(); for (k in u.keys()) ui[k] = u.optInt(k) }
         Themes.mode = themeMode; Themes.paletteId = palette
         save()
@@ -114,7 +121,7 @@ object Prefs {
             .put("musicDir", musicDir ?: "").put("musicDirs", JSONArray(musicDirs))
             .put("themeMode", themeMode).put("palette", palette).put("versionOverride", versionOverride)
             .put("lyricsMode", lyricsMode)
-            .put("syncMode", syncMode).put("syncthingDir", syncthingDir).put("stKey", stKey).put("editMode", editMode).put("fastSync", fastSync).put("fastSyncUnsent", fastSyncUnsent).put("autoSyncOn", autoSync).put("lastSyncSig", lastSyncSig).put("availDismissed", availDismissed).put("seenInit", seenInit).put("seenIds", JSONArray(seenIds.toList())).put("sleepMinutes", sleepMinutes).put("fadeMinutes", fadeMinutes).put("ui", JSONObject(ui as Map<*, *>))
+            .put("syncMode", syncMode).put("syncthingDir", syncthingDir).put("stKey", stKey).put("editMode", editMode).put("fastSync", fastSync).put("fastSyncUnsent", fastSyncUnsent).put("autoSyncOn", autoSync).put("lastSyncSig", lastSyncSig).put("availDismissed", availDismissed).put("seenInit", seenInit).put("seenIds", JSONArray(seenIds.toList())).put("sleepMinutes", sleepMinutes).put("fadeMinutes", fadeMinutes).put("uiScale", uiScale.toDouble()).put("sidebarOpen", sidebarOpen).put("ui", JSONObject(ui as Map<*, *>))
         try {
             val tmp = File(dir, "settings.json.tmp")
             tmp.writeText(o.toString(2))

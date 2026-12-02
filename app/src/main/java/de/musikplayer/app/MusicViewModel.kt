@@ -1211,6 +1211,11 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     var linkTarget: String? = null
     var navRequest by mutableStateOf<String?>(null)
     var settingsPageRequest by mutableStateOf<String?>(null)
+    /** Reiter von außen wechseln (z. B. aus der Bibliothek zu „Neue Lieder“ und zurück). */
+    var wantTab by mutableStateOf<Int?>(null)
+    /** „Neue Lieder“ wurde aus der Bibliothek geöffnet – Zurück führt wieder dorthin. */
+    var newFromLibrary = false
+    fun openNewSongs() { newFromLibrary = true; settingsPageRequest = "new"; wantTab = 4 }
     private fun linked(msg: String, target: String) { linkLabel = msg; linkTarget = target; message = msg }
 
     fun addToPlaylists(ids: List<String>, list: List<Track>, removeIds: List<String> = emptyList()) {
@@ -1459,6 +1464,13 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Store.setAlbum(app, list.map { it.path }, name)
         reindex()
         message = "Album umbenannt"
+    }
+
+    /** Album-Zuordnung entfernen: Lieder bleiben, nur ohne Album. */
+    fun removeAlbum(list: List<Track>) { if (editLocked() || list.isEmpty()) return
+        Store.setNoAlbum(app, list.map { it.path }, true)
+        reindex()
+        message = "Album gelöst"
     }
 
     // ---------- Sperrliste ----------

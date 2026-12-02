@@ -6,6 +6,20 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 65 · 03.12.2026
++ Handy › Neue Lieder: Filter nach Interpret, „Passt so“ nur für die gezeigten Lieder, keine Interpreten-/Album-Links, rote Zahl am Menüpunkt; „Neu“-Symbol in der Bibliothek (öffnet Neue Lieder)
++ Handy › Optionen: Profil ganz oben; „Update“ (einmal tippen = jetzt prüfen mit Installieren/Nicht installieren, doppelt tippen = Einstellungen und Verlauf); „Meine Geräte“ und „Abgleich & Sync“ darunter
++ Handy › Alben prüfen: Einzel-Titel-Alben, gleiche Namen, ähnliche Schreibweisen, stark überlappende Titellisten – nur Bericht, nichts wird automatisch aufgelöst
++ Handy › Protokoll als Datei herunterladen; bei Fehlern wird es empfohlen
++ Handy › „Zur Playlist hinzufügen“ deutlich größer mit mehr sichtbaren Playlists; letzter Reiter (Playlists/Hörbücher) wird gemerkt
++ PC: Seitenleiste wie bei Spotify (Bibliothek, Playlists, Hörbücher, Neue Lieder, alle Playlists zum Scrollen, ein-/ausklappbar), „+“ → Neue Playlist / Neues Hörbuch / Playlists importieren
++ PC: Suche oben in der Mitte; rechts Glocke, Sync und Profilbild (Name und Bild vom Handy) mit Menü: Handy koppeln, Abgleich, Einstellungen, Vollbild
++ PC: Lieder als Tabelle (Titel, Album, Interpret, Datum, Gehört, Länge, Aktionen) mit sortierbaren Spaltenköpfen, Herz / Sperren / Playlist / Menü in jeder Zeile, Rechtsklick öffnet das Aktionsmenü, Kopfhörer-Symbol für die Wiedergaben
++ PC: Vollbild ohne Titelleiste (F11), Anzeige-Größe in den Optionen, Play ohne laufendes Lied spielt zufällig aus der ganzen Bibliothek; „Wiederentdecken“ und „Neu in der Bibliothek“ im großen Player größer
+* Handy: Interpreten mit mehreren Namen („A & B“, „A feat. B“) werden nicht mehr zu eigenen Interpreten – das Lied erscheint bei jedem einzeln; gleiche Alben werden zusammengeführt
+* Handy: Kopf klappt in allen Ansichten (Playlists, Hörbücher, Bibliothek, Interpreten, Alben, Genres) stufenlos zusammen; Bibliothek nochmal antippen = Grundansicht und nach oben
+* PC: „Abgleich“ nicht mehr in der Seitenleiste, erreichbar über das Profilmenü
+
 ## Update 64 · 02.12.2026
 + Synchronisation mit Rückfrage: wer „Sync“ drückt, fragt die andere Seite – ist dort die Automatik aus, kommt „Annehmen / Ablehnen“ (am PC in der Leiste oben, am Handy als Banner); bei „Abgelehnt“ oder keiner Antwort steht kurz „nicht synchronisiert“ und blendet sich wieder aus
 + „Meine Geräte“: Knopf „Sync“ am gekoppelten PC

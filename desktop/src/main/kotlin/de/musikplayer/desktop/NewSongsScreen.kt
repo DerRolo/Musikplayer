@@ -59,8 +59,6 @@ fun NewSongsScreen() {
             IconButton(onClick = { Prefs.seenIds.addAll(list.map { it.id }); Prefs.save(); tick++ }, enabled = list.isNotEmpty()) { Icon(Icons.Filled.Check, "Alle gesehen", tint = ORANGE) }
         }
         val cur = PhoneLink.state?.track?.id
-        ScrollColumn(Modifier.fillMaxSize()) {
-            itemsIndexed(list, key = { _, t -> t.id }) { i, t -> TrackRow(t, t.id == cur) { play(list, i, "new") } }
-        }
+        TrackTable(list, cur, Modifier.fillMaxSize()) { l, i -> play(l, i, "new") }
     }
 }

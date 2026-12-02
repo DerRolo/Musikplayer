@@ -340,7 +340,8 @@ fun AddToPlaylistDialog(vm: MusicViewModel, tracks: List<Track>, onDismiss: () -
     }
     val checked = remember { mutableStateListOf<String>().also { it.addAll(initial) } }
     var creating by remember { mutableStateOf(false) }
-    var showAudio by remember { mutableStateOf(false) }
+    // zuletzt gewählter Reiter (Playlists / Hörbücher) bleibt erhalten
+    var showAudio by remember { mutableStateOf(Store.sortPref("addToPlaylistAudio", 0) == 1) }
     var q by remember { mutableStateOf("") }
     val fq = Names.fold(q.trim())
     // Wie viele der Lieder schon drin sind (Stand beim Öffnen, damit beim Antippen nichts herumspringt)
@@ -354,12 +355,14 @@ fun AddToPlaylistDialog(vm: MusicViewModel, tracks: List<Track>, onDismiss: () -
     val toRemove = initial.filter { it !in checked }
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(if (tracks.size == 1) "Zu Playlist hinzufügen" else "${tracks.size} Lieder hinzufügen") },
         text = {
             Column {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Button(
-                        onClick = { showAudio = !showAudio },
+                        onClick = { showAudio = !showAudio; vm.saveSort("addToPlaylistAudio", if (showAudio) 1 else 0) },
                         colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)
                     ) {
                         Icon(if (showAudio) Icons.Filled.Headphones else Icons.Filled.QueueMusic, null, Modifier.size(20.dp))
@@ -369,7 +372,7 @@ fun AddToPlaylistDialog(vm: MusicViewModel, tracks: List<Track>, onDismiss: () -
                     TextButton(onClick = { creating = true }) { Icon(Icons.Filled.Add, null, Modifier.size(20.dp)); Text(" Neu", maxLines = 1, softWrap = false) }
                 }
                 SearchField(q, { q = it }, if (showAudio) "Hörbuch suchen" else "Playlist suchen")
-                ScrollColumn(Modifier.height(320.dp)) {
+                ScrollColumn(Modifier.height((androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.58f).dp)) {
                     items(ordered, key = { it.id }) { p ->
                         val on = p.id in checked
                         Row(

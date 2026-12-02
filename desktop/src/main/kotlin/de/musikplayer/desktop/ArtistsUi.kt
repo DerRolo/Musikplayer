@@ -55,6 +55,7 @@ fun ArtistFolder(artist: String) {
             EditToggle()
         }
         if (songs.isEmpty()) { Text("Keine Lieder von „$artist“ (mehr) – vielleicht umbenannt.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
+        TrackHeader(null)
         ScrollColumn(Modifier.fillMaxSize()) {
             var lastAlbum: String? = null
             songs.forEachIndexed { i, t ->

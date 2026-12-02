@@ -226,7 +226,7 @@ object Library {
     // ---------- Ansichten ----------
 
     fun byArtist(): Map<String, List<Track>> =
-        tracks.groupBy { it.artist }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
+        Names.groupByArtist(tracks)
 
     fun byAlbum(): Map<String, List<Track>> =
         tracks.filter { it.album.isNotBlank() }.groupBy { it.album }.toSortedMap(String.CASE_INSENSITIVE_ORDER)

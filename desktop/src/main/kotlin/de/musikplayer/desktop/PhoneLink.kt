@@ -539,7 +539,14 @@ object PhoneLink {
         try { post(a, "/c/cmd", p, JSONObject().put("cmd", "bye").toString(), timeout = 1200) } catch (e: Exception) { }
     }
 
-    fun togglePlay(): Unit = cmd("toggle")
+    /** Nichts im Player: Play spielt ein zufälliges Lied aus der ganzen Bibliothek (Rest der Liste ebenfalls gemischt). */
+    fun togglePlay() {
+        if (state?.track == null) {
+            val all = library?.tracks.orEmpty()
+            if (all.isNotEmpty()) { playList(all.shuffled().take(1000).map { it.id }, 0, ""); return }
+        }
+        cmd("toggle")
+    }
     fun next(): Unit = cmd("next")
     fun prev(): Unit = cmd("prev")
     fun shuffle(): Unit = cmd("shuffle")
@@ -619,6 +626,7 @@ object PhoneLink {
         val p = phone() ?: return
         val a = address ?: return
         libraryLoading = true
+        loadProfile()
         scope.launch {
             val lib = withContext(Dispatchers.IO) {
                 try {
@@ -637,6 +645,19 @@ object PhoneLink {
             }
             libraryLoading = false
             if (lib != null) { phoneLib = lib; LocalPlays.learn(lib); PhoneExtras.learn(lib); LocalPlays.upload() }
+        }
+    }
+
+    /** Profil des Handys (Name, Bild) – oben rechts am PC. */
+    var profileName by androidx.compose.runtime.mutableStateOf("")
+    var profileStamp by androidx.compose.runtime.mutableStateOf(0L)
+    fun profilePicUrl(): String? = if (profileStamp > 0L && connected) authUrl("/c/profilepic")?.let { "$it&v=$profileStamp" } else null
+    private fun loadProfile() {
+        val p = phone() ?: return
+        val a = address ?: return
+        scope.launch {
+            val o = withContext(Dispatchers.IO) { try { JSONObject(get(a, "/c/profile", p, timeout = 4000)) } catch (e: Exception) { null } }
+            if (o != null) { profileName = o.optString("name"); profileStamp = o.optLong("stamp") }
         }
     }
 

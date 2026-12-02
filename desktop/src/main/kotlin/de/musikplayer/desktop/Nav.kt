@@ -13,6 +13,8 @@ object Nav {
     /** Suche oben im Fenster: gilt für Bibliothek, Playlists und Hörbücher gleichermaßen. */
     var search by mutableStateOf("")
     var playerOpen by mutableStateOf(true)
+    /** Echter Vollbildmodus (ohne Titelleiste). */
+    var fullscreen by mutableStateOf(false)
     /** Offener Interpretenordner in der Bibliothek (null = alle Lieder). */
     var artist by mutableStateOf<String?>(null)
     /** Lied, das die Bibliothek zeigen und markieren soll. */

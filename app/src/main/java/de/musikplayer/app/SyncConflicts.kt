@@ -101,7 +101,11 @@ fun SyncAvailBanner() {
     if (!SyncActivity.available && SyncActivity.step == null && prog == null) {
         shown?.let { t ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(12.dp)) {
-                Text(t, style = MaterialTheme.typography.bodyMedium, color = if (t.startsWith("Synchronisation erfolgreich")) androidx.compose.ui.graphics.Color(0xFF66BB6A) else MaterialTheme.colorScheme.onSurface)
+                val ok = t.startsWith("Synchronisation erfolgreich")
+                val bctx = androidx.compose.ui.platform.LocalContext.current
+                Text(t, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = if (ok) androidx.compose.ui.graphics.Color(0xFF66BB6A) else MaterialTheme.colorScheme.onSurface)
+                // Bei Fehlern gleich das Protokoll anbieten
+                if (!ok) TextButton(onClick = { Devices.onMessage?.invoke(ProtocolExport.save(bctx)) }) { Text("Protokoll", color = ORANGE) }
             }
         }
         return

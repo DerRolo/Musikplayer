@@ -75,8 +75,13 @@ fun NewSongsPage(vm: MusicViewModel, actions: TrackActions, onDownload: (() -> U
     var sortIdx by rememberSaveable { mutableIntStateOf(Store.sortPref("newSongs", 0)) }
     val sel = remember { Selection() }
     val existing = remember(vm.tracks, vm.seenTick) { vm.existingArtists() }
-    val fresh = remember(vm.tracks, vm.seenTick, sortIdx) {
-        val l = vm.newTracks()
+    val allNew = remember(vm.tracks, vm.seenTick) { vm.newTracks() }
+    // Filter nach Interpret („Passt so“ und alle Aktionen gelten nur für die angezeigten Lieder)
+    var artistFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    val artistCounts = remember(allNew) { allNew.groupingBy { it.artist }.eachCount().entries.sortedWith(compareBy({ it.key == UNKNOWN_ARTIST }, { Names.fold(it.key) })) }
+    LaunchedEffect(artistCounts) { if (artistFilter != null && artistCounts.none { it.key == artistFilter }) artistFilter = null }
+    val fresh = remember(allNew, sortIdx, artistFilter) {
+        val l = if (artistFilter == null) allNew else allNew.filter { it.artist == artistFilter }
         when (sortIdx) {
             0 -> l.sortedByDescending { it.modified }
             1 -> l.sortedBy { it.sortKey }
@@ -89,6 +94,8 @@ fun NewSongsPage(vm: MusicViewModel, actions: TrackActions, onDownload: (() -> U
     val selStart = remember(sel.active) { vm.selectionDoneTick }
     LaunchedEffect(vm.selectionDoneTick) { if (sel.active && vm.selectionDoneTick != selStart) sel.clear() }
     val chosen = { fresh.filter { it.id in sel.ids } }
+    // Hier wird geprüft, nicht gestöbert: Tippen auf Interpret oder Album öffnet nichts
+    val checkActions = remember(actions) { actions.copy(onOpenArtist = null) }
 
     Column(Modifier.fillMaxSize()) {
         PageHeader("Neue Lieder", onBack) {
@@ -99,7 +106,10 @@ fun NewSongsPage(vm: MusicViewModel, actions: TrackActions, onDownload: (() -> U
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Keine neuen Lieder") }
         } else {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${fresh.size} neu", Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                Text(if (artistFilter != null) "${fresh.size} von ${allNew.size} neu" else "${fresh.size} neu", Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                val artistOpts = listOf("Alle Interpreten") + artistCounts.map { (if (it.key == UNKNOWN_ARTIST) "Unbekannt" else it.key) + " (${it.value})" }
+                val artistIdx = artistFilter?.let { f -> artistCounts.indexOfFirst { it.key == f } + 1 } ?: 0
+                SortMenu("Interpret: " + (artistFilter?.let { if (it == UNKNOWN_ARTIST) "Unbekannt" else it } ?: "Alle"), artistOpts, artistIdx) { artistFilter = if (it == 0) null else artistCounts[it - 1].key }
                 SortMenu("Sortierung: " + NEW_SORTS[sortIdx], NEW_SORTS, sortIdx) { sortIdx = it; vm.saveSort("newSongs", it) }
             }
             if (sel.active && view == 2) {
@@ -107,7 +117,7 @@ fun NewSongsPage(vm: MusicViewModel, actions: TrackActions, onDownload: (() -> U
                     count = sel.ids.size,
                     onClose = { sel.clear() },
                     onSelectAll = { sel.setAll(fresh.map { it.id }) },
-                    onPlaylist = { actions.onAddManyToPlaylist(chosen()) },
+                    onPlaylist = { checkActions.onAddManyToPlaylist(chosen()) },
                     onQueue = { vm.addToQueue(chosen()); sel.clear() },
                     onPlayNext = { vm.playNext(chosen()); sel.clear() },
                     onDelete = { actions.onDeleteMany(chosen()) },
@@ -118,13 +128,13 @@ fun NewSongsPage(vm: MusicViewModel, actions: TrackActions, onDownload: (() -> U
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (view) {
-                    0 -> SinglePager(vm, actions, fresh, existing, onEdit = { edit = it })
-                    1 -> TrackListBody(vm, fresh, "q", actions, sel)
+                    0 -> SinglePager(vm, checkActions, fresh, existing, onEdit = { edit = it })
+                    1 -> TrackListBody(vm, fresh, "q", checkActions, sel)
                     else -> {
                         val playingId = vm.current?.mediaId?.substringAfterLast(':')?.toLongOrNull()
                         ScrollGrid(GridCells.Adaptive(110.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp)) {
                             items(fresh, key = { it.id }) { t ->
-                                NewTile(t, actions, selected = t.id in sel.ids, playing = t.id == playingId, selectionMode = sel.active,
+                                NewTile(t, checkActions, selected = t.id in sel.ids, playing = t.id == playingId, selectionMode = sel.active,
                                     onLong = { sel.toggle(t.id) }) {
                                     if (sel.active) sel.toggle(t.id) else vm.play(fresh, fresh.indexOf(t), "q")
                                 }
@@ -139,7 +149,7 @@ fun NewSongsPage(vm: MusicViewModel, actions: TrackActions, onDownload: (() -> U
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Icon(Icons.Filled.Check, null, Modifier.size(20.dp))
-                    Text(if (sel.active) "  Passt so (${sel.ids.size} markierte)" else "  Alle: Passt so")
+                    Text(if (sel.active) "  Passt so (${sel.ids.size} markierte)" else if (artistFilter != null) "  Passt so (${fresh.size} gefilterte)" else "  Alle: Passt so")
                 }
             }
         }

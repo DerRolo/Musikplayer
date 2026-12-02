@@ -580,6 +580,12 @@ object Devices {
                 val f = java.io.File(java.io.File(app.filesDir, "covers"), p.removePrefix("/c/plcover/").substringBefore('?').replace("/", "") + ".jpg")
                 if (f.isFile) JamServer.Response.image(f.readBytes()) else JamServer.Response.error(404)
             }
+            // Profil (Name, Bildstand) und Profilbild für die Anzeige oben rechts am PC
+            p == "/c/profile" -> JamServer.Response.json(JSONObject().put("name", Store.profileName.ifBlank { Jam.deviceName }).put("stamp", Store.profileStamp).toString())
+            p.startsWith("/c/profilepic") -> {
+                val f = java.io.File(app.filesDir, "profile.jpg")
+                if (f.isFile) JamServer.Response.image(f.readBytes()) else JamServer.Response.error(404)
+            }
             p.startsWith("/c/cover/") -> {
                 val id = p.removePrefix("/c/cover/").toLongOrNull() ?: return JamServer.Response.error(404)
                 Jam.coverResponse(id, r.query["s"]?.toIntOrNull() ?: 300)

@@ -82,7 +82,7 @@ fun UpdatePage(onBack: () -> Unit) {
     val rel = Updater.available
     ScrollPage(Modifier.fillMaxSize()) {
         PageHeader(
-            "App-Update", onBack,
+            "Update", onBack,
             info = "Updates kommen aus den GitHub-Releases. Die App lädt die neue Version und öffnet den Android-Installer – dort einmal " +
                 "„Aktualisieren“ bestätigen. Beim ersten Mal fragt Android, ob die App Updates installieren darf („Apps aus dieser Quelle zulassen“). " +
                 "Deine Daten bleiben erhalten."

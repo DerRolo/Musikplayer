@@ -292,8 +292,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recommendations(curre
         val rows = remember(lib, current?.id, queue.size) { Recs.build(lib, current, queue) }
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             for ((title, tracks) in rows) {
-                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 24.dp, top = 20.dp, bottom = 8.dp))
-                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, top = 28.dp, bottom = 12.dp))
+                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     itemsIndexed(tracks, key = { _, x -> x.id }) { i, x -> RecTile(x) { PhoneLink.playList(tracks.map { it.id }, i) } }
                 }
             }
@@ -303,9 +303,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recommendations(curre
 
 @Composable
 private fun RecTile(t: RTrack, onClick: () -> Unit) {
-    Column(Modifier.width(150.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(4.dp)) {
-        Cover(t.id, 142)
-        Text(t.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.width(200.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(4.dp)) {
+        Cover(t.id, 192)
+        Text(t.title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(t.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

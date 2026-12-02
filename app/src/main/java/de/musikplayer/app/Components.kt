@@ -378,11 +378,11 @@ fun TrackRow(
                             track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = subStyle,
                             color = if (canOpen) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f) else muted,
                             textDecoration = if (canOpen) androidx.compose.ui.text.style.TextDecoration.Underline else null,
-                            modifier = Modifier.weight(1f, fill = false).then(if (canOpen) Modifier.clickable { openArtist?.invoke(track.artist) } else Modifier)
+                            modifier = Modifier.weight(1f, fill = false).then(if (canOpen) Modifier.clickable { openArtist?.invoke(Names.artistParts(track.artist).first()) } else Modifier)
                         )
                         if (showAlbum) Text(
                             "  ·  " + track.albumName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = subStyle, color = muted,
-                            modifier = Modifier.weight(1f, fill = false).then(if (canOpen) Modifier.clickable { openArtist?.invoke(track.artist + "\u0000" + track.albumName) } else Modifier)
+                            modifier = Modifier.weight(1f, fill = false).then(if (canOpen) Modifier.clickable { openArtist?.invoke(Names.artistParts(track.artist).first() + "\u0000" + track.albumName) } else Modifier)
                         )
                         Spacer(Modifier.width(56.dp))
                     }
@@ -392,7 +392,7 @@ fun TrackRow(
                     if (showAlbum) Row {
                         Text(
                             track.albumName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = subStyle, color = muted,
-                            modifier = Modifier.weight(1f, fill = false).then(if (canOpen) Modifier.clickable { openArtist?.invoke(track.artist + "\u0000" + track.albumName) } else Modifier)
+                            modifier = Modifier.weight(1f, fill = false).then(if (canOpen) Modifier.clickable { openArtist?.invoke(Names.artistParts(track.artist).first() + "\u0000" + track.albumName) } else Modifier)
                         )
                         Spacer(Modifier.width(56.dp))
                     }
@@ -403,7 +403,7 @@ fun TrackRow(
                                 track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = subStyle,
                                 color = if (canOpen) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f) else muted,
                                 textDecoration = if (canOpen) androidx.compose.ui.text.style.TextDecoration.Underline else null,
-                                modifier = Modifier.weight(1f, fill = false).then(if (canOpen) Modifier.clickable { openArtist?.invoke(track.artist) } else Modifier)
+                                modifier = Modifier.weight(1f, fill = false).then(if (canOpen) Modifier.clickable { openArtist?.invoke(Names.artistParts(track.artist).first()) } else Modifier)
                             )
                             Text("  ·  " + formatDuration(track.durationMs), maxLines = 1, softWrap = false, style = subStyle, color = muted)
                         }

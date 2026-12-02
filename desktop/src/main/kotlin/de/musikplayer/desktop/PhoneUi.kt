@@ -348,9 +348,7 @@ private fun SongsList(lib: RLibrary, q: String) {
         IconButton(onClick = { if (list.isNotEmpty()) play(list.shuffled(), 0) }, enabled = list.isNotEmpty()) { Icon(Icons.Filled.Shuffle, "Zufällig", tint = ORANGE) }
     }
     val cur = PhoneLink.state?.track?.id
-    ScrollColumn(Modifier.fillMaxSize(), state = listState) {
-        itemsIndexed(list, key = { _, t -> t.id }) { i, t -> TrackRow(t, t.id == cur, t.id == highlight) { play(list, i) } }
-    }
+    TrackTable(list, cur, Modifier.fillMaxSize(), highlight, listState) { l, i -> play(l, i) }
 }
 
 /** Kachelraster mit Scrollbalken (Interpreten, Alben, Genres, Playlists). */
@@ -448,7 +446,7 @@ private fun GroupFolder(title: String, tracks: List<RTrack>, onBack: () -> Unit)
     Column(Modifier.fillMaxSize()) {
         TextButton(onClick = onBack, Modifier.padding(start = 8.dp, top = 4.dp)) { Text("‹ Zurück") }
         BigHeader(title, "${tracks.size} Songs · " + lengthText(tracks.sumOf { it.durationMs }), { GroupCover(tracks.map { it.id }, title, it) }, tracks)
-        ScrollColumn(Modifier.fillMaxSize()) { itemsIndexed(tracks, key = { _, t -> t.id }) { i, t -> TrackRow(t, t.id == cur) { play(tracks, i) } } }
+        TrackTable(tracks, cur, Modifier.fillMaxSize()) { l, i -> play(l, i) }
     }
 }
 
@@ -486,10 +484,6 @@ fun PlaylistsScreen(audio: Boolean) {
     val lib = PhoneLink.library ?: run { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
     var openId by remember(audio) { mutableStateOf<String?>(null) }
     LaunchedEffect(Nav.playlist) { Nav.playlist?.let { id -> if (lib.playlists.any { it.id == id && it.audio == audio }) { openId = id; Nav.playlist = null } } }
-    var creating by remember { mutableStateOf(false) }
-    if (creating) NameDialog(if (audio) "Neues Hörbuch / Podcast" else "Neue Playlist", "", "Erstellen", { creating = false }) { n ->
-        creating = false; PhoneLink.act("plNew") { put("name", n); put("audio", audio) }
-    }
     val open = lib.playlists.firstOrNull { it.id == openId }
     if (open != null) { PlaylistDetail(lib, open) { openId = null }; return }
 
@@ -517,7 +511,6 @@ fun PlaylistsScreen(audio: Boolean) {
     val frozen = remember(query, sort.index, sort.desc, audio, pins) { ordered.map { it.id } }
     val shown = run { val byId = ordered.associateBy { it.id }; ordered.filter { it.id !in frozen } + frozen.mapNotNull { byId[it] } }
     Column(Modifier.fillMaxSize()) {
-        NewListButton(if (audio) "Neues Hörbuch / Podcast" else "Neue Playlist") { creating = true }
         ListToolbar("${shown.size} " + if (audio) "Listen" else "Playlists", sort = { SortMenu(opts, sort) }) {
             IconButton(onClick = { grid = !grid; Prefs.setUi("$key.grid", if (grid) 1 else 0) }) {
                 Icon(if (grid) Icons.Filled.ViewList else Icons.Filled.GridView, if (grid) "Listenansicht" else "Kachelansicht")
@@ -632,7 +625,7 @@ private fun PlaylistDetail(lib: RLibrary, p: RPlaylist, onBack: () -> Unit) {
             }
         }
         if (tracks.isEmpty()) Text("Noch leer – über ⋮ an einem Lied › Playlist hinzufügen.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ScrollColumn(Modifier.fillMaxSize()) { itemsIndexed(tracks) { i, t -> TrackRow(t, t.id == cur) { play(tracks, i, "p:" + p.id) } } }
+        TrackTable(tracks, cur, Modifier.fillMaxSize()) { l, i -> play(l, i, "p:" + p.id) }
     }
 }
 

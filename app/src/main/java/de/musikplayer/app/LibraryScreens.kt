@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FiberNew
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.foundation.clickable
@@ -274,9 +275,10 @@ fun LibraryTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, openAr
     val holder = rememberSaveableStateHolder()
     val songsState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    OnReset(reset) { if (mode == 0) scope.launch { songsState.animateScrollToItem(0) } }
     var modeBefore by rememberSaveable { mutableIntStateOf(0) }
     var fromRequest by rememberSaveable { mutableStateOf(false) }
+    // Bibliothek erneut antippen: Grundansicht (Titel) und flüssig nach oben
+    OnReset(reset) { if (mode != 0) { mode = 0; fromRequest = false }; scope.launch { songsState.animateScrollToItem(0) } }
     // Interpret/Album aus der Suche oder aus „Alben“ öffnen; Zurück führt wieder dorthin (mit Scroll-Position)
     var innerRequest by rememberSaveable { mutableStateOf<String?>(null) }
     val request = openArtist ?: innerRequest
@@ -324,10 +326,14 @@ fun SongsTab(
         val now = vm.sortBy.ordinal * 3 + vm.sortLevel
         if (now != lastSort) { lastSort = now; listState.scrollToItem(0) }
     }
-    Column(Modifier.fillMaxSize()) {
-        // Gleiche Suche wie im Such-Reiter: Vorschläge, Interpreten, Alben, Playlists, Hörbücher, Titel
-        SearchField(query, { query = it }, "Titel, Interpreten, Alben, Playlists", onSubmit = { picked = query; vm.addRecentSearch(query) })
-        switch()
+    // Suche und Umschalter laufen beim Runterscrollen stufenlos weg (gleicher Kopf wie bei Playlists, Alben …)
+    CollapsingHeader("songs", query.isBlank() && all.size >= 14, header = {
+        Column(Modifier.fillMaxWidth()) {
+            // Gleiche Suche wie im Such-Reiter: Vorschläge, Interpreten, Alben, Playlists, Hörbücher, Titel
+            SearchField(query, { query = it }, "Titel, Interpreten, Alben, Playlists", onSubmit = { picked = query; vm.addRecentSearch(query) })
+            switch()
+        }
+    }) {
         if (query.isNotBlank()) {
             GlobalSearchBody(vm, actions, query, { query = it }, picked, ssel, onOpenArtist, onOpenPlaylist, searchState)
         } else if (vm.loading && all.isEmpty()) {
@@ -355,6 +361,12 @@ fun SongsTab(
                 if (vm.onlyFavSongs) "${shownList.size} Lieblingssongs" else "${all.size} Titel",
                 sort = { SortMenu(songSorts, vm.sortBy.ordinal, songDir) { vm.cycleSort(SortBy.values()[it]) } }
             ) {
+                val newCount = remember(vm.tracks, vm.seenTick) { vm.newTracks().size }
+                // „New“: noch nicht bestätigte Lieder (rote Zahl) – öffnet die Prüfliste
+                if (newCount > 0) Box {
+                    IconButton(onClick = { vm.openNewSongs() }) { Icon(Icons.Filled.FiberNew, "New", tint = ORANGE) }
+                    CountBadge(newCount, Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 0.dp))
+                }
                 IconButton(onClick = { vm.onlyFavSongs = !vm.onlyFavSongs }) {
                     Icon(if (vm.onlyFavSongs) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Nur Lieblingssongs", tint = if (vm.onlyFavSongs) HEART_PINK else LocalContentColor.current)
                 }
@@ -422,8 +434,8 @@ fun AlbumsTab(vm: MusicViewModel, actions: TrackActions, reset: Int, switch: @Co
     LaunchedEffect(sortKey) { if (sortKey != lastSort) { lastSort = sortKey; gridState.scrollToItem(0); listState.scrollToItem(0) } }
     data class Alb(val artist: String, val name: String, val tracks: List<Track>)
     val albums = remember(vm.tracks) {
-        vm.tracks.filter { it.albumName.isNotBlank() }.groupBy { it.artist to it.albumName }
-            .map { (k, l) -> Alb(k.first, k.second, l.sortedBy { it.sortKey }) }
+        // Sichere Dubletten werden zusammengeführt: gleicher Albumname und mindestens ein gemeinsamer Einzelinterpret
+        AlbumCheck.mergedAlbums(vm.tracks).map { Alb(it.artist, it.name, it.tracks.sortedBy { t -> t.sortKey }) }
     }
     val available = remember(albums) { albums.map { Names.letterOf(it.name) }.toSet() }
     val active = letter?.takeIf { it in available }
@@ -449,10 +461,13 @@ fun AlbumsTab(vm: MusicViewModel, actions: TrackActions, reset: Int, switch: @Co
             }
         }
     }
-    Column(Modifier.fillMaxSize()) {
-        SearchField(query, { query = it }, "Album oder Interpret suchen")
-        switch()
-        LetterBar(active, available) { letter = it }
+    CollapsingHeader("albums", shown.size >= 12, header = {
+        Column(Modifier.fillMaxWidth()) {
+            SearchField(query, { query = it }, "Album oder Interpret suchen")
+            switch()
+            LetterBar(active, available) { letter = it }
+        }
+    }) {
         sortRow()
         if (shown.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (albums.isEmpty()) "Keine Alben – Alben kommen aus den Tags oder aus Album-Ordnern" else "Nichts gefunden", textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(24.dp)) }
@@ -460,7 +475,7 @@ fun AlbumsTab(vm: MusicViewModel, actions: TrackActions, reset: Int, switch: @Co
             Box(Modifier.fillMaxSize()) {
                 LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize(), state = gridState, contentPadding = PaddingValues(8.dp)) {
                     items(shown, key = { it.artist + "\u0000" + it.name }) { a ->
-                        GroupTile(a.name, a.tracks, a.tracks.size, false, groupActions(vm, a.tracks, "album:${a.artist}:${a.name}", actions)) { onOpen(a.artist + "\u0000album:" + a.name) }
+                        GroupTile(a.name, a.tracks, a.tracks.size, false, groupActions(vm, a.tracks, "album:${a.artist}:${a.name}", actions)) { onOpen(Names.artistParts(a.artist).first() + "\u0000album:" + a.name) }
                     }
                 }
                 GridScrollbar(gridState, Modifier.align(Alignment.CenterEnd))
@@ -469,7 +484,7 @@ fun AlbumsTab(vm: MusicViewModel, actions: TrackActions, reset: Int, switch: @Co
             Box(Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.fillMaxSize(), state = listState) {
                     items(shown, key = { it.artist + "\u0000" + it.name }) { a ->
-                        GroupRow(a.name + "  ·  " + a.artist, a.tracks, a.tracks.size, false, groupActions(vm, a.tracks, "album:${a.artist}:${a.name}", actions)) { onOpen(a.artist + "\u0000album:" + a.name) }
+                        GroupRow(a.name + "  ·  " + a.artist, a.tracks, a.tracks.size, false, groupActions(vm, a.tracks, "album:${a.artist}:${a.name}", actions)) { onOpen(Names.artistParts(a.artist).first() + "\u0000album:" + a.name) }
                     }
                 }
                 ListScrollbar(listState, Modifier.align(Alignment.CenterEnd))
@@ -537,7 +552,7 @@ fun ArtistsTab(
     }
     BackHandler(enabled = open != null) { open = null; view = ""; originBack?.invoke() }
 
-    val groups = remember(vm.tracks) { vm.tracks.groupBy { it.artist }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
+    val groups = remember(vm.tracks) { Names.groupByArtist(vm.tracks) }
     val artist = open
     if (artist == null) {
         val available = remember(groups) { groups.keys.map { Names.letterOf(it) }.toSet() }
@@ -549,12 +564,12 @@ fun ArtistsTab(
             val asc = when (aSort.index) {
                 0 -> {
                     val plays = HashMap<String, Int>()
-                    vm.tracks.forEach { t -> plays[t.artist] = (plays[t.artist] ?: 0) + vm.plays(t.path) }
+                    vm.tracks.forEach { t -> for (p in Names.artistParts(t.artist)) plays[p] = (plays[p] ?: 0) + vm.plays(t.path) }
                     f.sortedWith(compareBy<String> { plays[it] ?: 0 }.thenByDescending { Names.fold(it) })
                 }
                 1 -> f.sortedBy { Names.fold(it) }
                 2 -> f.sortedWith(compareBy<String> { groups[it]?.size ?: 0 }.thenByDescending { Names.fold(it) })
-                else -> { val first = HashMap<String, Int>(); vm.tracks.forEachIndexed { i, t -> first.putIfAbsent(t.artist, i) }; f.sortedBy { first[it] ?: Int.MAX_VALUE } }
+                else -> { val first = HashMap<String, Int>(); vm.tracks.forEachIndexed { i, t -> for (p in Names.artistParts(t.artist)) first.putIfAbsent(p, i) }; f.sortedBy { first[it] ?: Int.MAX_VALUE } }
             }
             aSort.apply(asc)
         }
@@ -575,10 +590,13 @@ fun ArtistsTab(
                 }
             }
         }
-        Column(Modifier.fillMaxSize()) {
-            SearchField(query, { query = it }, "Interpret suchen")
-            switch()
-            LetterBar(activeLetter, available) { letter = it }
+        CollapsingHeader("artists", names.size >= 12, header = {
+            Column(Modifier.fillMaxWidth()) {
+                SearchField(query, { query = it }, "Interpret suchen")
+                switch()
+                LetterBar(activeLetter, available) { letter = it }
+            }
+        }) {
             sortRow()
             if (names.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (vm.onlyFavArtists) "Keine Favoriten-Interpreten" + (if (activeLetter != null) " mit „$activeLetter“" else "") else "Keine Interpreten") }
@@ -613,7 +631,7 @@ fun ArtistsTab(
     } else {
         // Ansicht eines Interpreten zeigt auch aus der Mediathek gesperrte Lieder (mit Schloss) – sonst stünde dort aus der
         // Suche „6 Lieder“ und beim Öffnen „keine Lieder“, und man käme nicht mehr ans Entsperren
-        val fullList = remember(groups, artist, vm.blockTick) { vm.searchableTracks.filter { it.artist == artist }.sortedBy { it.sortKey } }
+        val fullList = remember(groups, artist, vm.blockTick) { (Names.groupByArtist(vm.searchableTracks)[artist] ?: emptyList()).sortedBy { it.sortKey } }
         val albums = remember(fullList) { fullList.groupBy { it.albumName }.filterKeys { it.isNotBlank() }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
         val top = remember(fullList, vm.current) { fullList.filter { vm.plays(it.path) > 0 }.sortedByDescending { vm.plays(it.path) }.take(5) }
         val v = view
@@ -890,11 +908,14 @@ fun PlaylistsTab(
         val pins = base.filter { it.pinned }.map { it.id }
         val ordered = remember(fresh) { vm.keepOrder(sortKey, listOf(query, letter, sortIdx, pins), fresh) { it.id } }
         val grid = if (audio) vm.audiobookGrid else vm.playlistGrid
-        Column(Modifier.fillMaxSize()) {
-            // Gleicher Aufbau wie Bibliothek/Interpreten/Alben: Suche (nur in diesem Reiter), oranger Knopf, Buchstaben, Ansicht + Sortierung
-            SearchField(query, { query = it }, if (audio) "Hörbücher & Podcasts suchen" else "Playlists suchen")
-            NewListButton(if (audio) "Neues Hörbuch / Podcast" else "Neue Playlist", onNew)
-            LetterBar(letter.ifEmpty { null }, available) { letter = it ?: "" }
+        CollapsingHeader(if (audio) "audiobooks" else "playlists", ordered.size >= 10, header = {
+            Column(Modifier.fillMaxWidth()) {
+                // Gleicher Aufbau wie Bibliothek/Interpreten/Alben: Suche (nur in diesem Reiter), oranger Knopf, Buchstaben, Ansicht + Sortierung
+                SearchField(query, { query = it }, if (audio) "Hörbücher & Podcasts suchen" else "Playlists suchen")
+                NewListButton(if (audio) "Neues Hörbuch / Podcast" else "Neue Playlist", onNew)
+                LetterBar(letter.ifEmpty { null }, available) { letter = it ?: "" }
+            }
+        }) {
             ListToolbar("${ordered.size} " + if (audio) "Listen" else "Playlists", sort = { SortMenu(sorts, sort) }) {
                 IconButton(onClick = { vm.showPlaylistsAsGrid(!grid, audio) }) {
                     Icon(if (grid) Icons.Filled.ViewList else Icons.Filled.GridView, if (grid) "Listenansicht" else "Kachelansicht")

@@ -47,6 +47,7 @@ private val TAB_TITLES = listOf("Bibliothek", "Playlists", "Hörbücher", "Jam",
 fun MusicApp(vm: MusicViewModel) {
     var tab by remember { mutableIntStateOf(0) }
     var showPlayer by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(vm.wantTab) { vm.wantTab?.let { tab = it; showPlayer = false; vm.wantTab = null } }
     val sel = remember { Selection() }
     // Reiter gewechselt: Listen dürfen sich jetzt neu sortieren (innerhalb eines Reiters bleibt die Reihenfolge, auch nach Öffnen und Zurück)
     val lastTab = remember { intArrayOf(tab) }

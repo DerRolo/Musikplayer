@@ -77,7 +77,7 @@ fun GlobalSearchBody(
 
     val artistHits = remember(vm.searchableTracks, vm.blockTick, q) {
         if (q.isEmpty()) emptyList()
-        else vm.searchableTracks.groupBy { it.artist }
+        else Names.groupByArtist(vm.searchableTracks)
             .filterKeys { q in Names.fold(it) }
             .toSortedMap(String.CASE_INSENSITIVE_ORDER)
             .map { (name, list) -> name to list.sortedBy { it.sortKey } }
@@ -106,7 +106,7 @@ fun GlobalSearchBody(
             if (q.isEmpty()) emptyList()
             else {
                 val out = ArrayList<Sug>()
-                for ((n, l) in vm.searchableTracks.groupBy { it.artist }) if (n != UNKNOWN_ARTIST && q in Names.fold(n)) out += Sug(0, n, "", l.sortedBy { it.sortKey }.take(4))
+                for ((n, l) in Names.groupByArtist(vm.searchableTracks)) if (n != UNKNOWN_ARTIST && q in Names.fold(n)) out += Sug(0, n, "", l.sortedBy { it.sortKey }.take(4))
                 for ((ar, al, l) in albumHits) out += Sug(1, al, ar, l)
                 for (t in vm.searchableTracks) if (q in t.sortKey) out += Sug(2, t.title, t.artist, listOf(t))
                 out.sortedWith(compareBy({ if (Names.fold(it.name).startsWith(q)) 0 else 1 }, { it.kind })).take(5)

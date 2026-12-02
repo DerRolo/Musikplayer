@@ -83,6 +83,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.delay
@@ -96,13 +106,20 @@ fun main() {
     Runtime.getRuntime().addShutdownHook(Thread { try { PhoneLink.goodbye() } catch (e: Throwable) { } })
     application {
         val win = rememberWindowState(width = 1120.dp, height = 740.dp)
+        // Vollbild ohne Titelleiste (F11 oder Profilmenü)
+        LaunchedEffect(Nav.fullscreen) { win.placement = if (Nav.fullscreen) WindowPlacement.Fullscreen else WindowPlacement.Floating }
         Window(
             onCloseRequest = { PhoneLink.goodbye(); PhoneLink.engine.stop(); Pairing.close(); PcSync.stopServer(); exitApplication() },
             title = "Musikplayer", state = win,
             // gleiches Symbol wie die Handy-App
-            icon = androidx.compose.ui.res.painterResource("icon.png")
+            icon = androidx.compose.ui.res.painterResource("icon.png"),
+            onPreviewKeyEvent = { if (it.type == KeyEventType.KeyDown && it.key == Key.F11) { Nav.fullscreen = !Nav.fullscreen; true } else false }
         ) {
-            AppTheme { App() }
+            val d = LocalDensity.current
+            // Anzeige-Größe (Optionen › Anzeige): skaliert alles gleichmäßig
+            CompositionLocalProvider(LocalDensity provides Density(d.density * Prefs.uiScale, d.fontScale)) {
+                AppTheme { App() }
+            }
         }
     }
 }
@@ -137,22 +154,7 @@ fun App() {
                 }
             }
             Row(Modifier.weight(1f)) {
-                NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-                    Spacer(Modifier.height(8.dp))
-                    // Seite wählen klappt den großen Player zu
-                    NavItem(!Nav.playerOpen && Nav.page == Page.Library, Icons.Filled.LibraryMusic, "Bibliothek") { Nav.page = Page.Library; Nav.playerOpen = false; Nav.artist = null }
-                    NavItem(!Nav.playerOpen && Nav.page == Page.Playlists, Icons.Filled.PlaylistPlay, "Playlists") { Nav.page = Page.Playlists; Nav.playerOpen = false }
-                    NavItem(!Nav.playerOpen && Nav.page == Page.Audio, Icons.Filled.Headphones, "Hörbücher") { Nav.page = Page.Audio; Nav.playerOpen = false }
-                    NavItem(!Nav.playerOpen && Nav.page == Page.New, Icons.Filled.FiberNew, "Neue Lieder") { Nav.page = Page.New; Nav.playerOpen = false }
-                    NavItem(!Nav.playerOpen && Nav.page == Page.Sync, Icons.Filled.SwapHoriz, "Abgleich") { Nav.page = Page.Sync; Nav.playerOpen = false }
-                    // unten links: Sync (Ordner neu einlesen, Eingang prüfen) und Optionen
-                    Spacer(Modifier.weight(1f))
-                    // Playlists aus Spotify (Exportify-CSV) übernehmen
-                    NavItem(!Nav.playerOpen && Nav.page == Page.Import, Icons.Filled.FileOpen, "Import") { Nav.page = Page.Import; Nav.playerOpen = false }
-                    SyncRailItem()
-                    NavItem(!Nav.playerOpen && Nav.page == Page.Settings, Icons.Filled.Settings, "Optionen") { Nav.page = Page.Settings; Nav.playerOpen = false }
-                    Spacer(Modifier.height(8.dp))
-                }
+                Sidebar()
                 val gate = PhoneLink.versionMismatch()
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                 // Versionen passen nicht: Hinweis oben, der PC spielt solange ohne Handy seine eigene Musik
@@ -195,47 +197,65 @@ fun App() {
 }
 
 @Composable
-private fun NavItem(selected: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    NavigationRailItem(selected = selected, onClick = onClick, icon = { Icon(icon, label) }, label = { Text(label) })
-}
-
-@Composable
 private fun TopBar(onPair: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val p = PhoneLink.phone()
-    Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("Musikplayer", style = MaterialTheme.typography.titleLarge, color = ORANGE)
-        Spacer(Modifier.width(20.dp))
-        Box(Modifier.size(10.dp).clip(CircleShape).background(if (PhoneLink.connected) Color(0xFF22C55E) else Color(0xFF9CA3AF)))
-        Box {
-            TextButton(onClick = { if (Prefs.phones.size > 1) open = true }) {
-                Icon(Icons.Filled.Smartphone, null, Modifier.size(18.dp))
-                Text("  " + (p?.name ?: "Kein Handy"))
-            }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                for (ph in Prefs.phones) DropdownMenuItem(
-                    text = { Text(ph.name) },
-                    trailingIcon = { if (ph.id == Prefs.activePhone) Icon(Icons.Filled.Check, null, tint = ORANGE) },
-                    onClick = { open = false; Prefs.activePhone = ph.id; Prefs.save(); PhoneLink.reset() }
-                )
-            }
+    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        // links: Handy-Status
+        Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(if (PhoneLink.connected) Color(0xFF22C55E) else Color(0xFF9CA3AF)))
+            Text("  " + (PhoneLink.phone()?.name ?: "Kein Handy"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
-        Spacer(Modifier.weight(1f))
-        // Suche oben: springt zur Bibliothek (Titel, Interpreten, Alben); in Playlists und Hörbüchern filtert sie dort
+        // Mitte: Suche – springt zur Bibliothek (Titel, Interpreten, Alben); in Playlists und Hörbüchern filtert sie dort
         OutlinedTextField(
             Nav.search, { Nav.search = it; if (it.isNotBlank()) { Nav.playerOpen = false; if (Nav.page != Page.Library && Nav.page != Page.Playlists && Nav.page != Page.Audio && Nav.page != Page.New) Nav.page = Page.Library } },
-            Modifier.width(480.dp).padding(end = 12.dp), singleLine = true,
+            Modifier.align(Alignment.Center).width(520.dp), singleLine = true,
             placeholder = { Text(when (Nav.page) { Page.Playlists -> "Playlists suchen"; Page.Audio -> "Hörbücher & Podcasts suchen"; Page.New -> "Neue Lieder suchen"; else -> "Alles suchen: Titel, Interpreten, Alben, Playlists, Hörbücher" }, maxLines = 1) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = { if (Nav.search.isNotEmpty()) IconButton(onClick = { Nav.search = "" }) { Icon(Icons.Filled.Close, "Leeren") } },
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+            shape = RoundedCornerShape(24.dp)
         )
-        // Glocke: was gerade läuft (Abgleich, Eingang, Klang-IDs) – Zahl = offene Entscheidungen im Eingang
-        ActivityBell()
-        OutlinedButton(onClick = onPair) { Icon(Icons.Filled.QrCode, null, Modifier.size(18.dp)); Text("  Handy koppeln") }
+        // rechts: Glocke (was läuft; Zahl = offene Entscheidungen), Sync, Profil
+        Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ActivityBell()
+            SyncTopButton()
+            ProfileButton(onPair)
+        }
+    }
+}
+
+/** Profilbild oben rechts (vom Handy übernommen); Klick öffnet das Menü. */
+@Composable
+private fun ProfileButton(onPair: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val name = PhoneLink.profileName.ifBlank { PhoneLink.phone()?.name ?: Prefs.pcName }
+    val url = PhoneLink.profilePicUrl()
+    Box {
+        Box(
+            Modifier.size(38.dp).clip(CircleShape).background(ORANGE).clickable { open = true },
+            contentAlignment = Alignment.Center
+        ) {
+            if (url != null) WebImage(url, Modifier.fillMaxSize())
+            else Text(name.take(1).uppercase(), color = Color.Black, style = MaterialTheme.typography.titleMedium)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text(name, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleSmall)
+            HorizontalDivider()
+            if (Prefs.phones.size > 1) {
+                for (ph in Prefs.phones) DropdownMenuItem(
+                    text = { Text(ph.name) }, leadingIcon = { Icon(Icons.Filled.Smartphone, null) },
+                    trailingIcon = { if (ph.id == Prefs.activePhone) Icon(Icons.Filled.Check, null, tint = ORANGE) },
+                    onClick = { open = false; Prefs.activePhone = ph.id; Prefs.save(); PhoneLink.reset() }
+                )
+                HorizontalDivider()
+            }
+            DropdownMenuItem(text = { Text("Handy koppeln") }, leadingIcon = { Icon(Icons.Filled.QrCode, null) }, onClick = { open = false; onPair() })
+            DropdownMenuItem(text = { Text("Abgleich") }, leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) }, onClick = { open = false; Nav.page = Page.Sync; Nav.playerOpen = false })
+            DropdownMenuItem(text = { Text("Einstellungen") }, leadingIcon = { Icon(Icons.Filled.Settings, null) }, onClick = { open = false; Nav.page = Page.Settings; Nav.playerOpen = false })
+            DropdownMenuItem(
+                text = { Text(if (Nav.fullscreen) "Vollbild beenden (F11)" else "Vollbild (F11)") },
+                leadingIcon = { Icon(if (Nav.fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen, null) },
+                onClick = { open = false; Nav.fullscreen = !Nav.fullscreen }
+            )
+        }
     }
 }
 
@@ -396,7 +416,7 @@ private fun VersionBanner(phone: String, pc: String) {
         Icon(Icons.Filled.SystemUpdate, null, Modifier.size(20.dp), tint = ORANGE)
         Text(
             "  Handy ${phone.ifEmpty { "älter" }} · PC $pc passen nicht zusammen – der PC spielt solange seine eigene Musik. " +
-                if (pcOlder) "" else "Handy aktualisieren: Optionen › App-Update.",
+                if (pcOlder) "" else "Handy aktualisieren: Optionen › Update.",
             Modifier.weight(1f), color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.bodySmall
         )
         if (pcOlder) {

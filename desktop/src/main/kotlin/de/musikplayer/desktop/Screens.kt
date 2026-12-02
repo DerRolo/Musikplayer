@@ -139,47 +139,6 @@ private fun NotConnected() {
     }
 }
 
-@Composable
-fun TrackRow(t: RTrack, active: Boolean, highlight: Boolean = false, onClick: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
-    var addTo by remember { mutableStateOf(false) }
-    if (addTo) AddToPlaylistDialog(listOf(t)) { addTo = false }
-    Row(
-        Modifier.fillMaxWidth().then(if (highlight) Modifier.background(ORANGE.copy(alpha = 0.18f)) else Modifier)
-            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Cover(t.id, 48)
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // läuft gerade: Equalizer wie am Handy (bewegt sich echt zur Musik)
-                if (active) { RealEq(ORANGE); Spacer(Modifier.width(8.dp)) }
-                Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (active) ORANGE else MaterialTheme.colorScheme.onSurface,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
-            }
-            // wie am Handy: Interpret unterstrichen → Interpretenordner, dahinter das Album
-            Row {
-                if (t.artist.isNotBlank()) Text(
-                    t.artist, Modifier.weight(1f, fill = false).clickable { Nav.toArtist(t.artist) }, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f), textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-                if (t.album.isNotBlank() && !t.album.equals(t.artist, true)) Text(
-                    "  ·  " + t.album, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        if (t.plays > 0) Text("${t.plays}×  ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(fmt(t.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        // Aktionsmenü wie am Handy
-        androidx.compose.foundation.layout.Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Aktionsmenü") }
-            TrackMenu(menu, { menu = false }, t) { addTo = true }
-        }
-    }
-}
-
 /** Eine Liste abspielen: höchstens 1000 Lieder rund um das angeklickte schicken. */
 internal fun play(list: List<RTrack>, index: Int, ctx: String = "") {
     if (list.isEmpty()) return
@@ -245,6 +204,16 @@ fun SettingsPage(onPair: () -> Unit) {
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        HorizontalDivider()
+        Text("Anzeige", style = MaterialTheme.typography.titleMedium, color = ORANGE)
+        var scale by remember { mutableStateOf(Prefs.uiScale) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Größe")
+            for ((label, v) in listOf("Klein" to 1.0f, "Normal" to 1.15f, "Groß" to 1.35f, "Sehr groß" to 1.6f)) {
+                FilterChip(scale == v, { scale = v; Prefs.uiScale = v; Prefs.save() }, label = { Text(label) })
+            }
+            InfoButton("Anzeige-Größe", "Skaliert die ganze Oberfläche (Schrift, Bilder, Abstände). Vollbild: F11 oder oben rechts im Profilmenü.")
+        }
         HorizontalDivider()
         Text("Bearbeiten", style = MaterialTheme.typography.titleMedium, color = ORANGE)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -298,17 +298,13 @@ fun FileCover(f: File, modifier: Modifier) {
 
 // ---------------------------------------------------------------- Sync unten links, Glocke oben rechts
 
-/** Unten links: „Sync“ gleicht sofort ab (Musikordner, Eingang, Syncthing, Handy). Offene Entscheidungen halten nichts auf. */
+/** Oben rechts neben der Glocke: „Sync“ gleicht sofort ab (Musikordner, Eingang, Syncthing, Handy). Offene Entscheidungen halten nichts auf. */
 @Composable
-fun SyncRailItem() {
+fun SyncTopButton() {
     val working = Inbox.busy || Inbox.working > 0 || PcLibrary.scanning
-    NavigationRailItem(
-        selected = false,
-        onClick = { Inbox.sync() },
-        enabled = PhoneLink.syncBlock() == null,
-        icon = { Icon(Icons.Filled.Sync, "Sync", tint = if (working) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant) },
-        label = { Text(if (working) "Läuft …" else "Sync") }
-    )
+    IconButton(onClick = { Inbox.sync() }, enabled = PhoneLink.syncBlock() == null) {
+        Icon(Icons.Filled.Sync, if (working) "Sync läuft …" else "Sync", tint = if (working) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     LaunchedEffect(Unit) { Inbox.startWatching() }
 }
 
