@@ -115,9 +115,6 @@ object Syncthing {
      * „Mit Handy verbinden“ – alles in einem Schritt: am PC den Ordner (mit Papierkorb) anlegen bzw. finden und das Handy eintragen,
      * dann das eingebaute Syncthing am Handy mit dem PC und demselben Ordner einrichten. Ergebnis: (ok, Text).
      */
-    /** Syncthing am PC ruhen lassen (aus) oder wieder laufen lassen (an) – für „Automatisch synchronisieren“ aus. */
-    fun pause(on: Boolean) { try { call("POST", if (on) "/rest/system/pause" else "/rest/system/resume") } catch (e: Exception) { } }
-
     fun setupWithPhone(dir: String): Pair<Boolean, String> {
         if (dir.isBlank() || !File(dir).isDirectory) return false to "Erst einen Ordner wählen"
         if (!ensureRunning()) return false to "Syncthing läuft am PC nicht"
