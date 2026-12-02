@@ -690,12 +690,17 @@ fun ArtistsTab(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Keine Lieder") }
             } else if (v != "") {
                 if (albumDetail) {
-                    Column(Modifier.fillMaxSize()) {
-                        AlbumDetailHeader(
-                            artist = artist, album = detailAlbumName, tracks = shown,
-                            onPlay = { if (shown.isNotEmpty()) vm.play(shown, 0, ctx) },
-                            onShuffle = { if (shown.isNotEmpty()) vm.playShuffled(shown, ctx) }
-                        )
+                    // gleicher stufenloser Kopf wie bei Playlists und Hörbüchern
+                    CollapsingHeader(
+                        ctx, shown.size >= 14,
+                        header = {
+                            AlbumDetailHeader(
+                                artist = artist, album = detailAlbumName, tracks = shown,
+                                onPlay = { if (shown.isNotEmpty()) vm.play(shown, 0, ctx) },
+                                onShuffle = { if (shown.isNotEmpty()) vm.playShuffled(shown, ctx) }
+                            )
+                        }
+                    ) {
                         TrackListBody(vm, shown, ctx, actions, sel)
                     }
                 } else TrackListBody(vm, shown, ctx, actions, sel)
@@ -943,42 +948,14 @@ fun PlaylistsTab(
         val rs = remember(open.id) { ReorderState(listState) { from, to -> orderRef.add(to, orderRef.removeAt(from)) } }
         val scope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current
-        // Kopf (Bild, Steuerung, Sortierung) läuft beim Runterscrollen stufenlos mit dem Finger weg; oben blendet eine schmale Leiste ein
-        var offPx by androidx.compose.runtime.remember(open.id) { androidx.compose.runtime.mutableFloatStateOf(0f) }
-        val fullRef = remember(open.id) { intArrayOf(0) }
-        val canCollapse by rememberUpdatedState(shown.size >= 14)
-        val conn = remember(open.id) {
-            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-                override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                    val dy = available.y
-                    if (!canCollapse || dy >= 0f || offPx >= fullRef[0]) return androidx.compose.ui.geometry.Offset.Zero
-                    val n = (offPx - dy).coerceAtMost(fullRef[0].toFloat())
-                    val used = offPx - n
-                    offPx = n
-                    return androidx.compose.ui.geometry.Offset(0f, used)
-                }
-                override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                    val dy = available.y
-                    if (dy <= 0f || offPx <= 0f) return androidx.compose.ui.geometry.Offset.Zero
-                    val n = (offPx - dy).coerceAtLeast(0f)
-                    val used = offPx - n
-                    offPx = n
-                    return androidx.compose.ui.geometry.Offset(0f, used)
-                }
-            }
-        }
         val psel = remember(open.id) { Selection() }
         var pick by remember(open.id) { mutableStateOf(false) }
         val selecting = pick || psel.active
         val rmLabel = if (open.audio) "Aus Hörbuch entfernen" else "Aus Playlist entfernen"
-        Column(Modifier.fillMaxSize().nestedScroll(conn)) {
-            val progress = if (fullRef[0] > 0) (offPx / fullRef[0]).coerceIn(0f, 1f) else 0f
-            // schmale Leiste: Zurück, Name, Abspielen – erscheint in dem Maß, wie der Kopf wegläuft
-            Box(
-                Modifier.fillMaxWidth().clipToBounds()
-                    .layout { m, c -> val p = m.measure(c); val h = (p.height * progress).roundToInt(); layout(p.width, h) { p.placeRelative(0, h - p.height) } }
-                    .graphicsLayer { alpha = progress }
-            ) {
+        // Kopf (Bild, Steuerung, Sortierung) läuft stufenlos mit dem Finger weg; oben blendet eine schmale Leiste ein
+        CollapsingHeader(
+            open.id, shown.size >= 14,
+            compactBar = {
                 PlaylistHeader(
                     vm, open, list, compact = true,
                     onBack = { closePlaylist() },
@@ -986,17 +963,8 @@ fun PlaylistsTab(
                     onEdit = { onRename(open) },
                     onDelete = { onDeleteList(open); openId = null }
                 )
-            }
-            // großer Kopf mit Sortierzeile: Höhe = volle Höhe minus Wegscroll-Strecke
-            Box(
-                Modifier.fillMaxWidth().clipToBounds()
-                    .layout { m, c ->
-                        val p = m.measure(c.copy(maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
-                        fullRef[0] = p.height
-                        val o = offPx.roundToInt().coerceIn(0, p.height)
-                        layout(p.width, p.height - o) { p.placeRelative(0, -o) }
-                    }
-            ) {
+            },
+            header = {
                 Column(Modifier.fillMaxWidth()) {
                     PlaylistHeader(
                         vm, open, list, compact = false,
@@ -1012,6 +980,7 @@ fun PlaylistsTab(
                     }
                 }
             }
+        ) {
             ReorderEffects(rs)
             BackHandler(enabled = selecting) { psel.clear(); pick = false }
             if (selecting) TrackSelectionBar(vm, list, actions, psel, rmLabel, onRemove = {

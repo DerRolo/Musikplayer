@@ -11,7 +11,7 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 + Nach dem Abgleich meldet es sich auf beiden Seiten: „Synchronisation erfolgreich ✓“ (oder „nicht abgeschlossen“ mit Grund)
 * „Synchronisation verfügbar“ ohne den Zusatz, wo sich etwas geändert hat; der Hinweis flackert nicht mehr, wenn das Handy kurz nicht antwortet
 * PC: Eine einzige Suche oben (breiter, mit Hinweis je Seite): in Bibliothek und großem Player sucht sie alles (Titel, Interpreten, Alben; dazu Playlists, Hörbücher und Interpreten als Treffer zum Antippen), in Playlists nur Playlists, in Hörbücher nur Hörbücher/Podcasts. Die Suchfelder in den Seiten sind weg
-! Handy: Der Kopf der Playlist (Bild, Steuerung, Sortierung) springt beim Runterscrollen nicht mehr, sondern läuft stufenlos mit dem Finger weg; oben erscheint eine schmale Leiste mit Zurück, Name und Abspielen
+! Handy: Der Kopf über langen Listen – Playlist, Hörbuch und Album – springt beim Runterscrollen nicht mehr, sondern läuft stufenlos mit dem Finger weg (eine gemeinsame Komponente); bei Playlists/Hörbüchern erscheint oben eine schmale Leiste mit Zurück, Name und Abspielen
 * Handy: Ziehen zum Aktualisieren lädt jetzt alles neu – Bibliothek, neue Lieder im Sync-Ordner, Playlists vom PC, gemeinsame Daten, Stand von Sync und Eingang – ohne die App neu zu starten
 
 ## Update 61 · 02.12.2026
