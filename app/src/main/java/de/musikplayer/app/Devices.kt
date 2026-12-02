@@ -561,7 +561,7 @@ object Devices {
                 val addrs = o.optJSONArray("addrs")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()
                 val ok = SyncEngine.configure(o.optString("pcId"), o.optString("pcName", "PC"), addrs, o.optString("folderId", SyncEngine.FOLDER_ID),
                     o.optString("label", "Musik"), PlaylistFiles.root().path)
-                if (ok) onMessage?.invoke("Syncthing mit ${o.optString("pcName", "PC")} verbunden")
+                if (ok) SyncActivity.note("Syncthing eingerichtet (${o.optString("pcName", "PC")})")
                 JamServer.Response.json(JSONObject().put("ok", ok).put("id", SyncEngine.myId() ?: "").toString())
             }
             // Songtext für den PC (gleiche Quellen und gleicher Speicher wie am Handy)

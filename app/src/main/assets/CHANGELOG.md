@@ -6,6 +6,10 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 63 · 02.12.2026
+! Syncthing verbindet sich wieder zuverlässig: nur noch direkt im eigenen Netz (keine Relais/globale Suche mehr – die lösten am Handy die Fehlerflut aus), Einrichtung schreibt nur noch bei echter Änderung, automatisches Neu-Einrichten höchstens alle 5 Minuten
+- Die ständige Meldung „Syncthing mit … verbunden“ ist weg; Protokoll ohne Relais-/DNS-Rauschen
+
 ## Update 62 · 02.12.2026
 + Synchronisation zeigt sich auf BEIDEN Geräten: läuft sie (egal wo gestartet), steht am PC in der Leiste oben und am Handy im Banner „Synchronisation läuft“ mit Anzahl – „PC → Handy: noch 12 von 40 Dateien (320 MB) · Handy → PC: noch 3 von 5“; dasselbe in der Benachrichtigung am Handy
 + Nach dem Abgleich meldet es sich auf beiden Seiten: „Synchronisation erfolgreich ✓“ (oder „nicht abgeschlossen“ mit Grund)

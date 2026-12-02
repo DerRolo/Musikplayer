@@ -112,9 +112,11 @@ object SyncEngine {
     /** Einmal nach dem Start: eigene Ports, keine Standard-Ordner. Ändert sich etwas, startet Syncthing neu. */
     private fun prepare(): Boolean {
         val o = call("GET", "/rest/config/options")?.let { JSONObject(it) } ?: return false
-        val listen = JSONArray(listOf("tcp://0.0.0.0:$PORT", "quic://0.0.0.0:$PORT", "dynamic+https://relays.syncthing.net/endpoint"))
-        if (o.optJSONArray("listenAddresses")?.toString() != listen.toString()) {
+        val listen = JSONArray(listOf("tcp://0.0.0.0:$PORT", "quic://0.0.0.0:$PORT"))
+        // nur direkt im eigenen Netz: keine Relais, keine globale Suche (am Handy gibt es dafür keine Namensauflösung)
+        if (o.optJSONArray("listenAddresses")?.toString() != listen.toString() || o.optBoolean("relaysEnabled", true) || o.optBoolean("globalAnnounceEnabled", true)) {
             o.put("listenAddresses", listen).put("urAccepted", -1).put("crashReportingEnabled", false)
+                .put("relaysEnabled", false).put("globalAnnounceEnabled", false).put("natEnabled", false)
             call("PUT", "/rest/config/options", o.toString())
             call("POST", "/rest/system/restart")
         }
@@ -131,17 +133,24 @@ object SyncEngine {
     fun configure(pcId: String, pcName: String, addrs: List<String>, folderId: String, label: String, path: String): Boolean {
         val me = myId() ?: return false
         val dev = (call("GET", "/rest/config/devices/$pcId") ?: call("GET", "/rest/config/defaults/device"))?.let { JSONObject(it) } ?: return false
-        dev.put("deviceID", pcId).put("name", pcName).put("addresses", JSONArray(addrs + "dynamic")).put("autoAcceptFolders", false)
-        if (call("PUT", "/rest/config/devices/$pcId", dev.toString()) == null && call("POST", "/rest/config/devices", dev.toString()) == null) return false
+        val old = dev.optJSONArray("addresses")?.toString()
+        dev.put("deviceID", pcId).put("name", pcName).put("addresses", JSONArray(addrs)).put("autoAcceptFolders", false)
+        // nur schreiben, wenn sich etwas ändert – jedes Schreiben startet die Verbindungsversuche neu
+        if (old != dev.optJSONArray("addresses").toString() || call("GET", "/rest/config/devices/$pcId") == null) {
+            if (call("PUT", "/rest/config/devices/$pcId", dev.toString()) == null && call("POST", "/rest/config/devices", dev.toString()) == null) return false
+        }
         val f = (call("GET", "/rest/config/folders/$folderId") ?: call("GET", "/rest/config/defaults/folder"))?.let { JSONObject(it) } ?: return false
         val devs = JSONArray()
         val ids = LinkedHashSet<String>()
         f.optJSONArray("devices")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.optString("deviceID")?.let { ids += it } }
         ids += me; ids += pcId
         for (id in ids) devs.put(JSONObject().put("deviceID", id))
+        val before = f.toString()
         f.put("id", folderId).put("label", label).put("path", path).put("type", "sendreceive").put("devices", devs)
             .put("fsWatcherEnabled", true).put("paused", false)
             .put("versioning", JSONObject().put("type", "trashcan").put("params", JSONObject().put("cleanoutDays", TRASH_DAYS.toString())))
+        val same = f.toString() == before && call("GET", "/rest/config/folders/$folderId") != null
+        if (same) return true
         return call("PUT", "/rest/config/folders/$folderId", f.toString()) != null || call("POST", "/rest/config/folders", f.toString()) != null
     }
 

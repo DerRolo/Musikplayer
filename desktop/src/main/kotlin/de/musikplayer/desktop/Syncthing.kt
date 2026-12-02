@@ -140,9 +140,14 @@ object Syncthing {
         // Handy am PC eintragen
         val dev = JSONObject(call("GET", "/rest/config/devices/${enc(phoneId)}") ?: call("GET", "/rest/config/defaults/device") ?: "{}")
         val phoneAddr = PhoneLink.phoneHost()?.let { "tcp://$it:${info.optInt("port", 22001)}" }
-        dev.put("deviceID", phoneId).put("name", "Handy (Musikplayer)").put("addresses", JSONArray(listOfNotNull(phoneAddr, "dynamic")))
-        if (call("PUT", "/rest/config/devices/${enc(phoneId)}", dev.toString()) == null && call("POST", "/rest/config/devices", dev.toString()) == null)
+        dev.put("deviceID", phoneId).put("name", "Handy (Musikplayer)").put("addresses", JSONArray(listOfNotNull(phoneAddr)))
+        val had = call("GET", "/rest/config/devices/${enc(phoneId)}")?.let { JSONObject(it).optJSONArray("addresses")?.toString() }
+        if (had != dev.optJSONArray("addresses").toString() &&
+            call("PUT", "/rest/config/devices/${enc(phoneId)}", dev.toString()) == null && call("POST", "/rest/config/devices", dev.toString()) == null)
             return false to "Handy konnte am PC nicht eingetragen werden"
+        // nur direkt im eigenen Netz (wie am Handy)
+        call("GET", "/rest/config/options")?.let { JSONObject(it) }?.takeIf { it.optBoolean("relaysEnabled", true) || it.optBoolean("globalAnnounceEnabled", true) }
+            ?.let { call("PUT", "/rest/config/options", it.put("relaysEnabled", false).put("globalAnnounceEnabled", false).toString()) }
         // Ordner am PC anlegen/teilen, Papierkorb an
         val f = folder ?: JSONObject(call("GET", "/rest/config/defaults/folder") ?: "{}").put("id", folderId).put("label", label).put("path", dir)
         val ids = LinkedHashSet<String>()

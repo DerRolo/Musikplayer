@@ -214,7 +214,7 @@ object SyncActivity {
             if (Store.syncMode == 1 && SyncEngine.running && st != null && SyncEngine.pauseReason == null && link() == Link.NEED_SETUP) {
                 val now = System.currentTimeMillis()
                 if (needSince == 0L) needSince = now
-                if (now - needSince > 20_000 && now - lastAuto > 90_000) {
+                if (now - needSince > 30_000 && now - lastAuto > 300_000) {
                     lastAuto = now
                     val dev = Store.pairedDevices.firstOrNull { Devices.isOnline(it.id) }
                     if (dev != null) {
