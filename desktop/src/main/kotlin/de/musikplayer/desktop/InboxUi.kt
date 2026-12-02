@@ -492,7 +492,7 @@ fun ActivityStrip() {
 @Composable
 fun AutoSyncRow() {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Switch(SyncAuto.auto, { SyncAuto.setAuto(it) })
+        Switch(SyncAuto.auto, { SyncAuto.switchAuto(it) })
         Text("Automatisch synchronisieren")
         InfoButton(
             "Automatisch synchronisieren",

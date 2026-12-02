@@ -27,7 +27,7 @@ object SyncAuto {
         private set
 
     /** Schalter „Automatisch synchronisieren“. */
-    fun setAuto(on: Boolean) { Prefs.autoSync = on; Prefs.save(); auto = on; Thread { applyPause() }.start() }
+    fun switchAuto(on: Boolean) { Prefs.autoSync = on; Prefs.save(); auto = on; Thread { applyPause() }.start() }
     /** Sync läuft gerade von Hand (Syncthing ist dafür aufgeweckt). */
     @Volatile var manual = false
     private var paused: Boolean? = null
