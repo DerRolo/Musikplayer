@@ -137,7 +137,8 @@ object Inbox {
                 delay(2500)
                 var t = 0
                 while (t < 60 && Activity.live?.state == "scanning") { delay(1000); t++ }
-                if (Prefs.syncMode == 1) { Activity.step = "Gleicht mit dem Handy ab …"; SyncAuto.finish(SyncAuto.waitIdle()) } else SyncAuto.finish(false)
+                var syncOk = false
+                if (Prefs.syncMode == 1) { Activity.step = "Gleicht mit dem Handy ab …"; syncOk = SyncAuto.waitIdle(); SyncAuto.finish(syncOk) } else SyncAuto.finish(false)
                 val added = (PcLibrary.tracks.size - before).coerceAtLeast(0)
                 val l = Activity.live
                 val parts = listOfNotNull(
@@ -151,7 +152,8 @@ object Inbox {
                     },
                     if (pending.isNotEmpty()) "${pending.size} im Eingang warten auf dich" else null
                 )
-                Activity.result = "Fertig ${Activity.clock(System.currentTimeMillis())}: " + parts.joinToString(" · ")
+                Activity.result = (if (Prefs.syncMode != 1) "Fertig " else if (syncOk) "Synchronisation erfolgreich ✓ " else "Synchronisation nicht abgeschlossen – ") +
+                    Activity.clock(System.currentTimeMillis()) + ": " + parts.joinToString(" · ")
                 Activity.step = null
                 PhoneLink.message = Activity.result
             }

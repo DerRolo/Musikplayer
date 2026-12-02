@@ -323,6 +323,19 @@ object Activity {
     var step by mutableStateOf<String?>(null)
     var result by mutableStateOf<String?>(null)
     private var polling = false
+    /** Größter offener Stand seit dem letzten „alles gleich“ – für „noch 12 von 40 Dateien“. */
+    private var peakTo by mutableStateOf(0)
+    private var peakFrom by mutableStateOf(0)
+
+    /** „PC → Handy: noch 12 von 40 Dateien · Handy → PC: noch 3 von 5“ (null = nichts offen). */
+    fun progress(): String? {
+        val l = live ?: return null
+        if (!l.connected) return null
+        val parts = ArrayList<String>()
+        if (l.phoneNeedItems > 0) parts += "PC → Handy: noch ${l.phoneNeedItems} von ${maxOf(peakTo, l.phoneNeedItems)} Dateien" + (if (l.phoneNeedBytes > 0) " (${"%.0f".format(l.phoneNeedBytes / 1048576.0)} MB)" else "")
+        if (l.needItems > 0) parts += "Handy → PC: noch ${l.needItems} von ${maxOf(peakFrom, l.needItems)} Dateien"
+        return if (parts.isEmpty()) null else parts.joinToString("  ·  ")
+    }
 
     suspend fun poll() {
         if (polling) return
@@ -330,6 +343,10 @@ object Activity {
         while (true) {
             val l = if (Prefs.syncMode == 1) withContext(Dispatchers.IO) { Syncthing.live(PcLibrary.dir?.path) } else null
             live = l
+            if (l != null) {
+                peakTo = if (l.phoneNeedItems == 0) 0 else maxOf(peakTo, l.phoneNeedItems)
+                peakFrom = if (l.needItems == 0) 0 else maxOf(peakFrom, l.needItems)
+            }
             if (l != null && l.connected && l.percent >= 100 && l.state == "idle") lastOk = System.currentTimeMillis()
             delay(if (working) 1500 else 4000)
         }
@@ -464,9 +481,9 @@ fun ActivityStrip() {
     val l = Activity.live
     if (PcSoundPrints.running) parts += "Klang-IDs: noch ${(PcSoundPrints.batchTotal - PcSoundPrints.batchDone).coerceAtLeast(0)} von ${PcSoundPrints.batchTotal}"
     if (PcLibrary.scanning) parts += "Musikordner wird eingelesen"
-    if (Activity.step != null) parts += Activity.step!!
-    else if (Prefs.syncMode == 1 && l != null && l.connected && l.percent < 100) parts += "Überträgt ans Handy: ${l.percent} % · noch ${l.phoneNeedItems} Dateien"
-    else if (Prefs.syncMode == 1 && l != null && l.connected && l.needItems > 0) parts += "Holt ${l.needItems} Dateien vom Handy"
+    val prog = if (Prefs.syncMode == 1) Activity.progress() else null
+    if (Activity.step != null || prog != null) parts += "Synchronisation läuft" + (Activity.step?.let { " – $it" } ?: "")
+    if (prog != null) parts += prog
     if (Inbox.working > 0) parts += "Eingang: noch ${Inbox.working} Entscheidungen"
     val avail = SyncAuto.available
     val block = PhoneLink.syncBlock()
@@ -487,7 +504,7 @@ fun ActivityStrip() {
         } else {
             Icon(Icons.Filled.Sync, null, Modifier.size(18.dp), tint = ORANGE)
             Text(
-                "Synchronisation verfügbar" + (if (SyncAuto.availOwn && SyncAuto.availPeer) " – am PC und am Handy hat sich etwas geändert" else if (SyncAuto.availPeer) " – am Handy hat sich etwas geändert" else " – am PC hat sich etwas geändert"),
+                "Synchronisation verfügbar",
                 Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = ORANGE
             )
             Button(onClick = { Inbox.sync() }) { Text("Jetzt synchronisieren") }

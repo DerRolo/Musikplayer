@@ -752,6 +752,24 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Bibliothek neu einlesen (z. B. wenn die App wieder in den Vordergrund kommt oder man nach unten zieht). */
     fun refresh() { if (!loading) { blockTick++; reindex() } }
 
+    /** Ziehen zum Aktualisieren: alles neu – Bibliothek, neue Lieder im Sync-Ordner, Playlists vom PC, gemeinsame Daten, Stand von Sync und Eingang. */
+    fun refreshAll() {
+        if (loading) return
+        blockTick++
+        reindex()
+        viewModelScope.launch {
+            if (Store.syncMode == 1) {
+                indexSyncFolder()
+                importPlaylistFiles()
+                val ch = withContext(Dispatchers.IO) { try { SharedData.sync(app) } catch (e: Exception) { false } }
+                if (ch) { playlists = Store.playlists; refreshFromLibrary() }
+                SyncActivity.refreshInbox()
+            }
+            withContext(Dispatchers.IO) { SyncActivity.checkAvail() }
+            message = "Aktualisiert"
+        }
+    }
+
     /** Syncthing-Ordner: neue/gelöschte Dateien in der Medien-Datenbank nachmelden, dann Bibliothek neu laden. */
     @Volatile private var indexing = false
     fun indexSyncFolder() {

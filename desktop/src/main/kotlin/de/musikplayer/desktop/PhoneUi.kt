@@ -4,6 +4,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -272,8 +274,9 @@ fun LibraryScreen() {
         return
     }
     Column(Modifier.fillMaxSize()) {
+        // Suche steckt oben im Fenster (gilt hier für alles: Titel, Interpreten, Alben, Playlists, Hörbücher)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SearchPill(query, { query = it }, when (mode) { 1 -> "Interpreten suchen"; 2 -> "Alben suchen"; 3 -> "Genres suchen"; else -> "Titel, Interpreten, Alben" }, Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
             EditToggle()
             Spacer(Modifier.width(8.dp))
         }
@@ -282,12 +285,33 @@ fun LibraryScreen() {
             listOf(Icons.Filled.LibraryMusic, Icons.Filled.Person, Icons.Filled.Album, Icons.Filled.Category), mode
         ) { mode = it; Prefs.setUi("lib.mode", it) }
         val q = query.trim().lowercase()
+        if (q.isNotEmpty()) SearchHits(lib, q)
         when (mode) {
             1 -> ArtistsGrid(lib, q)
             2 -> AlbumsGrid(lib, q) { name, list -> group = name to list }
             3 -> GenresGrid(lib, q) { name, list -> group = name to list }
             else -> SongsList(lib, q)
         }
+    }
+}
+
+/** Treffer außerhalb der Titelliste: Playlists, Hörbücher und Interpreten zur Suche oben – antippen öffnet sie. */
+@Composable
+private fun SearchHits(lib: RLibrary, q: String) {
+    val pls = lib.playlists.filter { q in it.name.lowercase() }.take(10)
+    val artists = lib.tracks.map { it.artist }.distinct().filter { it.isNotBlank() && q in it.lowercase() }.take(10)
+    if (pls.isEmpty() && artists.isEmpty()) return
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (p in pls) androidx.compose.material3.AssistChip(
+            onClick = { Nav.toPlaylist(p.id) },
+            label = { Text((if (p.audio) "Hörbuch: " else "Playlist: ") + p.name, maxLines = 1) },
+            leadingIcon = { Icon(Icons.Filled.PlaylistPlay, null, Modifier.size(18.dp)) }
+        )
+        for (a in artists) androidx.compose.material3.AssistChip(
+            onClick = { Nav.toArtist(a) },
+            label = { Text("Interpret: $a", maxLines = 1) },
+            leadingIcon = { Icon(Icons.Filled.Person, null, Modifier.size(18.dp)) }
+        )
     }
 }
 
@@ -493,7 +517,6 @@ fun PlaylistsScreen(audio: Boolean) {
     val frozen = remember(query, sort.index, sort.desc, audio, pins) { ordered.map { it.id } }
     val shown = run { val byId = ordered.associateBy { it.id }; ordered.filter { it.id !in frozen } + frozen.mapNotNull { byId[it] } }
     Column(Modifier.fillMaxSize()) {
-        SearchPill(query, { query = it }, if (audio) "Hörbücher & Podcasts suchen" else "Playlists suchen")
         NewListButton(if (audio) "Neues Hörbuch / Podcast" else "Neue Playlist") { creating = true }
         ListToolbar("${shown.size} " + if (audio) "Listen" else "Playlists", sort = { SortMenu(opts, sort) }) {
             IconButton(onClick = { grid = !grid; Prefs.setUi("$key.grid", if (grid) 1 else 0) }) {

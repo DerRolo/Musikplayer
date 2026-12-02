@@ -63,7 +63,6 @@ object SyncAuto {
         if (Prefs.lastSyncSig.isEmpty()) { Prefs.lastSyncSig = own; Prefs.save() }   // erster Start: Stand gilt als gleich
         availOwn = own != Prefs.lastSyncSig
         var peerSig = ""
-        availPeer = false
         if (PhoneLink.connected) {
             val r = withContext(Dispatchers.IO) { PhoneLink.syncAvail() }
             if (r != null) { availPeer = r.optBoolean("changed"); peerSig = r.optString("sig") }

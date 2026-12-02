@@ -121,6 +121,28 @@ object SyncActivity {
     fun clock(): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date())
     val pending: Int get() = inbox?.size ?: 0
 
+    /** Was der PC noch vom Handy braucht (Handy → PC), vom PC gemeldet; und der größte offene Stand seit „alles gleich“. */
+    var peerNeeds by mutableStateOf(0)
+        private set
+    private var peakMe by mutableStateOf(0)
+    private var peakPeer by mutableStateOf(0)
+
+    /** „PC → Handy: noch 12 von 40 Dateien · Handy → PC: noch 3 von 5“ (null = nichts offen). */
+    fun progressText(): String? {
+        val s = st
+        if (s == null || !s.connected) return null
+        val parts = ArrayList<String>()
+        if (s.needFiles > 0) parts += "PC → Handy: noch ${s.needFiles} von ${maxOf(peakMe, s.needFiles)} Dateien" + (if (s.needBytes > 0) " (${"%.0f".format(s.needBytes / 1048576.0)} MB)" else "")
+        if (peerNeeds > 0) parts += "Handy → PC: noch $peerNeeds von ${maxOf(peakPeer, peerNeeds)} Dateien"
+        return if (parts.isEmpty()) null else parts.joinToString("  ·  ")
+    }
+
+    /** Stand vom PC holen (was er noch vom Handy braucht). Blockiert – im Hintergrund aufrufen. */
+    private fun refreshPeer() {
+        val (dev, base) = pc() ?: run { peerNeeds = 0; return }
+        http("$base/pc/sync/status", dev)?.let { t -> try { peerNeeds = JSONObject(t).optInt("fromPhone") } catch (e: Exception) { } }
+    }
+
     /** Eine Seite des Vergleichs (wie am PC). */
     class Side(val name: String, val folder: String, val title: String, val artist: String, val album: String, val genre: String, val durationMs: Long, val size: Long,
                val kbps: Int, val ext: String, val cover: Boolean) {
@@ -210,6 +232,10 @@ object SyncActivity {
             // während großer Übertragungen zwischendurch alle ~2 Minuten, damit schon Angekommenes erscheint
             if (busy && n % 60 == 59) onIndex?.invoke()
             if (n % 6 == 0) { refreshInbox(); Library.appContext?.let { pushFast(it) } }
+            // offene Dateien in beide Richtungen merken („noch 12 von 40“); der PC meldet seinen Teil
+            if (transferring || peerNeeds > 0 || n % 6 == 2) withContext(Dispatchers.IO) { refreshPeer() }
+            (st?.needFiles ?: 0).let { peakMe = if (it == 0) 0 else maxOf(peakMe, it) }
+            peakPeer = if (peerNeeds == 0) 0 else maxOf(peakPeer, peerNeeds)
             // Automatik aus: nachsehen, ob sich hier oder am PC etwas geändert hat (alle ~60 s)
             if (n % 12 == 5) withContext(Dispatchers.IO) { checkAvail() }
             // gemeinsame App-Daten (Zuordnungen, Genres, gesperrt …) mit dem PC abgleichen
@@ -357,7 +383,8 @@ object SyncActivity {
             refreshInbox()
             if (ok) {
                 withContext(Dispatchers.IO) { ctx?.let { Store.setLastSyncSig(it, folderSig()) } }
-                result = "Abgeglichen um ${clock()} ✓"; note("Sync auf Knopfdruck: fertig")
+                result = "Synchronisation erfolgreich ✓ ${clock()}"; note("Sync auf Knopfdruck: fertig")
+                Devices.onMessage?.invoke("Synchronisation erfolgreich ✓")
             } else {
                 val s2 = st
                 result = if (s2 == null || !s2.connected) "Kein Abgleich: Syncthing hat keine Verbindung zum PC bekommen (siehe Verlauf und Protokoll)" else "Kein vollständiger Abgleich – noch Arbeit offen"

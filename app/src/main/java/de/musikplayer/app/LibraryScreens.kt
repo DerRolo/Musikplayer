@@ -51,6 +51,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
+import kotlin.math.roundToInt
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -939,40 +943,73 @@ fun PlaylistsTab(
         val rs = remember(open.id) { ReorderState(listState) { from, to -> orderRef.add(to, orderRef.removeAt(from)) } }
         val scope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current
-        var collapsed by remember(open.id) { mutableStateOf(false) }
-        LaunchedEffect(open.id, shown.size) {
-            androidx.compose.runtime.snapshotFlow { listState.firstVisibleItemIndex * 100000 + listState.firstVisibleItemScrollOffset }
-                .collect { v ->
-                    if (shown.size >= 14) {
-                        if (!collapsed && v > 120) collapsed = true
-                        else if (collapsed && v == 0) collapsed = false
-                    } else collapsed = false
+        // Kopf (Bild, Steuerung, Sortierung) läuft beim Runterscrollen stufenlos mit dem Finger weg; oben blendet eine schmale Leiste ein
+        var offPx by androidx.compose.runtime.remember(open.id) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        val fullRef = remember(open.id) { intArrayOf(0) }
+        val canCollapse by rememberUpdatedState(shown.size >= 14)
+        val conn = remember(open.id) {
+            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                    val dy = available.y
+                    if (!canCollapse || dy >= 0f || offPx >= fullRef[0]) return androidx.compose.ui.geometry.Offset.Zero
+                    val n = (offPx - dy).coerceAtMost(fullRef[0].toFloat())
+                    val used = offPx - n
+                    offPx = n
+                    return androidx.compose.ui.geometry.Offset(0f, used)
                 }
+                override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                    val dy = available.y
+                    if (dy <= 0f || offPx <= 0f) return androidx.compose.ui.geometry.Offset.Zero
+                    val n = (offPx - dy).coerceAtLeast(0f)
+                    val used = offPx - n
+                    offPx = n
+                    return androidx.compose.ui.geometry.Offset(0f, used)
+                }
+            }
         }
-        Column(Modifier.fillMaxSize()) {
-            // Die Höhe der Kopfleiste ändert sich animiert, damit die Liste beim Einklappen nicht springt
-            Box(Modifier.fillMaxWidth().animateContentSize(tween(240))) {
+        val psel = remember(open.id) { Selection() }
+        var pick by remember(open.id) { mutableStateOf(false) }
+        val selecting = pick || psel.active
+        val rmLabel = if (open.audio) "Aus Hörbuch entfernen" else "Aus Playlist entfernen"
+        Column(Modifier.fillMaxSize().nestedScroll(conn)) {
+            val progress = if (fullRef[0] > 0) (offPx / fullRef[0]).coerceIn(0f, 1f) else 0f
+            // schmale Leiste: Zurück, Name, Abspielen – erscheint in dem Maß, wie der Kopf wegläuft
+            Box(
+                Modifier.fillMaxWidth().clipToBounds()
+                    .layout { m, c -> val p = m.measure(c); val h = (p.height * progress).roundToInt(); layout(p.width, h) { p.placeRelative(0, h - p.height) } }
+                    .graphicsLayer { alpha = progress }
+            ) {
                 PlaylistHeader(
-                    vm, open, list, compact = collapsed,
+                    vm, open, list, compact = true,
                     onBack = { closePlaylist() },
                     onStart = { vm.playContext(list, ctx) },
                     onEdit = { onRename(open) },
                     onDelete = { onDeleteList(open); openId = null }
                 )
             }
-            val psel = remember(open.id) { Selection() }
-            var pick by remember(open.id) { mutableStateOf(false) }
-            val selecting = pick || psel.active
-            val rmLabel = if (open.audio) "Aus Hörbuch entfernen" else "Aus Playlist entfernen"
-            AnimatedVisibility(
-                visible = !collapsed || selecting,
-                enter = expandVertically(tween(240)) + fadeIn(tween(240)),
-                exit = shrinkVertically(tween(240)) + fadeOut(tween(160))
+            // großer Kopf mit Sortierzeile: Höhe = volle Höhe minus Wegscroll-Strecke
+            Box(
+                Modifier.fillMaxWidth().clipToBounds()
+                    .layout { m, c ->
+                        val p = m.measure(c.copy(maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                        fullRef[0] = p.height
+                        val o = offPx.roundToInt().coerceIn(0, p.height)
+                        layout(p.width, p.height - o) { p.placeRelative(0, -o) }
+                    }
             ) {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SortMenu("Sortierung: " + modes[mode], modes, mode) { mode = it; vm.saveSort("playlistDetail", it) }
-                    Spacer(Modifier.weight(1f))
-                    if (!selecting) TextButton(onClick = { pick = true }) { Text("Auswählen") }
+                Column(Modifier.fillMaxWidth()) {
+                    PlaylistHeader(
+                        vm, open, list, compact = false,
+                        onBack = { closePlaylist() },
+                        onStart = { vm.playContext(list, ctx) },
+                        onEdit = { onRename(open) },
+                        onDelete = { onDeleteList(open); openId = null }
+                    )
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SortMenu("Sortierung: " + modes[mode], modes, mode) { mode = it; vm.saveSort("playlistDetail", it) }
+                        Spacer(Modifier.weight(1f))
+                        if (!selecting) TextButton(onClick = { pick = true }) { Text("Auswählen") }
+                    }
                 }
             }
             ReorderEffects(rs)

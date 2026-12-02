@@ -6,6 +6,14 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 62 · 02.12.2026
++ Synchronisation zeigt sich auf BEIDEN Geräten: läuft sie (egal wo gestartet), steht am PC in der Leiste oben und am Handy im Banner „Synchronisation läuft“ mit Anzahl – „PC → Handy: noch 12 von 40 Dateien (320 MB) · Handy → PC: noch 3 von 5“; dasselbe in der Benachrichtigung am Handy
++ Nach dem Abgleich meldet es sich auf beiden Seiten: „Synchronisation erfolgreich ✓“ (oder „nicht abgeschlossen“ mit Grund)
+* „Synchronisation verfügbar“ ohne den Zusatz, wo sich etwas geändert hat; der Hinweis flackert nicht mehr, wenn das Handy kurz nicht antwortet
+* PC: Eine einzige Suche oben (breiter, mit Hinweis je Seite): in Bibliothek und großem Player sucht sie alles (Titel, Interpreten, Alben; dazu Playlists, Hörbücher und Interpreten als Treffer zum Antippen), in Playlists nur Playlists, in Hörbücher nur Hörbücher/Podcasts. Die Suchfelder in den Seiten sind weg
+! Handy: Der Kopf der Playlist (Bild, Steuerung, Sortierung) springt beim Runterscrollen nicht mehr, sondern läuft stufenlos mit dem Finger weg; oben erscheint eine schmale Leiste mit Zurück, Name und Abspielen
+* Handy: Ziehen zum Aktualisieren lädt jetzt alles neu – Bibliothek, neue Lieder im Sync-Ordner, Playlists vom PC, gemeinsame Daten, Stand von Sync und Eingang – ohne die App neu zu starten
+
 ## Update 61 · 02.12.2026
 ! Sync kam nicht zustande, weil Syncthing nach dem Umschalten pausiert blieb (Handy: „PC nicht verbunden“, obwohl der PC lief): Der Pausen-Zustand wird jetzt nach jedem Start von Syncthing neu gesetzt, nicht nur bei einer Änderung
 * „Automatisch synchronisieren“ ist wieder standardmäßig AN (Handy und PC) – wie vorher; wer es abschaltet, bekommt „Synchronisation verfügbar“ + „Jetzt“

@@ -82,7 +82,8 @@ object SyncConflicts {
 /** Hinweis oben in der App: „Synchronisation verfügbar“ – nach links/rechts wegwischen oder „Jetzt“. */
 @Composable
 fun SyncAvailBanner() {
-    if (!SyncActivity.available && SyncActivity.step == null) return
+    val prog = SyncActivity.progressText()
+    if (!SyncActivity.available && SyncActivity.step == null && prog == null) return
     val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var dx by remember { mutableStateOf(0f) }
@@ -102,10 +103,14 @@ fun SyncAvailBanner() {
         Icon(Icons.Filled.Sync, null, Modifier.size(20.dp), tint = ORANGE)
         val running = SyncActivity.step
         Text(
-            running ?: "Synchronisation verfügbar", Modifier.weight(1f).padding(start = 10.dp),
+            when {
+                running != null -> running + (prog?.let { "\n$it" } ?: "")
+                prog != null -> "Synchronisation läuft\n$prog"
+                else -> "Synchronisation verfügbar"
+            }, Modifier.weight(1f).padding(start = 10.dp),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface
         )
-        if (running == null) TextButton(onClick = { scope.launch { SyncActivity.syncNow() } }) { Text("Jetzt", color = ORANGE) }
+        if (running == null && prog == null) TextButton(onClick = { scope.launch { SyncActivity.syncNow() } }) { Text("Jetzt", color = ORANGE) }
     }
 }
 

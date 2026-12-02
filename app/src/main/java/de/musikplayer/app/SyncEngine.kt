@@ -146,7 +146,7 @@ object SyncEngine {
     }
 
     /** Stand: verbunden mit dem PC?, wie viel Prozent hat der PC von uns bzw. wir vom Ordner, offene Bytes. */
-    data class State(val connected: Boolean, val percent: Int, val needBytes: Long, val folderState: String, val folderPath: String?, val trashDays: Int = 0)
+    data class State(val connected: Boolean, val percent: Int, val needBytes: Long, val folderState: String, val folderPath: String?, val trashDays: Int = 0, val needFiles: Int = 0)
 
     fun state(): State? {
         val folders = call("GET", "/rest/config/folders")?.let { JSONArray(it) } ?: return null
@@ -160,7 +160,7 @@ object SyncEngine {
         val pct = if (global > 0) (100 - need * 100 / global).toInt().coerceIn(0, 100) else 100
         val v = f.optJSONObject("versioning")
         val days = if (v?.optString("type") == "trashcan") v.optJSONObject("params")?.optString("cleanoutDays")?.toIntOrNull() ?: 0 else 0
-        return State(connected, pct, need, st?.optString("state").orEmpty(), f.optString("path"), days)
+        return State(connected, pct, need, st?.optString("state").orEmpty(), f.optString("path"), days, st?.optInt("needFiles") ?: 0)
     }
 
     /** Ordner sofort neu einlesen und abgleichen („Jetzt abgleichen“). */

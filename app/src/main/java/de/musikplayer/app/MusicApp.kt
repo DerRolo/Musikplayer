@@ -228,7 +228,7 @@ fun MusicApp(vm: MusicViewModel) {
             }
         }
     ) { pad ->
-        PullRefresh(onRefresh = { vm.refresh() }, modifier = Modifier.padding(pad)) {
+        PullRefresh(onRefresh = { vm.refreshAll() }, modifier = Modifier.padding(pad)) {
         Column(Modifier.fillMaxSize()) {
             SyncAvailBanner()
             if (showPlayer) {

@@ -224,7 +224,8 @@ private fun TopBar(onPair: () -> Unit) {
         // Suche oben: springt zur Bibliothek (Titel, Interpreten, Alben); in Playlists und Hörbüchern filtert sie dort
         OutlinedTextField(
             Nav.search, { Nav.search = it; if (it.isNotBlank()) { Nav.playerOpen = false; if (Nav.page != Page.Library && Nav.page != Page.Playlists && Nav.page != Page.Audio) Nav.page = Page.Library } },
-            Modifier.width(300.dp).padding(end = 8.dp), singleLine = true, placeholder = { Text("Suchen …") },
+            Modifier.width(480.dp).padding(end = 12.dp), singleLine = true,
+            placeholder = { Text(when (Nav.page) { Page.Playlists -> "Playlists suchen"; Page.Audio -> "Hörbücher & Podcasts suchen"; else -> "Alles suchen: Titel, Interpreten, Alben, Playlists, Hörbücher" }, maxLines = 1) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = { if (Nav.search.isNotEmpty()) IconButton(onClick = { Nav.search = "" }) { Icon(Icons.Filled.Close, "Leeren") } },
             shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)

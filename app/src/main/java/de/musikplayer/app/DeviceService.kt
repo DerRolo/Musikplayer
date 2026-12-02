@@ -97,6 +97,7 @@ class DeviceService : Service() {
         if (transferring) lines += "Überträgt ${s!!.percent} % · ${"%.1f".format(s.needBytes / 1e9)} GB offen"
         else if (scanning) lines += "Prüft den Ordner auf Änderungen …"
         if (ids) lines += "Klang-IDs: noch ${SoundPrints.remaining} von ${SoundPrints.batchTotal}"
+        SyncActivity.progressText()?.let { lines += it }
         if (SyncActivity.pending > 0) lines += "Eingang am PC: ${SyncActivity.pending} warten auf dich"
         val open = PendingIntent.getActivity(
             this, 4, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -133,7 +134,7 @@ class DeviceService : Service() {
         }
         fun svc(code: Int, action: String) = PendingIntent.getService(this, code, Intent(this, DeviceService::class.java).setAction(action),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val text = if (SyncActivity.availOwn && SyncActivity.availPeer) "Am Handy und am PC hat sich etwas geändert." else if (SyncActivity.availPeer) "Am PC hat sich etwas geändert." else "Am Handy hat sich etwas geändert."
+        val text = "Tippen zum Synchronisieren."
         val b = NotificationCompat.Builder(this, AVAIL_CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("Synchronisation verfügbar")
