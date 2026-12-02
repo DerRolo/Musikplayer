@@ -160,7 +160,7 @@ object SoundPrints {
     }
 
     /**
-     * Klang-IDs, die der PC schon berechnet und in den Sync-Ordner gelegt hat („.musikplayer/ids/*.bin“): übernehmen, wenn Pfad
+     * Klang-IDs, die der PC schon berechnet und in den Sync-Ordner gelegt hat (Ordner „.musikplayer/ids“, Dateien mit Endung .bin): übernehmen, wenn Pfad
      * (relativ zum Musikordner) und Größe passen – dann muss das Handy diese Lieder nicht selbst berechnen.
      */
     private fun adoptShared(todo: List<Track>) {
