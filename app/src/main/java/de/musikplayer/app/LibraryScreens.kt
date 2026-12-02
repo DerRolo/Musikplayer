@@ -24,6 +24,12 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -944,21 +950,30 @@ fun PlaylistsTab(
                 }
         }
         Column(Modifier.fillMaxSize()) {
-            PlaylistHeader(
-                vm, open, list, compact = collapsed,
-                onBack = { closePlaylist() },
-                onStart = { vm.playContext(list, ctx) },
-                onEdit = { onRename(open) },
-                onDelete = { onDeleteList(open); openId = null }
-            )
+            // Die Höhe der Kopfleiste ändert sich animiert, damit die Liste beim Einklappen nicht springt
+            Box(Modifier.fillMaxWidth().animateContentSize(tween(240))) {
+                PlaylistHeader(
+                    vm, open, list, compact = collapsed,
+                    onBack = { closePlaylist() },
+                    onStart = { vm.playContext(list, ctx) },
+                    onEdit = { onRename(open) },
+                    onDelete = { onDeleteList(open); openId = null }
+                )
+            }
             val psel = remember(open.id) { Selection() }
             var pick by remember(open.id) { mutableStateOf(false) }
             val selecting = pick || psel.active
             val rmLabel = if (open.audio) "Aus Hörbuch entfernen" else "Aus Playlist entfernen"
-            if (!collapsed || selecting) Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                SortMenu("Sortierung: " + modes[mode], modes, mode) { mode = it; vm.saveSort("playlistDetail", it) }
-                Spacer(Modifier.weight(1f))
-                if (!selecting) TextButton(onClick = { pick = true }) { Text("Auswählen") }
+            AnimatedVisibility(
+                visible = !collapsed || selecting,
+                enter = expandVertically(tween(240)) + fadeIn(tween(240)),
+                exit = shrinkVertically(tween(240)) + fadeOut(tween(160))
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SortMenu("Sortierung: " + modes[mode], modes, mode) { mode = it; vm.saveSort("playlistDetail", it) }
+                    Spacer(Modifier.weight(1f))
+                    if (!selecting) TextButton(onClick = { pick = true }) { Text("Auswählen") }
+                }
             }
             ReorderEffects(rs)
             BackHandler(enabled = selecting) { psel.clear(); pick = false }

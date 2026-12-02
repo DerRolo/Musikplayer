@@ -9,6 +9,25 @@ Abhakliste für alle geplanten Updates. Wird bei jedem Update mitgepflegt.
 
 ---
 
+## Geplant – „Musik ordnen“ neu gestalten *(offen, noch nicht begonnen)*
+
+Gilt für Neue Lieder, Interpreten & Ordner, Nach Interpret einsortieren, Dateinamen übernehmen, Duplikate und Aufräumen. Diese Bereiche stammen noch aus der Zeit vor Klang-IDs und Sync. Ziel: dieselbe Stärke wie am PC (Eingang), im Stil der Handy-App – viel Oberfläche, wenig Text, spielerisch, aber mit genug Information.
+
+- [ ] **Sichere Sammel-Entscheidungen statt Einzelprüfung:** Bei über 4000 Liedern muss man Eindeutiges auf einmal erledigen können („Empfehlung für alle“, auch je Interpret) und nur das Unsichere einzeln ansehen. Übersicht vorher, Ergebnis danach.
+- [ ] **Empfehlungen wie in der PC-App (Eingang):** Bei zwei Fassungen desselben Liedes Empfehlung mit Grund (Qualität, Länge, Angaben, Klang-ID), beide nebeneinander mit Cover, Qualitätsbalken, Länge, Größe; Probehören.
+- [ ] **Duplikate und Aufräumen auf Klang-IDs und Qualität umstellen** statt nur auf Namen und Länge; Filter wie „Neue besser“, „Vorhandene besser“, „Gleichwertig“, „Andere Version“.
+- [ ] **Filter und Gruppierung:** nach Interpret, nach Empfehlung, nach Art des Problems.
+- [ ] **Dateinamen übernehmen:** Trennzeichen zwischen Interpret und Titel erkennen – Unterstrich, Bindestrich, Leerzeichen kommen gemischt vor. Vorschläge mit Vorher/Nachher, eindeutige Fälle auf einmal, unsichere einzeln.
+- [ ] **Nach Interpret einsortieren** mit gleicher Bedienung (Übersicht, Sammelbestätigung, Rückgängig).
+- [ ] **Neue Lieder:** Zuordnen und Einsortieren in einem Durchgang, mit Empfehlungen.
+- [ ] **Optionen:** „Musik ordnen“ als eigene Unterseite statt als Abschnitt im Hauptmenü; „Verwalten“ (Papierkorb, Gesperrt, Developer Options) bleibt eigener Bereich. *(Seit Update 58 stehen beide schon als Abschnitte im Menü – offen ist nur die eigene Seite. Vorher klären: soll „Musik ordnen“ nur ein Einstieg mit Kacheln sein oder gleich die Werkzeuge zeigen?)*
+- [ ] Regeln aus AI_RULES beachten: gleiche Bausteine (`TrackListBody`, `ScrollColumn`, `PageHeader` mit ⓘ), nichts im Jam bearbeiten, Daten nie ohne Bestätigung ändern.
+
+## Geplant – Playlist-Kopfleiste wie bei Spotify *(offen)*
+
+- [~] Weiches Ein- und Ausklappen per Animation (Update 58).
+- [ ] Echtes mitscrollendes Einklappen: Die Höhe der Kopfleiste folgt dem Finger stufenlos (Nested Scroll), statt nach einer Schwelle umzuschalten. Gilt dann auch für Album, Interpret und Ordner mit Kopfbereich.
+
 ## Update 07 – Android-Standard-Musikplayer *(umgesetzt, Gerätetest läuft)*
 
 - [~] Die App erscheint bei „Öffnen mit“ für Audio-Dateien (MP3, FLAC, WAV, M4A, AAC, OGG, OPUS usw.) und kann dort mit „Immer“ als bevorzugte App gesetzt werden.

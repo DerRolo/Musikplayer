@@ -7,6 +7,7 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
 ## Update 58 · 02.12.2026
+* Handy: Playlist – die Kopfleiste klappt beim Runterscrollen weich ein und die Sortierzeile blendet sich aus, statt dass die Liste springt
 + Eingang: neuer Name „_Eingang“ (steht in der Ordnerliste ganz oben); der alte Ordner „Eingang“ wird beim Start automatisch umbenannt
 + Klang-ID vor dem Sync: Neue Lieder aus dem Eingang bekommen ihre Klang-ID, bevor sie in die Bibliothek und ans Handy gehen – die ID wandert über den Sync-Ordner (.musikplayer/ids) mit, das Handy muss sie nicht nochmal berechnen. In der Glocke steht der Fortschritt („Eingang: 12 von 40 prüfen · Klang-ID“)
 + Schnell-Sync (Optionen am PC, Optionen › Abgleich & Sync am Handy): neue Lieder gehen ohne vorherige Klang-ID rüber, die IDs werden danach nachgeholt. Schaltet ein Gerät um, fragt das andere groß nach (Einschalten / Nein, so lassen); ist das andere nicht da, wird es später gemeldet
