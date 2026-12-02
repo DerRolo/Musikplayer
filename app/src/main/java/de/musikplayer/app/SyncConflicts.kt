@@ -82,7 +82,7 @@ object SyncConflicts {
 /** Hinweis oben in der App: „Synchronisation verfügbar“ – nach links/rechts wegwischen oder „Jetzt“. */
 @Composable
 fun SyncAvailBanner() {
-    if (!SyncActivity.available) return
+    if (!SyncActivity.available && SyncActivity.step == null) return
     val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var dx by remember { mutableStateOf(0f) }
@@ -100,11 +100,12 @@ fun SyncAvailBanner() {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(Icons.Filled.Sync, null, Modifier.size(20.dp), tint = ORANGE)
+        val running = SyncActivity.step
         Text(
-            "Synchronisation verfügbar", Modifier.weight(1f).padding(start = 10.dp),
+            running ?: "Synchronisation verfügbar", Modifier.weight(1f).padding(start = 10.dp),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface
         )
-        TextButton(onClick = { scope.launch { SyncActivity.syncNow() } }) { Text("Jetzt", color = ORANGE) }
+        if (running == null) TextButton(onClick = { scope.launch { SyncActivity.syncNow() } }) { Text("Jetzt", color = ORANGE) }
     }
 }
 
@@ -116,8 +117,8 @@ fun AutoSyncRow() {
     SettingRow(Icons.Filled.Sync, "Automatisch synchronisieren", onClick = { on = !on; SyncActivity.setAuto(ctx, on) }) {
         InfoButton(
             "Automatisch synchronisieren",
-            "An: Syncthing läuft ständig und gleicht von selbst ab, sobald PC und Handy da sind.\n\n" +
-                "Aus (Standard): Syncthing ruht und braucht keine Akkuleistung. Ändert sich hier oder am PC etwas, erscheint „Synchronisation verfügbar“ " +
+            "An (Standard): Syncthing läuft ständig und gleicht von selbst ab, sobald PC und Handy da sind.\n\n" +
+                "Aus: Syncthing ruht und braucht keine Akkuleistung. Ändert sich hier oder am PC etwas, erscheint „Synchronisation verfügbar“ " +
                 "(wegwischbar, auch als Benachrichtigung). Mit „Jetzt synchronisieren“ wird einmal abgeglichen, danach ruht es wieder – der PC wird dabei mit geweckt.\n\n" +
                 "Der Schalter gilt pro Gerät; am PC gibt es denselben unter Abgleich."
         )

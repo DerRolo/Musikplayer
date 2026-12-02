@@ -145,9 +145,12 @@ private fun SyncthingStatus(ctx: android.content.Context, onPair: () -> Unit) {
             SyncActivity.Link.PC_OFFLINE -> TextButton(onClick = onPair) { Text("Meine Geräte", color = ORANGE) }
             else -> TextButton(enabled = pcDev != null && !busy && SyncEngine.running, onClick = {
                 busy = true; note = "Verbinde …"
+                // Läuft die Automatik nicht, Syncthing für das Verbinden kurz wecken
+                SyncEngine.manual = true; SyncEngine.recheck(ctx)
                 scope.launch {
                     note = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { DeviceSync.askPcSyncthing(pcDev!!) }
                     busy = false
+                    kotlinx.coroutines.delay(90_000); SyncEngine.manual = false; SyncEngine.recheck(ctx)
                 }
             }) { Text(if (link == SyncActivity.Link.CONNECTED) "Neu verbinden" else "Jetzt verbinden", color = ORANGE) }
         }
@@ -159,10 +162,6 @@ private fun SyncthingStatus(ctx: android.content.Context, onPair: () -> Unit) {
         SyncActivity.Link.NEED_SETUP -> "Die App-Verbindung steht, Syncthing noch nicht. Die App richtet es von selbst neu ein; „Jetzt verbinden“ macht es sofort. Neu koppeln hilft hier nicht."
         else -> null
     }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 46.dp)) }
-    // Papierkorb wie am PC: Haken, wenn an; sonst „Einschalten“ (wird beim Verbinden schon gesetzt)
-    if (s?.folderPath != null) StepRow(3, if (s.trashDays > 0) "Papierkorb an (${s.trashDays} Tage)" else "Papierkorb: Gelöschtes 30 Tage aufheben", done = s.trashDays > 0) {
-        if (s.trashDays == 0) TextButton(onClick = { scope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SyncEngine.enableTrash() } } }) { Text("Einschalten", color = ORANGE) }
-    }
     note?.let { Text(it, color = ORANGE, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 46.dp)) }
     // Fortschritt
     if (s != null && s.folderPath != null) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {

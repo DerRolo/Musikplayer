@@ -441,7 +441,7 @@ fun FastSyncRow() {
             Text("Schnell-Sync")
             InfoButton(
                 "Schnell-Sync",
-                "Aus (Standard): Jedes neue Lied aus dem Eingang bekommt zuerst seine Klang-ID und geht dann ans Handy – die ID wandert gleich mit, das Handy muss sie nicht nochmal berechnen. Doppelte werden am Klang erkannt.\n\n" +
+                "Aus: Jedes neue Lied aus dem Eingang bekommt zuerst seine Klang-ID und geht dann ans Handy – die ID wandert gleich mit, das Handy muss sie nicht nochmal berechnen. Doppelte werden am Klang erkannt.\n\n" +
                     "An: Neue Lieder gehen sofort ans Handy. Klang-IDs werden danach nachgeholt (am PC und am Handy), für den Sync sind sie nicht nötig. " +
                     "Doppelte im Eingang erkennt der PC dann nur an Datei, Dateiname und Titel + Länge.\n\n" +
                     "Der Schalter gilt am PC und am Handy gleich: Schaltest du hier um, fragt das Handy groß nach – und umgekehrt."
@@ -504,8 +504,8 @@ fun AutoSyncRow() {
         Text("Automatisch synchronisieren")
         InfoButton(
             "Automatisch synchronisieren",
-            "An: Syncthing läuft ständig und gleicht von selbst ab, sobald Handy und PC da sind.\n\n" +
-                "Aus (Standard): Syncthing ruht und verbraucht nichts. Mit „Sync“ (unten links) läuft es einmal los, gleicht beide Seiten ab und legt sich wieder schlafen – auch das Handy wird dafür geweckt. " +
+            "An (Standard): Syncthing läuft ständig und gleicht von selbst ab, sobald Handy und PC da sind.\n\n" +
+                "Aus: Syncthing ruht und verbraucht nichts. Mit „Sync“ (unten links) läuft es einmal los, gleicht beide Seiten ab und legt sich wieder schlafen – auch das Handy wird dafür geweckt. " +
                 "Ändert sich am PC oder am Handy etwas, erscheint oben „Synchronisation verfügbar“ mit „Jetzt synchronisieren“; du kannst es auch ausblenden.\n\n" +
                 "Die Einstellung gilt pro Gerät: Am Handy gibt es denselben Schalter unter Optionen › Abgleich & Sync. Damit etwas übertragen wird, müssen beide Seiten laufen – ein Sync von einer Seite weckt die andere mit."
         )

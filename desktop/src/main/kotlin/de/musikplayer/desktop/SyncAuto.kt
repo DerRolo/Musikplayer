@@ -88,7 +88,7 @@ object SyncAuto {
             delay(2000); t += 2
             val l = withContext(Dispatchers.IO) { Syncthing.live(PcLibrary.dir?.path) }
             if (l != null && l.connected && l.percent >= 100 && l.needItems == 0 && l.phoneNeedItems == 0 && l.state == "idle") { if (++idle >= 3) return true } else idle = 0
-            if (t >= 40 && (l == null || !l.connected)) return false
+            if (t >= 120 && (l == null || !l.connected)) return false
         }
         return false
     }

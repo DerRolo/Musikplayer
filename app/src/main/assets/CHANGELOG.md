@@ -7,6 +7,10 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
 ## Update 61 · 02.12.2026
+! Sync kam nicht zustande, weil Syncthing nach dem Umschalten pausiert blieb (Handy: „PC nicht verbunden“, obwohl der PC lief): Der Pausen-Zustand wird jetzt nach jedem Start von Syncthing neu gesetzt, nicht nur bei einer Änderung
+* „Automatisch synchronisieren“ ist wieder standardmäßig AN (Handy und PC) – wie vorher; wer es abschaltet, bekommt „Synchronisation verfügbar“ + „Jetzt“
+* „Jetzt synchronisieren“ wartet bis zu 2 Minuten auf die Verbindung zum PC (PC wartet ebenso) und zeigt den Stand im Banner oben; scheitert es, steht der Grund da und im Verlauf
+* Handy: Der Papierkorb-Schritt ist aus Abgleich & Sync entfernt – der 30-Tage-Papierkorb wird immer automatisch eingeschaltet
 ! Handy: Interpret/Album in der Liederliste lassen sich nur noch über dem Text selbst antippen (rechts bleibt ein Rand frei) – bei langen Namen startet ein Tipp jetzt das Lied statt den Interpreten-/Albumordner zu öffnen
 + Sync-Sperre bei unterschiedlichen App-Versionen: Sind Handy und PC nicht auf derselben Version, ruht die Synchronisation auf beiden Seiten – Syncthing pausiert, „Jetzt synchronisieren“ und „Sync“ sind aus, kein „Synchronisation verfügbar“. Einmal kurz der Hinweis „Version nicht aktuell – Synchronisation nicht möglich“. Verbinden, Musik hören und Steuern gehen weiter; „Trotzdem nutzen“ hebt diese Sperre bewusst nicht auf
 ! PC: Kompilier-Fixes aus Update 60 (doppelte pause-Funktion, setAuto-Namenskonflikt)

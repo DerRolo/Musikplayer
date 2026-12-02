@@ -54,7 +54,7 @@ object Prefs {
     /** Die letzte Änderung von Schnell-Sync wurde dem Handy noch nicht gemeldet (Handy war nicht da). */
     var fastSyncUnsent: Boolean = false
     /** Automatisch synchronisieren: aus = Syncthing ruht und läuft nur bei „Sync“ (dann meldet die App, wenn etwas zu synchronisieren ist). */
-    var autoSync: Boolean = false
+    var autoSync: Boolean = true
     /** Stand des Musikordners beim letzten abgeschlossenen Sync und der zuletzt weggeklickte Hinweis „Sync verfügbar“. */
     var lastSyncSig: String = ""
     var availDismissed: String = ""
@@ -90,7 +90,7 @@ object Prefs {
         editMode = o.optBoolean("editMode", false)
         fastSync = o.optBoolean("fastSync", false)
         fastSyncUnsent = o.optBoolean("fastSyncUnsent", false)
-        autoSync = o.optBoolean("autoSync", false); lastSyncSig = o.optString("lastSyncSig"); availDismissed = o.optString("availDismissed")
+        autoSync = o.optBoolean("autoSyncOn", true); lastSyncSig = o.optString("lastSyncSig"); availDismissed = o.optString("availDismissed")
         sleepMinutes = o.optInt("sleepMinutes", 30)
         fadeMinutes = o.optInt("fadeMinutes", 60)
         o.optJSONObject("ui")?.let { u -> ui.clear(); for (k in u.keys()) ui[k] = u.optInt(k) }
@@ -110,7 +110,7 @@ object Prefs {
             .put("musicDir", musicDir ?: "").put("musicDirs", JSONArray(musicDirs))
             .put("themeMode", themeMode).put("palette", palette).put("versionOverride", versionOverride)
             .put("lyricsMode", lyricsMode)
-            .put("syncMode", syncMode).put("syncthingDir", syncthingDir).put("stKey", stKey).put("editMode", editMode).put("fastSync", fastSync).put("fastSyncUnsent", fastSyncUnsent).put("autoSync", autoSync).put("lastSyncSig", lastSyncSig).put("availDismissed", availDismissed).put("sleepMinutes", sleepMinutes).put("fadeMinutes", fadeMinutes).put("ui", JSONObject(ui as Map<*, *>))
+            .put("syncMode", syncMode).put("syncthingDir", syncthingDir).put("stKey", stKey).put("editMode", editMode).put("fastSync", fastSync).put("fastSyncUnsent", fastSyncUnsent).put("autoSyncOn", autoSync).put("lastSyncSig", lastSyncSig).put("availDismissed", availDismissed).put("sleepMinutes", sleepMinutes).put("fadeMinutes", fadeMinutes).put("ui", JSONObject(ui as Map<*, *>))
         try {
             val tmp = File(dir, "settings.json.tmp")
             tmp.writeText(o.toString(2))

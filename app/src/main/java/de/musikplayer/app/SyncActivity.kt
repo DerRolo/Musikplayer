@@ -164,7 +164,7 @@ object SyncActivity {
         var wasBusy = true   // beim Start einmal nachsehen
         var prevRunning: Boolean? = null; var prevConn: Boolean? = null; var prevFolder: String? = null
         var needSince = 0L; var lastAuto = 0L
-        var prevBlock: String? = null
+        var prevBlock: String? = null; var trashTried = false
         while (true) {
             st = withContext(Dispatchers.IO) { if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null }
             // Versionen unterschiedlich: einmal kurz Bescheid sagen, Syncthing ruht (SyncEngine.applyConditions)
@@ -183,6 +183,8 @@ object SyncActivity {
                 if (prevConn != null && prevConn != cur.connected) note(if (cur.connected) "PC verbunden" else "PC nicht (mehr) erreichbar")
                 if (prevConn == null && !cur.connected) note("PC nicht erreichbar")
                 prevConn = cur.connected
+                // Papierkorb (30 Tage) soll immer an sein
+                if (cur.folderPath != null && cur.trashDays == 0 && !trashTried) { trashTried = true; withContext(Dispatchers.IO) { SyncEngine.enableTrash() } }
                 if (prevFolder != cur.folderState) { note("Ordner: " + stateName(cur.folderState)); prevFolder = cur.folderState }
             }
             // PC ist über die App erreichbar, Syncthing aber nicht verbunden (z. B. neue IP, Syncthing am PC neu gestartet):
@@ -336,12 +338,12 @@ object SyncActivity {
                 if (!peer) pc()?.let { (dev, base) -> http("$base/pc/sync/now?peer=1", dev, "{}") }
             }
             delay(2500)
-            step = "Gleicht mit dem PC ab …"
+            step = "Wartet auf die Verbindung zum PC …"
             var calm = 0; var t = 0; var offline = 0
             while (t < 300) {   // höchstens ~10 Minuten
                 st = withContext(Dispatchers.IO) { if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null }
                 val s = st
-                if (s == null || !s.connected) { offline++; if (offline > 20) break; calm = 0 }
+                if (s == null || !s.connected) { offline++; step = "Wartet auf die Verbindung zum PC … (${offline * 2} s)"; if (offline > 60) break; calm = 0 }
                 else {
                     offline = 0
                     val busy = s.folderState != "idle" || s.percent < 100 || s.needBytes > 0
@@ -356,7 +358,11 @@ object SyncActivity {
             if (ok) {
                 withContext(Dispatchers.IO) { ctx?.let { Store.setLastSyncSig(it, folderSig()) } }
                 result = "Abgeglichen um ${clock()} ✓"; note("Sync auf Knopfdruck: fertig")
-            } else { result = "Kein vollständiger Abgleich – PC nicht erreichbar oder noch Arbeit offen"; note("Sync auf Knopfdruck: unvollständig") }
+            } else {
+                val s2 = st
+                result = if (s2 == null || !s2.connected) "Kein Abgleich: Syncthing hat keine Verbindung zum PC bekommen (siehe Verlauf und Protokoll)" else "Kein vollständiger Abgleich – noch Arbeit offen"
+                note("Sync auf Knopfdruck: unvollständig" + if (s2 == null) " (Syncthing antwortet nicht)" else if (!s2.connected) " (keine Verbindung zum PC)" else "")
+            }
         } finally {
             step = null
             SyncEngine.manual = false

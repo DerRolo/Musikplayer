@@ -41,6 +41,8 @@ object SyncEngine {
         private set
     /** Gerade von Hand synchronisiert („Jetzt synchronisieren“): Syncthing darf trotz ausgeschalteter Automatik laufen. */
     @Volatile var manual = false
+    /** Was zuletzt an Syncthing gemeldet wurde (null = noch nichts seit dem Start; Syncthing kann aus der letzten Sitzung noch pausiert sein). */
+    @Volatile private var applied: Boolean? = null
 
     fun binary(ctx: Context): File? = File(ctx.applicationInfo.nativeLibraryDir, "libsyncthing.so").takeIf { it.isFile }
     fun available(ctx: Context) = binary(ctx) != null
@@ -66,7 +68,7 @@ object SyncEngine {
                     }
                     pb.redirectErrorStream(true)
                     val p = pb.start()
-                    proc = p; running = true
+                    proc = p; running = true; applied = null
                     // Ausgabe lesen (sonst blockiert der Prozess), die letzten Zeilen merken
                     Thread { p.inputStream.bufferedReader().forEachLine { l -> synchronized(log) { log.addLast(l); while (log.size > 60) log.removeFirst() } } }.start()
                     var configured = false
@@ -194,7 +196,7 @@ object SyncEngine {
             else -> null
         }
         pauseReason = reason
-        if ((reason != null) != paused) pause(reason != null)
+        if (applied != (reason != null)) { pause(reason != null); applied = reason != null }
     }
 
     /** Sofort neu prüfen (nach Änderung in den Optionen). */
