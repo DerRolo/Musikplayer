@@ -266,7 +266,7 @@ fun SyncActivityCard(onOpenInbox: () -> Unit) {
         )
         if (details) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val small = MaterialTheme.typography.bodySmall
-            Text("Verbindung zum PC: " + when { st == null -> "Syncthing startet …"; st.connected -> "verbunden"; else -> "nicht erreichbar (PC aus oder App zu)" }, style = small)
+            Text("Verbindung zum PC: " + if (st == null) "Syncthing startet …" else SyncActivity.linkText(), style = small)
             if (st != null) Text("Syncthing: " + when {
                 st.folderState == "scanning" -> "prüft den Ordner auf Änderungen"
                 st.folderState.startsWith("sync") && st.connected -> "gleicht ab"

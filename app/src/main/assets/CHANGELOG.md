@@ -6,6 +6,12 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 59 · 02.12.2026
+! Handy: Verbindung zum PC wird jetzt klar getrennt angezeigt – „nicht gekoppelt“, „PC nicht erreichbar“, „PC da, Syncthing nicht verbunden“, „verbunden“. Vorher stand bei funktionierender App-Verbindung fälschlich „PC aus oder App zu“
+! Handy: „Verbinden“ tat nichts, wenn noch nicht gekoppelt oder der PC nicht erreichbar war – jetzt führt der Knopf dann zu „Meine Geräte“ (Kopplungscode); „Jetzt verbinden“ gibt es nur, wenn der PC wirklich da ist, und zeigt das Ergebnis
+* Handy: Ist der PC über die App erreichbar, Syncthing aber nicht verbunden (z. B. neue IP-Adresse, Syncthing am PC neu gestartet), richtet die App Syncthing nach 20 s von selbst neu ein (danach höchstens alle 90 s); im Verlauf steht, was passiert ist
+* Handy: Hinweistext unter „Verbindung“ sagt, was als Nächstes zu tun ist; Neu koppeln hilft nur bei der App-Verbindung, nicht bei Syncthing – das steht jetzt dabei
+
 ## Update 58 · 02.12.2026
 * Handy: Playlist – die Kopfleiste klappt beim Runterscrollen weich ein und die Sortierzeile blendet sich aus, statt dass die Liste springt
 + Eingang: neuer Name „_Eingang“ (steht in der Ordnerliste ganz oben); der alte Ordner „Eingang“ wird beim Start automatisch umbenannt

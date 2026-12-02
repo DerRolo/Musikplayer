@@ -102,6 +102,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
     LaunchedEffect(vm.settingsPageRequest) {
         if (vm.settingsPageRequest == "blocked") { page = Page.Blocked; vm.settingsPageRequest = null }
         if (vm.settingsPageRequest == "trash") { page = Page.Trash; vm.settingsPageRequest = null }
+        if (vm.settingsPageRequest == "devices") { page = Page.Devices; vm.settingsPageRequest = null }
     }
     BackHandler(enabled = page != Page.Menu) { page = if (page == Page.DeveloperPreview) Page.Developer else Page.Menu }
     when (page) {

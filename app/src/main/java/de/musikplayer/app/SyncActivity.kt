@@ -83,6 +83,27 @@ object SyncActivity {
     /** Nur „arbeitet“, wenn wirklich etwas passiert: Ordner prüfen, übertragen (PC da) – nicht, wenn Syncthing nur auf den ausgeschalteten PC wartet. */
     val working: Boolean get() = transferring || step != null || st?.let { it.folderState == "scanning" || (it.connected && it.folderState.startsWith("sync")) } == true
 
+    /** Zwei getrennte Verbindungen: die App-Verbindung (Kopplung, „Handy verbunden“ am PC) und Syncthing (überträgt die Dateien). */
+    enum class Link { NOT_PAIRED, PC_OFFLINE, NEED_SETUP, CONNECTED }
+
+    fun link(): Link {
+        Devices.seenTick   // Zustand lesen, damit die Anzeige mitläuft
+        return when {
+            st?.connected == true -> Link.CONNECTED
+            Store.pairedDevices.isEmpty() -> Link.NOT_PAIRED
+            Store.pairedDevices.none { Devices.isOnline(it.id) } -> Link.PC_OFFLINE
+            else -> Link.NEED_SETUP
+        }
+    }
+
+    /** Kurztext zur Verbindung – eindeutig, wer fehlt. */
+    fun linkText(): String = when (link()) {
+        Link.CONNECTED -> "verbunden"
+        Link.NOT_PAIRED -> "noch nicht mit dem PC gekoppelt (Optionen › Meine Geräte)"
+        Link.PC_OFFLINE -> "PC nicht erreichbar (PC aus, PC-App zu oder anderes Netz)"
+        Link.NEED_SETUP -> "PC ist da, aber Syncthing noch nicht verbunden"
+    }
+
     fun clock(): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date())
     val pending: Int get() = inbox?.size ?: 0
 
@@ -128,6 +149,7 @@ object SyncActivity {
         var n = 0
         var wasBusy = true   // beim Start einmal nachsehen
         var prevRunning: Boolean? = null; var prevConn: Boolean? = null; var prevFolder: String? = null
+        var needSince = 0L; var lastAuto = 0L
         while (true) {
             st = withContext(Dispatchers.IO) { if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null }
             // Verlauf: nur Änderungen notieren
@@ -141,6 +163,21 @@ object SyncActivity {
                 prevConn = cur.connected
                 if (prevFolder != cur.folderState) { note("Ordner: " + stateName(cur.folderState)); prevFolder = cur.folderState }
             }
+            // PC ist über die App erreichbar, Syncthing aber nicht verbunden (z. B. neue IP, Syncthing am PC neu gestartet):
+            // nach 20 s von selbst neu einrichten (beide Seiten bekommen die aktuellen Adressen), danach höchstens alle 90 s
+            if (Store.syncMode == 1 && SyncEngine.running && st != null && link() == Link.NEED_SETUP) {
+                val now = System.currentTimeMillis()
+                if (needSince == 0L) needSince = now
+                if (now - needSince > 20_000 && now - lastAuto > 90_000) {
+                    lastAuto = now
+                    val dev = Store.pairedDevices.firstOrNull { Devices.isOnline(it.id) }
+                    if (dev != null) {
+                        note("PC erreichbar, Syncthing nicht verbunden – richte neu ein …")
+                        val r = withContext(Dispatchers.IO) { DeviceSync.askPcSyncthing(dev) }
+                        note("Neu einrichten: $r")
+                    }
+                }
+            } else needSince = 0L
             // Übertragung fertig (oder App gerade gestartet): Angekommenes in die Bibliothek holen
             val busy = transferring
             st?.let { if (it.connected && it.percent >= 100 && it.folderState == "idle") lastOk = clock() }

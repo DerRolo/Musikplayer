@@ -97,7 +97,7 @@ fun SyncSettingsPage(vm: MusicViewModel, onBack: () -> Unit) {
             if (!SyncEngine.available(ctx)) Text(
                 "Syncthing ist für dieses Handy nicht in der App enthalten (nur 64-Bit-Handys).",
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)
-            ) else SyncthingStatus(ctx)
+            ) else SyncthingStatus(ctx) { vm.settingsPageRequest = "devices"; onBack() }
             if (installed) StepRow(0, "Syncthing-Fork wird nicht mehr gebraucht – nach dem Verbinden deinstallieren", icon = Icons.Filled.DeleteOutline) {
                 TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$SYNCTHING_PKG")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); tick++ }) { Text("Entfernen", color = ORANGE) }
             }
@@ -114,7 +114,7 @@ fun SyncSettingsPage(vm: MusicViewModel, onBack: () -> Unit) {
 
 /** Eingebautes Syncthing: läuft?, mit PC verbunden?, Fortschritt, Pause, Bedingungen, „Mit PC verbinden“. */
 @Composable
-private fun SyncthingStatus(ctx: android.content.Context) {
+private fun SyncthingStatus(ctx: android.content.Context, onPair: () -> Unit) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var st by remember { mutableStateOf<SyncEngine.State?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -127,29 +127,43 @@ private fun SyncthingStatus(ctx: android.content.Context) {
     }
     val s = st
     StepRow(1, if (SyncEngine.running) "Syncthing läuft" else "Syncthing startet …", done = SyncEngine.running && s != null)
-    StepRow(2, if (s?.connected == true) "Mit dem PC verbunden" else "Mit dem PC verbinden", done = s?.connected == true) {
-        val pc = Store.pairedDevices.firstOrNull { Devices.isOnline(it.id) }
-        TextButton(enabled = pc != null && !busy && SyncEngine.running, onClick = {
-            busy = true; note = "Verbinde …"
-            scope.launch {
-                note = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { DeviceSync.askPcSyncthing(pc!!) }
-                busy = false
-            }
-        }) { Text(if (s?.connected == true) "Neu verbinden" else "Verbinden", color = ORANGE) }
+    val link = SyncActivity.link()
+    val pcDev = Store.pairedDevices.firstOrNull { Devices.isOnline(it.id) }
+    StepRow(2, when (link) {
+        SyncActivity.Link.CONNECTED -> "Mit dem PC verbunden"
+        SyncActivity.Link.NOT_PAIRED -> "Noch nicht mit dem PC gekoppelt"
+        SyncActivity.Link.PC_OFFLINE -> "PC nicht erreichbar"
+        SyncActivity.Link.NEED_SETUP -> "PC gefunden – Sync noch nicht verbunden"
+    }, done = link == SyncActivity.Link.CONNECTED) {
+        when (link) {
+            SyncActivity.Link.NOT_PAIRED -> TextButton(onClick = onPair) { Text("Koppeln", color = ORANGE) }
+            SyncActivity.Link.PC_OFFLINE -> TextButton(onClick = onPair) { Text("Meine Geräte", color = ORANGE) }
+            else -> TextButton(enabled = pcDev != null && !busy && SyncEngine.running, onClick = {
+                busy = true; note = "Verbinde …"
+                scope.launch {
+                    note = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { DeviceSync.askPcSyncthing(pcDev!!) }
+                    busy = false
+                }
+            }) { Text(if (link == SyncActivity.Link.CONNECTED) "Neu verbinden" else "Jetzt verbinden", color = ORANGE) }
+        }
     }
+    // Was als Nächstes zu tun ist (Kopplung und Syncthing sind zwei getrennte Verbindungen)
+    when (link) {
+        SyncActivity.Link.NOT_PAIRED -> "Am PC „Handy koppeln“ öffnen und den Code unter Meine Geräte hier eingeben."
+        SyncActivity.Link.PC_OFFLINE -> "PC einschalten, PC-App öffnen, beide im selben WLAN. Wenn der PC „Handy verbunden“ zeigt, muss hier nichts neu gekoppelt werden."
+        SyncActivity.Link.NEED_SETUP -> "Die App-Verbindung steht, Syncthing noch nicht. Die App richtet es von selbst neu ein; „Jetzt verbinden“ macht es sofort. Neu koppeln hilft hier nicht."
+        else -> null
+    }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 46.dp)) }
     // Papierkorb wie am PC: Haken, wenn an; sonst „Einschalten“ (wird beim Verbinden schon gesetzt)
     if (s?.folderPath != null) StepRow(3, if (s.trashDays > 0) "Papierkorb an (${s.trashDays} Tage)" else "Papierkorb: Gelöschtes 30 Tage aufheben", done = s.trashDays > 0) {
         if (s.trashDays == 0) TextButton(onClick = { scope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SyncEngine.enableTrash() } } }) { Text("Einschalten", color = ORANGE) }
     }
-    if (Store.pairedDevices.none { Devices.isOnline(it.id) } && s?.connected != true) Text(
-        "Dafür PC-App öffnen (gekoppelt unter „Meine Geräte“).", style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 46.dp)
-    )
     note?.let { Text(it, color = ORANGE, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 46.dp)) }
     // Fortschritt
     if (s != null && s.folderPath != null) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         val txt = when {
             SyncEngine.pauseReason != null -> SyncEngine.pauseReason!!
+            !s.connected && link == SyncActivity.Link.NEED_SETUP -> "PC gefunden, Syncthing noch nicht verbunden – es wird neu eingerichtet"
             !s.connected && s.needBytes > 0 -> "PC nicht erreichbar – ${"%.1f".format(s.needBytes / 1e9)} GB warten, bis er wieder da ist" + (SyncActivity.lastOk?.let { " (zuletzt abgeglichen $it)" } ?: "")
             s.needBytes > 0 -> "Überträgt … ${s.percent} % · ${"%.1f".format(s.needBytes / 1e9)} GB offen"
             s.folderState == "scanning" -> "Prüft den Ordner …"
