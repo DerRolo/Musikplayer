@@ -9,6 +9,7 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 ## Update 76 · 03.12.2026
 ! PC: Chinesische/japanische/koreanische Titel, Interpreten und Alben (und daraus entstehende Ordnernamen) erscheinen nicht mehr als „å›žå®¶“: MP3-Tags werden direkt aus den Bytes gelesen (UTF-8 erkannt); die PC-Bibliothek wird beim ersten Start neu eingelesen
 ! PC: „Datei im Ordner zeigen“ öffnet den Ordner mit markierter Datei (statt Dokumente)
+! PC: Der Eingang wird nicht mehr von selbst eingepflegt. Erst wird die Version von Handy und PC geprüft (bei Unterschied wartet der Eingang), dann fragt ein Fenster „Eingang übernehmen?“ – „Lass mal“ lässt alles unverändert (bis zum nächsten Start oder bis du von Hand „Sync“ drückst)
 * PC: Höranzahl aktualisiert sich schneller (Speichern im Hintergrund)
 
 ## Update 75 · 03.12.2026

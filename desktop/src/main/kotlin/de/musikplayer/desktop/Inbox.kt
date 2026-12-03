@@ -77,6 +77,22 @@ object Inbox {
     var lastMoved by mutableStateOf(0)
         private set
 
+    /**
+     * Sperre: Der Eingang wird nicht von selbst in die Bibliothek eingepflegt, bevor es bestätigt ist.
+     * null = noch nicht gefragt, true = erlaubt (bis zum Neustart), false = „Lass mal“.
+     * Gefragt wird erst, wenn die Version von Handy und PC geprüft und gleich ist (oder das Handy nicht erreichbar ist – mit Hinweis).
+     */
+    var allow by mutableStateOf<Boolean?>(null)
+        private set
+    var askText by mutableStateOf<String?>(null)
+        private set
+
+    fun answerAsk(yes: Boolean) {
+        askText = null
+        allow = yes
+        if (yes) check()
+    }
+
     /** Wie viele Entscheidungen noch erledigt werden (laufen im Hintergrund, die Liste ist sofort frei zum Weiterklicken). */
     var working by mutableStateOf(0)
         private set
@@ -150,6 +166,7 @@ object Inbox {
     }
 
     private fun doSync(fromPeer: Boolean) {
+        if (!fromPeer || allow == null) { allow = true; askText = null } // von Hand ausgelöst = bestätigt (Versionen sind oben geprüft)
         Activity.prep = true
         SyncAuto.begin(fromPeer)
         Activity.result = null
@@ -218,6 +235,21 @@ object Inbox {
     /** Eingang prüfen. */
     fun check() {
         if (busy) return
+        if (allow != true) {
+            if (allow == null && askText == null && files().isNotEmpty()) {
+                val st = PhoneLink.phoneState
+                if (PhoneLink.connected && st != null && st.ver != BuildInfo.VERSION) {
+                    info = "Eingang wartet: Version nicht aktuell (Handy ${st.ver.ifEmpty { "alt" }}, PC ${BuildInfo.VERSION}) – erst beide aktualisieren"
+                    return
+                }
+                val n = files().size
+                askText = if (PhoneLink.connected && st != null)
+                    "Im Eingang liegen $n Dateien. Handy und PC haben die gleiche Version (${BuildInfo.VERSION}). Neue Lieder jetzt prüfen und in die Bibliothek übernehmen? Sie gehen danach ans Handy."
+                else
+                    "Im Eingang liegen $n Dateien. Das Handy ist gerade nicht erreichbar, seine Version ist unbekannt. Trotzdem übernehmen? Die Lieder gehen ans Handy, sobald es wieder da ist."
+            }
+            return
+        }
         ensure()
         busy = true
         scope.launch {

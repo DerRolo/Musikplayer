@@ -203,6 +203,7 @@ fun App() {
             EditDialogHost()
             // Schnell-Sync: Frage vom Handy
             FastSyncHost()
+            InboxAskHost()
             PhoneLink.message?.let {
                 Text(
                     it, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 16.dp, vertical = 6.dp),

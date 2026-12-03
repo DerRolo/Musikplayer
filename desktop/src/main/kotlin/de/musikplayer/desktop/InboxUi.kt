@@ -464,6 +464,18 @@ private fun ActivityRow(title: String, sub: String, progress: Float?) {
 
 /** Frage vom Handy: Schnell-Sync umschalten? Groß in der Mitte, damit man es nicht übersieht. */
 @Composable
+fun InboxAskHost() {
+    val txt = Inbox.askText ?: return
+    AlertDialog(
+        onDismissRequest = { },
+        title = { Text("Eingang übernehmen?", style = MaterialTheme.typography.headlineSmall) },
+        text = { Text(txt) },
+        confirmButton = { Button(onClick = { Inbox.answerAsk(true) }, colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) { Text("Ja, übernehmen") } },
+        dismissButton = { TextButton(onClick = { Inbox.answerAsk(false) }) { Text("Lass mal") } }
+    )
+}
+
+@Composable
 fun FastSyncHost() {
     val on = FastSync.ask ?: return
     AlertDialog(
