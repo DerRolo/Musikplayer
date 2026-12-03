@@ -351,6 +351,7 @@ private fun GenresPage(onBack: () -> Unit) {
             progress = { Genres.done.toFloat() / Genres.total }, color = ORANGE,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
         )
+        TagsSection()
     }
 }
 

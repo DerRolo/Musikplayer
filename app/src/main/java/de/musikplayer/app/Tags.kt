@@ -6,29 +6,69 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLEncoder
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 /**
- * Unsichtbare Schlagwörter für die Suche („Soundtrack“, „Film Score“, „Weltraum“ …): Zu jedem Interpreten und jedem Album
- * holt die App im Hintergrund die Schlagworte aus MusicBrainz (Hörer-Tags, Albumart „Soundtrack“, Kurzbeschreibung des Interpreten).
- * Sie werden nirgends angezeigt oder angeklickt – die Suche findet damit aber auch Lieder, in deren Namen das Wort nicht vorkommt.
- * Deutsch und Englisch (und weitere Schreibweisen) gelten als gleich, siehe [SYN].
+ * Unsichtbare Schlagwörter für die Textsuche („Soundtrack“, „Film Score“, „Weltraum“, Filmtitel …).
+ * Zu jedem Interpreten und Album holt die App im Hintergrund Schlagwörter aus frei nutzbaren Quellen (einzeln zuschaltbar, siehe [SOURCES]).
+ * Nichts davon ist in der Oberfläche zu sehen oder anklickbar – die Suche findet damit auch Lieder, in deren Namen das Wort nicht steht.
+ * Eigene Schlagwörter je Album sind möglich. Alles wird zwischen Handy und PC geteilt (Datei „tags_<Gerät>.json“ im Sync-Ordner,
+ * wandert mit dem normalen Abgleich bzw. sofort bei Schnell-Sync): jedes Gerät übernimmt, was dem anderen fehlt.
  */
 object Tags {
+    class Source(val id: String, val label: String, val sub: String, val needsKey: Boolean = false)
+    val SOURCES = listOf(
+        Source("mb", "MusicBrainz", "Hörer-Tags zu Interpret und Album, Albumart (Soundtrack …). Kostenlos, ohne Konto."),
+        Source("deezer", "Deezer", "Genre und Art des Albums. Kostenlos, ohne Konto, kein Deezer-Programm nötig."),
+        Source("itunes", "iTunes-Katalog", "Genre des Albums aus dem Apple-Katalog. Kostenlos, ohne Konto – iTunes muss nicht installiert sein, es ist nur eine Online-Abfrage."),
+        Source("wiki", "Wikipedia (Filmtitel)", "Bei Soundtrack-Alben: Name des Films, der Serie oder des Spiels aus dem Wikipedia-Artikel. Kostenlos, ohne Konto."),
+        Source("lastfm", "Last.fm", "Beste Hörer-Tags (Stimmungen, „epic“, „space“ …). Braucht einen kostenlosen Schlüssel – Anleitung in der App.", true)
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
     private val art = HashMap<String, List<String>>()
     private val alb = HashMap<String, List<String>>()
+    private val man = HashMap<String, Pair<Long, List<String>>>()
+    private val ds = HashMap<String, Set<String>>()
+    private val src = HashMap<String, Boolean>()
+    private var lfm = ""
+    private var cfgT = 0L
     @Volatile private var loaded = false
-    var info: String? = null
+    private var lastWritten = ""
+    var info by mutableStateOf<String?>(null)
+        private set
+    /** Zählt hoch, wenn sich etwas geändert hat (Anzeige neu aufbauen). */
+    var tick by mutableStateOf(0)
         private set
 
-    /** Gleichbedeutende Suchwörter (Deutsch/Englisch/andere Schreibweisen), alles ohne Akzente und klein. */
+    private var appCtx: Context? = null
+    /** Einmalig beim Start der App. */
+    fun init(ctx: Context) { appCtx = ctx.applicationContext; load() }
+    private fun localFile() = File(appCtx!!.filesDir, "tags.json")
+    private fun fold(s: String) = Names.fold(s)
+    private fun sharedDir(): File? = try { File(PlaylistFiles.root(), ".musikplayer") } catch (e: Exception) { null }
+    private fun syncActive() = Store.syncMode == 1
+    private fun deviceId() = Store.deviceId
+    private fun trackList(): List<Pair<String, String>> = Library.allTracks.filter { it.artist != UNKNOWN_ARTIST }.map { it.artist to it.albumName }
+    private fun mbGet(url: String) = MusicBrainzGenres.get(url)
+    private fun mbEsc(s: String) = MusicBrainzGenres.esc(s)
+    /** Für die Suche. */
+    fun has(t: Track, w: String) = hasTerm(t.artist, t.albumName, w)
+
+
+    // ---------- Suchwörter ----------
     private val SYN: List<Set<String>> = listOf(
         setOf("soundtrack", "filmmusik", "film score", "filmscore", "ost", "score", "filmsoundtrack", "kinomusik", "movie", "film"),
         setOf("space", "weltraum", "weltall", "kosmos", "cosmic", "spacemusic", "astronomy"),
@@ -43,107 +83,244 @@ object Tags {
         setOf("children", "kinder", "kids", "kinderlieder"),
         setOf("instrumental", "ohne gesang"),
         setOf("electronic", "elektronisch", "elektro", "electronica"),
-        setOf("rock", "rockmusik"), setOf("hiphop", "hip hop", "hip-hop", "rap"),
+        setOf("hiphop", "hip hop", "hip-hop", "rap"),
         setOf("jazz", "swing"), setOf("hoerbuch", "audiobook", "hoerspiel"),
         setOf("video game", "videospiel", "game", "gaming", "spiel", "game music")
     )
     private val NOISE = setOf("seen live", "favorites", "favourite", "favorite", "love", "albums i own", "my music", "owned", "check out", "unknown", "spotify", "lastfm", "mix", "all")
-
     private fun expand(w: String): Set<String> = SYN.firstOrNull { w in it } ?: setOf(w)
 
-    private fun clean(arr: JSONArray?, extra: List<String> = emptyList()): List<String> {
+    private fun akey(artist: String, album: String) = fold(artist) + "|" + fold(album)
+
+    private fun terms(artist: String, album: String): List<String> = synchronized(this) {
+        val k = akey(artist, album)
+        art[fold(artist)].orEmpty() + alb[k].orEmpty() + man[k]?.second.orEmpty() + man[fold(artist) + "|"]?.second.orEmpty()
+    }
+
+    /** Passt das Suchwort (ohne Akzente, klein) zu einem Schlagwort dieses Liedes? */
+    fun hasTerm(artist: String, album: String, w: String): Boolean {
+        if (w.length < 3 || (art.isEmpty() && alb.isEmpty() && man.isEmpty())) return false
+        val ex = expand(w)
+        return terms(artist, album).any { term -> val f = fold(term); ex.any { it in f } }
+    }
+
+    // ---------- Einstellungen ----------
+    fun isOn(id: String): Boolean = synchronized(this) { src[id] ?: (id != "lastfm") }
+    val masterOn: Boolean get() = isOn("all")
+    val lastfmKey: String get() = lfm
+    fun setOn(id: String, on: Boolean) { synchronized(this) { src[id] = on; cfgT = System.currentTimeMillis() }; persist(); tick++; if (on) start() }
+    fun setLastfmKey(k: String) { synchronized(this) { lfm = k.trim(); cfgT = System.currentTimeMillis(); if (lfm.isNotEmpty()) src["lastfm"] = true }; persist(); tick++; if (lfm.isNotEmpty()) start() }
+    /** Wie viele Interpreten/Alben schon Schlagwörter haben. */
+    fun counts(): Pair<Int, Int> = synchronized(this) { art.values.count { it.isNotEmpty() } to alb.values.count { it.isNotEmpty() } }
+
+    /** Eigene Schlagwörter dieses Albums (Interpret + Album; Album leer = für den ganzen Interpreten). */
+    fun manualOf(artist: String, album: String): List<String> = synchronized(this) { man[akey(artist, album)]?.second.orEmpty() }
+    fun setManual(artist: String, album: String, words: List<String>) {
+        val clean = words.map { it.trim().lowercase() }.filter { it.length >= 2 }.distinct()
+        synchronized(this) { man[akey(artist, album)] = System.currentTimeMillis() to clean }
+        persist(); tick++
+    }
+
+    // ---------- Speichern und Teilen ----------
+    private fun toJson(): JSONObject {
+        val o = JSONObject()
+        synchronized(this) {
+            o.put("a", JSONObject().also { j -> for ((k, v) in art) j.put(k, JSONArray(v)) })
+            o.put("al", JSONObject().also { j -> for ((k, v) in alb) j.put(k, JSONArray(v)) })
+            o.put("man", JSONObject().also { j -> for ((k, v) in man) j.put(k, JSONObject().put("t", v.first).put("g", JSONArray(v.second))) })
+            o.put("ds", JSONObject().also { j -> for ((k, v) in ds) j.put(k, JSONArray(v.toList())) })
+            o.put("cfg", JSONObject().put("t", cfgT).put("lfm", lfm).put("src", JSONObject().also { j -> for ((k, v) in src) j.put(k, v) }))
+        }
+        return o
+    }
+
+    private fun mergeLists(m: HashMap<String, List<String>>, j: JSONObject?): Boolean {
+        var ch = false
+        if (j == null) return false
+        for (k in j.keys()) {
+            val a = j.optJSONArray(k) ?: continue
+            val l = List(a.length()) { a.optString(it) }
+            val old = m[k]
+            if (old == null) { m[k] = l; ch = true }
+            else { val add = l.filter { it !in old }; if (add.isNotEmpty()) { m[k] = old + add; ch = true } }
+        }
+        return ch
+    }
+
+    /** o (eigene Datei oder die eines anderen Geräts) einarbeiten. true = hat sich etwas geändert. */
+    private fun merge(o: JSONObject): Boolean = synchronized(this) {
+        var ch = mergeLists(art, o.optJSONObject("a"))
+        if (mergeLists(alb, o.optJSONObject("al"))) ch = true
+        o.optJSONObject("man")?.let { j ->
+            for (k in j.keys()) {
+                val e = j.optJSONObject(k) ?: continue
+                val t = e.optLong("t"); val a = e.optJSONArray("g") ?: continue
+                if (t > (man[k]?.first ?: -1L)) { man[k] = t to List(a.length()) { a.optString(it) }; ch = true }
+            }
+        }
+        o.optJSONObject("ds")?.let { j ->
+            for (k in j.keys()) {
+                val a = j.optJSONArray(k) ?: continue
+                val l = List(a.length()) { a.optString(it) }.toSet()
+                val old = ds[k].orEmpty()
+                if (!old.containsAll(l)) { ds[k] = old + l; ch = true }
+            }
+        }
+        o.optJSONObject("cfg")?.let { c ->
+            if (c.optLong("t") > cfgT) {
+                cfgT = c.optLong("t"); lfm = c.optString("lfm")
+                c.optJSONObject("src")?.let { s -> for (k in s.keys()) src[k] = s.optBoolean(k) }
+                ch = true
+            }
+        }
+        ch
+    }
+
+    @Synchronized private fun persist() {
+        try { localFile().writeText(toJson().toString()) } catch (e: Exception) { }
+    }
+
+    /** Beim Start: gespeicherten Stand laden. */
+    @Synchronized fun load() {
+        if (loaded) return
+        loaded = true
+        try { val f = localFile(); if (f.isFile) merge(JSONObject(f.readText())) } catch (e: Exception) { }
+    }
+
+    /**
+     * Mit den anderen Geräten abgleichen: deren Dateien einlesen (was hier fehlt, wird übernommen), die eigene schreiben.
+     * Nur wenn der Sync-Ordner aktiv ist. true = hier hat sich etwas geändert.
+     */
+    fun syncShared(): Boolean {
+        load()
+        val dir = sharedDir() ?: return false
+        if (!syncActive()) return false
+        var ch = false
+        try {
+            if (!dir.isDirectory) dir.mkdirs()
+            val me = "tags_" + deviceId() + ".json"
+            for (f in dir.listFiles { x -> x.isFile && x.name.startsWith("tags_") && x.name.endsWith(".json") && x.name != me && !x.name.contains("sync-conflict") }.orEmpty()) {
+                try { if (merge(JSONObject(f.readText()))) ch = true } catch (e: Exception) { }
+            }
+            val text = toJson().toString()
+            if (text != lastWritten) { File(dir, me).writeText(text); lastWritten = text }
+        } catch (e: Exception) { }
+        if (ch) { persist(); tick++ }
+        return ch
+    }
+
+    // ---------- Holen im Hintergrund ----------
+    private fun albumSources() = listOf("mb", "deezer", "itunes", "lastfm", "wiki").filter { isOn(it) && (it != "lastfm" || lfm.isNotEmpty()) }
+    private fun artistSources() = listOf("mb", "lastfm").filter { isOn(it) && (it != "lastfm" || lfm.isNotEmpty()) }
+
+    fun start() {
+        if (!masterOn || job?.isActive == true) return
+        load()
+        job = scope.launch {
+            delay(3000)
+            syncShared()
+            val tracks = trackList().filter { it.first.isNotBlank() }
+            val artists = tracks.map { it.first }.distinctBy { fold(it) }
+            val albums = tracks.filter { it.second.isNotBlank() && !it.second.equals(it.first, true) }.distinctBy { akey(it.first, it.second) }
+            val aSrc = artistSources(); val bSrc = albumSources()
+            val todoA = artists.filter { a -> aSrc.any { it !in ds["a:" + fold(a)].orEmpty() } }
+            val todoB = albums.filter { b -> bSrc.any { it !in ds["al:" + akey(b.first, b.second)].orEmpty() } }
+            val total = todoA.size + todoB.size
+            var n = 0; var fails = 0
+            for (a in todoA) {
+                if (!isActive || !masterOn) break
+                n++; info = "Schlagwörter … $n/$total"
+                var net = true
+                for (s in aSrc) {
+                    if (s in ds["a:" + fold(a)].orEmpty()) continue
+                    val r = withContext(Dispatchers.IO) { try { if (s == "mb") mbArtist(a) else lfmArtist(a) } catch (e: Exception) { null } }
+                    if (r == null) { net = false; break }
+                    synchronized(this@Tags) {
+                        art[fold(a)] = (art[fold(a)].orEmpty() + r).distinct()
+                        ds["a:" + fold(a)] = ds["a:" + fold(a)].orEmpty() + s
+                    }
+                }
+                if (!net) { fails++; if (fails >= 3) { info = "Pausiert – keine Verbindung. Startet beim nächsten Mal neu."; break }; delay(10_000) } else fails = 0
+                if (n % 25 == 0) { persist(); syncShared(); tick++ }
+            }
+            if (fails < 3) for (b in todoB) {
+                if (!isActive || !masterOn) break
+                n++; info = "Schlagwörter … $n/$total"
+                val k = akey(b.first, b.second)
+                var net = true
+                for (s in bSrc) {
+                    if (s in ds["al:$k"].orEmpty()) continue
+                    val r = withContext(Dispatchers.IO) {
+                        try {
+                            when (s) {
+                                "mb" -> mbAlbum(b.first, b.second)
+                                "deezer" -> deezer(b.first, b.second)
+                                "itunes" -> itunes(b.first, b.second)
+                                "lastfm" -> lfmAlbum(b.first, b.second)
+                                else -> wiki(b.first, b.second, synchronized(this@Tags) { alb[k].orEmpty() })
+                            }
+                        } catch (e: Exception) { null }
+                    }
+                    if (r == null) { net = false; break }
+                    synchronized(this@Tags) {
+                        alb[k] = (alb[k].orEmpty() + r).distinct()
+                        ds["al:$k"] = ds["al:$k"].orEmpty() + s
+                    }
+                }
+                if (!net) { fails++; if (fails >= 3) { info = "Pausiert – keine Verbindung. Startet beim nächsten Mal neu."; break }; delay(10_000) } else fails = 0
+                if (n % 25 == 0) { persist(); syncShared(); tick++ }
+            }
+            persist(); syncShared(); tick++
+            info = null
+        }
+    }
+
+    fun stop() { job?.cancel(); job = null; info = null }
+
+    // ---------- Quellen (null = Netzfehler, leer = nichts gefunden) ----------
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+    private fun same(a: String, b: String): Boolean { val x = fold(a); val y = fold(b); return x.isNotEmpty() && y.isNotEmpty() && (x == y || x.contains(y) || y.contains(x)) }
+
+    private fun clean(arr: JSONArray?, extra: List<String> = emptyList(), min: Int = 0): List<String> {
         val out = ArrayList<String>()
         if (arr != null) {
-            val l = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.sortedByDescending { it.optInt("count") }
+            val l = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.filter { it.optInt("count", min) >= min }.sortedByDescending { it.optInt("count") }
             for (o in l) { val n = o.optString("name").trim().lowercase(); if (n.length in 2..30 && n !in NOISE && !n.all { it.isDigit() }) out += n; if (out.size >= 15) break }
         }
         for (e in extra) { val n = e.trim().lowercase(); if (n.length >= 2 && n !in out) out += n }
         return out
     }
 
-    private fun file(ctx: Context) = File(ctx.filesDir, "tags.json")
-
-    @Synchronized fun load(ctx: Context) {
-        if (loaded) return
-        loaded = true
-        try {
-            val f = file(ctx)
-            if (!f.isFile) return
-            val o = JSONObject(f.readText())
-            for ((name, m) in listOf("a" to art, "al" to alb)) o.optJSONObject(name)?.let { j -> for (k in j.keys()) j.optJSONArray(k)?.let { a -> m[k] = List(a.length()) { a.optString(it) } } }
-        } catch (e: Exception) { }
+    private fun web(url: String): JSONObject? {
+        return try {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.setRequestProperty("User-Agent", "Musikplayer/1 ( https://github.com/DerRolo/Musikplayer )")
+            c.setRequestProperty("Accept", "application/json")
+            c.connectTimeout = 8000; c.readTimeout = 12000
+            try {
+                when (c.responseCode) {
+                    200 -> JSONObject(c.inputStream.use { String(it.readBytes()) })
+                    429, 503 -> { Thread.sleep(3000); null }
+                    else -> JSONObject()
+                }
+            } finally { c.disconnect() }
+        } catch (e: Exception) { null }
     }
 
-    @Synchronized private fun save(ctx: Context) {
-        try {
-            val o = JSONObject()
-            o.put("a", JSONObject().also { j -> for ((k, v) in art) j.put(k, JSONArray(v)) })
-            o.put("al", JSONObject().also { j -> for ((k, v) in alb) j.put(k, JSONArray(v)) })
-            file(ctx).writeText(o.toString())
-        } catch (e: Exception) { }
-    }
-
-    private fun terms(t: Track): List<String> {
-        val a = art[Names.fold(t.artist)].orEmpty()
-        val b = alb[Names.fold(t.artist) + "|" + Names.fold(t.albumName)].orEmpty()
-        return if (b.isEmpty()) a else a + b
-    }
-
-    /** Passt das Suchwort (schon ohne Akzente, klein) zu einem Schlagwort dieses Liedes? */
-    fun has(t: Track, w: String): Boolean {
-        if (w.length < 3 || art.isEmpty() && alb.isEmpty()) return false
-        val ex = expand(w)
-        return terms(t).any { term -> val f = Names.fold(term); ex.any { it in f } }
-    }
-
-    /** Hintergrund: fehlende Interpreten und Alben nachholen (eine Anfrage pro Sekunde, gemeinsam mit den Genres). */
-    fun run(ctx: Context) {
-        if (!Store.autoGenres || job?.isActive == true) return
-        val app = ctx.applicationContext
-        load(app)
-        job = scope.launch {
-            val tracks = withContext(Dispatchers.IO) { Library.ensureLoaded(app); Library.allTracks.toList() }.filter { it.artist != UNKNOWN_ARTIST && it.artist.isNotBlank() }
-            val artists = tracks.map { it.artist }.distinctBy { Names.fold(it) }.filter { Names.fold(it) !in art }
-            val albums = tracks.filter { it.albumName.isNotBlank() && !it.albumName.equals(it.artist, true) }.distinctBy { Names.fold(it.artist) + "|" + Names.fold(it.albumName) }
-                .filter { (Names.fold(it.artist) + "|" + Names.fold(it.albumName)) !in alb }
-            var fails = 0
-            val total = artists.size + albums.size
-            var n = 0
-            for (a in artists) {
-                if (!isActive || !Store.autoGenres) break
-                n++; info = "Schlagwörter … $n/$total"
-                val r = withContext(Dispatchers.IO) { artistTags(a) }
-                if (r == null) { fails++; if (fails >= 3) break; delay(10_000); continue }
-                fails = 0; synchronized(this@Tags) { art[Names.fold(a)] = r }
-                if (n % 25 == 0) save(app)
-            }
-            if (fails < 3) for (t in albums) {
-                if (!isActive || !Store.autoGenres) break
-                n++; info = "Schlagwörter … $n/$total"
-                val r = withContext(Dispatchers.IO) { albumTags(t.artist, t.albumName) }
-                if (r == null) { fails++; if (fails >= 3) break; delay(10_000); continue }
-                fails = 0; synchronized(this@Tags) { alb[Names.fold(t.artist) + "|" + Names.fold(t.albumName)] = r }
-                if (n % 25 == 0) save(app)
-            }
-            save(app)
-            info = null
-        }
-    }
-
-    private fun artistTags(name: String): List<String>? {
-        val r = MusicBrainzGenres.get("https://musicbrainz.org/ws/2/artist?fmt=json&limit=5&query=" + URLEncoder.encode("artist:\"${MusicBrainzGenres.esc(name)}\"", "UTF-8")) ?: return null
+    private fun mbArtist(name: String): List<String>? {
+        val r = mbGet("https://musicbrainz.org/ws/2/artist?fmt=json&limit=5&query=" + enc("artist:\"${mbEsc(name)}\"")) ?: return null
         val arr = r.optJSONArray("artists") ?: return emptyList()
         for (i in 0 until arr.length()) {
             val a = arr.getJSONObject(i)
-            if (Names.fold(a.optString("name")) != Names.fold(name) || a.optInt("score") < 90) continue
+            if (fold(a.optString("name")) != fold(name) || a.optInt("score") < 90) continue
             return clean(a.optJSONArray("tags"), a.optString("disambiguation").split(' ', ',').filter { it.length >= 4 } + listOfNotNull(a.optString("type").takeIf { it.isNotBlank() }))
         }
         return emptyList()
     }
 
-    private fun albumTags(artist: String, album: String): List<String>? {
-        val q = "releasegroup:\"${MusicBrainzGenres.esc(album)}\" AND artist:\"${MusicBrainzGenres.esc(artist)}\""
-        val r = MusicBrainzGenres.get("https://musicbrainz.org/ws/2/release-group?fmt=json&limit=5&query=" + URLEncoder.encode(q, "UTF-8")) ?: return null
+    private fun mbAlbum(artist: String, album: String): List<String>? {
+        val q = "releasegroup:\"${mbEsc(album)}\" AND artist:\"${mbEsc(artist)}\""
+        val r = mbGet("https://musicbrainz.org/ws/2/release-group?fmt=json&limit=5&query=" + enc(q)) ?: return null
         val arr = r.optJSONArray("release-groups") ?: return emptyList()
         for (i in 0 until arr.length()) {
             val g = arr.getJSONObject(i)
@@ -155,4 +332,62 @@ object Tags {
         }
         return emptyList()
     }
+
+    private fun deezer(artist: String, album: String): List<String>? {
+        val r = web("https://api.deezer.com/search/album?limit=4&q=" + enc("artist:\"$artist\" album:\"$album\"")) ?: return null
+        delay100()
+        val arr = r.optJSONArray("data") ?: return emptyList()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (!same(o.optString("title"), album)) continue
+            val d = web("https://api.deezer.com/album/" + o.optLong("id")) ?: return null
+            val out = ArrayList<String>()
+            d.optJSONObject("genres")?.optJSONArray("data")?.let { g -> for (k in 0 until g.length()) g.optJSONObject(k)?.optString("name")?.lowercase()?.takeIf { it.isNotBlank() }?.let { out += it } }
+            d.optString("record_type").takeIf { it.isNotBlank() }?.let { out += it }
+            return out
+        }
+        return emptyList()
+    }
+
+    private fun itunes(artist: String, album: String): List<String>? {
+        val r = web("https://itunes.apple.com/search?entity=album&limit=5&term=" + enc("$artist $album")) ?: return null
+        val arr = r.optJSONArray("results") ?: return emptyList()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (!same(o.optString("collectionName"), album) || !(same(o.optString("artistName"), artist) || o.optString("artistName").contains("Various", true))) continue
+            return listOfNotNull(o.optString("primaryGenreName").trim().lowercase().takeIf { it.isNotBlank() })
+        }
+        return emptyList()
+    }
+
+    private fun lfmAlbum(artist: String, album: String): List<String>? {
+        val r = web("https://ws.audioscrobbler.com/2.0/?method=album.gettoptags&format=json&autocorrect=1&api_key=" + enc(lfm) + "&artist=" + enc(artist) + "&album=" + enc(album)) ?: return null
+        return clean(r.optJSONObject("toptags")?.optJSONArray("tag"), min = 25)
+    }
+
+    private fun lfmArtist(artist: String): List<String>? {
+        val r = web("https://ws.audioscrobbler.com/2.0/?method=artist.gettoptags&format=json&autocorrect=1&api_key=" + enc(lfm) + "&artist=" + enc(artist)) ?: return null
+        return clean(r.optJSONObject("toptags")?.optJSONArray("tag"), min = 25)
+    }
+
+    private val SOUNDTRACKY = Regex("soundtrack|score|\\bost\\b|music from|motion picture|video game|anime", RegexOption.IGNORE_CASE)
+    private val WORK = Regex("(?:film|movie|series|game|anime|drama|show)\\s+(?:titled\\s+|called\\s+)?[“\"']?((?:[A-Z0-9][\\w'’:!&.-]*(?:\\s+|$)){1,6})")
+
+    /** Nur bei Soundtrack-Alben: Titel des Films/der Serie/des Spiels aus dem Wikipedia-Artikel. */
+    private fun wiki(artist: String, album: String, known: List<String>): List<String>? {
+        if (known.none { it.contains("soundtrack") || it.contains("score") || it.contains("video game") } && !SOUNDTRACKY.containsMatchIn(album)) return emptyList()
+        val r = web("https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&exchars=600&redirects=1&gsrsearch=" + enc("$album $artist soundtrack")) ?: return null
+        val pages = r.optJSONObject("query")?.optJSONObject("pages") ?: return emptyList()
+        val p = pages.optJSONObject(pages.keys().asSequence().firstOrNull() ?: return emptyList()) ?: return emptyList()
+        val title = p.optString("title"); val text = p.optString("extract")
+        val head = album.replace(Regex("(?i)\\b(original|motion picture|soundtrack|score|ost|music from|the)\\b"), " ").trim()
+        if (!same(title, album) && !(head.length >= 3 && same(title, head)) && !text.contains(album, true)) return emptyList()
+        val out = ArrayList<String>()
+        WORK.findAll(text).take(2).forEach { m ->
+            val w = m.groupValues[1].trim().trimEnd('.', ',', ';')
+            if (w.length in 2..40 && !Regex("^(Directed|Written|Produced|Composed|The film|The series)", RegexOption.IGNORE_CASE).containsMatchIn(w)) out += w.lowercase()
+        }
+        return out
+    }
+    private fun delay100() { try { Thread.sleep(120) } catch (e: Exception) { } }
 }

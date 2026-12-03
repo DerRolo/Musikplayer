@@ -74,6 +74,7 @@ object SharedData {
         exportMine(ctx, dir)
         saveStamps(ctx)
         // Schnitte und Lautstärke je Lied (eigene Datei „.cut“)
+        try { Tags.init(ctx); Tags.syncShared() } catch (e: Exception) { }
         val adj = try { AdjustShared.sync(ctx) } catch (e: Exception) { false }
         return changed || adj
     }

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.filled.Add
@@ -711,4 +712,61 @@ internal fun GenreStatus() {
         if (never) Text("Beim ersten Mal „Alle durchsuchen“ drücken; danach laufen neue Lieder von selbst.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         PcGenres.result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
+}
+
+
+/** Erweiterte Textsuche: Quellen für die unsichtbaren Schlagwörter einzeln zuschalten (wie am Handy). */
+@Composable
+internal fun TagsStatus() {
+    @Suppress("UNUSED_VARIABLE") val tick = PcTags.tick
+    var key by remember(PcTags.lastfmKey) { mutableStateOf(PcTags.lastfmKey) }
+    var guide by remember { mutableStateOf(false) }
+    val (na, nb) = PcTags.counts()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Search, null, tint = ORANGE)
+            Text("  Erweiterte Textsuche", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(PcTags.info ?: "$na Interpreten · $nb Alben", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            InfoButton(
+                "Erweiterte Textsuche",
+                "Der PC holt im Hintergrund Schlagwörter zu Interpreten und Alben (z. B. „Soundtrack“, Filmtitel, Stimmungen). Sie sind nirgends zu sehen, aber die Suche findet damit Lieder, " +
+                    "in deren Namen das Wort nicht vorkommt – auch auf Deutsch (Weltraum = Space). Eigene Schlagwörter: Rechtsklick auf ein Lied › Bearbeiten › Schlagwörter. " +
+                    "Handy und PC teilen alles über den Sync-Ordner (mit Schnell-Sync sofort, sonst beim normalen Abgleich) und holen nur, was dem anderen fehlt."
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.Switch(PcTags.masterOn, { PcTags.setOn("all", it) })
+            Text("Schlagwörter für die Suche holen")
+        }
+        if (PcTags.masterOn) {
+            for (s in PcTags.SOURCES) {
+                val ok = !s.needsKey || PcTags.lastfmKey.isNotEmpty()
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.Switch(PcTags.isOn(s.id) && ok, { PcTags.setOn(s.id, it) }, enabled = ok)
+                    Column(Modifier.weight(1f)) {
+                        Text(s.label)
+                        Text(if (!ok) "Schlüssel fehlt – unten eintragen" else s.sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Last.fm-Schlüssel (optional)") })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { guide = true }) { Text("So bekommst du ihn") }
+                TextButton(onClick = { PcTags.setLastfmKey(key) }, enabled = key.trim() != PcTags.lastfmKey) { Text("Übernehmen") }
+                if (PcTags.info != null) TextButton(onClick = { PcTags.stop() }) { Text("Stopp") } else TextButton(onClick = { PcTags.start() }) { Text("Jetzt holen") }
+            }
+        }
+    }
+    if (guide) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { guide = false },
+        title = { Text("Last.fm-Schlüssel (kostenlos)") },
+        text = {
+            Text("1. „Seite öffnen“ klicken und bei Last.fm anmelden (oder kostenlos ein Konto anlegen).\n" +
+                "2. Auf der Seite „Application name“: Musikplayer, „Application description“: privater Musikplayer – der Rest bleibt leer – „Submit“.\n" +
+                "3. Den „API key“ (lange Zeichenfolge) kopieren.\n" +
+                "4. Hierher zurück, in das Feld einfügen, „Übernehmen“. Der Schlüssel wird mit dem Handy geteilt – dort musst du nichts eintragen.")
+        },
+        confirmButton = { androidx.compose.material3.Button(onClick = { try { java.awt.Desktop.getDesktop().browse(java.net.URI("https://www.last.fm/api/account/create")) } catch (e: Exception) { } }) { Text("Seite öffnen") } },
+        dismissButton = { TextButton(onClick = { guide = false }) { Text("Schließen") } }
+    )
 }

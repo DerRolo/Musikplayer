@@ -7,7 +7,7 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
 ## Update 77 · 03.12.2026
-+ Unsichtbare Schlagwörter für die Suche (Handy und PC): zu jedem Interpreten und Album holt die App im Hintergrund Hörer-Tags aus MusicBrainz („Soundtrack“, „Film Score“, „Ambient“ …, dazu Albumart und Kurzbeschreibung). Sie werden nirgends angezeigt; die Suche findet damit auch Lieder ohne das Wort im Namen. Deutsch/Englisch gelten gleich (Weltraum = Space, Filmmusik = Soundtrack …). Läuft mit „Genres automatisch erkennen“
++ Erweiterte Textsuche (Handy: Optionen › Genres, PC: Optionen › Abgleich › Genres): unsichtbare Schlagwörter zu Interpreten und Alben für die Suche („Soundtrack“, Filmtitel, Stimmungen; Deutsch = Englisch). Quellen einzeln zuschaltbar: MusicBrainz, Deezer, iTunes-Katalog (ohne iTunes-Programm), Wikipedia (Filmtitel bei Soundtracks), Last.fm (kostenloser Schlüssel, Anleitung in der App). Eigene Schlagwörter je Album: Menü › Bearbeiten › Schlagwörter. Alles wird zwischen Handy und PC geteilt (Sync-Ordner; mit Schnell-Sync sofort), jedes Gerät übernimmt, was dem anderen fehlt
 + Suche findet jetzt auch über Album (Handy) und Genre (PC); am PC zusätzlich Genre-Treffer als Chips
 + PC: Spalte „Genre“ in allen Listen; Klick auf ein Genre öffnet es
 + PC: Aktionsmenü hat „Löschen …“ (mit Rückfrage, Windows-Papierkorb, geht per Sync auch vom Handy)

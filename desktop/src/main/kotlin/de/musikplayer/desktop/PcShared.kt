@@ -46,6 +46,7 @@ object PcShared {
     @Synchronized
     fun reload() {
         try { AdjShared.reload() } catch (e: Exception) { }
+        try { PcTags.syncShared() } catch (e: Exception) { }
         val d = dir() ?: return
         if (loadedFor != d.path) {
             own.clear(); moves.clear(); loadedFor = d.path

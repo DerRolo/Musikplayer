@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
@@ -160,6 +161,8 @@ fun TrackActionMenu(expanded: Boolean, onDismiss: () -> Unit, track: Track, acti
     var section by remember(expanded) { mutableStateOf(0) } // 0 = Übersicht, 1 = Bearbeiten, 2 = Dieses Lied
     val locked = Jam.editLocked
     val close = onDismiss
+    var tagDlg by remember { mutableStateOf(false) }
+    if (tagDlg) TagsEditDialog(track) { tagDlg = false }
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         when (section) {
             0 -> {
@@ -193,6 +196,7 @@ fun TrackActionMenu(expanded: Boolean, onDismiss: () -> Unit, track: Track, acti
                 MenuBack("Bearbeiten") { section = 0 }
                 MenuItem("Interpret zuordnen", Icons.Filled.Person) { close(); actions.onAssignArtist(track) }
                 actions.onGenres?.let { g -> MenuItem("Genres …", Icons.Filled.Category) { close(); g(listOf(track)) } }
+                MenuItem("Schlagwörter …", Icons.Filled.Search) { close(); tagDlg = true }
                 MenuItem("Cover ändern …", Icons.Filled.Image) { close(); actions.onCover(track) }
                 MenuItem("Datei bearbeiten …", Icons.Filled.Edit, warn = true) { close(); actions.onRename(track) }
                 actions.onNormalize?.let { nz -> MenuItem("Lautstärke angleichen …", Icons.Filled.GraphicEq, warn = true) { close(); nz(listOf(track)) } }

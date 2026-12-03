@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Edit
@@ -97,6 +98,7 @@ fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onAddToPl
                 MenuEntry("Interpret zuordnen", Icons.Filled.Person) { close(); Edit.dialog = Edit.Dialog.Text("artist", "Interpret", t.artist, listOf(t.id), "Interpret") }
                 MenuEntry("Album …", Icons.Filled.Album) { close(); Edit.dialog = Edit.Dialog.Text("album", "Album", t.album, listOf(t.id), "Album (leer = ohne Album)") }
                 MenuEntry("Genres …", Icons.Filled.Category) { close(); Edit.dialog = Edit.Dialog.Genres(t) }
+                MenuEntry("Schlagwörter …", Icons.Filled.Search) { close(); Edit.dialog = Edit.Dialog.Tags(t) }
                 MenuEntry("Cover ändern …", Icons.Filled.Image) { close(); Edit.dialog = Edit.Dialog.Cover(t) }
                 MenuEntry("Datei bearbeiten …", Icons.Filled.Edit, warn = true) {
                     close(); Edit.dialog = Edit.Dialog.Text("rename", "Dateiname", t.proposal ?: t.fileName.substringBeforeLast('.').ifEmpty { t.title }, listOf(t.id), "Name")

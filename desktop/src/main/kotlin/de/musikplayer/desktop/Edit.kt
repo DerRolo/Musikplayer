@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -76,6 +77,7 @@ object Edit {
         class Text(val op: String, val title: String, val initial: String, val ids: List<Long>, val hint: String) : Dialog()
         class Genres(val t: RTrack) : Dialog()
         class Cover(val t: RTrack) : Dialog()
+        class Tags(val t: RTrack) : Dialog()
     }
     var dialog by mutableStateOf<Dialog?>(null)
 }
@@ -109,6 +111,7 @@ fun EditDialogHost() {
         is Edit.Dialog.Text -> TextEditDialog(d)
         is Edit.Dialog.Genres -> GenresEditDialog(d.t)
         is Edit.Dialog.Cover -> CoverEditDialog(d.t)
+        is Edit.Dialog.Tags -> TagsEditDialog(d.t)
     }
 }
 
@@ -284,4 +287,23 @@ fun RenameChip(t: RTrack, modifier: Modifier) {
                 tint = if (t.proposalTaken) MaterialTheme.colorScheme.onSurfaceVariant else ORANGE)
         }
     }
+}
+
+/** Eigene Schlagwörter für das Album (bzw. den Interpreten) – nur für die Suche, nirgends sichtbar; geht auch ans Handy. */
+@Composable
+private fun TagsEditDialog(t: RTrack) {
+    val album = t.album.takeIf { it.isNotBlank() && !it.equals(t.artist, true) } ?: ""
+    var v by remember(t) { mutableStateOf(PcTags.manualOf(t.artist, album).joinToString(", ")) }
+    AlertDialog(
+        onDismissRequest = { Edit.dialog = null },
+        title = { Text("Schlagwörter") },
+        text = {
+            Column(Modifier.width(420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(if (album.isNotEmpty()) "Für das Album „$album“ – alle Lieder darin werden damit gefunden." else "Für den Interpreten „${t.artist}“ – alle seine Lieder werden damit gefunden.")
+                OutlinedTextField(v, { v = it }, Modifier.fillMaxWidth(), label = { Text("z. B. Ip Man, Kampfsport, Film (mit Komma getrennt)") })
+            }
+        },
+        confirmButton = { Button(onClick = { PcTags.setManual(t.artist, album, v.split(',', ';')); Thread { PcTags.syncShared() }.start(); Edit.dialog = null }) { Text("Speichern") } },
+        dismissButton = { TextButton(onClick = { Edit.dialog = null }) { Text("Abbrechen") } }
+    )
 }
