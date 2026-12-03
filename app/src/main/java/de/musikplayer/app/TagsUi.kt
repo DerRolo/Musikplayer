@@ -32,6 +32,7 @@ fun TagsSection() {
     val uri = LocalUriHandler.current
     var guide by remember { mutableStateOf(false) }
     var key by remember(Tags.lastfmKey) { mutableStateOf(Tags.lastfmKey) }
+    var keyErr by remember { mutableStateOf(false) }
     val (na, nb) = Tags.counts()
     Text("Erweiterte Textsuche", Modifier.padding(start = 16.dp, top = 20.dp, end = 16.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
     SettingRow(
@@ -43,14 +44,18 @@ fun TagsSection() {
     ) { Switch(Tags.masterOn, { Tags.setOn("all", it) }) }
     if (Tags.masterOn) {
         for (s in Tags.SOURCES) {
-            SettingRow(null, s.label, sub = if (s.needsKey && Tags.lastfmKey.isEmpty()) "Schlüssel fehlt – unten eintragen" else null, info = s.sub,
-                enabled = !s.needsKey || Tags.lastfmKey.isNotEmpty(),
-                onClick = { Tags.setOn(s.id, !Tags.isOn(s.id)) }) { Switch(Tags.isOn(s.id) && (!s.needsKey || Tags.lastfmKey.isNotEmpty()), { Tags.setOn(s.id, it) }, enabled = !s.needsKey || Tags.lastfmKey.isNotEmpty()) }
+            val ok = !s.needsKey || Tags.lastfmKey.isNotEmpty()
+            SettingRow(null, s.label, sub = s.sub, info = s.info,
+                onClick = { if (ok) Tags.setOn(s.id, !Tags.isOn(s.id)) else keyErr = true }) { Switch(Tags.isOn(s.id) && ok, { if (ok) Tags.setOn(s.id, it) else keyErr = true }) }
         }
-        OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), singleLine = true, label = { Text("Last.fm-Schlüssel (optional)") })
+        OutlinedTextField(
+            key, { key = it; keyErr = false }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), singleLine = true,
+            isError = keyErr && key.isBlank(),
+            label = { Text(if (keyErr && key.isBlank()) "Last.fm-Schlüssel einfügen" else "Last.fm-Schlüssel") }
+        )
         androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 8.dp)) {
             TextButton(onClick = { guide = true }) { Text("So bekommst du ihn") }
-            TextButton(onClick = { Tags.setLastfmKey(key) }, enabled = key.trim() != Tags.lastfmKey) { Text("Übernehmen") }
+            TextButton(onClick = { Tags.setLastfmKey(key); keyErr = false }, enabled = key.trim() != Tags.lastfmKey) { Text("Übernehmen") }
             if (Tags.info != null) TextButton(onClick = { Tags.stop() }) { Text("Stopp") } else TextButton(onClick = { Tags.start() }) { Text("Jetzt holen") }
         }
     }

@@ -709,7 +709,6 @@ internal fun GenreStatus() {
             androidx.compose.material3.Switch(PcGenres.autoRun, { PcGenres.setAuto(it) })
             Text("Neue Lieder automatisch im Hintergrund prüfen")
         }
-        if (never) Text("Beim ersten Mal „Alle durchsuchen“ drücken; danach laufen neue Lieder von selbst.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         PcGenres.result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
@@ -720,13 +719,15 @@ internal fun GenreStatus() {
 internal fun TagsStatus() {
     @Suppress("UNUSED_VARIABLE") val tick = PcTags.tick
     var key by remember(PcTags.lastfmKey) { mutableStateOf(PcTags.lastfmKey) }
+    var keyErr by remember { mutableStateOf(false) }
     var guide by remember { mutableStateOf(false) }
     val (na, nb) = PcTags.counts()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Filled.Search, null, tint = ORANGE)
-            Text("  Erweiterte Textsuche", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text("Erweiterte Textsuche", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Text(PcTags.info ?: "$na Interpreten · $nb Alben", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.material3.Switch(PcTags.masterOn, { PcTags.setOn("all", it) })
             InfoButton(
                 "Erweiterte Textsuche",
                 "Der PC holt im Hintergrund Schlagwörter zu Interpreten und Alben (z. B. „Soundtrack“, Filmtitel, Stimmungen). Sie sind nirgends zu sehen, aber die Suche findet damit Lieder, " +
@@ -734,25 +735,24 @@ internal fun TagsStatus() {
                     "Handy und PC teilen alles über den Sync-Ordner (mit Schnell-Sync sofort, sonst beim normalen Abgleich) und holen nur, was dem anderen fehlt."
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.Switch(PcTags.masterOn, { PcTags.setOn("all", it) })
-            Text("Schlagwörter für die Suche holen")
-        }
         if (PcTags.masterOn) {
             for (s in PcTags.SOURCES) {
                 val ok = !s.needsKey || PcTags.lastfmKey.isNotEmpty()
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.Switch(PcTags.isOn(s.id) && ok, { PcTags.setOn(s.id, it) }, enabled = ok)
-                    Column(Modifier.weight(1f)) {
-                        Text(s.label)
-                        Text(if (!ok) "Schlüssel fehlt – unten eintragen" else s.sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                Row(Modifier.fillMaxWidth().clickable { if (ok) PcTags.setOn(s.id, !PcTags.isOn(s.id)) else keyErr = true }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.Switch(PcTags.isOn(s.id) && ok, { if (ok) PcTags.setOn(s.id, it) else keyErr = true })
+                    Text(s.label)
+                    Text(s.sub, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    InfoButton(s.label, s.info)
                 }
             }
-            OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Last.fm-Schlüssel (optional)") })
+            OutlinedTextField(
+                key, { key = it; keyErr = false }, Modifier.fillMaxWidth(), singleLine = true,
+                isError = keyErr && key.isBlank(),
+                label = { Text(if (keyErr && key.isBlank()) "Last.fm-Schlüssel einfügen" else "Last.fm-Schlüssel") },
+                trailingIcon = { TextButton(onClick = { PcTags.setLastfmKey(key); keyErr = false }, enabled = key.trim() != PcTags.lastfmKey) { Text("Übernehmen") } }
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { guide = true }) { Text("So bekommst du ihn") }
-                TextButton(onClick = { PcTags.setLastfmKey(key) }, enabled = key.trim() != PcTags.lastfmKey) { Text("Übernehmen") }
                 if (PcTags.info != null) TextButton(onClick = { PcTags.stop() }) { Text("Stopp") } else TextButton(onClick = { PcTags.start() }) { Text("Jetzt holen") }
             }
         }

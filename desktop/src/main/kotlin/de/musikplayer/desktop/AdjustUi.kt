@@ -1,5 +1,7 @@
 package de.musikplayer.desktop
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -89,7 +91,12 @@ fun AdjustPage(modifier: Modifier = Modifier) {
     val total = PcLibrary.tracks.size
     val analyzed = remember(PcLibrary.tracks, PcAdjust.tick, PcAdjust.running) { PcAdjust.analyzedCount() }
     val stale = remember(PcLibrary.tracks, PcAdjust.tick, PcAdjust.thr) { PcAdjust.staleSilenceCount() }
+    var collapsed by remember { mutableStateOf(false) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // Liste nach unten gescrollt: Kopfbereich klappt von selbst ein
+    LaunchedEffect(listState) { androidx.compose.runtime.snapshotFlow { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 40 }.collect { if (it) collapsed = true } }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      if (!collapsed) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // --- Schalter und Messung (kompakt) ---
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Switch(PcAdjust.skipSilence, { v -> if (!v) warnOff = "Stille überspringen" to { PcAdjust.skipSilence = false; PcAdjust.save(); AdjShared.cfgChanged() } else { PcAdjust.skipSilence = true; PcAdjust.save(); AdjShared.cfgChanged() } })
@@ -156,6 +163,16 @@ fun AdjustPage(modifier: Modifier = Modifier) {
                 confirmButton = { TextButton(onClick = { act(); warnOff = null }) { Text("Ausschalten", color = MaterialTheme.colorScheme.error) } },
                 dismissButton = { TextButton(onClick = { warnOff = null }) { Text("Abbrechen") } }
             )
+        }
+      }
+        // Griff: anklicken oder mit der Maus nach oben schieben = einklappen, nach unten = ausklappen
+        Box(
+            Modifier.fillMaxWidth().height(20.dp).clickable { collapsed = !collapsed }
+                .pointerInput(Unit) { androidx.compose.foundation.gestures.detectVerticalDragGestures { _, dy -> if (dy < -4f) collapsed = true else if (dy > 4f) collapsed = false } },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(Modifier.width(56.dp).height(5.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(3.dp)))
+            Icon(if (collapsed) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess, null, Modifier.align(Alignment.CenterEnd).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         HorizontalDivider()
         // --- Welche Lieder würden angepasst? ---
@@ -224,7 +241,7 @@ fun AdjustPage(modifier: Modifier = Modifier) {
             Box(Modifier.width(100.dp))
         }
         if (shown.isEmpty()) Text(if (analyzed == 0) "Noch nichts gemessen – oben „Neue messen“." else "Nichts zu ändern (oder durch die Filter ausgeblendet).", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ScrollColumn(Modifier.weight(1f).fillMaxWidth()) {
+        ScrollColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
             itemsIndexed(shown, key = { _, r -> r.t.rel }) { idx, r ->
                 val on = if (sub == 0) PcAdjust.trimOn(r.t) else PcAdjust.normOn(r.t)
                 val playingNow = AdjustPreview.current?.rel == r.t.rel

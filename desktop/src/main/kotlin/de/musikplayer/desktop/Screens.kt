@@ -5,6 +5,15 @@ package de.musikplayer.desktop
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -197,11 +206,7 @@ fun SettingsPage(onPair: () -> Unit) {
     }
     val head: @Composable () -> Unit = {
         Text("Optionen", style = MaterialTheme.typography.headlineSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((i, label) in listOf("Dieser PC", "Design", "Synchronisation", "Klang-IDs & Genres", "Stille & Lautstärke", "Duplikate", "Update").withIndex()) {
-                FilterChip(tab == i, { tab = i; Prefs.setUi("pc.opt", i) }, label = { Text(label) })
-            }
-        }
+        OptionTiles(tab) { i -> tab = i; Prefs.setUi("pc.opt", i) }
         HorizontalDivider()
     }
     // „Stille & Lautstärke“ nutzt das ganze Fenster (Liste füllt den Rest, nichts davor scrollt weg)
@@ -386,5 +391,43 @@ private fun BlockedSongs() {
             Text(t.artist + " · " + t.fileName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         TextButton(onClick = { PhoneLink.edit("unblock", listOf(t.id)) }) { Text("Entsperren", color = ORANGE) }
+    }
+}
+
+
+private class OptTab(val icon: androidx.compose.ui.graphics.vector.ImageVector, val label: String, val tip: String)
+
+/** Große Symbole statt Textreitern; Kurzinfo beim Darüberfahren. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun OptionTiles(selected: Int, onSelect: (Int) -> Unit) {
+    val tabs = listOf(
+        OptTab(Icons.Filled.Computer, "Dieser PC", "Name, gekoppelte Handys, Bearbeiten, Gesperrte"),
+        OptTab(Icons.Filled.Palette, "Design", "Größe, Farben, Songtexte"),
+        OptTab(Icons.Filled.Sync, "Sync", "Schnell-Sync, Musikordner, Tailscale"),
+        OptTab(Icons.Filled.GraphicEq, "Klang & Suche", "Klang-IDs, Genres, erweiterte Textsuche"),
+        OptTab(Icons.Filled.VolumeUp, "Stille & Lautstärke", "Stille überspringen, Lautstärke angleichen"),
+        OptTab(Icons.Filled.ContentCopy, "Duplikate", "Doppelte Lieder finden und aufräumen"),
+        OptTab(Icons.Filled.SystemUpdate, "Update", "Version prüfen und installieren")
+    )
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        for ((i, t) in tabs.withIndex()) {
+            val on = i == selected
+            androidx.compose.foundation.TooltipArea(
+                tooltip = { Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.inverseSurface) { Text(t.tip, Modifier.padding(8.dp), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.bodySmall) } },
+                delayMillis = 300
+            ) {
+                Column(
+                    Modifier.width(112.dp).clip(RoundedCornerShape(14.dp))
+                        .background(if (on) ORANGE.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        .then(if (on) Modifier.border(2.dp, ORANGE, RoundedCornerShape(14.dp)) else Modifier)
+                        .clickable { onSelect(i) }.padding(vertical = 12.dp, horizontal = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(t.icon, t.label, Modifier.size(36.dp), tint = if (on) ORANGE else MaterialTheme.colorScheme.onSurface)
+                    Text(t.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, color = if (on) ORANGE else MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
     }
 }

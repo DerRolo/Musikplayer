@@ -258,6 +258,7 @@ private fun TopBar(onPair: () -> Unit) {
 @Composable
 private fun ProfileButton(onPair: () -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val pscope = rememberCoroutineScope()
     val name = PhoneLink.profileName.ifBlank { PhoneLink.phone()?.name ?: Prefs.pcName }
     val url = PhoneLink.profilePicUrl()
     Box {
@@ -281,7 +282,7 @@ private fun ProfileButton(onPair: () -> Unit) {
             }
             DropdownMenuItem(text = { Text("Handy koppeln") }, leadingIcon = { Icon(Icons.Filled.QrCode, null) }, onClick = { open = false; onPair() })
             DropdownMenuItem(text = { Text("Synchronisation") }, leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) }, onClick = { open = false; Nav.page = Page.Sync; Nav.playerOpen = false })
-            DropdownMenuItem(text = { Text("Update") }, leadingIcon = { Icon(Icons.Filled.SystemUpdate, null) }, onClick = { open = false; Prefs.setUi("pc.opt", 6); Nav.updateRequest = true; Nav.page = Page.Settings; Nav.playerOpen = false })
+            DropdownMenuItem(text = { Text("Update") }, leadingIcon = { Icon(Icons.Filled.SystemUpdate, null) }, onClick = { open = false; pscope.launch { PhoneLink.message = "Suche Update …"; Updater.check(manual = true); val r = Updater.available; if (r != null) { PhoneLink.message = "Installiere Version ${r.name} …"; Updater.install(r) } else PhoneLink.message = Updater.status } })
             DropdownMenuItem(text = { Text("Einstellungen") }, leadingIcon = { Icon(Icons.Filled.Settings, null) }, onClick = { open = false; Nav.page = Page.Settings; Nav.playerOpen = false })
             DropdownMenuItem(
                 text = { Text(if (Nav.fullscreen) "Vollbild beenden (F11)" else "Vollbild (F11)") },

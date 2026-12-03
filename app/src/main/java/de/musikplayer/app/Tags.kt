@@ -27,13 +27,13 @@ import androidx.compose.runtime.setValue
  * wandert mit dem normalen Abgleich bzw. sofort bei Schnell-Sync): jedes Gerät übernimmt, was dem anderen fehlt.
  */
 object Tags {
-    class Source(val id: String, val label: String, val sub: String, val needsKey: Boolean = false)
+    class Source(val id: String, val label: String, val sub: String, val info: String, val needsKey: Boolean = false)
     val SOURCES = listOf(
-        Source("mb", "MusicBrainz", "Hörer-Tags zu Interpret und Album, Albumart (Soundtrack …). Kostenlos, ohne Konto."),
-        Source("deezer", "Deezer", "Genre und Art des Albums. Kostenlos, ohne Konto, kein Deezer-Programm nötig."),
-        Source("itunes", "iTunes-Katalog", "Genre des Albums aus dem Apple-Katalog. Kostenlos, ohne Konto – iTunes muss nicht installiert sein, es ist nur eine Online-Abfrage."),
-        Source("wiki", "Wikipedia (Filmtitel)", "Bei Soundtrack-Alben: Name des Films, der Serie oder des Spiels aus dem Wikipedia-Artikel. Kostenlos, ohne Konto."),
-        Source("lastfm", "Last.fm", "Beste Hörer-Tags (Stimmungen, „epic“, „space“ …). Braucht einen kostenlosen Schlüssel – Anleitung in der App.", true)
+        Source("mb", "MusicBrainz", "Hörer-Tags zu Interpreten, Alben", "Hörer-Tags zu Interpret und Album, dazu die Albumart (Soundtrack …). Kostenlos, ohne Konto."),
+        Source("deezer", "Deezer", "Genre, Art des Albums", "Genre und Art des Albums aus dem Deezer-Katalog. Kostenlos, ohne Konto, kein Deezer-Programm nötig."),
+        Source("itunes", "iTunes-Katalog", "Genres, Alben", "Genre des Albums aus dem Apple-Katalog. Kostenlos, ohne Konto – iTunes muss nicht installiert sein, es ist nur eine Online-Abfrage."),
+        Source("wiki", "Wikipedia", "Filmtitel bei Soundtracks", "Bei Soundtrack-Alben: Name des Films, der Serie oder des Spiels aus dem Wikipedia-Artikel. Kostenlos, ohne Konto."),
+        Source("lastfm", "Last.fm", "Hörer-Tags, Stimmungen", "Die besten Hörer-Tags (Stimmungen, „epic“, „space“ …). Braucht einen kostenlosen Schlüssel: Schalter antippen, dann „So bekommst du ihn“.", true)
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

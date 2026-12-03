@@ -12,6 +12,10 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 + PC: Spalte „Genre“ in allen Listen; Klick auf ein Genre öffnet es
 + PC: Aktionsmenü hat „Löschen …“ (mit Rückfrage, Windows-Papierkorb, geht per Sync auch vom Handy)
 + PC: „Neue Lieder“ mit sichtbarem Knopf „Alle: Passt so“
+* PC-Optionen: große Symbole statt Textreitern (Kurzinfo beim Darüberfahren); „Klang-IDs & Genres“ heißt jetzt „Klang & Suche“
+* PC: Profil › Update sucht und installiert direkt
+* PC: Stille & Lautstärke – der Kopfbereich klappt beim Scrollen ein; Griff darunter anklicken oder mit der Maus hoch-/runterschieben
+* Erweiterte Textsuche (Handy und PC): kurze Beschreibungen, Details im ⓘ; fehlt der Last.fm-Schlüssel, wird das Feld rot
 ! Handy: App komplett schließen (aus der Übersicht wischen) beendet jetzt auch die Verbindung zum PC (außer das Handy steuert gerade den PC)
 
 ## Update 76 · 03.12.2026
