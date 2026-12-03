@@ -7,6 +7,9 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
 ## Update 69 · 03.12.2026
+! Cover ändern: Neue Treffer kommen nur noch hinten dran – schon sichtbare Cover springen nicht mehr weg, wenn weitere Quellen antworten
+! Cover ändern: Fenster passt sich der Bildschirmhöhe an und lässt sich scrollen (nichts mehr abgeschnitten)
++ Cover ändern: „Bilder im Internet“ öffnet die Bildersuche direkt in der App – Bild lange drücken → „Verwenden“, fertig (kein Herunterladen und Zurückgehen mehr)
 ! Synchronisation ohne PC: „Jetzt synchronisieren“ startete früher auch ohne Verbindung (die Rückfrage an den PC wurde übersprungen, dann ~70 s Warten bis zum Abbruch). Jetzt klopft die App im Hintergrund alle paar Sekunden beim PC an; nur wenn er antwortet, ist Synchronisation möglich – am Handy und am PC (auch „Synchronisation verfügbar“ erscheint nur dann)
 ! „2 neue Lieder“ kam immer wieder: Dateien im Sync-Ordner, die die Medien-Datenbank nicht aufnimmt, wurden bei jedem Einlesen erneut als neu gezählt. Jetzt werden sie einmal verworfen (steht im Verlauf) und nicht mehr gemeldet
 + Handy: Obere Leiste wie am PC – links Verbindungspunkt (grün = PC antwortet) mit PC-Name, rechts Glocke, Synchronisation (grau und gesperrt ohne Verbindung, dreht sich beim Synchronisieren) und Profil

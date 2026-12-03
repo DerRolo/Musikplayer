@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -256,6 +259,7 @@ fun CoverPickerDialog(
     suggestions: List<String> = emptyList()
 ) {
     val ctx = LocalContext.current
+    var browser by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf(initialQuery) }
     var loading by remember { mutableStateOf(true) }
     var filter by remember { mutableIntStateOf(0) } // 0 Alle, 1 Cover, 2 Interpreten-Fotos
@@ -269,9 +273,12 @@ fun CoverPickerDialog(
         searchCache.get(q.lowercase())?.let { c -> results.clear(); results.addAll(c); loading = false; return@LaunchedEffect }
         loading = true
         if (now == 0) kotlinx.coroutines.delay(300)
-        val r = searchCovers(q) { part -> withContext(Dispatchers.Main) { results.clear(); results.addAll(part) } }
-        searchCache.put(q.lowercase(), r)
-        results.clear(); results.addAll(r)
+        // Neue Treffer kommen nur hinten dran – schon sichtbare Cover wandern nicht mehr (nichts „ploppt“ davor)
+        fun merge(part: List<WebCover>) { val seen = results.map { it.full }.toHashSet(); results.addAll(part.filter { it.full !in seen }) }
+        results.clear()
+        val r = searchCovers(q) { part -> withContext(Dispatchers.Main) { merge(part) } }
+        searchCache.put(q.lowercase(), results.toList().ifEmpty { r })
+        merge(r)
         loading = false
     }
     val shown = results.filter { filter == 0 || (filter == 1 && it.kind == 0) || (filter == 2 && it.kind == 1) }
@@ -283,21 +290,23 @@ fun CoverPickerDialog(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) { onUri(uri); onDismiss() }
     }
+    if (browser) CoverWebSearch(
+        query.trim() + " cover", onClose = { browser = false },
+        onUrl = { u -> onUrl(u); onDismiss() }, onUri = { u -> onUri(u); onDismiss() }
+    )
     AlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier.fillMaxWidth(0.94f),
+        modifier = Modifier.fillMaxWidth(0.96f).heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.94f).dp),
         title = { Text("Cover ändern") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { picker.launch("image/*") }) {
                         Icon(Icons.Filled.Image, null, Modifier.size(18.dp)); Text("  Aus meinen Bildern")
                     }
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = {
-                        Downloads.open(ctx, "https://www.google.com/search?tbm=isch&q=" + android.net.Uri.encode(query.trim() + " cover"))
-                    }) { Text("Im Browser suchen") }
+                    TextButton(onClick = { browser = true }) { Text("Bilder im Internet") }
                 }
                 OutlinedTextField(
                     query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -320,7 +329,8 @@ fun CoverPickerDialog(
                 }
                 // dünner Balken statt Kreisel, solange noch Quellen antworten
                 Box(Modifier.fillMaxWidth().height(2.dp)) { if (loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                Box(Modifier.fillMaxWidth().height(390.dp)) {
+                val gridH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.45f).dp.coerceIn(240.dp, 430.dp)
+                Box(Modifier.fillMaxWidth().height(gridH)) {
                     when {
                         loading && results.isEmpty() -> Text("Suche …", Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         shown.isEmpty() -> Text(
@@ -364,4 +374,70 @@ fun CoverPickerDialog(
         confirmButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
         dismissButton = onReset?.let { r -> { TextButton(onClick = { r(); onDismiss() }) { Text("Zurücksetzen") } } }
     )
+}
+
+
+/**
+ * Bildersuche im Internet direkt in der App: Bild antippen (vergrößern), dann lange drücken → „Als Cover verwenden“.
+ * Kein Herunterladen und Zurückgehen mehr nötig.
+ */
+@android.annotation.SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun CoverWebSearch(query: String, onClose: () -> Unit, onUrl: (String) -> Unit, onUri: (android.net.Uri) -> Unit) {
+    val ctx = LocalContext.current
+    var picked by remember { mutableStateOf<String?>(null) }
+    var wv by remember { mutableStateOf<android.webkit.WebView?>(null) }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { if (wv?.canGoBack() == true) wv?.goBack() else onClose() },
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)
+    ) {
+        androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Schließen") }
+                    Text("Bild lange drücken → als Cover verwenden", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                }
+                androidx.compose.ui.viewinterop.AndroidView(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    factory = { c ->
+                        android.webkit.WebView(c).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            webViewClient = android.webkit.WebViewClient()
+                            setOnLongClickListener {
+                                val r = hitTestResult
+                                if ((r.type == android.webkit.WebView.HitTestResult.IMAGE_TYPE || r.type == android.webkit.WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) && !r.extra.isNullOrBlank()) {
+                                    picked = r.extra; true
+                                } else false
+                            }
+                            loadUrl("https://www.google.com/search?tbm=isch&q=" + android.net.Uri.encode(query))
+                            wv = this
+                        }
+                    },
+                    onRelease = { it.destroy(); wv = null }
+                )
+            }
+        }
+    }
+    picked?.let { u ->
+        AlertDialog(
+            onDismissRequest = { picked = null },
+            title = { Text("Als Cover verwenden?") },
+            text = { if (u.startsWith("data:")) Text("Dieses Bild aus der Suche als Cover nehmen?") else WebThumb(u, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp))) },
+            confirmButton = {
+                TextButton(onClick = {
+                    picked = null
+                    if (u.startsWith("data:image")) {
+                        // Vorschaubild steckt direkt in der Seite: in eine Datei schreiben und als eigenes Bild nehmen
+                        try {
+                            val bytes = android.util.Base64.decode(u.substringAfter("base64,"), android.util.Base64.DEFAULT)
+                            val f = java.io.File(ctx.cacheDir, "web_cover_${System.currentTimeMillis()}.jpg").also { it.writeBytes(bytes) }
+                            onUri(android.net.Uri.fromFile(f))
+                        } catch (_: Exception) { }
+                    } else onUrl(u)
+                }) { Text("Verwenden") }
+            },
+            dismissButton = { TextButton(onClick = { picked = null }) { Text("Abbrechen") } }
+        )
+    }
 }
