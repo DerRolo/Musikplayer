@@ -374,7 +374,7 @@ object SyncActivity {
     fun checkAvail() {
         if (Store.syncMode != 1 || Store.autoSync) { availOwn = false; availPeer = false; return }
         val sig = folderSig()
-        if (!Store.lastSyncSig.startsWith("v2:")) Store.lastSyncSig = sig   // neues Format: heutiger Stand gilt als gleich
+        if (!Store.lastSyncSig.startsWith("v2:")) Library.appContext?.let { Store.setLastSyncSig(it, sig) }   // neues Format: heutiger Stand gilt als gleich
         availOwn = sig != Store.lastSyncSig
         var peerSig = ""
         pc()?.let { (dev, base) ->
