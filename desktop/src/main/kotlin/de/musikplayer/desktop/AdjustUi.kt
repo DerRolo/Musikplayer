@@ -1,5 +1,6 @@
 package de.musikplayer.desktop
 
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Canvas
@@ -168,7 +169,7 @@ fun AdjustPage(modifier: Modifier = Modifier) {
         // Griff: anklicken oder mit der Maus nach oben schieben = einklappen, nach unten = ausklappen
         Box(
             Modifier.fillMaxWidth().height(20.dp).clickable { collapsed = !collapsed }
-                .pointerInput(Unit) { androidx.compose.foundation.gestures.detectVerticalDragGestures { _, dy -> if (dy < -4f) collapsed = true else if (dy > 4f) collapsed = false } },
+                .pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy < -4f) collapsed = true else if (dy > 4f) collapsed = false } },
             contentAlignment = Alignment.Center
         ) {
             Box(Modifier.width(56.dp).height(5.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(3.dp)))
