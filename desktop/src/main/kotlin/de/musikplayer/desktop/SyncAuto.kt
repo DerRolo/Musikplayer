@@ -55,17 +55,21 @@ object SyncAuto {
 
     val available: Boolean get() = !auto && PhoneLink.syncBlock() == null && (availOwn || availPeer) && dismissedKey != key
 
+    private val SIG_EXT = setOf("mp3", "flac", "m4a", "ogg", "opus", "wav", "aac", "wma", "m3u8", "m3u")
+
     /** Änderungsmarke des Musikordners (ohne Eingang und versteckte Ordner). */
     fun sig(): String {
         val root = PcLibrary.dir ?: return ""
-        var n = 0; var size = 0L; var newest = 0L
+        // Nur Grundlegendes zählt: Lieder (Anzahl, Größe, Namen) und Playlist-Dateien. Hören, Songtexte, Cover und Ähnliches lösen nichts aus.
+        var n = 0; var size = 0L; var names = 0L
         root.walkTopDown().onEnter { d -> !(d.name.startsWith(".") || d.name.equals(Inbox.NAME, true) || d.name.equals("Eingang", true)) || d == root }
-            .filter { it.isFile && !it.name.startsWith(".") }.forEach { f -> n++; size += f.length(); newest = maxOf(newest, f.lastModified()) }
-        return "$n:$size:$newest"
+            .filter { it.isFile && !it.name.startsWith(".") && (it.extension.lowercase() in SIG_EXT) }
+            .forEach { f -> n++; size += f.length(); names += f.relativeTo(root).path.lowercase().hashCode().toLong() }
+        return "v2:$n:$size:$names"
     }
 
     /** Antwort für das Handy: haben wir Änderungen seit dem letzten Sync? */
-    fun status(): JSONObject { val s = sig(); return JSONObject().put("changed", Prefs.lastSyncSig.isNotEmpty() && s != Prefs.lastSyncSig).put("sig", s) }
+    fun status(): JSONObject { val s = sig(); return JSONObject().put("changed", Prefs.lastSyncSig.startsWith("v2:") && s != Prefs.lastSyncSig).put("sig", s) }
 
     /** Schlafen legen bzw. aufwecken, wie es der Schalter und ein laufender Sync verlangen (nur bei Änderung). */
     fun applyPause() {
@@ -81,7 +85,7 @@ object SyncAuto {
         if (Prefs.autoSync) { availOwn = false; availPeer = false; return }
         val own = withContext(Dispatchers.IO) { sig() }
         if (own.isEmpty()) return
-        if (Prefs.lastSyncSig.isEmpty()) { Prefs.lastSyncSig = own; Prefs.save() }   // erster Start: Stand gilt als gleich
+        if (!Prefs.lastSyncSig.startsWith("v2:")) { Prefs.lastSyncSig = own; Prefs.save() }   // erster Start: Stand gilt als gleich
         availOwn = own != Prefs.lastSyncSig
         var peerSig = ""
         if (PhoneLink.connected) {

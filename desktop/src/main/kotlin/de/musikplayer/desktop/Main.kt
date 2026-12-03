@@ -110,9 +110,13 @@ fun main() {
     // Windows fährt herunter, ohne das Fenster zu schließen: Ausgabe trotzdem ans Handy zurückgeben
     Runtime.getRuntime().addShutdownHook(Thread { try { PhoneLink.goodbye() } catch (e: Throwable) { } })
     application {
-        val win = rememberWindowState(width = 1120.dp, height = 740.dp)
+        val win = rememberWindowState(placement = WindowPlacement.Maximized, width = 1400.dp, height = 900.dp)
         // Vollbild ohne Titelleiste (F11 oder Profilmenü)
-        LaunchedEffect(Nav.fullscreen) { win.placement = if (Nav.fullscreen) WindowPlacement.Fullscreen else WindowPlacement.Floating }
+        var firstRun by remember { mutableStateOf(true) }
+        LaunchedEffect(Nav.fullscreen) {
+            if (firstRun) { firstRun = false; return@LaunchedEffect }   // beim Start groß (maximiert) öffnen
+            win.placement = if (Nav.fullscreen) WindowPlacement.Fullscreen else WindowPlacement.Maximized
+        }
         Window(
             onCloseRequest = { PhoneLink.goodbye(); PhoneLink.engine.stop(); Pairing.close(); PcSync.stopServer(); exitApplication() },
             title = "Musikplayer", state = win,

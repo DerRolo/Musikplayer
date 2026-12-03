@@ -4,7 +4,11 @@ package de.musikplayer.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +33,7 @@ import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -64,11 +69,25 @@ internal fun sideWidth(raw: Float): Float = when { raw < 50f -> 0f; raw < 170f -
 internal fun ResizeHandle(left: Boolean, raw: Float, setRaw: (Float) -> Unit, defaultOpen: Float) {
     val dens = LocalDensity.current.density
     val eff = sideWidth(raw)
+    val rawNow by androidx.compose.runtime.rememberUpdatedState(raw)
+    var rootX by remember { mutableStateOf(0f) }
     Box(
         Modifier.width(14.dp).fillMaxHeight()
+            .onGloballyPositioned { rootX = it.positionInRoot().x }
             .pointerHoverIcon(PointerIcon(java.awt.Cursor(java.awt.Cursor.E_RESIZE_CURSOR)))
             .pointerInput(left) {
-                detectHorizontalDragGestures(onDragEnd = { Prefs.save() }) { _, d -> setRaw((raw + (if (left) d else -d) / dens).coerceIn(0f, 620f)) }
+                // Absolute Mausposition verwenden: der Griff wandert beim Ziehen selbst mit, relative Werte würden zurückfedern
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val startAbs = rootX + down.position.x
+                    val startW = rawNow
+                    drag(down.id) { ch ->
+                        val abs = rootX + ch.position.x
+                        setRaw((startW + (if (left) abs - startAbs else startAbs - abs) / dens).coerceIn(0f, 620f))
+                        ch.consume()
+                    }
+                    Prefs.save()
+                }
             },
         contentAlignment = Alignment.Center
     ) {
@@ -111,25 +130,18 @@ fun Sidebar() {
             PlusButton(plus, { plus = it }) { creating = it }
         }
 
-        // Playlists und Hörbücher gleich behandelt: Lieblingssongs/Fixierte oben, dann nach Nutzung
-        val all = remember(lib) {
-            lib?.playlists.orEmpty().let { l ->
-                l.filter { it.favorites || it.pinned }.sortedBy { if (it.favorites) 0 else 1 } + l.filter { !it.favorites && !it.pinned }.sortedByDescending { it.useRank }
-            }
+        // Reihenfolge wie bei den Playlists am Handy: Lieblingssongs, Fixierte, dann nach Nutzung; Hörbücher strikt getrennt danach
+        val (lists, books) = remember(lib) {
+            val l = lib?.playlists.orEmpty()
+            fun order(x: List<RPlaylist>) = x.filter { it.favorites }.plus(x.filter { it.pinned && !it.favorites }).plus(x.filter { !it.favorites && !it.pinned }.sortedByDescending { it.useRank })
+            order(l.filter { !it.audio }) to order(l.filter { it.audio })
         }
         ScrollColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) {
-            items(all, key = { it.id }) { p ->
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp).clip(RoundedCornerShape(8.dp)).clickable { Nav.toPlaylist(p.id) }.padding(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = if (open) Arrangement.Start else Arrangement.Center
-                ) {
-                    PlaylistCover(p, Modifier.size(60.dp).clip(RoundedCornerShape(8.dp)), 200)
-                    if (open) Column(Modifier.padding(start = 12.dp)) {
-                        Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                        Text((if (p.audio) "Hörbuch · ${p.trackIds.size} Kapitel" else "Playlist · ${p.trackIds.size} Lieder"), maxLines = 1, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+            item(key = "h-pl") { SideHeader(open, "Playlists") }
+            items(lists, key = { it.id }) { p -> SideList(open, p) }
+            if (books.isNotEmpty()) {
+                item(key = "h-hb") { SideHeader(open, "Hörbücher") }
+                items(books, key = { it.id }) { p -> SideList(open, p) }
             }
         }
     }
@@ -165,5 +177,30 @@ private fun SideRow(open: Boolean, icon: ImageVector, label: String, selected: B
     ) {
         Icon(icon, label, Modifier.size(28.dp), tint = if (selected) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
         if (open) { Spacer(Modifier.width(16.dp)); Text(label, style = MaterialTheme.typography.bodyLarge, color = if (selected) ORANGE else MaterialTheme.colorScheme.onSurface) }
+    }
+}
+
+@Composable
+private fun SideHeader(open: Boolean, label: String) {
+    if (open) Text(label, Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp), style = MaterialTheme.typography.labelLarge, color = ORANGE)
+    else HorizontalDivider(Modifier.padding(vertical = 6.dp, horizontal = 20.dp))
+}
+
+@Composable
+private fun SideList(open: Boolean, p: RPlaylist) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp).clip(RoundedCornerShape(8.dp)).clickable { Nav.toPlaylist(p.id) }.padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (open) Arrangement.Start else Arrangement.Center
+    ) {
+        Box {
+            PlaylistCover(p, Modifier.size(60.dp).clip(RoundedCornerShape(8.dp)), 200)
+            // fixiert: Stecknadel wie am Handy
+            if (p.pinned) Icon(Icons.Filled.PushPin, "Fixiert", Modifier.align(Alignment.TopStart).padding(3.dp).size(16.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(2.dp), tint = Color.White)
+        }
+        if (open) Column(Modifier.padding(start = 12.dp)) {
+            Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            Text(if (p.audio) "Hörbuch · ${p.trackIds.size} Kapitel" else "Playlist · ${p.trackIds.size} Lieder", maxLines = 1, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }

@@ -358,19 +358,23 @@ object SyncActivity {
 
     /** Stand des Musikordners: Anzahl, Größe, neueste Änderung (ohne Punkt-Ordner wie .musikplayer und ohne Eingang). Blockiert – nicht im Hauptthread. */
     fun folderSig(): String {
-        var n = 0L; var size = 0L; var newest = 0L
+        // Nur Grundlegendes zählt: Lieder (Anzahl, Größe, Namen) und Playlist-Dateien – Hören, Songtexte, Cover lösen nichts aus
+        var n = 0L; var size = 0L; var names = 0L
+        val ext = setOf("mp3", "flac", "m4a", "ogg", "opus", "wav", "aac", "wma", "m3u8", "m3u")
         try {
             val root = PlaylistFiles.root()
             root.walkTopDown().onEnter { d -> d == root || (!d.name.startsWith(".") && !d.name.equals("_Eingang", true) && !d.name.equals("Eingang", true)) }
-                .filter { it.isFile && !it.name.startsWith(".") }.forEach { n++; size += it.length(); if (it.lastModified() > newest) newest = it.lastModified() }
+                .filter { it.isFile && !it.name.startsWith(".") && it.extension.lowercase() in ext }
+                .forEach { n++; size += it.length(); names += it.relativeTo(root).path.lowercase().hashCode().toLong() }
         } catch (e: Exception) { }
-        return "$n:$size:$newest"
+        return "v2:$n:$size:$names"
     }
 
     /** Blockierend aufrufen (Hintergrund). Setzt [availOwn]/[availPeer]; mit Automatik an gibt es nichts anzuzeigen. */
     fun checkAvail() {
         if (Store.syncMode != 1 || Store.autoSync) { availOwn = false; availPeer = false; return }
         val sig = folderSig()
+        if (!Store.lastSyncSig.startsWith("v2:")) Store.lastSyncSig = sig   // neues Format: heutiger Stand gilt als gleich
         availOwn = sig != Store.lastSyncSig
         var peerSig = ""
         pc()?.let { (dev, base) ->

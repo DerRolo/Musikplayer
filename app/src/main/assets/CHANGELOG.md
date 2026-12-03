@@ -6,6 +6,12 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 67 · 03.12.2026
+! „Synchronisation verfügbar“ meldet sich nur noch bei Grundlegendem: Lieder hinzugefügt/gelöscht/umbenannt und Playlist-Dateien – nicht mehr bei Hören, Songtexten, Covern oder Tags
+! PC: Seitenleisten lassen sich sauber ziehen (sprangen vorher zurück)
+* PC: Öffnet maximiert
+* PC: Linke Liste mit Zwischenüberschriften „Playlists“ und „Hörbücher“ (Hörbücher getrennt danach), Reihenfolge wie am Handy (Lieblingssongs, Fixierte, Rest), Stecknadel bei fixierten
+
 ## Update 66 · 03.12.2026
 + PC: Seitenleisten links und rechts mit der Maus stufenlos ziehbar (ganz zu · nur Symbole · mit Namen), Pfeil am Rand klappt um; Strg + Mausrad ändert die Anzeige-Größe überall
 + PC: Rechte Leiste mit dem laufenden Lied (Cover, Titel, Interpret, Album, Genre, Herz, Playlist) und der Warteschlange; läuft nichts, kommen Empfehlungen – nicht im großen Player

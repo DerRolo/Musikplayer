@@ -505,7 +505,7 @@ object Devices {
                 .put("spRemaining", if (SoundPrints.running) SoundPrints.remaining else 0).put("spTotal", if (SoundPrints.running) SoundPrints.batchTotal else 0).toString())
             p == "/c/sync/avail" -> {
                 val sig = SyncActivity.folderSig()
-                JamServer.Response.json(JSONObject().put("changed", sig != Store.lastSyncSig).put("sig", sig).toString())
+                JamServer.Response.json(JSONObject().put("changed", Store.lastSyncSig.startsWith("v2:") && sig != Store.lastSyncSig).put("sig", sig).toString())
             }
             // Abgleich mit dem Musikordner am PC
             p == "/c/sync/check" -> {
