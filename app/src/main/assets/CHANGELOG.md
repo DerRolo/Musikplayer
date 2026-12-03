@@ -6,6 +6,13 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 74 · 03.12.2026
++ Ein Player, solange Handy und PC verbunden sind: wer zuletzt startet, gilt – der andere pausiert, und beide zeigen und steuern denselben Stand (ohne Meldung)
++ Beim Verbinden gleichen sie sich still ab: spielt der PC, erscheint am Handy sofort der Mini-Player mit der richtigen Stelle (Play/Pause, Weiter gehen); spielt das Handy, zeigt und steuert der PC es
++ Ausgabe „Automatisch“: Bluetooth-Gerät oder Kopfhörer verbunden → dort; sonst der PC (wenn verbunden); zuletzt das Handy selbst. Von Hand gewählte Ausgabe bleibt unverändert
+! Musik, die am PC weiterlief, obwohl nichts mehr spielen sollte (nicht stoppbar bis zum Beenden der App), wird jetzt nach kurzer Zeit automatisch angehalten
+! Lieder, die es nur am PC gibt, starten beim Klick am PC jetzt hier, statt ins Leere ans Handy zu gehen
+
 ## Update 73 · 03.12.2026
 + Duplikate am PC im Look des Eingangs: je Gruppe die Versionen groß nebeneinander (Cover, ▶ Probehören, Qualitätsbalken, Angaben), empfohlene Version orange, Filter mit Anzahl (eindeutig / sehr wahrscheinlich / ähnlich), „Empfehlung für alle“, „Stattdessen diese behalten“, „Getrennt lassen“ (wird gemerkt)
 + Schalter „Stille überspringen“, „Lautstärke angleichen“, „Gesperrte ignorieren“ gelten auf PC und Handy gleich: Änderung am einen Gerät fragt am anderen nach („Übernehmen / Meine behalten“); „Einstellungen automatisch übernehmen“ macht es ohne Nachfrage (wird selbst auch abgeglichen)

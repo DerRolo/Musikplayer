@@ -254,7 +254,23 @@ object Devices {
         }, ContextCompat.getMainExecutor(app))
     }
 
+    /**
+     * „Automatisch“: Bluetooth-Gerät (oder Kopfhörer) verbunden → Handy gibt dort aus; sonst der PC, wenn er verbunden ist;
+     * zuletzt das Handy selbst. Greift nur, wenn man am Handy auf Abspielen drückt und keine Ausgabe von Hand gewählt hat.
+     */
+    private fun autoRoute() {
+        if (outTarget != null || Jam.active || Output.selected != Output.AUTO) return
+        if (Output.devices.any { it.kind == "bt" || it.kind == "wired" || it.kind == "usb" }) return
+        val now = System.currentTimeMillis()
+        val pc = Store.pairedDevices.firstOrNull { (lastSeen[it.id] ?: 0L) > now - 6000 && mismatch(app, it.id) == null } ?: return
+        sendTo(pc.id)
+    }
+
     private val listener = object : Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) autoRoute()
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (outTarget != null) { pcPos = clipStart(mediaItem); pcAt = System.currentTimeMillis() }
             seq++
@@ -753,9 +769,15 @@ object Devices {
                 val (_, rep) = Store.modeOf(modeKeyOf(ctxName))
                 c.repeatMode = when (rep) { 1 -> Player.REPEAT_MODE_ALL; 2 -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
                 PlayOnce.on = rep == 3
+                val playNow = o.optBoolean("play", true)
                 if (h != null) h.jamPlay(items, index)
-                else { c.setMediaItems(items, index, 0L); c.prepare(); c.play() }
-                if (remote) { virtualPlaying = true; pcAt = System.currentTimeMillis() }
+                else { c.setMediaItems(items, index, 0L); c.prepare(); if (playNow) c.play() }
+                if (remote) { virtualPlaying = playNow; pcAt = System.currentTimeMillis() }
+                // Der PC spielt schon und gibt das Handy an sich ab: Ausgabe bleibt der PC, gleiche Stelle (kein Neustart, kein Ton am Handy)
+                else if (o.optBoolean("toPc") && !Jam.active) {
+                    sendTo(dev.id)
+                    if (o.has("pos")) { pcPos = o.optLong("pos"); pcAt = System.currentTimeMillis(); seq++ }
+                }
             }
             "out" -> {
                 val to = o.optString("to")

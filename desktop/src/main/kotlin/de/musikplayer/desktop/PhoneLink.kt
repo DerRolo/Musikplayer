@@ -207,7 +207,7 @@ object PhoneLink {
 
     /** Handy gewechselt oder neu gekoppelt: von vorn suchen. */
     fun reset() {
-        address = null; phoneState = null; connected = false; phoneLib = null; failures = 0; Local.controlPhone = false
+        address = null; phoneState = null; connected = false; phoneLib = null; failures = 0; Local.controlPhone = false; contactDone = false
         engine.stop(); loadedSeq = -1; loadedTrack = -1
         status = "Suche Handy …"
     }
@@ -237,7 +237,7 @@ object PhoneLink {
                     val ps = phoneState
                     val pos = engine.positionMs; val wasActive = engine.active
                     connected = false
-                    prevPhonePlaying = null; prevPcPlaying = null
+                    prevPhonePlaying = null; prevPcPlaying = null; contactDone = false
                     Local.controlPhone = false
                     if (wasConnected && wasRemote) Local.adopt(ps, pos, wasActive)
                     status = "${p.name} nicht erreichbar – ist „Für meine Geräte erreichbar“ an und das Handy im selben Netz" +
@@ -409,7 +409,15 @@ object PhoneLink {
         if (Local.on) { Local.cmd(o); return }
         // Herz: immer die Lieblingssongs-Datei (wie alle Playlists)
         if (o.optString("cmd") == "fav") { state?.track?.let { Local.toggleFav(listOf(it.id)) }; return }
-        phoneCmd(toPhone(o))
+        val x = toPhone(o)
+        // Lieder, die es nur am PC gibt (Handy hat sie nicht): hier am PC spielen – wer zuletzt drückt, gilt
+        val wanted = o.optJSONArray("ids")?.length() ?: 0
+        if (wanted > 0 && (x.optJSONArray("ids")?.length() ?: 0) == 0 && !phoneCasting) {
+            if (phoneState?.playing == true) phoneCmd(JSONObject().put("cmd", "pause"))
+            Local.controlPhone = false
+            Local.cmd(o); return
+        }
+        phoneCmd(x)
     }
 
     /** PC-Nummern in Handy-Nummern umrechnen (gleicher Pfad im Sync-Ordner); Lieder, die das Handy nicht hat, fallen weg. */
@@ -686,24 +694,55 @@ object PhoneLink {
     private var prevPhonePlaying: Boolean? = null
     private var prevPcPlaying: Boolean? = null
 
-    private fun resolveConflict(s: PState) {
+    /** Erster Abgleich nach dem Verbinden schon gemacht? (Beim Verlust der Verbindung zurückgesetzt.) */
+    private var contactDone = false
+    /** Wie oft hintereinander lief hier Ton, den niemand erwartet (verwaiste Wiedergabe)? */
+    private var ghost = 0
+    private var lastPhoneStart = 0L
+    private var lastPcStart = 0L
+
+    /**
+     * Ein Player, solange beide verbunden sind – wer zuletzt startet, gilt:
+     * - Beim Verbinden: spielt das Handy (selbst), zeigt und steuert der PC es und pausiert seine eigene Musik; spielt nur der PC,
+     *   übernimmt das Handy still seinen Stand (Ausgabe bleibt der PC, Mini-Player am Handy sofort da).
+     * - Danach: Startet das Handy, pausiert der PC und zeigt das Handy. Startet der PC, pausiert das Handy.
+     * - Läuft hier Ton, den weder der PC noch das Handy erwartet, wird er angehalten.
+     */
+    private fun arbitrate(s: PState) {
         val phonePl = s.playing && s.out == "phone"
-        val pcPl = Local.on && Local.isPlaying
-        if (Local.on && phonePl && pcPl) {
-            if (prevPhonePlaying == null || (prevPhonePlaying == false && prevPcPlaying == true)) {
-                // Handy hat zuletzt gestartet (oder nach dem Wiederverbinden: dort wurde weitergespielt): PC pausiert
-                Local.yieldToPhone(); message = "Das Handy spielt – der PC pausiert"
-            } else if (prevPcPlaying == false && prevPhonePlaying == true) {
-                // PC hat zuletzt gestartet: Handy pausieren
-                phoneCmd(JSONObject().put("cmd", "pause")); message = "Der PC spielt – das Handy pausiert"
+        val pcPl = Local.owns && Local.isPlaying
+        if (!contactDone) {
+            contactDone = true
+            when {
+                s.out == Prefs.pcId -> { }                      // Handy gibt hier aus: der Rest läuft über follow()
+                phonePl -> { if (pcPl) Local.yieldToPhone(); Local.controlPhone = true }
+                pcPl -> Local.shareWithPhone()
+            }
+        } else {
+            if (phonePl && prevPhonePlaying == false) lastPhoneStart = System.currentTimeMillis()
+            if (pcPl && prevPcPlaying == false) lastPcStart = System.currentTimeMillis()
+            if (phonePl && prevPhonePlaying == false) {
+                // Handy hat gestartet: der PC gibt ab und zeigt/steuert ab jetzt das Handy
+                if (pcPl) Local.yieldToPhone()
+                if (s.out == "phone") Local.controlPhone = true
+            } else if (pcPl && prevPcPlaying == false && phonePl) {
+                // PC hat gestartet, das Handy spielte noch: Handy anhalten
+                phoneCmd(JSONObject().put("cmd", "pause")); Local.controlPhone = false
+            } else if (pcPl && phonePl) {
+                // beide laufen (z. B. Reste einer Umschaltung): der zuletzt gestartete gewinnt
+                if (lastPhoneStart >= lastPcStart) { Local.yieldToPhone(); if (s.out == "phone") Local.controlPhone = true }
+                else { phoneCmd(JSONObject().put("cmd", "pause")); Local.controlPhone = false }
             }
         }
         prevPhonePlaying = phonePl
-        prevPcPlaying = Local.on && Local.isPlaying
+        prevPcPlaying = pcPl
+        // verwaiste Wiedergabe: Ton am PC ohne erwarteten Grund
+        val expected = if (Local.on) Local.owns && Local.isPlaying else s.out == Prefs.pcId && s.playing && loadedSeq >= 0 && versionMismatch() == null
+        if (engine.active && !engine.paused && !expected) { if (++ghost >= 3) { engine.setPaused(true); ghost = 0 } } else ghost = 0
     }
 
     private fun follow(s: PState) {
-        resolveConflict(s)
+        arbitrate(s)
         // Handy hat seine Bibliothek neu eingelesen (neue Lieder, umbenannt …): hier auch neu holen
         if (s.libV >= 0 && s.libV != seenLibV) { val first = seenLibV < 0; seenLibV = s.libV; if (!first && !libraryLoading) loadPhoneLibrary() }
         // Der PC spielt selbst: nicht dazwischenfunken (lief hier eben noch die Musik des Handys, die anhalten)
