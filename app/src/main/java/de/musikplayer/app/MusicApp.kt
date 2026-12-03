@@ -167,7 +167,8 @@ fun MusicApp(vm: MusicViewModel) {
                     modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 68.dp).then(
                         if (isLink) Modifier.clickable {
                             val tg = vm.linkTarget
-                            if (tg == "blocked") { vm.settingsPageRequest = "blocked"; tab = 4; showPlayer = false; data.dismiss() }
+                            if (tg == "new") { vm.openNewSongs(); showPlayer = false; data.dismiss() }
+                            else if (tg == "blocked") { vm.settingsPageRequest = "blocked"; tab = 4; showPlayer = false; data.dismiss() }
                             else if (tg != null && tg.startsWith("pl:")) {
                                 val id = tg.removePrefix("pl:")
                                 playlistToOpen = id

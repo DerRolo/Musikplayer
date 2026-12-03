@@ -365,7 +365,7 @@ object Activity {
     }
     val syncthingBusy: Boolean get() = live?.let { (it.connected && it.percent < 100) || it.state == "scanning" || it.state == "syncing" || it.state.startsWith("sync-") } == true
     val transferring: Boolean get() = syncthingBusy
-    val working: Boolean get() = syncthingBusy || phoneKlang.first > 0 || Inbox.busy || Inbox.working > 0 || PcLibrary.scanning || PcSoundPrints.running || step != null
+    val working: Boolean get() = syncthingBusy || phoneKlang.first > 0 || Inbox.busy || Inbox.working > 0 || PcLibrary.scanning || PcSoundPrints.running || PcGenres.running || step != null
 
     fun clock(t: Long): String = java.text.SimpleDateFormat("HH:mm").format(java.util.Date(t))
 }
@@ -375,7 +375,7 @@ object Activity {
 fun ActivityBell() {
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { Activity.poll() }
-    val busy = Activity.working || PcSoundPrints.running || Activity.phoneKlang.first > 0 || PcLibrary.scanning || Inbox.busy || Inbox.working > 0
+    val busy = Activity.working || PcSoundPrints.running || PcGenres.running || Activity.phoneKlang.first > 0 || PcLibrary.scanning || Inbox.busy || Inbox.working > 0
     val dot = busy || SyncAuto.available
     val blink by androidx.compose.animation.core.rememberInfiniteTransition().animateFloat(
         1f, 0.15f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(650), androidx.compose.animation.core.RepeatMode.Reverse)
@@ -416,6 +416,12 @@ fun ActivityBell() {
                 if (PcLibrary.scanning) ActivityRow("Musikordner", PcLibrary.scanInfo ?: "wird eingelesen …", -1f)
                 if (PcSoundPrints.running) ActivityRow("Klang-IDs", "noch ${(PcSoundPrints.batchTotal - PcSoundPrints.batchDone).coerceAtLeast(0)} von ${PcSoundPrints.batchTotal}",
                     if (PcSoundPrints.batchTotal > 0) PcSoundPrints.batchDone.toFloat() / PcSoundPrints.batchTotal else -1f)
+                if (PcGenres.running) ActivityRow("Genres", "noch ${(PcGenres.batchTotal - PcGenres.batchDone).coerceAtLeast(0)} von ${PcGenres.batchTotal} · ${PcGenres.found} gefunden",
+                    if (PcGenres.batchTotal > 0) PcGenres.batchDone.toFloat() / PcGenres.batchTotal else -1f)
+                else PcGenres.result?.let { r -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("Genres", style = MaterialTheme.typography.labelLarge); Text(r, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    TextButton(onClick = { PcGenres.result = null }) { Text("Ausblenden") }
+                } }
                 if (Inbox.busy) ActivityRow("Eingang", Inbox.info ?: "wird geprüft …", -1f)
                 if (Inbox.working > 0) ActivityRow("Eingang", "Entscheidungen werden erledigt … noch ${Inbox.working}", -1f)
                 if (Inbox.pending.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {

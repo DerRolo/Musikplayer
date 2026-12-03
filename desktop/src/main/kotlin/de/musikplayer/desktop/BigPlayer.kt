@@ -53,6 +53,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.key
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -290,26 +292,77 @@ fun BigPlayer(onClose: () -> Unit) {
 }
 
 /** Empfehlungen unter dem Player: ähnliches Genre, mehr vom Interpreten, Meistgehört, Neu – alles aus der Handy-Bibliothek. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun androidx.compose.foundation.lazy.LazyListScope.recommendations(current: RTrack?, queue: List<RTrack>) {
     item(key = "rec") {
         val lib = PhoneLink.library
         if (lib == null) { Text("Bibliothek wird geladen …", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant); return@item }
         val rows = remember(lib, current?.id, queue.size) { Recs.build(lib, current, queue) }
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-            for ((title, tracks) in rows) {
-                Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, top = 28.dp, bottom = 12.dp))
-                // Leiste zum Ziehen unter der Reihe; das letzte Lied wird nicht mehr abgeschnitten
-                val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
-                Column {
-                    LazyRow(state = rowState, contentPadding = PaddingValues(start = 20.dp, end = 40.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        itemsIndexed(tracks, key = { _, x -> x.id }) { i, x -> RecTile(x) { PhoneLink.playList(tracks.map { it.id }, i) } }
+            for ((title, all) in rows) key(title) {
+                var more by remember { mutableStateOf(false) }
+                val tracks = if (more) all else all.take(14)
+                Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                    if (all.size > 14) TextButton(onClick = { more = !more }) { Text(if (more) "Weniger" else "Mehr ansehen") }
+                }
+                if (more) {
+                    androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        tracks.forEachIndexed { i, x -> RecTile(x) { PhoneLink.playList(all.map { it.id }, i) } }
                     }
-                    androidx.compose.foundation.HorizontalScrollbar(
-                        androidx.compose.foundation.rememberScrollbarAdapter(rowState),
-                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)
-                    )
+                } else {
+                    // Leiste zum Ziehen unter der Reihe; das letzte Lied wird nicht mehr abgeschnitten
+                    val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
+                    Column {
+                        LazyRow(state = rowState, contentPadding = PaddingValues(start = 20.dp, end = 40.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            itemsIndexed(tracks, key = { _, x -> x.id }) { i, x -> RecTile(x) { PhoneLink.playList(tracks.map { it.id }, i) } }
+                        }
+                        androidx.compose.foundation.HorizontalScrollbar(
+                            androidx.compose.foundation.rememberScrollbarAdapter(rowState),
+                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
+            // Alben und Playlists
+            val rnd = remember(lib) { java.util.Random(System.currentTimeMillis() / 3_600_000L) }
+            val albums = remember(lib) {
+                lib.tracks.filter { it.album.isNotBlank() }.groupBy { it.album to it.artist }.filter { it.value.size >= 3 }.entries.toList().shuffled(rnd).take(40)
+            }
+            if (albums.isNotEmpty()) RecTileRow("Alben für dich", albums.map { (k, v) -> Triple(v.first().id, k.first, k.second) }) { i -> PhoneLink.playList(albums[i].value.map { it.id }, 0) }
+            val pls = remember(lib) { lib.playlists.filter { !it.audio && it.trackIds.isNotEmpty() }.sortedWith(compareBy({ !it.favorites }, { !it.pinned }, { it.useRank })).take(40) }
+            if (pls.isNotEmpty()) RecTileRow("Deine Playlists", pls.map { Triple(it.trackIds.first(), it.name, "${it.trackIds.size} Lieder") }) { i -> Nav.toPlaylist(pls[i].id) }
+        }
+    }
+}
+
+/** Reihe aus Kacheln (Cover, Name, Zusatz) mit „Mehr ansehen“ – für Alben und Playlists. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun RecTileRow(title: String, items: List<Triple<Long, String, String>>, onClick: (Int) -> Unit) {
+    var more by remember { mutableStateOf(false) }
+    Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+        if (items.size > 14) TextButton(onClick = { more = !more }) { Text(if (more) "Weniger" else "Mehr ansehen") }
+    }
+    @Composable fun tile(i: Int, x: Triple<Long, String, String>) {
+        Column(Modifier.width(200.dp).clip(RoundedCornerShape(10.dp)).clickable { onClick(i) }.padding(4.dp)) {
+            Cover(x.first, 192)
+            Text(x.second, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(x.third, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    if (more) {
+        androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items.forEachIndexed { i, x -> tile(i, x) }
+        }
+    } else {
+        val st = androidx.compose.foundation.lazy.rememberLazyListState()
+        Column {
+            LazyRow(state = st, contentPadding = PaddingValues(start = 20.dp, end = 40.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                itemsIndexed(items.take(14)) { i, x -> tile(i, x) }
+            }
+            androidx.compose.foundation.HorizontalScrollbar(androidx.compose.foundation.rememberScrollbarAdapter(st), Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp))
         }
     }
 }
@@ -330,7 +383,7 @@ object Recs {
         val pool = lib.tracks.filter { it.id !in skip }
         val out = ArrayList<Pair<String, List<RTrack>>>()
         val rnd = java.util.Random((cur?.id ?: 0L) xor (System.currentTimeMillis() / 3_600_000L))
-        fun pick(l: List<RTrack>, n: Int = 14) = l.shuffled(rnd).take(n)
+        fun pick(l: List<RTrack>, n: Int = 60) = l.shuffled(rnd).take(n)
         val genres = cur?.genre?.split(" · ")?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }.orEmpty()
         if (genres.isNotEmpty()) {
             val same = pool.filter { x -> x.artist != cur?.artist && x.genre.split(" · ").any { it.trim().lowercase() in genres } }
@@ -338,12 +391,12 @@ object Recs {
         }
         if (cur != null && cur.artist.isNotBlank()) {
             val by = pool.filter { it.artist == cur.artist }
-            if (by.isNotEmpty()) out += "Mehr von ${cur.artist}" to by.sortedByDescending { it.plays }.take(14)
+            if (by.isNotEmpty()) out += "Mehr von ${cur.artist}" to by.sortedByDescending { it.plays }.take(60)
         }
         // Lange nicht im Fokus: oft gehört, aber nicht unter den Top – zum Wiederentdecken
         val byPlays = pool.sortedByDescending { it.plays }
         if (byPlays.size > 30) out += "Wiederentdecken" to pick(byPlays.drop(15).take(80))
-        val fresh = pool.sortedByDescending { it.added }.take(14)
+        val fresh = pool.sortedByDescending { it.added }.take(60)
         if (fresh.isNotEmpty()) out += "Neu in der Bibliothek" to fresh
         return out
     }

@@ -786,7 +786,9 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 SyncActivity.step = "Bibliothek aktualisieren …"
                 withContext(Dispatchers.IO) { Library.load(app) }
                 refreshFromLibrary()
-                message = listOfNotNull(if (n > 0) "$n neue Lieder vom PC" else null, if (g > 0) "$g entfernt" else null).joinToString(" · ")
+                val msg = listOfNotNull(if (n > 0) "$n neue Lieder vom PC" else null, if (g > 0) "$g entfernt" else null).joinToString(" · ")
+                // Antippen öffnet „Neue Lieder“ – dort stehen die Lieder einzeln
+                if (n > 0) linked(msg, "new") else message = msg
                 importPlaylistFiles()
             }
             val s = SyncActivity.st

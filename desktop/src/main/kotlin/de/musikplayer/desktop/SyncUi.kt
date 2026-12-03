@@ -673,3 +673,42 @@ fun InfoButton(title: String, text: String) {
         confirmButton = { TextButton(onClick = { open = false }) { Text("OK") } }
     )
 }
+
+/** Genres am PC: Stand, „Neue Lieder prüfen“ (seit dem letzten Stand), „Alle neu durchsuchen“, automatisch im Hintergrund. */
+@Composable
+internal fun GenreStatus() {
+    val newCount = remember(PcLibrary.tracks, PcGenres.tick, PcGenres.running) { PcGenres.countNew() }
+    val green = androidx.compose.ui.graphics.Color(0xFF66BB6A)
+    val never = PcGenres.lastScan == 0L
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.AutoAwesome, null, tint = if (!never && newCount == 0) green else ORANGE)
+            Text("  Genres", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(
+                when { PcGenres.running -> "${PcGenres.batchDone} von ${PcGenres.batchTotal}"; never -> "noch nie durchsucht"; newCount == 0 -> "alles geprüft ✓"; else -> "$newCount neue Lieder" },
+                color = if (!PcGenres.running && !never && newCount == 0) green else ORANGE
+            )
+            InfoButton(
+                "Genres",
+                "Der PC sucht Genres wie das Handy: erst das Genre in der Datei, dann MusicBrainz (bis zu 3 je Lied), zuletzt das Hauptgenre des Interpreten (iTunes). " +
+                    "Gefundene Genres sind mit ✦ markiert. Selbst gesetzte Genres (am PC oder Handy) werden nie verändert oder gelöscht.\n\n" +
+                    "„Neue Lieder prüfen“ geht nur die Lieder durch, die noch nie geprüft wurden. „Alle neu durchsuchen“ prüft alles erneut und ersetzt nur automatische Genres – das dauert bei vielen Liedern lange (ca. 1–2 Sekunden je Lied), läuft aber im Hintergrund; Fortschritt steht in der Glocke."
+            )
+        }
+        if (PcGenres.running) LinearProgressIndicator(progress = { if (PcGenres.batchTotal > 0) PcGenres.batchDone.toFloat() / PcGenres.batchTotal else 0f }, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (PcGenres.running) TextButton(onClick = { PcGenres.stop() }) { Text("Abbrechen") }
+            else {
+                TextButton(onClick = { PcGenres.start(false) }, enabled = newCount > 0) { Text("Neue Lieder prüfen") }
+                TextButton(onClick = { PcGenres.start(true) }) { Text(if (never) "Alle durchsuchen" else "Alle neu durchsuchen") }
+            }
+        }
+        if (PcGenres.lastScan > 0L) Text("Letzter Durchgang: " + java.text.SimpleDateFormat("dd.MM.yyyy HH:mm").format(java.util.Date(PcGenres.lastScan)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.Switch(PcGenres.autoRun, { PcGenres.setAuto(it) })
+            Text("Neue Lieder automatisch im Hintergrund prüfen")
+        }
+        if (never) Text("Beim ersten Mal „Alle durchsuchen“ drücken; danach laufen neue Lieder von selbst.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        PcGenres.result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}

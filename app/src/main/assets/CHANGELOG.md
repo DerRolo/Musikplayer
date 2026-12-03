@@ -6,6 +6,13 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 68 · 03.12.2026
++ PC: Genres am PC finden und zuordnen (Datei-Tag → MusicBrainz → Interpret), wie am Handy; Optionen › „Klang-IDs & Genres“: „Neue Lieder prüfen“ (nur noch nie geprüfte), „Alle neu durchsuchen“, Schalter für automatisch im Hintergrund (nach dem ersten kompletten Durchgang), Stand und letzter Durchgang werden gespeichert; selbst gesetzte Genres bleiben immer unangetastet; Fortschritt und Ergebnis stehen in der Glocke
+* PC: Reiter „Klang-IDs“ heißt jetzt „Klang-IDs & Genres“ (Klang-IDs mit „Nochmal versuchen“ unverändert)
++ PC: Empfehlungen im großen Player mit zusätzlichen Reihen „Alben für dich“ und „Deine Playlists“; jede Reihe mit „Mehr ansehen“ (zeigt alle als Raster)
++ Handy: „N neue Lieder vom PC“ – Antippen der Meldung öffnet „Neue Lieder“ mit der Liste
+- Noch nicht: Stille überspringen, Schneiden und Normalisieren im Bearbeitungsmodus am PC (kommt in einer der nächsten Versionen); mehrere Profile bleiben auf der Zukunftsliste
+
 ## Update 67 · 03.12.2026
 ! „Synchronisation verfügbar“ meldet sich nur noch bei Grundlegendem: Lieder hinzugefügt/gelöscht/umbenannt und Playlist-Dateien – nicht mehr bei Hören, Songtexten, Covern oder Tags
 ! PC: Seitenleisten lassen sich sauber ziehen (sprangen vorher zurück)

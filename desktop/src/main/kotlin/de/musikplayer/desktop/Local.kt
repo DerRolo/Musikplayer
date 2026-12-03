@@ -64,7 +64,7 @@ object Local {
         get() {
             val src = PcLibrary.tracks
             val phone = PhoneLink.phoneLib
-            val tick = plTick.toLong() * 1_000_000_000L + LocalPlays.tick.toLong() * 100_000L + PcShared.tick
+            val tick = plTick.toLong() * 1_000_000_000L + LocalPlays.tick.toLong() * 100_000L + PcShared.tick + PcGenres.tick.toLong() * 10_000_000_000_000L
             if (src !== libFor || tick != libTick || phone !== libPhone || lib == null) {
                 lib = build(src, phone); libFor = src; libTick = tick; libPhone = phone
             }
@@ -104,7 +104,7 @@ object Local {
         for (p in src) {
             val sh = PcShared.of(p.rel)
             val ph = byRel[p.rel.lowercase()]
-            val genres = sh?.genres ?: ph?.genres?.takeIf { it.isNotEmpty() } ?: PhoneExtras.genres(p.rel)
+            val genres = sh?.genres ?: ph?.genres?.takeIf { it.isNotEmpty() } ?: PcGenres.genres(p.rel).takeIf { it.isNotEmpty() } ?: PhoneExtras.genres(p.rel)
             val plays = maxOf(ph?.plays ?: 0, PcShared.phonePlays(p.rel), LocalPlays.baseOf(p.rel)) + LocalPlays.pendingOf(p.rel)
             val t = RTrack(
                 p.id, p.title, sh?.artist?.ifBlank { null } ?: p.artist, sh?.album ?: p.album, p.durationMs, plays, p.modified,

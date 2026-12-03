@@ -195,7 +195,7 @@ fun SettingsPage(onPair: () -> Unit) {
     ScrollPage(spacing = 10.dp) {
         Text("Optionen", style = MaterialTheme.typography.headlineSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((i, label) in listOf("Dieser PC", "Design", "Synchronisation", "Klang-IDs", "Update").withIndex()) {
+            for ((i, label) in listOf("Dieser PC", "Design", "Synchronisation", "Klang-IDs & Genres", "Update").withIndex()) {
                 FilterChip(tab == i, { tab = i; Prefs.setUi("pc.opt", i) }, label = { Text(label) })
             }
         }
@@ -256,7 +256,7 @@ fun SettingsPage(onPair: () -> Unit) {
                 HorizontalDivider()
                 TailscaleSection()
             }
-            3 -> SoundIdStatus()
+            3 -> { SoundIdStatus(); HorizontalDivider(); GenreStatus() }
             else -> {
                 Text("Installiert: Version ${BuildInfo.VERSION} (Build ${BuildInfo.BUILD})")
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

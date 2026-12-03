@@ -1,0 +1,272 @@
+package de.musikplayer.desktop
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.text.Normalizer
+
+/**
+ * Genres am PC finden und zuordnen – wie am Handy: Datei-Tag → MusicBrainz (je Lied, höchstens 3) → iTunes (Interpret).
+ * Gemerkt wird, welche Lieder schon durchgegangen sind („done“) und wann zuletzt gesucht wurde.
+ * Selbst gesetzte Genres (PC oder Handy) werden nie angefasst; automatische stehen mit ✦ und hier in pc_genres.json.
+ */
+object PcGenres {
+    private const val UA = "Musikplayer/1 ( https://github.com/DerRolo/Musikplayer )"
+    private val file = File(Prefs.dir, "pc_genres.json")
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var job: Job? = null
+    private val auto = HashMap<String, List<String>>()
+    private val done = HashSet<String>()
+    private val artistCache = HashMap<String, String>()
+
+    /** Zuletzt komplett durchsucht / zuletzt neue Lieder geprüft (ms, 0 = noch nie). */
+    var lastScan by mutableStateOf(0L)
+        private set
+    var autoRun by mutableStateOf(true)
+    var running by mutableStateOf(false)
+        private set
+    var batchTotal by mutableStateOf(0)
+        private set
+    var batchDone by mutableStateOf(0)
+        private set
+    var found by mutableStateOf(0)
+        private set
+    /** Ergebnis des letzten Durchgangs (für die Glocke), null = nichts zu melden. */
+    var result by mutableStateOf<String?>(null)
+    var tick by mutableStateOf(0)
+        private set
+    var openNew by mutableStateOf(0)
+        private set
+
+    init {
+        try {
+            if (file.isFile) {
+                val o = JSONObject(file.readText())
+                lastScan = o.optLong("lastScan"); autoRun = o.optBoolean("auto", true)
+                o.optJSONObject("genres")?.let { g -> for (k in g.keys()) g.optJSONArray(k)?.let { a -> auto[k] = List(a.length()) { a.optString(it) } } }
+                o.optJSONArray("done")?.let { a -> for (i in 0 until a.length()) done += a.optString(i) }
+            }
+        } catch (e: Exception) { }
+    }
+
+    @Synchronized fun genres(rel: String): List<String> = auto[rel.lowercase()].orEmpty()
+
+    @Synchronized fun save() {
+        try {
+            val o = JSONObject().put("lastScan", lastScan).put("auto", autoRun)
+            o.put("genres", JSONObject().also { g -> for ((k, v) in auto) g.put(k, JSONArray(v)) })
+            o.put("done", JSONArray(done.toList()))
+            file.writeText(o.toString())
+        } catch (e: Exception) { }
+    }
+
+    fun setAuto(on: Boolean) { autoRun = on; save() }
+
+    /** Lieder, die noch nie durchgegangen wurden. */
+    fun countNew(): Int = synchronized(this) { PcLibrary.tracks.count { it.rel.lowercase() !in done } }
+
+    fun remap(from: String, to: String) = synchronized(this) {
+        auto.remove(from.lowercase())?.let { auto[to.lowercase()] = it }
+        if (done.remove(from.lowercase())) done += to.lowercase()
+    }
+
+    /** Nach dem Einlesen des Musikordners: neue Lieder automatisch prüfen – aber erst, wenn einmal alles durchsucht wurde. */
+    fun autoStart() { if (autoRun && lastScan > 0L && countNew() > 0) start(false) }
+
+    /** all = alle Lieder neu durchsuchen (ersetzt nur automatische Genres), sonst nur die noch nicht geprüften. */
+    fun start(all: Boolean) {
+        if (job?.isActive == true) return
+        job = scope.launch {
+            val tracks = PcLibrary.tracks
+            val libTracks = Local.library?.tracks.orEmpty().associateBy { it.rel.lowercase() }
+            val todo = tracks.filter { t ->
+                val k = t.rel.lowercase()
+                if (!all && k in synchronized(this@PcGenres) { done }) return@filter false
+                val manual = libTracks[k]?.genresManual == true || PcShared.of(t.rel)?.genres != null
+                !manual
+            }
+            running = true; result = null
+            batchTotal = todo.size; batchDone = 0; found = 0
+            var fails = 0; var dirty = 0
+            var net = true
+            for (t in todo) {
+                if (!isActive) break
+                val k = t.rel.lowercase()
+                val f = PcLibrary.fileOf(t)
+                var g: List<String> = emptyList()
+                if (f != null) g = splitTag(PcLibrary.genreOf(f))
+                if (g.isEmpty() && net && t.title.isNotBlank() && t.artist.isNotBlank()) {
+                    val r = withContext(Dispatchers.IO) { fromWeb(t) }
+                    if (r == null) { fails++; if (fails >= 3) net = false } else { fails = 0; g = r }
+                }
+                if (g.isEmpty() && net && t.artist.isNotBlank()) {
+                    val r = withContext(Dispatchers.IO) { itunes(t.artist) }
+                    if (r == null) { fails++; if (fails >= 3) net = false } else if (r.isNotEmpty()) g = listOf(r)
+                }
+                synchronized(this@PcGenres) {
+                    if (g.isNotEmpty()) { if (auto[k] != g) found++; auto[k] = g } else if (all) auto.remove(k)
+                    if (net || g.isNotEmpty()) done += k
+                }
+                batchDone++
+                if (++dirty >= 25) { save(); tick++; dirty = 0 }
+            }
+            if (isActive && net) lastScan = System.currentTimeMillis()
+            save(); tick++
+            result = when {
+                !net -> "Keine Verbindung ins Internet – später nochmal (${batchDone} von $batchTotal geprüft)"
+                else -> "Fertig · $batchTotal Lieder geprüft, $found neue Genres"
+            }
+            running = false
+        }
+    }
+
+    fun stop() { job?.cancel(); running = false }
+
+    private fun splitTag(s: String): List<String> =
+        s.split(';', '/', ',').map { it.trim() }.filter { it.isNotEmpty() && !it.all { c -> c.isDigit() || c == '(' || c == ')' } }.distinct().take(3)
+
+    private fun fold(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").trim()
+
+    // ---- MusicBrainz (1 Anfrage pro Sekunde, Absender nötig) ----
+    private var lastCall = 0L
+
+    /** Genres oder leer = nichts gefunden, null = Netzfehler. */
+    private fun fromWeb(t: PcTrack): List<String>? {
+        val title = cleanTitle(t.title)
+        if (title.isBlank()) return emptyList()
+        val q = "recording:\"${esc(title)}\" AND artist:\"${esc(t.artist)}\""
+        val rec = get("https://musicbrainz.org/ws/2/recording?fmt=json&limit=8&query=" + URLEncoder.encode(q, "UTF-8")) ?: return null
+        val want = fold(t.artist)
+        val votes = HashMap<String, Int>()
+        rec.optJSONArray("recordings")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val r = arr.getJSONObject(i)
+                if (r.optInt("score") < 85) continue
+                if (!artistMatches(r.optJSONArray("artist-credit"), want)) continue
+                addTags(r.optJSONArray("tags"), votes)
+            }
+        }
+        val own = pickTop(votes)
+        if (own.isNotEmpty()) return own
+        artistCache[t.artist]?.let { return it.split(';').filter { s -> s.isNotEmpty() } }
+        val art = get("https://musicbrainz.org/ws/2/artist?fmt=json&limit=5&query=" + URLEncoder.encode("artist:\"${esc(t.artist)}\"", "UTF-8")) ?: return null
+        val av = HashMap<String, Int>()
+        art.optJSONArray("artists")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val a = arr.getJSONObject(i)
+                if (fold(a.optString("name")) != want || a.optInt("score") < 90) continue
+                addTags(a.optJSONArray("tags"), av); break
+            }
+        }
+        val res = pickTop(av)
+        artistCache[t.artist] = res.joinToString(";")
+        return res
+    }
+
+    private fun artistMatches(credits: JSONArray?, want: String): Boolean {
+        if (credits == null) return false
+        for (i in 0 until credits.length()) {
+            val c = credits.optJSONObject(i) ?: continue
+            val n = fold(c.optString("name").ifEmpty { c.optJSONObject("artist")?.optString("name").orEmpty() })
+            if (n.isNotEmpty() && (n == want || n.contains(want) || want.contains(n))) return true
+        }
+        return false
+    }
+
+    private fun addTags(tags: JSONArray?, votes: MutableMap<String, Int>) {
+        if (tags == null) return
+        for (i in 0 until tags.length()) {
+            val o = tags.optJSONObject(i) ?: continue
+            val name = GENRES[o.optString("name").lowercase().trim()] ?: continue
+            votes[name] = (votes[name] ?: 0) + o.optInt("count", 1).coerceAtLeast(1)
+        }
+    }
+
+    private fun pickTop(votes: Map<String, Int>): List<String> {
+        val top = votes.values.maxOrNull() ?: return emptyList()
+        return votes.entries.filter { it.value * 3 >= top }.sortedByDescending { it.value }.take(3).map { it.key }
+    }
+
+    private fun cleanTitle(s: String): String = s
+        .replace(Regex("\\s*[\\(\\[](feat\\.?|ft\\.?|featuring|with)\\s[^\\)\\]]*[\\)\\]]", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("\\s+(feat\\.?|ft\\.?|featuring)\\s.*$", RegexOption.IGNORE_CASE), "")
+        .trim()
+
+    private fun esc(s: String): String = s.replace(Regex("([+\\-&|!(){}\\[\\]^\"~*?:\\\\/])"), "\\\\$1")
+
+    private fun get(url: String): JSONObject? {
+        synchronized(this) {
+            val wait = lastCall + 1100 - System.currentTimeMillis()
+            if (wait > 0) Thread.sleep(wait)
+            lastCall = System.currentTimeMillis()
+        }
+        return try {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.setRequestProperty("User-Agent", UA)
+            c.setRequestProperty("Accept", "application/json")
+            c.connectTimeout = 8000; c.readTimeout = 12000
+            try {
+                when (c.responseCode) {
+                    200 -> JSONObject(c.inputStream.use { String(it.readBytes()) })
+                    503 -> { Thread.sleep(3000); null }
+                    else -> JSONObject()
+                }
+            } finally { c.disconnect() }
+        } catch (e: Exception) { null }
+    }
+
+    /** iTunes: Haupt-Genre des Interpreten. "" = nicht gefunden, null = Netzfehler. */
+    private fun itunes(artist: String): String? {
+        artistCache["itunes:$artist"]?.let { return it }
+        val r = try {
+            val url = "https://itunes.apple.com/search?term=" + URLEncoder.encode(artist, "UTF-8") + "&entity=musicArtist&limit=5&country=DE"
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.connectTimeout = 8000; c.readTimeout = 10000
+            try {
+                if (c.responseCode != 200) null
+                else {
+                    val arr = JSONObject(c.inputStream.use { String(it.readBytes()) }).optJSONArray("results")
+                    val want = fold(artist)
+                    var g = ""
+                    if (arr != null) for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        if (fold(o.optString("artistName")) == want) { g = o.optString("primaryGenreName"); break }
+                    }
+                    g
+                }
+            } finally { c.disconnect() }
+        } catch (e: Exception) { null }
+        if (r != null) artistCache["itunes:$artist"] = r
+        return r
+    }
+
+    /** Schlagwort (klein) → Genre-Name. */
+    val GENRES: Map<String, String> = buildMap {
+        fun g(name: String, vararg alias: String) { put(name.lowercase(), name); alias.forEach { put(it, name) } }
+        g("Rock", "rock music"); g("Pop", "pop music", "pop/rock" ); g("Folk", "folk music"); g("Hip-Hop", "hip hop", "hiphop", "hip-hop/rap")
+        g("Rap", "rap music"); g("R&B", "rnb", "r and b", "rhythm and blues", "contemporary r&b"); g("Soul"); g("Funk"); g("Jazz")
+        g("Blues"); g("Country"); g("Reggae"); g("Ska"); g("Punk", "punk rock"); g("Metal", "heavy metal"); g("Hard Rock")
+        g("Alternative Rock", "alternative"); g("Indie Rock"); g("Indie", "indie pop"); g("Grunge"); g("Classic Rock"); g("Soft Rock")
+        g("Progressive Rock", "prog rock", "progressive"); g("Psychedelic Rock", "psychedelic"); g("Folk Rock"); g("Pop Rock")
+        g("Singer-Songwriter", "singer/songwriter", "singer songwriter"); g("Acoustic"); g("Electronic", "electronica", "electro")
+        g("Dance", "dance-pop", "dance pop"); g("House", "deep house"); g("Techno"); g("Trance"); g("Drum and Bass", "drum & bass", "dnb", "drum n bass")
+        g("Dubstep"); g("EDM"); g("Ambient"); g("Downtempo", "chillout", "chill-out"); g("Trip-Hop", "trip hop"); g("Lo-Fi", "lofi", "lo-fi hip hop")
+        g("Synth-Pop", "synthpop", "synth pop"); g("New Wave"); g("Disco"); g("Eurodance"); g("Schlager"); g("Volksmusik"); g("Deutschrap", "german hip hop", "deutscher hip hop")
+        g("Neue Deutsche Welle", "ndw"); g("Deutschrock", "german rock"); g("Liedermacher"); g("Klassik", "classical", "classical music")
+        g("Soundtrack", "film score", "score", "film soundtrack"); g("Musical", "show tunes"); g("Gospel"); g("Christian"); g("Latin", "latin pop")
+        g("Reggaeton"); g("Afrobeat", "afrobeats"); g("K-Pop", "kpop"); g("J-Pop", "jpop"); g("World", "world music"); g("Celtic")
+        g("Gangsta Rap", "gangsta", "west coast hip hop", "g-funk"); g("Trap"); g("Grime"); g("Emo"); g("Pop Punk", "pop-punk")
+        g("Post-Punk", "post punk"); g("Hardcore"); g("Metalcore"); g("Death Metal"); g("Black Metal"); g("Nu Metal", "nu-metal")
+        g("Industrial"); g("Gothic", "gothic rock"); g("Darkwave"); g("Shoegaze"); g("Britpop"); g("Garage Rock", "garage")
+        g("Rock and Roll", "rock & roll", "rock'n'roll", "rock n roll"); g("Rockabilly"); g("Bluegrass"); g("Americana"); g("Swing")
+        g("Bossa Nova"); g("Chanson"); g("Neo-Soul", "neo soul"); g("Motown"); g("Big Band"); g("Instrumental"); g("Experimental")
+        g("Comedy"); g("Children's Music", "kinderlieder", "children's"); g("Hörbuch", "audiobook", "spoken word"); g("Christmas", "weihnachten", "christmas music")
+    }
+}
