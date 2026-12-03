@@ -86,6 +86,61 @@ object Id3Tags {
         } catch (e: Exception) { tmp.delete(); return false }
     }
 
+    /**
+     * Titel/Interpret/Album direkt aus den Bytes lesen (TIT2, TPE1/TPE2, TALB). Grund: FFmpeg liest Rahmen mit
+     * Kodierung „ISO-8859-1“ als Latin-1, obwohl viele Programme dort UTF-8 hineinschreiben → chinesische/japanische
+     * Zeichen werden zu „å›žå®¶“. Hier: ist der Inhalt gültiges UTF-8, wird er als UTF-8 gelesen.
+     * Leere Map = nichts gefunden / nicht lesbar.
+     */
+    fun readMp3(f: File): Map<String, String> {
+        if (!f.extension.equals("mp3", true) || !f.isFile) return emptyMap()
+        return try {
+            RandomAccessFile(f, "r").use { raf ->
+                val h = ByteArray(10)
+                if (raf.length() < 10 || raf.read(h) != 10 || h[0] != 'I'.code.toByte() || h[1] != 'D'.code.toByte() || h[2] != '3'.code.toByte()) return emptyMap()
+                val ver = h[3].toInt()
+                if (ver != 3 && ver != 4) return emptyMap()
+                val flags = h[5].toInt()
+                if ((flags and 0x80) != 0) return emptyMap()
+                val size = syncsafe(h, 6)
+                if (size <= 0 || size > 16_000_000) return emptyMap()
+                val tag = ByteArray(size); raf.readFully(tag)
+                var p = 0
+                if ((flags and 0x40) != 0 && tag.size >= 4) p = if (ver == 4) syncsafe(tag, 0) else be32(tag, 0) + 4
+                val out = HashMap<String, String>()
+                while (p + 10 <= tag.size) {
+                    if (tag[p].toInt() == 0) break
+                    val id = String(tag, p, 4, Charsets.ISO_8859_1)
+                    val len = if (ver == 4) syncsafe(tag, p + 4) else be32(tag, p + 4)
+                    if (len < 0 || p + 10 + len > tag.size) break
+                    val key = when (id) { "TIT2" -> "title"; "TPE1" -> "artist"; "TPE2" -> "album_artist"; "TALB" -> "album"; else -> null }
+                    if (key != null && len >= 2) out[key] = decode(tag, p + 10, len)
+                    p += 10 + len
+                }
+                out.filterValues { it.isNotBlank() }
+            }
+        } catch (e: Exception) { emptyMap() }
+    }
+
+    private fun decode(b: ByteArray, o: Int, len: Int): String {
+        val enc = b[o].toInt()
+        val d = b.copyOfRange(o + 1, o + len)
+        val s = when (enc) {
+            1 -> if (d.size >= 2 && d[0] == 0xFE.toByte() && d[1] == 0xFF.toByte()) String(d, 2, d.size - 2, Charsets.UTF_16BE)
+                 else if (d.size >= 2 && d[0] == 0xFF.toByte() && d[1] == 0xFE.toByte()) String(d, 2, d.size - 2, Charsets.UTF_16LE)
+                 else String(d, Charsets.UTF_16LE)
+            2 -> String(d, Charsets.UTF_16BE)
+            3 -> String(d, Charsets.UTF_8)
+            else -> {
+                // „ISO-8859-1“ – in der Praxis oft UTF-8: gültiges UTF-8 mit Nicht-ASCII-Zeichen gewinnt
+                val dec = Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT).onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                try { dec.decode(java.nio.ByteBuffer.wrap(d.copyOf(d.indexOfFirst { it.toInt() == 0 }.let { if (it < 0) d.size else it }))).toString() }
+                catch (e: Exception) { String(d, charset("windows-1252")) }
+            }
+        }
+        return s.trimEnd('\u0000').substringBefore('\u0000').trim()
+    }
+
     private fun text(v: String, ver: Int): ByteArray =
         if (ver == 4) byteArrayOf(3) + v.toByteArray(Charsets.UTF_8)
         else byteArrayOf(1) + byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + v.toByteArray(Charsets.UTF_16LE)

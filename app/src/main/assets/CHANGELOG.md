@@ -6,6 +6,11 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 76 · 03.12.2026
+! PC: Chinesische/japanische/koreanische Titel, Interpreten und Alben (und daraus entstehende Ordnernamen) erscheinen nicht mehr als „å›žå®¶“: MP3-Tags werden direkt aus den Bytes gelesen (UTF-8 erkannt); die PC-Bibliothek wird beim ersten Start neu eingelesen
+! PC: „Datei im Ordner zeigen“ öffnet den Ordner mit markierter Datei (statt Dokumente)
+* PC: Höranzahl aktualisiert sich schneller (Speichern im Hintergrund)
+
 ## Update 75 · 03.12.2026
 ! Duplikate: Die Klang-ID entscheidet. Haben zwei Lieder eine Klang-ID und die weicht deutlich ab (z. B. „Szene 1“ und „Szene 5“ mit gleicher Länge und Größe), werden sie nicht mehr als Duplikat gruppiert, auch wenn Name, Länge oder Größe passen. Ohne Klang-ID gilt: unterschiedliche Remix-/Live-/Acoustic-/Extended-Vermerke (auch verschiedene Remixer) bedeuten eine andere Version
 + „Passt so – alle behalten“ (Handy und PC): die Gruppe wird dauerhaft nicht mehr gezeigt (am PC Filter „Passt so“ zum Zurückholen); ersetzt „Getrennt lassen“, das am PC wirkungslos war

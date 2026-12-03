@@ -41,7 +41,7 @@ data class PcTrack(
 object PcLibrary {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val AUDIO = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "wma", "mka", "aiff", "aif")
-    private val cacheFile = File(Prefs.dir, "pclib.json")
+    private val cacheFile = File(Prefs.dir, "pclib2.json")
 
     var tracks by mutableStateOf<List<PcTrack>>(emptyList())
         private set
@@ -210,9 +210,11 @@ object PcLibrary {
                 g.start()
                 val md = g.metadata ?: emptyMap()
                 fun tag(vararg k: String) = k.firstNotNullOfOrNull { key -> md.entries.firstOrNull { it.key.equals(key, true) }?.value?.trim()?.takeIf { it.isNotEmpty() } }.orEmpty()
-                title = fixText(tag("title"))
-                artist = fixText(tag("artist", "album_artist"))
-                album = fixText(tag("album"))
+                // MP3: Tags direkt aus den Bytes (richtig auch bei chinesischen/japanischen Zeichen), sonst FFmpeg
+                val raw = Id3Tags.readMp3(f)
+                title = raw["title"] ?: fixText(tag("title"))
+                artist = raw["artist"] ?: raw["album_artist"] ?: fixText(tag("artist", "album_artist"))
+                album = raw["album"] ?: fixText(tag("album"))
                 dur = (g.lengthInTime / 1000).coerceAtLeast(0)
             } finally { try { g.stop(); g.release() } catch (e: Exception) { } }
         } catch (e: Throwable) { }

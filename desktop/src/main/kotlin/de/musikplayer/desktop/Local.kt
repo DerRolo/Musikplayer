@@ -802,6 +802,11 @@ object LocalPlays {
     }
 
     @Synchronized private fun save() {
+        // im Hintergrund schreiben, damit die Anzeige nicht auf die Festplatte wartet
+        val txt = try { JSONObject().put("base", JSONObject(base as Map<*, *>)).put("pending", JSONObject(pending as Map<*, *>)).toString() } catch (e: Exception) { return }
+        Thread { try { synchronized(file) { file.writeText(txt) } } catch (e: Exception) { } }.also { it.isDaemon = true }.start()
+    }
+    @Synchronized private fun saveOld() {
         try { file.writeText(JSONObject().put("base", JSONObject(base as Map<*, *>)).put("pending", JSONObject(pending as Map<*, *>)).toString()) } catch (e: Exception) { }
     }
 

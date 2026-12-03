@@ -134,6 +134,6 @@ private fun MenuGroup(text: String, icon: ImageVector, onClick: () -> Unit) {
 fun showInFolder(t: RTrack) {
     val f = PcLibrary.find(t.title, t.artist, t.durationMs, t.fileName, t.size)?.let { PcLibrary.fileOf(it) }
     if (f == null || !f.exists()) { PhoneLink.message = "Diese Datei liegt nicht auf diesem PC"; return }
-    try { ProcessBuilder("explorer.exe", "/select,${f.absolutePath}").start() }
+    try { ProcessBuilder("explorer.exe", "/select,", f.absolutePath).start() }
     catch (e: Exception) { try { java.awt.Desktop.getDesktop().open(f.parentFile) } catch (e2: Exception) { PhoneLink.message = "Ordner ließ sich nicht öffnen" } }
 }
