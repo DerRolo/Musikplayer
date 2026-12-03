@@ -130,11 +130,9 @@ fun TrackRow(t: RTrack, active: Boolean, highlight: Boolean = false, onClick: ()
     if (addTo) AddToPlaylistDialog(listOf(t)) { addTo = false }
     val live = PhoneLink.library?.byId?.get(t.id) ?: t
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
-    Box {
+    PickBox(listOf(t.id), Modifier.fillMaxWidth().onPointerEvent(PointerEventType.Press) { if (it.buttons.isSecondaryPressed) menu = true }, onClick) {
         Row(
-            Modifier.fillMaxWidth().then(if (highlight) Modifier.background(ORANGE.copy(alpha = 0.18f)) else Modifier)
-                .onPointerEvent(PointerEventType.Press) { if (it.buttons.isSecondaryPressed) menu = true }
-                .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().then(if (highlight) Modifier.background(ORANGE.copy(alpha = 0.18f)) else Modifier).padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Cover(t.id, 48)

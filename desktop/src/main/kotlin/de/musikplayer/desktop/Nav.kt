@@ -15,6 +15,8 @@ object Nav {
     var playerOpen by mutableStateOf(true)
     /** Echter Vollbildmodus (ohne Titelleiste). */
     var fullscreen by mutableStateOf(false)
+    /** Großer Player ohne Seitenleisten. */
+    var playerFull by mutableStateOf(false)
     /** Offener Interpretenordner in der Bibliothek (null = alle Lieder). */
     var artist by mutableStateOf<String?>(null)
     /** Lied, das die Bibliothek zeigen und markieren soll. */

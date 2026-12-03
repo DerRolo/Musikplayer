@@ -80,7 +80,7 @@ fun SyncSettingsPage(vm: MusicViewModel, onBack: () -> Unit) {
     if (devOpen) { DevicesPage { devOpen = false }; return }
     if (inboxOpen) { PcInboxPage(vm) { inboxOpen = false }; return }
     ScrollPage(Modifier.fillMaxSize()) {
-        PageHeader("Abgleich & Sync", onBack, info = SYNC_MODE_INFO)
+        PageHeader("Synchronisation", onBack, info = SYNC_MODE_INFO)
         // was gerade läuft, „Jetzt abgleichen“, Eingang am PC
         SyncActivityCard { inboxOpen = true }
         PairingSection { devOpen = true }

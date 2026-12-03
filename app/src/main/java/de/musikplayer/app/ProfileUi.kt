@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -63,7 +64,7 @@ fun ProfilePage(onBack: () -> Unit) {
     ScrollPage(Modifier.fillMaxSize()) {
         PageHeader("Profil", onBack, info = "So sehen dich andere im Jam: im Pop-up, in der Mitgliederliste und bei „eingereiht von“.")
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            JamAvatar(Jam.myId, name.ifBlank { Jam.deviceName }, 72.dp)
+            ProfileIcon(72.dp)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedButton(onClick = { pick.launch("image/*") }) { Text("Profilbild wählen") }
                 // Bild steht schief/quer? Jeweils um 90° im Uhrzeigersinn drehen
@@ -99,4 +100,11 @@ fun ProfilePage(onBack: () -> Unit) {
         )
         info?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ORANGE, modifier = Modifier.padding(16.dp)) }
     }
+}
+
+/** Profilbild; ohne eigenes Bild das Standard-Symbol (überall, wo ein Profil-Symbol steht). */
+@Composable
+fun ProfileIcon(size: androidx.compose.ui.unit.Dp) {
+    if (Store.profileStamp != 0L) JamAvatar(Jam.myId, Store.profileName.ifBlank { Jam.deviceName }, size)
+    else androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.AccountCircle, null, Modifier.size(size), tint = MaterialTheme.colorScheme.primary)
 }

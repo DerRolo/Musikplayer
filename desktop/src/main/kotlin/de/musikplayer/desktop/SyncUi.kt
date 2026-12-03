@@ -153,7 +153,7 @@ fun SyncPage() {
     ScrollPage(spacing = 12.dp) {
         var mode by remember { mutableStateOf(Prefs.syncMode) }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Abgleich & Sync", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            Text("Synchronisation", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
             InfoButton(
                 "Abgleich",
                 "Lieder, die du in den Musikordner am PC legst (gern als Interpret\\Album\\Lied), kommen aufs Handy – und neue Lieder " +
@@ -240,7 +240,7 @@ private fun Direction(
  * fehlgeschlagene Lieder („12 ohne Klang-ID“) mit „Nochmal versuchen“.
  */
 @Composable
-private fun SoundIdStatus() {
+internal fun SoundIdStatus() {
     LaunchedEffect(PcLibrary.tracks, PcSoundPrints.running) { withContext(Dispatchers.Default) { PcSoundPrints.count() } }
     val total = PcSoundPrints.total
     val done = PcSoundPrints.done

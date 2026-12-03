@@ -275,11 +275,6 @@ fun LibraryScreen() {
     }
     Column(Modifier.fillMaxSize()) {
         // Suche steckt oben im Fenster (gilt hier für alles: Titel, Interpreten, Alben, Playlists, Hörbücher)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.weight(1f))
-            EditToggle()
-            Spacer(Modifier.width(8.dp))
-        }
         SegmentSwitch(
             listOf("Bibliothek", "Interpreten", "Alben", "Genres"),
             listOf(Icons.Filled.LibraryMusic, Icons.Filled.Person, Icons.Filled.Album, Icons.Filled.Category), mode
@@ -363,6 +358,41 @@ fun <T> TileGrid(list: List<T>, minSize: Dp, key: (T) -> Any, cell: @Composable 
     }
 }
 
+/**
+ * Gemeinsame Ansicht für Interpreten, Alben, Genres (und Playlists/Hörbücher): Kacheln oder Liste, Auswahl, Sortierung – überall gleich.
+ * [tile] zeichnet die Kachel, die Listenzeile ist für alle gleich.
+ */
+@Composable
+private fun <T> GroupView(
+    key: String, count: String, sort: @Composable () -> Unit, list: List<T>, id: (T) -> Any, ids: (T) -> List<Long>,
+    title: (T) -> String, sub: (T) -> String, minSize: Dp = 170.dp, round: Boolean = false,
+    onOpen: (T) -> Unit, onPlay: (T) -> Unit, tile: @Composable (T) -> Unit
+) {
+    var grid by remember(key) { mutableStateOf(Prefs.ui("$key.grid", 1) == 1) }
+    ListToolbar(count, sort = sort) {
+        IconButton(onClick = { grid = !grid; Prefs.setUi("$key.grid", if (grid) 1 else 0) }) {
+            Icon(if (grid) Icons.Filled.ViewList else Icons.Filled.GridView, if (grid) "Listenansicht" else "Kachelansicht")
+        }
+    }
+    if (grid) TileGrid(list, minSize, id) { x -> PickBox(ids(x), Modifier.padding(6.dp), { onOpen(x) }) { Box(Modifier.padding(4.dp)) { tile(x) } } }
+    else ScrollColumn(Modifier.fillMaxSize()) {
+        items(list, key = { id(it) }) { x ->
+            PickBox(ids(x), Modifier.fillMaxWidth(), { onOpen(x) }) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(64.dp)) {
+                        GroupCover(ids(x), title(x), Modifier.fillMaxSize().clip(if (round) CircleShape else RoundedCornerShape(8.dp)), 160)
+                        PlayOverlay(false, Modifier.align(Alignment.Center), 34.dp) { onPlay(x) }
+                    }
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text(title(x), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(sub(x), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ArtistsGrid(lib: RLibrary, q: String) {
     val sort = rememberSort("artists", listOf(false, true, true))
@@ -376,9 +406,9 @@ private fun ArtistsGrid(lib: RLibrary, q: String) {
         }
         sort.apply(asc)
     }
-    ListToolbar("${artists.size} Interpreten", sort = { SortMenu(opts, sort) })
-    TileGrid(artists, 150.dp, { it.first }) { (a, l) ->
-        Column(Modifier.padding(6.dp).clip(RoundedCornerShape(12.dp)).clickable { Nav.toArtist(a) }.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    GroupView("artists", "${artists.size} Interpreten", { SortMenu(opts, sort) }, artists, { it.first }, { e -> e.second.map { it.id } }, { it.first }, { "${it.second.size} Lieder" },
+        round = true, onOpen = { Nav.toArtist(it.first) }, onPlay = { play(it.second.shuffled(), 0) }) { (a, l) ->
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                 GroupCover(l.map { it.id }, a, Modifier.fillMaxSize().clip(CircleShape))
                 PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(4.dp), 36.dp) { play(l.shuffled(), 0) }
@@ -403,9 +433,9 @@ private fun AlbumsGrid(lib: RLibrary, q: String, onOpen: (String, List<RTrack>) 
         }
         sort.apply(asc)
     }
-    ListToolbar("${albums.size} Alben", sort = { SortMenu(opts, sort) })
-    TileGrid(albums, 170.dp, { it[0].artist + "\u0000" + it[0].album }) { l ->
-        Column(Modifier.padding(6.dp).clip(RoundedCornerShape(12.dp)).clickable { onOpen(l[0].album, l) }.padding(4.dp)) {
+    GroupView("albums", "${albums.size} Alben", { SortMenu(opts, sort) }, albums, { it[0].artist + "\u0000" + it[0].album }, { l -> l.map { it.id } }, { it[0].album }, { it[0].artist + " · ${it.size} Lieder" },
+        onOpen = { onOpen(it[0].album, it) }, onPlay = { play(it, 0) }) { l ->
+        Column {
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                 GroupCover(l.map { it.id }, l[0].album, Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)))
                 PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(7.dp), 36.dp) { play(l, 0) }
@@ -426,15 +456,16 @@ private fun GenresGrid(lib: RLibrary, q: String, onOpen: (String, List<RTrack>) 
         val all = map.toList().filter { q.isEmpty() || q in it.first.lowercase() }
         sort.apply(if (sort.index == 1) all.sortedBy { it.second.size } else all.sortedBy { it.first.lowercase() })
     }
-    ListToolbar("${genres.size} Genres", sort = { SortMenu(opts, sort) })
     if (genres.isEmpty()) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Noch keine Genres", color = MaterialTheme.colorScheme.onSurfaceVariant) }; return }
-    TileGrid(genres, 170.dp, { it.first }) { (g, l) ->
-        Box(
-            Modifier.padding(6.dp).fillMaxWidth().height(96.dp).clip(RoundedCornerShape(14.dp)).background(genreColor(g)).clickable { onOpen(g, l) }.padding(12.dp)
-        ) {
-            Text(g, style = MaterialTheme.typography.titleMedium, color = Color.Black, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("${l.size} Lieder", Modifier.align(Alignment.BottomStart), style = MaterialTheme.typography.bodySmall, color = Color.Black.copy(alpha = 0.7f))
-            PlayOverlay(false, Modifier.align(Alignment.BottomEnd), 34.dp) { play(l.shuffled(), 0) }
+    // doppelt so große Kacheln, Hintergrund = Cover eines Liedes des Genres (leicht in der Genre-Farbe getönt)
+    GroupView("genres", "${genres.size} Genres", { SortMenu(opts, sort) }, genres, { it.first }, { e -> e.second.map { it.id } }, { it.first }, { "${it.second.size} Lieder" },
+        minSize = 340.dp, onOpen = { onOpen(it.first, it.second) }, onPlay = { play(it.second.shuffled(), 0) }) { (g, l) ->
+        Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp))) {
+            GroupCover(l.map { it.id }, g, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(genreColor(g).copy(alpha = 0.55f)))
+            Text(g, Modifier.padding(16.dp), style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("${l.size} Lieder", Modifier.align(Alignment.BottomStart).padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
+            PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(12.dp), 44.dp) { play(l.shuffled(), 0) }
         }
     }
 }
@@ -531,8 +562,8 @@ private fun tracksOf(lib: RLibrary, p: RPlaylist) = p.trackIds.mapNotNull { lib.
 private fun PlaylistTile(lib: RLibrary, p: RPlaylist, onOpen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val now = PhoneLink.state?.ctx == "p:" + p.id
-    Box(Modifier.padding(6.dp)) {
-        Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onOpen).padding(4.dp)) {
+    PickBox(p.trackIds, Modifier.padding(6.dp), onOpen) {
+        Column(Modifier.padding(4.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                 PlaylistCover(p, Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)))
                 PlayOverlay(now, Modifier.align(Alignment.BottomEnd).padding(8.dp), 40.dp) { if (now) PhoneLink.togglePlay() else play(tracksOf(lib, p), 0, "p:" + p.id) }
@@ -552,7 +583,8 @@ private fun PlaylistTile(lib: RLibrary, p: RPlaylist, onOpen: () -> Unit) {
 private fun PlaylistRow(lib: RLibrary, p: RPlaylist, onOpen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val now = PhoneLink.state?.ctx == "p:" + p.id
-    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    PickBox(p.trackIds, Modifier.fillMaxWidth(), onOpen) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(64.dp)) {
             PlaylistCover(p, Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)), 160)
             PlayOverlay(now, Modifier.align(Alignment.Center), 34.dp) { if (now) PhoneLink.togglePlay() else play(tracksOf(lib, p), 0, "p:" + p.id) }
@@ -566,6 +598,7 @@ private fun PlaylistRow(lib: RLibrary, p: RPlaylist, onOpen: () -> Unit) {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Menü") }
             PlaylistMenu(menu, { menu = false }, lib, p)
         }
+    }
     }
 }
 

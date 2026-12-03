@@ -6,6 +6,20 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 66 · 03.12.2026
++ PC: Seitenleisten links und rechts mit der Maus stufenlos ziehbar (ganz zu · nur Symbole · mit Namen), Pfeil am Rand klappt um; Strg + Mausrad ändert die Anzeige-Größe überall
++ PC: Rechte Leiste mit dem laufenden Lied (Cover, Titel, Interpret, Album, Genre, Herz, Playlist) und der Warteschlange; läuft nichts, kommen Empfehlungen – nicht im großen Player
++ PC: Großer Player ohne Seitenleisten (Knopf oben rechts im Player); Empfehlungen mit Leiste zum Ziehen, das letzte Lied wird nicht mehr abgeschnitten, größere Kacheln
++ PC: Mehrfachauswahl bei Liedern, Interpreten, Alben, Genres, Playlists und Hörbüchern (Strg/Umschalt + Klick oder Kreis oben links) mit Leiste: Als Nächstes, Warteschlange, Zur Playlist, Favorit
++ PC: Interpreten, Alben, Genres jetzt auch als Liste (wie Bibliothek, Playlists, Hörbücher); Genre-Kacheln doppelt so groß mit Cover als Hintergrund
++ PC: Seitenleiste zeigt auch Hörbücher, größere Bilder
++ PC: Oben: Bearbeitungsmodus-Stift (neben der Glocke, mit Hinweis beim Darüberfahren und Meldung), Glocke ohne Drehen – roter Punkt blinkt, solange etwas läuft (Sync, Klang-IDs, Eingang); das Sync-Symbol dreht sich beim Synchronisieren, ist orange wenn Synchronisation möglich ist, sonst grau; „Synchronisation verfügbar“, läuft und Ergebnis stehen in der Glocke
+* PC: Optionen in Reitern: Dieser PC · Design · Synchronisation · Klang-IDs · Update (Schalter links, „Update“ statt „App-Update“); Klang-IDs mit Stand und „Nochmal versuchen“ jetzt hier
+* „Abgleich“ heißt überall „Synchronisation“ (Handy und PC)
++ Handy: Profilbild als Symbol vor „Profil“ in den Optionen (ohne Bild das Standard-Symbol)
+* Handy: Albumname in Listen ganz sichtbar, nur die ersten Buchstaben öffnen das Album; Genre-Kacheln mit Cover als Hintergrund
+* Handy › Zur Playlist hinzufügen: Umschalter, Suche und „Neu“ in einer Zeile – mehr Playlists sichtbar
+
 ## Update 65 · 03.12.2026
 + Handy › Neue Lieder: Filter nach Interpret, „Passt so“ nur für die gezeigten Lieder, keine Interpreten-/Album-Links, rote Zahl am Menüpunkt; „Neu“-Symbol in der Bibliothek (öffnet Neue Lieder)
 + Handy › Optionen: Profil ganz oben; „Update“ (einmal tippen = jetzt prüfen mit Installieren/Nicht installieren, doppelt tippen = Einstellungen und Verlauf); „Meine Geräte“ und „Abgleich & Sync“ darunter

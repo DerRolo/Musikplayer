@@ -52,7 +52,6 @@ fun ArtistFolder(artist: String) {
             TextButton(onClick = { PhoneLink.act("aradio") { put("artist", artist) } }, enabled = songs.isNotEmpty()) {
                 Icon(Icons.Filled.Radio, null); Spacer(Modifier.width(6.dp)); Text("Interpreten-Radio")
             }
-            EditToggle()
         }
         if (songs.isEmpty()) { Text("Keine Lieder von „$artist“ (mehr) – vielleicht umbenannt.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
         TrackHeader(null)

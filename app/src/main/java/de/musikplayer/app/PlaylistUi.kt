@@ -360,18 +360,15 @@ fun AddToPlaylistDialog(vm: MusicViewModel, tracks: List<Track>, onDismiss: () -
         title = { Text(if (tracks.size == 1) "Zu Playlist hinzufügen" else "${tracks.size} Lieder hinzufügen") },
         text = {
             Column {
+                // Eine Zeile: Umschalter Playlists/Hörbücher · Suche · Neu – mehr Platz für die Liste
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Button(
+                    androidx.compose.material3.FilledIconButton(
                         onClick = { showAudio = !showAudio; vm.saveSort("addToPlaylistAudio", if (showAudio) 1 else 0) },
-                        colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)
-                    ) {
-                        Icon(if (showAudio) Icons.Filled.Headphones else Icons.Filled.QueueMusic, null, Modifier.size(20.dp))
-                        Text(if (showAudio) "  Hörbücher &\n  Podcasts" else "  Playlists", maxLines = 2, softWrap = false)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { creating = true }) { Icon(Icons.Filled.Add, null, Modifier.size(20.dp)); Text(" Neu", maxLines = 1, softWrap = false) }
+                        colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = ORANGE, contentColor = Color.Black)
+                    ) { Icon(if (showAudio) Icons.Filled.Headphones else Icons.Filled.QueueMusic, if (showAudio) "Hörbücher & Podcasts" else "Playlists") }
+                    SearchField(q, { q = it }, if (showAudio) "Hörbuch suchen" else "Playlist suchen", Modifier.weight(1f))
+                    IconButton(onClick = { creating = true }) { Icon(Icons.Filled.Add, "Neu", tint = ORANGE) }
                 }
-                SearchField(q, { q = it }, if (showAudio) "Hörbuch suchen" else "Playlist suchen")
                 ScrollColumn(Modifier.height((androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.58f).dp)) {
                     items(ordered, key = { it.id }) { p ->
                         val on = p.id in checked

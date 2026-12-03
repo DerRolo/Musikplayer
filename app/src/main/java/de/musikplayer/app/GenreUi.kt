@@ -271,8 +271,11 @@ private fun GenreTile(vm: MusicViewModel, name: String, list: List<Track>, actio
             .background(genreColor(name).copy(alpha = 0.85f))
             .combinedClickable(onClick = onClick, onLongClick = { menu = true }).padding(12.dp)
     ) {
-        Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text("${list.size}", Modifier.align(Alignment.BottomEnd), style = MaterialTheme.typography.labelLarge, color = Color.Black.copy(alpha = 0.7f))
+        // Hintergrund: Cover eines Liedes des Genres, getönt in der Genre-Farbe (wie in der Listenansicht gibt es Bilder)
+        Cover(list.take(1), name, Modifier.matchParentSize(), sizePx = 256)
+        Box(Modifier.matchParentSize().background(genreColor(name).copy(alpha = 0.6f)))
+        Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("${list.size}", Modifier.align(Alignment.BottomEnd), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.9f))
         GroupMenu(menu, { menu = false }, groupActions(vm, list, "g:$name", actions))
     }
 }

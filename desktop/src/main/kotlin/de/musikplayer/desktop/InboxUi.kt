@@ -57,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -298,12 +299,19 @@ fun FileCover(f: File, modifier: Modifier) {
 
 // ---------------------------------------------------------------- Sync unten links, Glocke oben rechts
 
-/** Oben rechts neben der Glocke: „Sync“ gleicht sofort ab (Musikordner, Eingang, Syncthing, Handy). Offene Entscheidungen halten nichts auf. */
+/** Oben rechts neben der Glocke: „Sync“ gleicht sofort ab. Orange = Synchronisation möglich/läuft (dreht sich), grau = nichts zu tun. */
 @Composable
 fun SyncTopButton() {
-    val working = Inbox.busy || Inbox.working > 0 || PcLibrary.scanning
+    val working = Inbox.busy || Inbox.working > 0 || PcLibrary.scanning || Activity.step != null
+    val rot by androidx.compose.animation.core.rememberInfiniteTransition().animateFloat(
+        0f, -360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1400, easing = androidx.compose.animation.core.LinearEasing))
+    )
     IconButton(onClick = { Inbox.sync() }, enabled = PhoneLink.syncBlock() == null) {
-        Icon(Icons.Filled.Sync, if (working) "Sync läuft …" else "Sync", tint = if (working) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(
+            Icons.Filled.Sync, if (working) "Synchronisation läuft …" else "Synchronisation",
+            Modifier.rotate(if (working) rot else 0f),
+            tint = if (working || SyncAuto.available) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+        )
     }
     LaunchedEffect(Unit) { Inbox.startWatching() }
 }
@@ -366,22 +374,29 @@ object Activity {
 fun ActivityBell() {
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { Activity.poll() }
+    val busy = Activity.working || PcSoundPrints.running || Activity.phoneKlang.first > 0 || PcLibrary.scanning || Inbox.busy || Inbox.working > 0
+    val dot = busy || SyncAuto.available
+    val blink by androidx.compose.animation.core.rememberInfiniteTransition().animateFloat(
+        1f, 0.15f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(650), androidx.compose.animation.core.RepeatMode.Reverse)
+    )
     Box {
-        // Zahl außerhalb des Knopfs, damit sie nicht abgeschnitten wird
         BadgedBox(
             badge = { if (Inbox.pending.isNotEmpty()) Badge(containerColor = ORANGE, contentColor = Color.Black) { Text("${Inbox.pending.size}", maxLines = 1, softWrap = false) } },
             modifier = Modifier.padding(top = 6.dp, end = 10.dp)
         ) {
             IconButton(onClick = { open = true }) {
-                if (Activity.working) CircularProgressIndicator(Modifier.size(22.dp), color = ORANGE, strokeWidth = 2.dp)
-                else Icon(Icons.Filled.Notifications, "Aktivität", tint = if (Inbox.pending.isNotEmpty()) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                Box {
+                    Icon(Icons.Filled.Notifications, "Benachrichtigungen", tint = if (Inbox.pending.isNotEmpty()) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                    // roter Punkt: blinkt, solange etwas läuft (Sync, Klang-IDs, Eingang …); fest bei „Synchronisation verfügbar“
+                    if (dot) Box(Modifier.align(Alignment.TopEnd).size(9.dp).clip(CircleShape).background(Color(0xFFE53935).copy(alpha = if (busy) blink else 1f)))
+                }
             }
         }
         DropdownMenu(open, { open = false }) {
             Column(Modifier.width(400.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Aktivität", style = MaterialTheme.typography.titleMedium)
                 // „Jetzt abgleichen“: Schritt bzw. Ergebnis
-                Activity.step?.let { ActivityRow("Jetzt abgleichen", it, -1f) }
+                Activity.step?.let { ActivityRow("Jetzt synchronisieren", it, -1f) }
                 if (Activity.step == null) Activity.result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF66BB6A)) }
                 // Abgleich mit dem Handy – nur „abgeglichen“, wenn das auch gerade stimmt
                 val l = Activity.live
@@ -409,9 +424,14 @@ fun ActivityBell() {
                     }
                     TextButton(onClick = { open = false; Nav.page = Page.Inbox; Nav.playerOpen = false }) { Text("Prüfen", color = ORANGE) }
                 }
+                Activity.phoneKlang.let { (r, t) -> if (r > 0) ActivityRow("Klang-IDs am Handy", "noch $r von $t", if (t > 0) (t - r).toFloat() / t else -1f) }
+                if (SyncAuto.available && Activity.step == null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Synchronisation verfügbar", Modifier.weight(1f), color = ORANGE, style = MaterialTheme.typography.labelLarge)
+                    TextButton(onClick = { SyncAuto.dismiss() }) { Text("Ausblenden") }
+                }
                 HorizontalDivider()
                 TextButton(onClick = { Inbox.sync() }, enabled = Activity.step == null && PhoneLink.syncBlock() == null) {
-                    Icon(Icons.Filled.Sync, null, Modifier.size(18.dp)); Text(if (Activity.step != null) "  Läuft …" else "  Jetzt abgleichen")
+                    Icon(Icons.Filled.Sync, null, Modifier.size(18.dp)); Text(if (Activity.step != null) "  Läuft …" else "  Jetzt synchronisieren")
                 }
             }
         }
@@ -480,16 +500,6 @@ fun FastSyncRow() {
  */
 @Composable
 fun ActivityStrip() {
-    val parts = ArrayList<String>()
-    val l = Activity.live
-    Activity.phoneKlang.let { (r, t) -> if (r > 0) parts += "Klang-IDs am Handy: noch $r von $t" }
-    if (PcSoundPrints.running) parts += "Klang-IDs am PC: noch ${(PcSoundPrints.batchTotal - PcSoundPrints.batchDone).coerceAtLeast(0)} von ${PcSoundPrints.batchTotal}"
-    if (PcLibrary.scanning) parts += "Musikordner wird eingelesen"
-    val prog = if (Prefs.syncMode == 1) Activity.progress() else null
-    if (Activity.step != null || prog != null) parts += "Synchronisation läuft" + (Activity.step?.let { " – $it" } ?: "")
-    if (prog != null) parts += prog
-    if (Inbox.working > 0) parts += "Eingang: noch ${Inbox.working} Entscheidungen"
-    val avail = SyncAuto.available
     val block = PhoneLink.syncBlock()
     if (block != null) {
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -497,40 +507,13 @@ fun ActivityStrip() {
         }
         return
     }
+    // nur was eine Antwort braucht bleibt hier; Status (läuft, verfügbar, Ergebnis) steht in der Glocke
     if (SyncAuto.askFromPhone) {
         Row(Modifier.fillMaxWidth().background(ORANGE.copy(alpha = 0.18f)).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Filled.Sync, null, Modifier.size(18.dp), tint = ORANGE)
             Text("Das Handy möchte synchronisieren", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = ORANGE)
             Button(onClick = { SyncAuto.answer(true) }) { Text("Annehmen") }
             TextButton(onClick = { SyncAuto.answer(false) }) { Text("Ablehnen") }
-        }
-        return
-    }
-    val res = Activity.result
-    androidx.compose.runtime.LaunchedEffect(res) { if (res != null) { kotlinx.coroutines.delay(12_000); if (Activity.result == res && Activity.step == null) Activity.result = null } }
-    if (parts.isEmpty() && !avail && res != null) {
-        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(res, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                color = if (res.startsWith("Synchronisation erfolgreich") || res.startsWith("Fertig")) Color(0xFF66BB6A) else MaterialTheme.colorScheme.onSurface)
-        }
-        return
-    }
-    if (parts.isEmpty() && !avail) return
-    Row(
-        Modifier.fillMaxWidth().background(if (avail && parts.isEmpty()) ORANGE.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        if (parts.isNotEmpty()) {
-            CircularProgressIndicator(Modifier.size(16.dp), color = ORANGE, strokeWidth = 2.dp)
-            Text(parts.joinToString("   ·   "), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        } else {
-            Icon(Icons.Filled.Sync, null, Modifier.size(18.dp), tint = ORANGE)
-            Text(
-                "Synchronisation verfügbar",
-                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = ORANGE
-            )
-            Button(onClick = { Inbox.sync() }) { Text("Jetzt synchronisieren") }
-            TextButton(onClick = { SyncAuto.dismiss() }) { Text("Ausblenden") }
         }
     }
 }

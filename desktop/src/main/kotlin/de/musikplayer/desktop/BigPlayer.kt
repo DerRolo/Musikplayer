@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Bedtime
@@ -131,7 +133,10 @@ fun BigPlayer(onClose: () -> Unit) {
                                 IconButton(onClick = { menu = true }, enabled = t != null) { Icon(Icons.Filled.MoreVert, "Aktionsmenü") }
                                 if (t != null) TrackMenu(menu, { menu = false }, t) { addTo = true }
                             }
-                            EditToggle()
+                            IconButton(onClick = { Nav.playerFull = !Nav.playerFull }) {
+                                Icon(if (Nav.playerFull) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen, if (Nav.playerFull) "Listen wieder zeigen" else "Player ohne Seitenleisten",
+                                    tint = if (Nav.playerFull) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             IconButton(onClick = { showQueue = !showQueue }) {
                                 Icon(Icons.Filled.QueueMusic, "Warteschlange", tint = if (showQueue) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -293,8 +298,16 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recommendations(curre
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             for ((title, tracks) in rows) {
                 Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, top = 28.dp, bottom = 12.dp))
-                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    itemsIndexed(tracks, key = { _, x -> x.id }) { i, x -> RecTile(x) { PhoneLink.playList(tracks.map { it.id }, i) } }
+                // Leiste zum Ziehen unter der Reihe; das letzte Lied wird nicht mehr abgeschnitten
+                val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
+                Column {
+                    LazyRow(state = rowState, contentPadding = PaddingValues(start = 20.dp, end = 40.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        itemsIndexed(tracks, key = { _, x -> x.id }) { i, x -> RecTile(x) { PhoneLink.playList(tracks.map { it.id }, i) } }
+                    }
+                    androidx.compose.foundation.HorizontalScrollbar(
+                        androidx.compose.foundation.rememberScrollbarAdapter(rowState),
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)
+                    )
                 }
             }
         }

@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package de.musikplayer.desktop
 
@@ -84,6 +84,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.runtime.CompositionLocalProvider
@@ -138,7 +143,20 @@ fun App() {
     // Meldungen nach ein paar Sekunden ausblenden
     LaunchedEffect(PhoneLink.message) { if (PhoneLink.message != null) { delay(5000); PhoneLink.message = null } }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    // Auswahl gilt nur auf der Seite, auf der sie gemacht wurde
+    LaunchedEffect(Nav.page, Nav.playerOpen, Nav.artist) { Pick.clear() }
+    Surface(
+        Modifier.fillMaxSize()
+            // Strg + Mausrad: Anzeige-Größe (überall, optional)
+            .onPointerEvent(PointerEventType.Scroll, PointerEventPass.Initial) { ev ->
+                if (ev.keyboardModifiers.isCtrlPressed) {
+                    val dy = ev.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+                    if (dy != 0f) { Prefs.uiScale = (Prefs.uiScale + if (dy < 0) 0.05f else -0.05f).coerceIn(0.8f, 2f); Prefs.save() }
+                    ev.changes.forEach { it.consume() }
+                }
+            },
+        color = MaterialTheme.colorScheme.background
+    ) {
         Column(Modifier.fillMaxSize()) {
             TopBar(onPair = { pairOpen = true })
             ActivityStrip()
@@ -154,11 +172,12 @@ fun App() {
                 }
             }
             Row(Modifier.weight(1f)) {
-                Sidebar()
+                if (!(Nav.playerOpen && Nav.playerFull)) Sidebar()
                 val gate = PhoneLink.versionMismatch()
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                 // Versionen passen nicht: Hinweis oben, der PC spielt solange ohne Handy seine eigene Musik
                 if (gate != null) VersionBanner(gate.first, gate.second)
+                PickBar()
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (Nav.playerOpen) BigPlayer(onClose = { Nav.playerOpen = false }) else when (Nav.page) {
                         Page.Library -> LibraryScreen()
@@ -172,6 +191,8 @@ fun App() {
                     }
                 }
                 }
+                // rechte Leiste: laufendes Lied und Warteschlange – nicht im großen Player
+                if (!Nav.playerOpen) RightPanel()
             }
 
             // Bearbeiten-Dialoge (Name, Interpret, Album, Genres, Cover)
@@ -215,9 +236,15 @@ private fun TopBar(onPair: () -> Unit) {
         )
         // rechts: Glocke (was läuft; Zahl = offene Entscheidungen), Sync, Profil
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            ActivityBell()
-            SyncTopButton()
-            ProfileButton(onPair)
+            Tip(if (Edit.on) "Bearbeitungsmodus (aktiv)" else "Bearbeitungsmodus") {
+                IconButton(onClick = {
+                    Edit.set(!Edit.on)
+                    PhoneLink.message = if (Edit.on) "Bearbeitungsmodus aktiviert" else "Bearbeitungsmodus deaktiviert"
+                }) { Icon(Icons.Filled.Edit, "Bearbeitungsmodus", tint = if (Edit.on) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            Tip("Benachrichtigungen") { ActivityBell() }
+            Tip("Synchronisation") { SyncTopButton() }
+            Tip("Profil") { ProfileButton(onPair) }
         }
     }
 }
@@ -248,7 +275,7 @@ private fun ProfileButton(onPair: () -> Unit) {
                 HorizontalDivider()
             }
             DropdownMenuItem(text = { Text("Handy koppeln") }, leadingIcon = { Icon(Icons.Filled.QrCode, null) }, onClick = { open = false; onPair() })
-            DropdownMenuItem(text = { Text("Abgleich") }, leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) }, onClick = { open = false; Nav.page = Page.Sync; Nav.playerOpen = false })
+            DropdownMenuItem(text = { Text("Synchronisation") }, leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) }, onClick = { open = false; Nav.page = Page.Sync; Nav.playerOpen = false })
             DropdownMenuItem(text = { Text("Einstellungen") }, leadingIcon = { Icon(Icons.Filled.Settings, null) }, onClick = { open = false; Nav.page = Page.Settings; Nav.playerOpen = false })
             DropdownMenuItem(
                 text = { Text(if (Nav.fullscreen) "Vollbild beenden (F11)" else "Vollbild (F11)") },
@@ -431,5 +458,20 @@ private fun VersionBanner(phone: String, pc: String) {
         text = { Text("Mit unterschiedlichen Versionen kann Komisches passieren: falsche Anzeige, der Abgleich findet Lieder nicht, die Wiedergabe am PC hakt. Besser beide auf dieselbe Version bringen.") },
         confirmButton = { TextButton(onClick = { Prefs.versionOverride = "$phone|$pc"; Prefs.save(); ask = false }) { Text("Trotzdem nutzen", color = ORANGE) } },
         dismissButton = { TextButton(onClick = { ask = false }) { Text("Abbrechen") } }
+    )
+}
+
+/** Kurzer Hinweis beim Darüberfahren (nach kurzer Pause, klappt leicht aus). */
+@Composable
+fun Tip(text: String, content: @Composable () -> Unit) {
+    androidx.compose.foundation.TooltipArea(
+        tooltip = {
+            Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceVariant, shadowElevation = 4.dp) {
+                Text(text, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        delayMillis = 500,
+        tooltipPlacement = androidx.compose.foundation.TooltipPlacement.CursorPoint(offset = androidx.compose.ui.unit.DpOffset(0.dp, 18.dp)),
+        content = content
     )
 }

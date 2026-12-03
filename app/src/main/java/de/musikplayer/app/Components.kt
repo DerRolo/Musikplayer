@@ -380,22 +380,15 @@ fun TrackRow(
                             textDecoration = if (canOpen) androidx.compose.ui.text.style.TextDecoration.Underline else null,
                             modifier = Modifier.weight(1f, fill = false).then(if (canOpen) Modifier.clickable { openArtist?.invoke(Names.artistParts(track.artist).first()) } else Modifier)
                         )
-                        if (showAlbum) Text(
-                            "  ·  " + track.albumName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = subStyle, color = muted,
-                            modifier = Modifier.weight(1f, fill = false).then(if (canOpen) Modifier.clickable { openArtist?.invoke(Names.artistParts(track.artist).first() + "\u0000" + track.albumName) } else Modifier)
-                        )
-                        Spacer(Modifier.width(56.dp))
+                        if (showAlbum) {
+                            Text("  ·  ", maxLines = 1, softWrap = false, style = subStyle, color = muted)
+                            AlbumText(track.albumName, subStyle, muted, canOpen, Modifier.weight(1f, fill = false)) { openArtist?.invoke(Names.artistParts(track.artist).first() + "\u0000" + track.albumName) }
+                        }
                     }
                 } else {
                     // Zeile 2: Album (nur wenn „Show Album“ an)
-                    // Antippbar nur über dem Text selbst und rechts mit Abstand – sonst startet man bei langen Namen ständig das Album statt des Liedes
-                    if (showAlbum) Row {
-                        Text(
-                            track.albumName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = subStyle, color = muted,
-                            modifier = Modifier.weight(1f, fill = false).then(if (canOpen) Modifier.clickable { openArtist?.invoke(Names.artistParts(track.artist).first() + "\u0000" + track.albumName) } else Modifier)
-                        )
-                        Spacer(Modifier.width(56.dp))
-                    }
+                    // Der Name wird ganz gezeigt, antippbar sind nur die ersten Buchstaben – sonst landet man bei langen Namen ständig im Album statt beim Lied
+                    if (showAlbum) AlbumText(track.albumName, subStyle, muted, canOpen, Modifier.fillMaxWidth()) { openArtist?.invoke(Names.artistParts(track.artist).first() + "\u0000" + track.albumName) }
                     // Zeile 3: Interpret · Dauer links (Dauer wird nie abgeschnitten), Schnellsymbole rechts
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -687,4 +680,13 @@ fun RepeatIcon(mode: RepeatMode, modifier: Modifier = Modifier, offTint: Color =
         RepeatMode.Off -> Icons.Filled.Repeat to "Wiederholen aus"
     }
     Icon(icon, label, modifier, tint = if (mode == RepeatMode.Off) offTint else MaterialTheme.colorScheme.primary)
+}
+
+/** Albumname in voller Länge; nur die ersten ~44 dp öffnen das Album. */
+@Composable
+private fun AlbumText(text: String, style: androidx.compose.ui.text.TextStyle, color: androidx.compose.ui.graphics.Color, canOpen: Boolean, modifier: Modifier, onOpen: () -> Unit) {
+    Box(modifier) {
+        Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style, color = color)
+        if (canOpen) Box(Modifier.matchParentSize()) { Box(Modifier.width(44.dp).fillMaxHeight().clickable(onClick = onOpen)) }
+    }
 }

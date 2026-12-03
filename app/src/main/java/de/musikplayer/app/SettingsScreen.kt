@@ -113,7 +113,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
     when (page) {
         Page.Menu -> ScrollPage(Modifier.fillMaxSize()) {
             val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
-            MenuEntry(Icons.Filled.AccountCircle, "Profil", "Name und Bild") { page = Page.Profile }
+            MenuEntry(Icons.Filled.AccountCircle, "Profil", "Name und Bild", iconContent = { ProfileIcon(28.dp) }) { page = Page.Profile }
             // Einmal tippen: gleich nach Updates suchen und fragen; zweimal tippen: ausführliche Update-Seite
             var updDialog by remember { mutableStateOf(false) }
             val updScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -136,12 +136,12 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
                 )
             }
             MenuEntry(
-                Icons.Filled.Sync, "Abgleich & Sync",
+                Icons.Filled.Sync, "Synchronisation",
                 when {
                     SyncActivity.pending > 0 -> "Eingang am PC: ${SyncActivity.pending} prüfen"
                     SyncActivity.transferring -> "Überträgt … ${SyncActivity.st?.percent ?: 0} %"
                     Store.syncMode == 1 -> "Syncthing · Klang-IDs · unterwegs"
-                    else -> "Abgleich · Klang-IDs · unterwegs"
+                    else -> "Klang-IDs · unterwegs"
                 }
             ) { page = Page.Sync }
             MenuEntry(Icons.Filled.Computer, "Meine Geräte", if (Store.pairedDevices.isEmpty()) "PC koppeln" else "${Store.pairedDevices.size} gekoppelt") { page = Page.Devices }
@@ -346,10 +346,10 @@ private fun MenuSection(title: String) {
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun MenuEntry(icon: ImageVector, title: String, sub: String, enabled: Boolean = true, badge: Int = 0, onDoubleClick: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun MenuEntry(icon: ImageVector, title: String, sub: String, enabled: Boolean = true, badge: Int = 0, onDoubleClick: (() -> Unit)? = null, iconContent: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     // Ausgegraut, wenn gerade nicht verfügbar (z. B. Bearbeiten im Jam); Zahl = noch zu erledigen
     Row(Modifier.fillMaxWidth().combinedClickable(enabled = enabled, onClick = onClick, onDoubleClick = onDoubleClick).padding(16.dp).then(if (enabled) Modifier else Modifier.alpha(0.4f)), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 16.dp))
+        if (iconContent != null) Box(Modifier.padding(end = 16.dp)) { iconContent() } else Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 16.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

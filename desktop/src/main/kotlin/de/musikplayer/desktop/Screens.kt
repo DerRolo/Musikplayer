@@ -191,93 +191,88 @@ fun SettingsPage(onPair: () -> Unit) {
     var auto by remember { mutableStateOf(Prefs.autoUpdate) }
     var remove by remember { mutableStateOf<Phone?>(null) }
     LaunchedEffect(Pairing.paired) { phones = Prefs.phones; active = Prefs.activePhone }
+    var tab by remember { mutableStateOf(Prefs.ui("pc.opt", 0).coerceIn(0, 4)) }
     ScrollPage(spacing = 10.dp) {
         Text("Optionen", style = MaterialTheme.typography.headlineSmall)
-
-        Text("Dieser PC", style = MaterialTheme.typography.titleMedium, color = ORANGE)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(name, { name = it }, label = { Text("Name, den das Handy anzeigt") }, singleLine = true, modifier = Modifier.width(360.dp))
-            TextButton(onClick = { Prefs.pcName = name.trim().ifBlank { Prefs.pcName }; Prefs.save() }, enabled = name.trim() != Prefs.pcName) { Text("Speichern") }
-        }
-        Text(
-            "Der neue Name erscheint auf dem Handy nach dem nächsten Koppeln.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        HorizontalDivider()
-        Text("Anzeige", style = MaterialTheme.typography.titleMedium, color = ORANGE)
-        var scale by remember { mutableStateOf(Prefs.uiScale) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Größe")
-            for ((label, v) in listOf("Klein" to 1.0f, "Normal" to 1.15f, "Groß" to 1.35f, "Sehr groß" to 1.6f)) {
-                FilterChip(scale == v, { scale = v; Prefs.uiScale = v; Prefs.save() }, label = { Text(label) })
-            }
-            InfoButton("Anzeige-Größe", "Skaliert die ganze Oberfläche (Schrift, Bilder, Abstände). Vollbild: F11 oder oben rechts im Profilmenü.")
-        }
-        HorizontalDivider()
-        Text("Bearbeiten", style = MaterialTheme.typography.titleMedium, color = ORANGE)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.Switch(Edit.on, { Edit.set(it) })
-            Text("Am PC bearbeiten")
-            InfoButton("Bearbeiten am PC", "Ist der Schalter an, kannst du am PC Namen übernehmen, Interpret, Album, Genres und Cover ändern, Herz setzen und sperren – über ⋮ an jedem Lied oder durch Anklicken im großen Player. Das Handy muss dafür nicht verbunden sein.\n\nDateinamen ändert der PC direkt; alles andere steht in den gemeinsamen Daten im Sync-Ordner (.musikplayer). Das Handy übernimmt es von dort – und umgekehrt. Haben beide dasselbe Lied geändert, gilt die neuere Änderung; verschiedene Änderungen gelten beide.")
-        }
-        BlockedSongs()
-        HorizontalDivider()
-        Text("Sync", style = MaterialTheme.typography.titleMedium, color = ORANGE)
-        FastSyncRow()
-        AutoSyncRow()
-        HorizontalDivider()
-        DesignSection()
-
-        HorizontalDivider()
-        LyricsSection()
-
-        HorizontalDivider()
-        Text("Gekoppelte Handys", style = MaterialTheme.typography.titleMedium, color = ORANGE)
-        if (phones.isEmpty()) Text("Noch keins.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        for (p in phones) Row(verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected = p.id == active, onClick = { Prefs.activePhone = p.id; Prefs.save(); active = p.id; PhoneLink.reset() })
-            Column(Modifier.weight(1f)) {
-                Text(p.name)
-                Text(
-                    "Adressen: " + p.addrs.joinToString(", ") { if (PhoneLink.isTailscale(it)) "$it (Tailscale)" else it },
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(onClick = { remove = p }) { Icon(Icons.Filled.Delete, "Entfernen") }
-        }
-        OutlinedButton(onClick = onPair) { Text("Handy koppeln") }
-
-        HorizontalDivider()
-        Text("App-Update", style = MaterialTheme.typography.titleMedium, color = ORANGE)
-        Text("Installiert: Version ${BuildInfo.VERSION} (Build ${BuildInfo.BUILD})")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Beim Start nach Updates suchen", Modifier.weight(1f))
-            Switch(auto, { auto = it; Prefs.autoUpdate = it; Prefs.save() })
-        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { scope.launch { Updater.check(manual = true) } }, enabled = Updater.progress < 0f) { Text("Jetzt suchen") }
-            Updater.available?.let { rel ->
-                PrimaryButton("Version ${rel.name} installieren", { scope.launch { Updater.install(rel) } }, enabled = Updater.progress < 0f)
+            for ((i, label) in listOf("Dieser PC", "Design", "Synchronisation", "Klang-IDs", "Update").withIndex()) {
+                FilterChip(tab == i, { tab = i; Prefs.setUi("pc.opt", i) }, label = { Text(label) })
             }
         }
-        if (Updater.progress >= 0f) LinearProgressIndicator(progress = { Updater.progress }, modifier = Modifier.width(360.dp))
-        Updater.status?.let { Text(it, color = ORANGE) }
-
         HorizontalDivider()
-        MusicFolders()
-
-        HorizontalDivider()
-        TailscaleSection()
-
-        HorizontalDivider()
-        Text("Hinweise", style = MaterialTheme.typography.titleMedium, color = ORANGE)
-        Text(
-            "• Windows fragt beim ersten Koppeln, ob der Musikplayer ins Netz darf: „Zulassen“ (private Netzwerke) wählen.\n" +
-                "• Das Handy muss an sein und „Für meine Geräte erreichbar“ eingeschaltet haben. Die App muss dort nicht offen sein.\n" +
-                "• Die Musik bleibt auf dem Handy und wird zum PC gestreamt.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        when (tab) {
+            0 -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(name, { name = it }, label = { Text("Name, den das Handy anzeigt") }, singleLine = true, modifier = Modifier.width(360.dp))
+                    TextButton(onClick = { Prefs.pcName = name.trim().ifBlank { Prefs.pcName }; Prefs.save() }, enabled = name.trim() != Prefs.pcName) { Text("Speichern") }
+                    InfoButton("Name", "Der neue Name erscheint auf dem Handy nach dem nächsten Koppeln.")
+                }
+                HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.Switch(Edit.on, { Edit.set(it) })
+                    Text("Am PC bearbeiten")
+                    InfoButton("Bearbeiten am PC", "Ist der Schalter an, kannst du am PC Namen übernehmen, Interpret, Album, Genres und Cover ändern, Herz setzen und sperren – über ⋮ an jedem Lied oder durch Anklicken im großen Player. Das Handy muss dafür nicht verbunden sein.\n\nDateinamen ändert der PC direkt; alles andere steht in den gemeinsamen Daten im Sync-Ordner (.musikplayer). Das Handy übernimmt es von dort – und umgekehrt. Haben beide dasselbe Lied geändert, gilt die neuere Änderung; verschiedene Änderungen gelten beide.")
+                }
+                BlockedSongs()
+                HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Gekoppelte Handys", style = MaterialTheme.typography.titleMedium, color = ORANGE, modifier = Modifier.weight(1f))
+                    InfoButton("Hinweise", "• Windows fragt beim ersten Koppeln, ob der Musikplayer ins Netz darf: „Zulassen“ (private Netzwerke) wählen.\n• Das Handy muss an sein und „Für meine Geräte erreichbar“ eingeschaltet haben. Die App muss dort nicht offen sein.\n• Die Musik bleibt auf dem Handy und wird zum PC gestreamt.")
+                }
+                if (phones.isEmpty()) Text("Noch keins.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                for (p in phones) Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = p.id == active, onClick = { Prefs.activePhone = p.id; Prefs.save(); active = p.id; PhoneLink.reset() })
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name)
+                        Text(
+                            "Adressen: " + p.addrs.joinToString(", ") { if (PhoneLink.isTailscale(it)) "$it (Tailscale)" else it },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = { remove = p }) { Icon(Icons.Filled.Delete, "Entfernen") }
+                }
+                OutlinedButton(onClick = onPair) { Text("Handy koppeln") }
+            }
+            1 -> {
+                Text("Anzeige", style = MaterialTheme.typography.titleMedium, color = ORANGE)
+                var scale by remember { mutableStateOf(Prefs.uiScale) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Größe")
+                    for ((label, v) in listOf("Klein" to 1.0f, "Normal" to 1.15f, "Groß" to 1.35f, "Sehr groß" to 1.6f)) {
+                        FilterChip(scale == v, { scale = v; Prefs.uiScale = v; Prefs.save() }, label = { Text(label) })
+                    }
+                    InfoButton("Anzeige-Größe", "Skaliert die ganze Oberfläche (Schrift, Bilder, Abstände). Auch mit Strg + Mausrad. Vollbild: F11 oder im Profilmenü.")
+                }
+                HorizontalDivider()
+                DesignSection()
+                HorizontalDivider()
+                LyricsSection()
+            }
+            2 -> {
+                FastSyncRow()
+                AutoSyncRow()
+                HorizontalDivider()
+                MusicFolders()
+                HorizontalDivider()
+                TailscaleSection()
+            }
+            3 -> SoundIdStatus()
+            else -> {
+                Text("Installiert: Version ${BuildInfo.VERSION} (Build ${BuildInfo.BUILD})")
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Switch(auto, { auto = it; Prefs.autoUpdate = it; Prefs.save() })
+                    Text("Beim Start nach Update suchen")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { scope.launch { Updater.check(manual = true) } }, enabled = Updater.progress < 0f) { Text("Jetzt suchen") }
+                    Updater.available?.let { rel ->
+                        PrimaryButton("Version ${rel.name} installieren", { scope.launch { Updater.install(rel) } }, enabled = Updater.progress < 0f)
+                    }
+                }
+                if (Updater.progress >= 0f) LinearProgressIndicator(progress = { Updater.progress }, modifier = Modifier.width(360.dp))
+                Updater.status?.let { Text(it, color = ORANGE) }
+            }
+        }
     }
     remove?.let { p ->
         AlertDialog(

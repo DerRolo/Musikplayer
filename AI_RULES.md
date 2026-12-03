@@ -14,6 +14,13 @@ Diese Datei ist bei jeder KI-gestützten Arbeit am Musikplayer zu lesen und als 
 ### Beispiel
 Wenn der Nutzer in einer Titelliste sagt, dass ein Titel ein Herz zum Favorisieren und ein Plus zum Hinzufügen zu einer Playlist haben soll, ist zu prüfen und umzusetzen, dass diese Funktionen auch in allen vergleichbaren Titellisten verfügbar sind, z. B. in Bibliothek, Suche, Album-, Künstler- oder anderen Titelansichten. Nicht einfach nur die zuerst genannte Liste ändern.
 
+## 1.1 Harte Pflicht: Alles, was für einen Inhaltstyp gilt, gilt für alle gleichartigen – auch auf dem PC
+
+- **Playlists, Hörbücher/Podcasts, Alben, Genres, Interpreten und die Bibliothek sind gleichartige Listen.** Ansicht (Liste *und* Kacheln), Kopf, Suche, Sortierung, Mehrfachauswahl, Menüs, Cover/Hintergründe, Größen und Seitenleisten-Einträge werden immer gemeinsam gebaut. **Hörbücher sind nie ein Sonderfall, den man vergisst.**
+- **Handy und PC folgen derselben Logik.** Was auf einer Seite eine Ansicht kann (Listen-/Kachelansicht, Mehrfachauswahl, Sortierung, Vorschaubilder), kann sie auf der anderen auch – oder es gibt einen genannten Grund.
+- **Vor jeder Auslieferung Pflicht-Durchgang:** Für jede geänderte Funktion die Liste dieser Stellen einzeln abhaken: Bibliothek · Interpreten · Alben · Genres · Playlists · Hörbücher · Suche · Seitenleiste/Kopf · Handy · PC. Bei jeder Auslassung steht der Grund in der Antwort.
+- Beim Suchen nach Stellen nach **allen** Varianten des Typs suchen (z. B. `audio`, `Hörbuch`, `Playlist`), nicht nur nach dem zuerst genannten Wort.
+
 ## 2. Funktionsgleichheit für vergleichbare Inhalte
 
 Vergleichbare Inhaltstypen sollen vergleichbare Funktionen und Bedienmöglichkeiten besitzen.
