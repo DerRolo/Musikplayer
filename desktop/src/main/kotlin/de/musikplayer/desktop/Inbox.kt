@@ -134,12 +134,12 @@ object Inbox {
             PhoneLink.act("syncask")
             scope.launch {
                 var t = 0
-                while (t < 60 && SyncAuto.phoneAnswer == null) { delay(1000); t++ }
+                while (t < 8 && SyncAuto.phoneAnswer == null) { delay(1000); t++ }
                 val a = SyncAuto.phoneAnswer
                 Activity.step = null
                 if (a == true) doSync(true)
                 else {
-                    val txt = if (a == false) "Handy hat abgelehnt – nicht synchronisiert" else "Handy hat nicht geantwortet – nicht synchronisiert"
+                    val txt = if (a == false) "Handy hat abgelehnt – nicht synchronisiert" else "Handy antwortet nicht – nicht synchronisiert"
                     Activity.result = txt
                     delay(10_000); if (Activity.result == txt && Activity.step == null) Activity.result = null
                 }

@@ -192,6 +192,9 @@ fun SettingsPage(onPair: () -> Unit) {
     var remove by remember { mutableStateOf<Phone?>(null) }
     LaunchedEffect(Pairing.paired) { phones = Prefs.phones; active = Prefs.activePhone }
     var tab by remember { mutableStateOf(Prefs.ui("pc.opt", 0).coerceIn(0, 5)) }
+    LaunchedEffect(Nav.updateRequest) {
+        if (Nav.updateRequest) { Nav.updateRequest = false; tab = 5; Prefs.setUi("pc.opt", 5); Updater.check(manual = true) }
+    }
     ScrollPage(spacing = 10.dp) {
         Text("Optionen", style = MaterialTheme.typography.headlineSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

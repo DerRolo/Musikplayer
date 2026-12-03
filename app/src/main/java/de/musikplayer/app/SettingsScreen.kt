@@ -99,6 +99,7 @@ private enum class Page { Menu, New, Folders, Sort, Names, Dupes, Cleanup, Silen
 @Composable
 fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset: Int) {
     var page by rememberSaveable { mutableStateOf(Page.Menu) }
+    val menuScroll = androidx.compose.foundation.rememberScrollState()
     // Zeichen am Reiter „Optionen“ angetippt: gleich zu „Abgleich & Sync“
     androidx.compose.runtime.LaunchedEffect(SyncActivity.openSync) { if (SyncActivity.openSync) { page = Page.Sync; SyncActivity.openSync = false } }
     OnReset(reset) { page = Page.Menu }
@@ -112,7 +113,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
     val leaveNew = { if (vm.newFromLibrary) { vm.newFromLibrary = false; vm.wantTab = 0 }; page = Page.Menu }
     BackHandler(enabled = page != Page.Menu) { if (page == Page.New) leaveNew() else page = if (page == Page.DeveloperPreview) Page.Developer else Page.Menu }
     when (page) {
-        Page.Menu -> ScrollPage(Modifier.fillMaxSize()) {
+        Page.Menu -> ScrollPage(Modifier.fillMaxSize(), state = menuScroll) {
             val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
             MenuEntry(Icons.Filled.AccountCircle, "Profil", "Name und Bild", iconContent = { ProfileIcon(28.dp) }) { page = Page.Profile }
             // Einmal tippen: gleich nach Updates suchen und fragen; zweimal tippen: ausführliche Update-Seite
@@ -480,8 +481,11 @@ private fun DupesPage(vm: MusicViewModel, onBack: () -> Unit) {
                             )
                             val proposed = Library.proposedFileName(t)
                             if (proposed != t.fileName) {
+                                var unsureInfo by remember { mutableStateOf(false) }
+                                if (unsureInfo) UnsureDialog { unsureInfo = false }
                                 Text(
                                     (if (Library.proposalUnsure(t)) "⚠ Prüfen · " else "") + "In der App: $proposed",
+                                    modifier = if (Library.proposalUnsure(t)) Modifier.clickable { unsureInfo = true } else Modifier,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (Library.proposalUnsure(t)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -605,7 +609,11 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
                                 Text(t.fileName.substringBeforeLast('.'), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                                 Text("Neu", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
                                 Text(proposed.substringBeforeLast('.'), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
-                                if (t.path in unsure) Text("⚠ Prüfen", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                                if (t.path in unsure) {
+                                    var unsureInfo by remember { mutableStateOf(false) }
+                                    if (unsureInfo) UnsureDialog { unsureInfo = false }
+                                    Text("⚠ Prüfen", Modifier.clickable { unsureInfo = true }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                                }
                                 if (clash) Text("Name schon vergeben", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                                 Button(
                                     onClick = { confirm = proposals(listOf(t)) },

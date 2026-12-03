@@ -6,6 +6,13 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 70 · 03.12.2026
+! Spielt der PC und das Handy ist gesperrt: Sperrbildschirm und Benachrichtigung zeigen jetzt den echten Stand (Spielt/Pause, Position), Lautstärketasten steuern den PC, „Abspielen“ startet nicht mehr das Handy
+! Handy: Tippen auf das rote ⚠ bei Namensvorschlägen erklärt, was es bedeutet
+* Handy + PC: Keine Info-Leiste mehr oben (Status steht in der Glocke); nur eine Sync-Anfrage der Gegenseite erscheint noch kurz. Anfragen laufen nach ca. 8–10 s ohne Antwort ab
+* Handy: Optionen merken die Scroll-Position beim Zurückkommen aus einer Unterseite; eingeklappte Listenköpfe bleiben eingeklappt
++ PC: Profilbild-Menü › „Update“ öffnet die Update-Seite und sucht sofort
+
 ## Update 69 · 03.12.2026
 + PC: Stille überspringen und Lautstärke angleichen beim Abspielen (Dateien bleiben unverändert) – Optionen › „Stille & Lautstärke“: Schalter, Feineinstellung (Empfindlichkeit, Vorlauf, Nachlauf, Ziel-Lautheit), Messung der Bibliothek im Hintergrund (Fortschritt in der Glocke) und zwei Unterreiter „Stille“ und „Lautstärke“ mit allen Liedern, die angepasst würden – Häkchen je Lied zum Ausnehmen
 ! Handy ↔ PC: Gibt der PC die Musik aus, hält das Handy jetzt CPU und WLAN wach (auch bei gesperrtem Bildschirm) und gibt erst nach 30 s ohne Lebenszeichen auf (vorher 12 s) – die Verbindung reißt nicht mehr so schnell ab

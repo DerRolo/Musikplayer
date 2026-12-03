@@ -82,7 +82,6 @@ object SyncConflicts {
 /** Hinweis oben in der App: „Synchronisation verfügbar“ – nach links/rechts wegwischen oder „Jetzt“. */
 @Composable
 fun SyncAvailBanner() {
-    val prog = SyncActivity.progressText()
     if (SyncActivity.askFromPc) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(ORANGE.copy(alpha = 0.18f)).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -93,51 +92,7 @@ fun SyncAvailBanner() {
         }
         return
     }
-    val res = SyncActivity.result
-    var shown by remember { mutableStateOf<String?>(null) }
-    androidx.compose.runtime.LaunchedEffect(res) {
-        if (res != null) { shown = res; kotlinx.coroutines.delay(10_000); if (shown == res) shown = null } else shown = null
-    }
-    if (!SyncActivity.available && SyncActivity.step == null && prog == null) {
-        shown?.let { t ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(12.dp)) {
-                val ok = t.startsWith("Synchronisation erfolgreich")
-                val bctx = androidx.compose.ui.platform.LocalContext.current
-                Text(t, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = if (ok) androidx.compose.ui.graphics.Color(0xFF66BB6A) else MaterialTheme.colorScheme.onSurface)
-                // Bei Fehlern gleich das Protokoll anbieten
-                if (!ok) TextButton(onClick = { Devices.onMessage?.invoke(ProtocolExport.save(bctx)) }) { Text("Protokoll", color = ORANGE) }
-            }
-        }
-        return
-    }
-    val ctx = LocalContext.current.applicationContext
-    val scope = rememberCoroutineScope()
-    var dx by remember { mutableStateOf(0f) }
-    Row(
-        Modifier.offset { IntOffset(dx.roundToInt(), 0) }
-            .fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp))
-            .background(ORANGE.copy(alpha = 0.18f))
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragEnd = { if (kotlin.math.abs(dx) > 160f) SyncActivity.dismissAvail(ctx); dx = 0f },
-                    onDragCancel = { dx = 0f }
-                ) { _, d -> dx += d }
-            }
-            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(Icons.Filled.Sync, null, Modifier.size(20.dp), tint = ORANGE)
-        val running = SyncActivity.step
-        Text(
-            when {
-                running != null -> running + (prog?.let { "\n$it" } ?: "")
-                prog != null -> "Synchronisation läuft\n$prog"
-                else -> "Synchronisation verfügbar"
-            }, Modifier.weight(1f).padding(start = 10.dp),
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface
-        )
-        if (running == null && prog == null) TextButton(onClick = { scope.launch { SyncActivity.syncNow() } }) { Text("Jetzt", color = ORANGE) }
-    }
+    // Status (läuft, verfügbar, Ergebnis) steht in der Glocke oben – hier nur noch Anfragen vom PC, die eine Antwort brauchen
 }
 
 /** Schalter „Automatisch synchronisieren“ (neben Schnell-Sync); die Erklärung steckt hinter dem ⓘ. */

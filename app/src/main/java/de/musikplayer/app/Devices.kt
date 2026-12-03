@@ -97,7 +97,7 @@ object Devices {
         private set
     /** Läuft die Musik auf dem gekoppelten Gerät (das Handy selbst ist dann pausiert)? */
     @Volatile var virtualPlaying = false
-        private set
+        private set(v) { val ch = field != v; field = v; if (ch) remoteChanged() }
     @Volatile private var pcPos = 0L
     @Volatile private var pcAt = 0L
     @Volatile private var lastReport = 0L
@@ -289,6 +289,7 @@ object Devices {
         virtualPlaying = wasPlaying
         c.pause()
         seq++
+        remoteChanged()
         true
     } ?: false
 
@@ -300,6 +301,7 @@ object Devices {
         outName = null
         virtualPlaying = false
         seq++
+        remoteChanged()
         if (c != null) {
             c.seekTo((pos - clipStart(c.currentMediaItem)).coerceAtLeast(0))
             if (play) { c.prepare(); c.play() }
@@ -311,6 +313,7 @@ object Devices {
         if (on == virtualPlaying) return
         pcPos = estimatedPos(); pcAt = System.currentTimeMillis()
         virtualPlaying = on
+        remoteChanged()
     }
 
     init {
@@ -334,6 +337,7 @@ object Devices {
         }
         pcPos = clipStart(c.currentMediaItem); pcAt = System.currentTimeMillis()
         seq++
+        remoteChanged()
     }
 
     /**
@@ -348,7 +352,7 @@ object Devices {
     private fun watchdog() {
         val id = outTarget ?: return
         val last = maxOf(lastReport, lastSeen[id] ?: 0L)
-        if (System.currentTimeMillis() - last > 12_000) {
+        if (System.currentTimeMillis() - last > 30_000) {   // großzügig: das Handy-WLAN schläft bei gesperrtem Bildschirm gern kurz
             backToPhone(play = false)
             onMessage?.invoke("${Store.pairedDevices.firstOrNull { it.id == id }?.name ?: "PC"} nicht mehr erreichbar – Ausgabe wieder auf dem Handy")
         }

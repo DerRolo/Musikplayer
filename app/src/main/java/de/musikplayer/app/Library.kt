@@ -661,3 +661,21 @@ object Library {
      */
     fun deleteFiles(ctx: Context, list: List<Track>): Int = Trash.moveToTrash(ctx, list).size
 }
+
+
+/** Erklärung zum roten ⚠ „Prüfen“ bei Namensvorschlägen – Tippen auf das ⚠ öffnet sie. */
+@androidx.compose.runtime.Composable
+fun UnsureDialog(onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { androidx.compose.material3.Text("⚠ Vorschlag prüfen") },
+        text = {
+            androidx.compose.material3.Text(
+                "Der Namensvorschlag sieht ungewöhnlich aus: z. B. eine offene Klammer, ein Strich am Anfang oder viel Text, der weggefallen wäre. " +
+                    "Vielleicht stimmt der Titel in der App nicht – oder der Dateiname war besser. Bitte erst ansehen, bevor du übernimmst. " +
+                    "Bei „Alle übernehmen“ werden solche Vorschläge nicht mit angewendet."
+            )
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { androidx.compose.material3.Text("OK") } }
+    )
+}

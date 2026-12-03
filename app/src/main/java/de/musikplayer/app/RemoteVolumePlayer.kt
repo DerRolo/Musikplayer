@@ -26,12 +26,30 @@ class RemoteVolumePlayer(private val ctx: Context, player: Player) : ForwardingP
     /** Ausgabe gewechselt oder PC-Lautstärke geändert: Sitzung (und damit die Lautstärketasten) aktualisieren. */
     fun notifyRemote() {
         val info = deviceInfo; val vol = deviceVolume; val cmds = availableCommands
+        val pwr = playWhenReady; val st = playbackState; val ip = isPlaying
         for (l in listeners) {
+            if (remote) {
+                l.onPlaybackStateChanged(st)
+                l.onPlayWhenReadyChanged(pwr, Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
+                l.onIsPlayingChanged(ip)
+            }
             l.onDeviceInfoChanged(info)
             l.onDeviceVolumeChanged(vol, false)
             l.onAvailableCommandsChanged(cmds)
         }
     }
+
+    // ---- Wiedergabestand: spielt der PC, zeigt die Sitzung (Sperrbildschirm, Benachrichtigung) dessen Zustand ----
+    override fun getPlayWhenReady(): Boolean = if (remote) Devices.virtualPlaying else super.getPlayWhenReady()
+    override fun isPlaying(): Boolean = if (remote) Devices.virtualPlaying && mediaItemCount > 0 else super.isPlaying()
+    override fun getPlaybackState(): Int = if (remote) (if (mediaItemCount > 0) Player.STATE_READY else Player.STATE_IDLE) else super.getPlaybackState()
+    override fun getPlaybackSuppressionReason(): Int = if (remote) Player.PLAYBACK_SUPPRESSION_REASON_NONE else super.getPlaybackSuppressionReason()
+    override fun getCurrentPosition(): Long = if (remote) Devices.estimatedItemPos() else super.getCurrentPosition()
+    override fun getContentPosition(): Long = if (remote) Devices.estimatedItemPos() else super.getContentPosition()
+    override fun getBufferedPosition(): Long = if (remote) maxOf(duration.takeIf { it > 0 } ?: 0L, Devices.estimatedItemPos()) else super.getBufferedPosition()
+    override fun play() { if (remote) Devices.setPlaying(true) else super.play() }
+    override fun pause() { if (remote) Devices.setPlaying(false) else super.pause() }
+    override fun setPlayWhenReady(playWhenReady: Boolean) { if (remote) Devices.setPlaying(playWhenReady) else super.setPlayWhenReady(playWhenReady) }
 
     override fun getDeviceInfo(): DeviceInfo = if (remote) remoteInfo else super.getDeviceInfo()
 

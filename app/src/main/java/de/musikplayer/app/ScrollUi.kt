@@ -149,9 +149,9 @@ fun PageScrollbar(state: ScrollState, modifier: Modifier = Modifier) {
 fun ScrollPage(
     modifier: Modifier = Modifier, padding: Dp = 0.dp,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start, verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    state: androidx.compose.foundation.ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val state = rememberScrollState()
     Box(modifier) {
         Column(Modifier.fillMaxWidth().verticalScroll(state).padding(padding), horizontalAlignment = horizontalAlignment, verticalArrangement = verticalArrangement, content = content)
         Box(Modifier.matchParentSize()) { PageScrollbar(state, Modifier.align(Alignment.CenterEnd)) }

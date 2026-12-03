@@ -38,7 +38,9 @@ fun CollapsingHeader(
     header: @Composable () -> Unit,
     body: @Composable () -> Unit
 ) {
-    var offPx by remember(key) { mutableFloatStateOf(0f) }
+    // Eingeklappt-Zustand je Liste merken (auch nach Wechsel in einen Detailbildschirm und zurück)
+    var offPx by remember(key) { mutableFloatStateOf(CollapseMemory.map[key.toString()] ?: 0f) }
+    androidx.compose.runtime.SideEffect { CollapseMemory.map[key.toString()] = offPx }
     val fullRef = remember(key) { intArrayOf(0) }
     val can by rememberUpdatedState(canCollapse)
     // kurze Liste: Kopf wieder ganz zeigen
@@ -83,3 +85,6 @@ fun CollapsingHeader(
         body()
     }
 }
+
+/** Merkt je Kopf-Schlüssel, wie weit er eingeklappt war. */
+object CollapseMemory { val map = HashMap<String, Float>() }

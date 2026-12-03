@@ -201,8 +201,10 @@ private fun VersionCard(vm: MusicViewModel, t: Track, choice: MutableMap<String,
         if (t.albumName.isNotBlank()) Text("Album: ${t.albumName}", style = MaterialTheme.typography.bodySmall, color = dim, textAlign = align)
         if (hasProposal) {
             val unsure = remember(t.path, proposed) { Library.proposalUnsure(t) }
+            var unsureInfo by remember { mutableStateOf(false) }
+            if (unsureInfo) UnsureDialog { unsureInfo = false }
             Text(
-                (if (unsure) "⚠ Prüfen · " else "") + "Name in der App: $proposed", style = MaterialTheme.typography.bodySmall,
+                (if (unsure) "⚠ Prüfen · " else "") + "Name in der App: $proposed", modifier = if (unsure) Modifier.clickable { unsureInfo = true } else Modifier, style = MaterialTheme.typography.bodySmall,
                 color = if (unsure) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, textAlign = align
             )
         }

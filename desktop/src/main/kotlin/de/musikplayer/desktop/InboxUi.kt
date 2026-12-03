@@ -509,13 +509,6 @@ fun FastSyncRow() {
  */
 @Composable
 fun ActivityStrip() {
-    val block = PhoneLink.syncBlock()
-    if (block != null) {
-        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(block, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
-        }
-        return
-    }
     // nur was eine Antwort braucht bleibt hier; Status (läuft, verfügbar, Ergebnis) steht in der Glocke
     if (SyncAuto.askFromPhone) {
         Row(Modifier.fillMaxWidth().background(ORANGE.copy(alpha = 0.18f)).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

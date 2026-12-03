@@ -888,13 +888,15 @@ private fun RenameOverlay(vm: MusicViewModel, track: Track, modifier: Modifier) 
     if (proposed == base || Jam.editLocked) return
     val unsure = remember(track.path, proposed) { Library.proposalUnsure(track) }
     val taken = remember(track.path, proposed) { Library.nameTaken(track, proposed) }
+    var unsureInfo by remember { mutableStateOf(false) }
+    if (unsureInfo) UnsureDialog { unsureInfo = false }
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)).padding(start = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
             // Ungewöhnlicher Vorschlag (offene Klammer, viel Text weg): rot mit ⚠ – erst prüfen
-            MarqueeText(if (unsure) "⚠ $proposed" else proposed, MaterialTheme.typography.labelLarge, Modifier.fillMaxWidth(), color = if (unsure) MaterialTheme.colorScheme.error else ORANGE, align = TextAlign.Start)
+            MarqueeText(if (unsure) "⚠ $proposed" else proposed, MaterialTheme.typography.labelLarge, Modifier.fillMaxWidth().then(if (unsure) Modifier.clickable { unsureInfo = true } else Modifier), color = if (unsure) MaterialTheme.colorScheme.error else ORANGE, align = TextAlign.Start)
             MarqueeText(base, MaterialTheme.typography.labelSmall, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, align = TextAlign.Start)
         }
         // Name schon vergeben: Knopf grau, Tippen sagt warum (statt „Titel (1)“)

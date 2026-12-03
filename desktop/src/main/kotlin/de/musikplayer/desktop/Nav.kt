@@ -23,6 +23,8 @@ object Nav {
     var locate by mutableStateOf<Long?>(null)
     /** Playlist, die die Playlist-Seite öffnen soll. */
     var playlist by mutableStateOf<String?>(null)
+    /** Profilmenü → Update: Optionen öffnen, Update-Reiter wählen und sofort suchen. */
+    var updateRequest by mutableStateOf(false)
 
     /** Aus dem großen Player gekommen? Dann führt Zurück wieder dorthin (wie am Handy). */
     private var backToPlayer = false
