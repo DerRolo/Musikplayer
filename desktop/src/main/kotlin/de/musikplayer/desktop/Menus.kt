@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Edit
@@ -55,6 +56,14 @@ fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onAddToPl
     // aktueller Stand (Herz, Vorschlag) aus der Bibliothek
     val t = PhoneLink.library?.byId?.get(track.id) ?: track
     val close = onDismiss
+    var confirmDel by remember { mutableStateOf(false) }
+    if (confirmDel) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmDel = false },
+        title = { Text("Lied löschen?") },
+        text = { Text("„${t.title}“ von ${t.artist.ifBlank { "?" }} kommt in den Windows-Papierkorb und verschwindet per Sync auch auf dem Handy.") },
+        confirmButton = { androidx.compose.material3.Button(onClick = { confirmDel = false; deleteFromPc(t) }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) { Text("Löschen") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDel = false }) { Text("Abbrechen") } }
+    )
     DropdownMenu(expanded, onDismiss) {
         if (section == 0) {
             Row(Modifier.padding(horizontal = 4.dp)) {
@@ -70,10 +79,9 @@ fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onAddToPl
             if (t.artist.isNotBlank()) MenuEntry("Zum Interpreten", Icons.Filled.Person) { close(); Nav.toArtist(t.artist) }
             MenuGroup("Bearbeiten", Icons.Filled.Edit) { if (!Edit.on) Edit.set(true); section = 1 }
             MenuEntry("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { close(); showInFolder(t) }
-            if (Edit.usable) {
-                HorizontalDivider()
-                MenuEntry("Sperren", Icons.Filled.Lock, warn = true) { close(); PhoneLink.edit("block", listOf(t.id)) }
-            }
+            HorizontalDivider()
+            if (Edit.usable) MenuEntry("Sperren", Icons.Filled.Lock, warn = true) { close(); PhoneLink.edit("block", listOf(t.id)) }
+            MenuEntry("Löschen …", Icons.Filled.Delete, warn = true) { close(); confirmDel = true }
         } else {
             DropdownMenuItem(text = { Text("Bearbeiten", style = MaterialTheme.typography.titleSmall) }, leadingIcon = { Icon(Icons.Filled.ChevronLeft, "Zurück") }, onClick = { section = 0 })
             HorizontalDivider()
@@ -136,4 +144,13 @@ fun showInFolder(t: RTrack) {
     if (f == null || !f.exists()) { PhoneLink.message = "Diese Datei liegt nicht auf diesem PC"; return }
     try { ProcessBuilder("explorer.exe", "/select,", f.absolutePath).start() }
     catch (e: Exception) { try { java.awt.Desktop.getDesktop().open(f.parentFile) } catch (e2: Exception) { PhoneLink.message = "Ordner ließ sich nicht öffnen" } }
+}
+
+/** Lied vom PC löschen (Windows-Papierkorb); Syncthing nimmt es auch vom Handy. */
+fun deleteFromPc(t: RTrack) {
+    val f = PcLibrary.find(t.title, t.artist, t.durationMs, t.fileName, t.size)?.let { PcLibrary.fileOf(it) }
+    if (f == null || !f.exists()) { PhoneLink.message = "Diese Datei liegt nicht auf diesem PC"; return }
+    Preview.release()
+    if (Recycle.sendOne(f)) { PhoneLink.message = "„${t.title}“ in den Papierkorb gelegt"; PcLibrary.rescan { } }
+    else PhoneLink.message = "Löschen fehlgeschlagen (Datei in Benutzung?)"
 }

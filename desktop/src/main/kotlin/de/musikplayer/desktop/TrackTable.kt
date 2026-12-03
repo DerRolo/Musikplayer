@@ -48,7 +48,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 
 /** Spalten der Lieder-Tabelle. */
-enum class TCol { Title, Album, Artist, Date, Plays, Length }
+enum class TCol { Title, Album, Artist, Genre, Date, Plays, Length }
 
 /** Sortierung durch Klick auf die Spaltenköpfe: erster Klick aufsteigend, nochmal absteigend, ein dritter Klick = Reihenfolge der Liste. */
 class TrackSort {
@@ -63,6 +63,7 @@ class TrackSort {
             TCol.Title -> compareBy { it.title.lowercase() }
             TCol.Album -> compareBy { it.album.lowercase() }
             TCol.Artist -> compareBy { it.artist.lowercase() }
+            TCol.Genre -> compareBy { it.genreList().firstOrNull().orEmpty().lowercase() }
             TCol.Date -> compareBy { it.added }
             TCol.Plays -> compareBy { it.plays }
             TCol.Length -> compareBy { it.durationMs }
@@ -70,6 +71,9 @@ class TrackSort {
         return l.sortedWith(if (desc) cmp.reversed() else cmp)
     }
 }
+
+/** Genres eines Liedes (einzeln, sonst aus dem Text „A · B“). */
+fun RTrack.genreList(): List<String> = genres.ifEmpty { genre.split(" · ").map { it.trim() }.filter { it.isNotBlank() } }
 
 private val dateFmt = SimpleDateFormat("dd.MM.yyyy")
 private fun dateText(ms: Long): String = if (ms <= 0) "" else dateFmt.format(Date(if (ms < 100_000_000_000L) ms * 1000 else ms))
@@ -97,6 +101,7 @@ fun TrackHeader(sort: TrackSort?) {
             head(TCol.Title, "Titel", Modifier.weight(3f))
             head(TCol.Album, "Album", Modifier.weight(2f))
             head(TCol.Artist, "Interpret", Modifier.weight(2f))
+            head(TCol.Genre, "Genre", Modifier.weight(1.4f))
             head(TCol.Date, "Datum", Modifier.width(W_DATE))
             head(TCol.Plays, "Gehört", Modifier.width(W_PLAYS), Icons.Filled.Headphones)
             head(TCol.Length, "Länge", Modifier.width(W_LEN))
@@ -150,6 +155,13 @@ fun TrackRow(t: RTrack, active: Boolean, highlight: Boolean = false, onClick: ()
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f), textDecoration = TextDecoration.Underline,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
+            }
+            Row(Modifier.weight(1.4f).padding(end = 8.dp)) {
+                val gl = live.genreList()
+                gl.take(2).forEachIndexed { i, g ->
+                    Text(if (i < gl.take(2).size - 1) "$g · " else g, Modifier.clickable { Nav.toGenre(g) }, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             Text(dateText(t.added), Modifier.width(W_DATE), style = MaterialTheme.typography.bodySmall, color = dim, maxLines = 1)
             Row(Modifier.width(W_PLAYS), verticalAlignment = Alignment.CenterVertically) {

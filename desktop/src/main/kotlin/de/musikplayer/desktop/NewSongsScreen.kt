@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,7 +43,7 @@ fun NewSongsScreen() {
     val opts = listOf(SortOpt("Hinzugefügt", Icons.Filled.CalendarMonth), SortOpt("Titel", Icons.Filled.SortByAlpha), SortOpt("Interpret", Icons.Filled.Person))
     val q = Nav.search.trim().lowercase()
     val list = remember(lib, tick, q, sort.index, sort.desc) {
-        val f = lib.tracks.filter { it.id !in Prefs.seenIds && (q.isEmpty() || it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q)) }
+        val f = lib.tracks.filter { it.id !in Prefs.seenIds && (q.isEmpty() || PcTags.matches(it, q)) }
         sort.apply(when (sort.index) {
             1 -> f.sortedBy { it.title.lowercase() }
             2 -> f.sortedWith(compareBy({ it.artist.lowercase() }, { it.title.lowercase() }))
@@ -56,7 +57,9 @@ fun NewSongsScreen() {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Top) {
         ListToolbar("${list.size} neu", sort = { SortMenu(opts, sort) }) {
             IconButton(onClick = { play(list, 0, "new") }, enabled = list.isNotEmpty()) { Icon(Icons.Filled.PlayArrow, "Alle abspielen", tint = ORANGE) }
-            IconButton(onClick = { Prefs.seenIds.addAll(list.map { it.id }); Prefs.save(); tick++ }, enabled = list.isNotEmpty()) { Icon(Icons.Filled.Check, "Alle gesehen", tint = ORANGE) }
+            androidx.compose.material3.OutlinedButton(onClick = { Prefs.seenIds.addAll(list.map { it.id }); Prefs.save(); tick++ }, enabled = list.isNotEmpty()) {
+                Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = ORANGE); Text("  Alle: Passt so")
+            }
         }
         val cur = PhoneLink.state?.track?.id
         TrackTable(list, cur, Modifier.fillMaxSize()) { l, i -> play(l, i, "new") }

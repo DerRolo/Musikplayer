@@ -161,6 +161,12 @@ class DeviceService : Service() {
         return START_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // App komplett geschlossen (aus der Übersicht gewischt): Verbindung zum PC beenden – außer das Handy steuert gerade den PC
+        if (!Devices.outIsRemote) stopSelf()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         noteAlive = false
         try { NotificationManagerCompat.from(this).cancel(SYNC_NOTE_ID); NotificationManagerCompat.from(this).cancel(AVAIL_NOTE_ID) } catch (e: Exception) { }

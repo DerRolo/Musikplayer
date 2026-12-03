@@ -19,6 +19,8 @@ object Nav {
     var playerFull by mutableStateOf(false)
     /** Offener Interpretenordner in der Bibliothek (null = alle Lieder). */
     var artist by mutableStateOf<String?>(null)
+    /** Genre, das die Bibliothek öffnen soll (Klick auf ein Genre in der Liste). */
+    var genre by mutableStateOf<String?>(null)
     /** Lied, das die Bibliothek zeigen und markieren soll. */
     var locate by mutableStateOf<Long?>(null)
     /** Playlist, die die Playlist-Seite öffnen soll. */
@@ -30,6 +32,7 @@ object Nav {
     private var backToPlayer = false
 
     fun toArtist(a: String) { if (a.isBlank()) return; backToPlayer = playerOpen; artist = a; locate = null; page = Page.Library; playerOpen = false }
+    fun toGenre(g: String) { if (g.isBlank()) return; artist = null; locate = null; genre = g; page = Page.Library; playerOpen = false }
     /** Zurück aus dem Interpretenordner. */
     fun back() { artist = null; if (backToPlayer) { backToPlayer = false; playerOpen = true } }
     fun toTrack(id: Long) { artist = null; locate = id; page = Page.Library; playerOpen = false }

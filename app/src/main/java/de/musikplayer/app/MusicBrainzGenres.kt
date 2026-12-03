@@ -82,9 +82,9 @@ object MusicBrainzGenres {
         .trim()
 
     /** Sonderzeichen der Suchsprache (Lucene) entschärfen. */
-    private fun esc(s: String): String = s.replace(Regex("([+\\-&|!(){}\\[\\]^\"~*?:\\\\/])"), "\\\\$1")
+    internal fun esc(s: String): String = s.replace(Regex("([+\\-&|!(){}\\[\\]^\"~*?:\\\\/])"), "\\\\$1")
 
-    private fun get(url: String): JSONObject? {
+    internal fun get(url: String): JSONObject? {
         synchronized(this) {
             val wait = lastCall + 1100 - System.currentTimeMillis()
             if (wait > 0) Thread.sleep(wait)

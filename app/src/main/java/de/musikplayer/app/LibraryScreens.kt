@@ -127,13 +127,13 @@ class Selection {
     fun clear() = ids.clear()
 }
 
-/** Alle Wörter der Suche müssen in Titel oder Interpret vorkommen (ohne Akzente, Groß-/Kleinschreibung egal). */
+/** Alle Wörter der Suche müssen in Titel, Interpret, Album oder den unsichtbaren Schlagwörtern ([Tags]) vorkommen (ohne Akzente, Groß-/Kleinschreibung egal). */
 fun filterTracks(all: List<Track>, query: String): List<Track> {
     val words = Names.fold(query.trim()).split(' ').filter { it.isNotEmpty() }
     if (words.isEmpty()) return all
     return all.filter { t ->
-        val hay = t.sortKey + " " + t.artistKey
-        words.all { it in hay }
+        val hay = t.sortKey + " " + t.artistKey + " " + Names.fold(t.albumName)
+        words.all { it in hay || Tags.has(t, it) }
     }
 }
 

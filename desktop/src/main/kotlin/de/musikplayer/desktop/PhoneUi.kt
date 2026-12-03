@@ -265,6 +265,15 @@ fun LibraryScreen() {
     var group by remember { mutableStateOf<Pair<String, List<RTrack>>?>(null) }
     // Titel im Player angeklickt: zur Liederliste
     LaunchedEffect(Nav.locate) { if (Nav.locate != null) { mode = 0; query = ""; group = null } }
+    // Genre in der Liste angeklickt: Genre-Ordner öffnen
+    LaunchedEffect(Nav.genre) {
+        val gn = Nav.genre
+        if (gn != null) {
+            mode = 3; query = ""
+            group = gn to lib.tracks.filter { t -> t.genres.ifEmpty { t.genre.split(" · ").filter { it.isNotBlank() } }.any { it.equals(gn, true) } }
+            Nav.genre = null
+        }
+    }
     val g = group
     if (g != null) { GroupFolder(g.first, g.second) { group = null }; return }
     if (lib.tracks.isEmpty()) {
@@ -295,7 +304,8 @@ fun LibraryScreen() {
 private fun SearchHits(lib: RLibrary, q: String) {
     val pls = lib.playlists.filter { q in it.name.lowercase() }.take(10)
     val artists = lib.tracks.map { it.artist }.distinct().filter { it.isNotBlank() && q in it.lowercase() }.take(10)
-    if (pls.isEmpty() && artists.isEmpty()) return
+    val gset = lib.tracks.flatMap { it.genres.ifEmpty { it.genre.split(" · ").filter { x -> x.isNotBlank() } } }.distinct().filter { q in it.lowercase() }.take(8)
+    if (pls.isEmpty() && artists.isEmpty() && gset.isEmpty()) return
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (p in pls) androidx.compose.material3.AssistChip(
             onClick = { Nav.toPlaylist(p.id) },
@@ -306,6 +316,11 @@ private fun SearchHits(lib: RLibrary, q: String) {
             onClick = { Nav.toArtist(a) },
             label = { Text("Interpret: $a", maxLines = 1) },
             leadingIcon = { Icon(Icons.Filled.Person, null, Modifier.size(18.dp)) }
+        )
+        for (g in gset) androidx.compose.material3.AssistChip(
+            onClick = { Nav.toGenre(g) },
+            label = { Text("Genre: $g", maxLines = 1) },
+            leadingIcon = { Icon(Icons.Filled.Category, null, Modifier.size(18.dp)) }
         )
     }
 }
@@ -318,7 +333,7 @@ private fun SongsList(lib: RLibrary, q: String) {
         SortOpt("Meistgehört", Icons.Filled.Headphones), SortOpt("Hinzugefügt", Icons.Filled.CalendarMonth), SortOpt("Dauer", Icons.Filled.Schedule)
     )
     val list = remember(lib, q, sort.index, sort.desc) {
-        val f = if (q.isEmpty()) lib.tracks else lib.tracks.filter { it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q) }
+        val f = if (q.isEmpty()) lib.tracks else lib.tracks.filter { PcTags.matches(it, q) }
         val asc = when (sort.index) {
             1 -> f.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.title.lowercase() }))
             2 -> f.sortedWith(compareBy({ it.album.lowercase() }, { it.title.lowercase() }))

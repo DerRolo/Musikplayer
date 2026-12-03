@@ -6,6 +6,14 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 77 · 03.12.2026
++ Unsichtbare Schlagwörter für die Suche (Handy und PC): zu jedem Interpreten und Album holt die App im Hintergrund Hörer-Tags aus MusicBrainz („Soundtrack“, „Film Score“, „Ambient“ …, dazu Albumart und Kurzbeschreibung). Sie werden nirgends angezeigt; die Suche findet damit auch Lieder ohne das Wort im Namen. Deutsch/Englisch gelten gleich (Weltraum = Space, Filmmusik = Soundtrack …). Läuft mit „Genres automatisch erkennen“
++ Suche findet jetzt auch über Album (Handy) und Genre (PC); am PC zusätzlich Genre-Treffer als Chips
++ PC: Spalte „Genre“ in allen Listen; Klick auf ein Genre öffnet es
++ PC: Aktionsmenü hat „Löschen …“ (mit Rückfrage, Windows-Papierkorb, geht per Sync auch vom Handy)
++ PC: „Neue Lieder“ mit sichtbarem Knopf „Alle: Passt so“
+! Handy: App komplett schließen (aus der Übersicht wischen) beendet jetzt auch die Verbindung zum PC (außer das Handy steuert gerade den PC)
+
 ## Update 76 · 03.12.2026
 ! PC: Chinesische/japanische/koreanische Titel, Interpreten und Alben (und daraus entstehende Ordnernamen) erscheinen nicht mehr als „å›žå®¶“: MP3-Tags werden direkt aus den Bytes gelesen (UTF-8 erkannt); die PC-Bibliothek wird beim ersten Start neu eingelesen
 ! PC: „Datei im Ordner zeigen“ öffnet den Ordner mit markierter Datei (statt Dokumente)
