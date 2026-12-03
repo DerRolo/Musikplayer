@@ -94,33 +94,38 @@ object PcGenres {
             }
             running = true; result = null
             batchTotal = todo.size; batchDone = 0; found = 0
-            var fails = 0; var dirty = 0
+            var fails = 0; var dirty = 0; var unresolved = 0
             var net = true
             for (t in todo) {
                 if (!isActive) break
                 val k = t.rel.lowercase()
                 val f = PcLibrary.fileOf(t)
                 var g: List<String> = emptyList()
+                var lookupFailed = false
                 if (f != null) g = splitTag(PcLibrary.genreOf(f))
                 if (g.isEmpty() && net && t.title.isNotBlank() && t.artist.isNotBlank()) {
-                    val r = withContext(Dispatchers.IO) { fromWeb(t) }
-                    if (r == null) { fails++; if (fails >= 3) net = false } else { fails = 0; g = r }
+                    val r = retryNet { fromWeb(t) }
+                    if (r == null) { fails++; lookupFailed = true } else { fails = 0; g = r }
                 }
-                if (g.isEmpty() && net && t.artist.isNotBlank()) {
-                    val r = withContext(Dispatchers.IO) { itunes(t.artist) }
-                    if (r == null) { fails++; if (fails >= 3) net = false } else if (r.isNotEmpty()) g = listOf(r)
+                if (g.isEmpty() && net && !lookupFailed && t.artist.isNotBlank()) {
+                    val r = retryNet { itunes(t.artist) }
+                    if (r == null) { fails++; lookupFailed = true } else if (r.isNotEmpty()) { fails = 0; g = listOf(r) } else fails = 0
                 }
+                // erst nach mehreren Fehlschlägen in Folge (inkl. Wiederholungen mit Pause) gilt es als echter Ausfall
+                if (fails >= 5) net = false
                 synchronized(this@PcGenres) {
-                    if (g.isNotEmpty()) { if (auto[k] != g) found++; auto[k] = g } else if (all) auto.remove(k)
-                    if (net || g.isNotEmpty()) done += k
+                    if (g.isNotEmpty()) { if (auto[k] != g) found++; auto[k] = g } else if (all && !lookupFailed && net) auto.remove(k)
+                    // nur „geprüft“, wenn die Suche wirklich eine Antwort hatte – ein Netzfehler zählt nicht
+                    if (g.isNotEmpty() || (!lookupFailed && net)) done += k else unresolved++
                 }
                 batchDone++
                 if (++dirty >= 25) { save(); tick++; dirty = 0 }
             }
-            if (isActive && net) lastScan = System.currentTimeMillis()
+            if (isActive && net && unresolved <= todo.size / 10) lastScan = System.currentTimeMillis()
             save(); tick++
             result = when {
-                !net -> "Keine Verbindung ins Internet – später nochmal (${batchDone} von $batchTotal geprüft)"
+                !net -> "Server antwortet nicht (MusicBrainz/iTunes) – später nochmal, $batchDone von $batchTotal durchgegangen, $unresolved ohne Antwort"
+                unresolved > 0 -> "Fertig · $batchTotal Lieder, $found neue Genres – bei $unresolved antwortete der Server nicht, „Neue Lieder prüfen“ holt sie nach"
                 else -> "Fertig · $batchTotal Lieder geprüft, $found neue Genres"
             }
             running = false
@@ -128,6 +133,16 @@ object PcGenres {
     }
 
     fun stop() { job?.cancel(); running = false }
+
+    /** Netzabfrage mit bis zu 3 Versuchen (Pause dazwischen) – MusicBrainz drosselt gern kurz mit 503. null = alle Versuche fehlgeschlagen. */
+    private suspend fun <T> retryNet(block: () -> T?): T? {
+        repeat(3) { n ->
+            val r = withContext(Dispatchers.IO) { block() }
+            if (r != null) return r
+            if (n < 2) delay(4000L * (n + 1))
+        }
+        return null
+    }
 
     private fun splitTag(s: String): List<String> =
         s.split(';', '/', ',').map { it.trim() }.filter { it.isNotEmpty() && !it.all { c -> c.isDigit() || c == '(' || c == ')' } }.distinct().take(3)

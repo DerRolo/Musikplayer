@@ -94,7 +94,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-private enum class Page { Menu, CleanupHub, New, Folders, Sort, Names, Dupes, Cleanup, Silence, Strip, Albums, Blocked, Developer, DeveloperPreview, Trash, Profile, Update, Backup, Theme, Download, Devices, Sync }
+private enum class Page { Menu, CleanupHub, New, Folders, Sort, Names, Dupes, Cleanup, Silence, Strip, Albums, Blocked, Developer, DeveloperPreview, Genres, Playback, Trash, Profile, Update, Backup, Theme, Download, Devices, Sync }
 private val HUB_CHILDREN: Set<Page> = setOf(Page.Folders, Page.Sort, Page.Names, Page.Dupes, Page.Albums, Page.Cleanup)
 
 @Composable
@@ -112,7 +112,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
         if (vm.settingsPageRequest == "profile") { page = Page.Profile; vm.settingsPageRequest = null }
     }
     val leaveNew = { if (vm.newFromLibrary) { vm.newFromLibrary = false; vm.wantTab = 0 }; page = Page.Menu }
-    BackHandler(enabled = page != Page.Menu) { if (page == Page.New) leaveNew() else page = if (page == Page.DeveloperPreview) Page.Developer else if (page in HUB_CHILDREN) Page.CleanupHub else Page.Menu }
+    BackHandler(enabled = page != Page.Menu) { if (page == Page.New) leaveNew() else page = if (page == Page.DeveloperPreview) Page.Theme else if (page in HUB_CHILDREN) Page.CleanupHub else Page.Menu }
     when (page) {
         Page.Menu -> ScrollPage(Modifier.fillMaxSize(), state = menuScroll) {
             val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -139,7 +139,8 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
                 )
             }
             MenuEntry(Icons.Filled.Computer, "Meine Geräte", if (Store.pairedDevices.isEmpty()) "PC koppeln" else "${Store.pairedDevices.size} gekoppelt") { page = Page.Devices }
-            MenuEntry(Icons.Filled.Palette, "Design", "Hell, dunkel, Farben") { page = Page.Theme }
+            MenuEntry(Icons.Filled.Palette, "Design", "Hell, dunkel, Farben, Anzeige, Songtext") { page = Page.Theme }
+            MenuEntry(Icons.Filled.AllInclusive, "Wiedergabe", "Danach ähnliche Musik") { page = Page.Playback }
             // Im Jam sind die Bearbeiten-Werkzeuge gesperrt (außer alle erlauben es in den Developer Options)
             val locked = Jam.editLocked
             if (locked) Text(
@@ -151,107 +152,19 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
             val newCount = remember(vm.tracks, vm.seenTick) { vm.newTracks().size }
             MenuEntry(Icons.Filled.FiberNew, "Neue Lieder", "Zuordnen und einsortieren", badge = newCount) { page = Page.New }
             MenuEntry(Icons.Filled.Build, "Aufräumen", "Interpreten, Einsortieren, Namen, Alben, Duplikate", enabled = !locked) { page = Page.CleanupHub }
-            MenuEntry(Icons.Filled.ContentCut, "Stille & Lautstärke", "Übersicht, Feinschnitt, Hörprobe – wie am PC", enabled = !locked) { page = Page.Silence }
+            MenuEntry(Icons.Filled.ContentCut, "Stille & Lautstärke", "Lückenlos abspielen, Lautstärke angleichen, Feinschnitt, Hörprobe", enabled = !locked) { page = Page.Silence }
+            MenuEntry(Icons.Filled.Category, "Genres", Genres.info ?: if (Store.autoGenres) "Automatisch erkennen: an" else "Automatisch erkennen: aus") { page = Page.Genres }
             MenuEntry(Icons.Filled.FilterAlt, "Namen-Filter", "z. B. „Official Video“ entfernen", enabled = !locked) { page = Page.Strip }
             MenuSection("Verwalten")
             MenuEntry(Icons.Filled.DeleteOutline, "Papierkorb", "${Trash.DAYS} Tage wiederherstellbar") { page = Page.Trash }
             MenuEntry(Icons.Filled.Lock, "Gesperrt", "Ansehen und entsperren") { page = Page.Blocked }
-            MenuEntry(Icons.Filled.Tune, "Developer Options", "Developer tools") { page = Page.Developer }
+            MenuEntry(Icons.Filled.Tune, "Entwickleroptionen", "Bearbeiten im Jam") { page = Page.Developer }
             // Ganz unten: Sicherung für eine Neuinstallation
             val lastBackup = remember(Backup.tick) { Backup.list().firstOrNull()?.let { Backup.label(it) } }
             MenuEntry(
                 Icons.Filled.SettingsBackupRestore, "Sicherung",
                 lastBackup?.let { "Zuletzt $it" } ?: "Noch keine Sicherung"
             ) { page = Page.Backup }
-            var silence by remember { mutableStateOf(Store.skipSilence) }
-            var showSilence by remember { mutableStateOf(false) }
-            if (showSilence) SilenceDialog { showSilence = false }
-            SettingRow(
-                Icons.Filled.GraphicEq, "Lückenlos abspielen", info = SILENCE_INFO,
-                onClick = { silence = !silence; vm.setSkipSilence(silence) }
-            ) {
-                androidx.compose.material3.IconButton(onClick = { showSilence = true }) { Icon(Icons.Filled.Tune, "Feineinstellung") }
-                androidx.compose.material3.Switch(checked = silence, onCheckedChange = { silence = it; vm.setSkipSilence(it) })
-            }
-            var autoP by remember { mutableStateOf(Store.autoplay) }
-            SettingRow(
-                Icons.Filled.AllInclusive, "Danach ähnliche Musik",
-                info = "Ist eine Playlist, ein Album oder deine Auswahl zu Ende, geht es mit passenden Liedern aus deiner Bibliothek weiter – " +
-                    "ausgesucht nach Genre, Interpret, Favoriten und wie oft du sie hörst. In der Warteschlange tragen sie ein ✦. " +
-                    "Nicht bei „Wiederholen“, „Nur dieses Lied“ und im Jam.",
-                onClick = { autoP = !autoP; Store.setAutoplay(appCtx, autoP) }
-            ) { androidx.compose.material3.Switch(checked = autoP, onCheckedChange = { autoP = it; Store.setAutoplay(appCtx, it) }) }
-            var autoG by remember { mutableStateOf(Store.autoGenres) }
-            fun setAutoG(on: Boolean) { autoG = on; Store.setAutoGenres(appCtx, on); if (on) Genres.detect(appCtx) else Genres.stop(); Genres.changed() }
-            SettingRow(
-                Icons.Filled.Category, "Genres automatisch erkennen", sub = Genres.info,
-                info = "Liest das Genre aus den Dateien und holt dazu pro Lied weitere Genres aus MusicBrainz (online, von Hörern vergeben) – " +
-                    "so bekommt ein Lied auch „Rock, Folk, Pop“ statt nur eines (höchstens 3). Das läuft langsam im Hintergrund " +
-                    "(1 Lied pro Sekunde, so verlangt es MusicBrainz). Findet sich gar nichts, gilt das Genre des Interpreten (iTunes). " +
-                    "Automatische Genres sind vorläufig – " +
-                    "erkennbar am ✦. Ändern kannst du es jederzeit im Menü eines Liedes, Albums oder Interpreten (Bearbeiten › Genres) " +
-                    "oder für mehrere Lieder in der Auswahl. Deine Wahl wird nie überschrieben.",
-                onClick = { setAutoG(!autoG) }
-            ) {
-                androidx.compose.material3.Switch(checked = autoG, onCheckedChange = { setAutoG(it) })
-            }
-            // Neu suchen: Online-Genres vergessen und von vorn (Datei-Genres und deine eigenen bleiben)
-            if (autoG) SettingRow(
-                Icons.Filled.Refresh, "Genres neu suchen", sub = Genres.info ?: Genres.result,
-                info = "Holt die Online-Genres (MusicBrainz, iTunes) für alle Lieder neu. Genres aus den Dateien bleiben und werden ergänzt, " +
-                    "selbst gesetzte bleiben unverändert. Das laufende Lied kommt immer zuerst dran.",
-                onClick = { Genres.searchAgain(appCtx) }
-            ) { if (Genres.running) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
-            // Fortschritt: wie viele Lieder schon nachgeschlagen sind
-            if (autoG && Genres.running && Genres.total > 0) androidx.compose.material3.LinearProgressIndicator(
-                progress = { Genres.done.toFloat() / Genres.total }, color = ORANGE,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-            )
-            // Songtext im großen Player – Auswahl mit Vorschau
-            var lyrMode by remember { mutableStateOf(Store.lyricsMode) }
-            var lyrPick by remember { mutableStateOf(false) }
-            SettingRow(
-                Icons.Filled.MusicNote, "Songtext im Player", sub = LYRICS_MODES[lyrMode],
-                info = "Songtext zum Mitlesen: Die gesungene Zeile leuchtet orange, Antippen einer Zeile springt dorthin.\n\n" +
-                    "Woher: eine .lrc-Datei neben dem Lied (gleicher Name), der Songtext in der Datei (MP3) oder online von LRCLIB " +
-                    "(frei; dabei werden Interpret, Titel und Länge dorthin geschickt). Gefundenes wird gespeichert.\n\n" +
-                    "Cover antippen: Der Text erscheint an Stelle des Covers. Karte: Im großen Player nach unten scrollen, ⤢ öffnet den ganzen Text.",
-                onClick = { lyrPick = true }
-            )
-            if (lyrPick) AlertDialog(
-                onDismissRequest = { lyrPick = false },
-                title = { Text("Songtext im Player") },
-                text = {
-                    Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                        LYRICS_MODES.indices.chunked(2).forEach { row ->
-                            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                row.forEach { m ->
-                                    Column(
-                                        Modifier.clip(RoundedCornerShape(16.dp))
-                                            .border(if (m == lyrMode) 2.dp else 0.dp, if (m == lyrMode) ORANGE else Color.Transparent, RoundedCornerShape(16.dp))
-                                            .clickable { lyrMode = m; Store.setLyricsMode(appCtx, m); lyrPick = false }.padding(6.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        LyricsModePreview(m)
-                                        Text(LYRICS_MODES[m], style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
-                                            color = if (m == lyrMode) ORANGE else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(120.dp).padding(top = 6.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = { TextButton(onClick = { lyrPick = false }) { Text("Schließen") } }
-            )
-            var quickMove by remember { mutableStateOf(Store.quickMove) }
-            SettingRow(
-                Icons.Filled.FolderOpen, "Schnell-Speichern verschiebt",
-                info = "Der orange Speichern-Knopf im Player (Dateinamen übernehmen) schiebt das Lied zusätzlich in den Interpreten-Ordner. " +
-                    "Lieder, die schon im Interpreten-Ordner oder einem Unterordner (Album) liegen, bleiben, wo sie sind.",
-                onClick = { quickMove = !quickMove; Store.setQuickMove(appCtx, quickMove) }
-            ) {
-                androidx.compose.material3.Switch(checked = quickMove, onCheckedChange = { quickMove = it; Store.setQuickMove(appCtx, it) })
-            }
         }
         Page.Folders -> FoldersPage(vm, actions) { page = Page.CleanupHub }
         Page.Sort -> SortPage(vm) { page = Page.CleanupHub }
@@ -264,15 +177,17 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
         Page.Silence -> AdjustPage(vm) { page = Page.Menu }
         Page.Strip -> StripPage(vm) { page = Page.Menu }
         Page.Blocked -> BlockedPage(vm) { page = Page.Menu }
-        Page.Developer -> DeveloperOptionsPage(vm, onOpenPreview = { page = Page.DeveloperPreview }) { page = Page.Menu }
-        Page.DeveloperPreview -> DeveloperPreviewPage(vm) { page = Page.Developer }
+        Page.Developer -> DeveloperOptionsPage(vm) { page = Page.Menu }
+        Page.DeveloperPreview -> DeveloperPreviewPage(vm) { page = Page.Theme }
         Page.Trash -> TrashPage(vm) { page = Page.Menu }
         Page.Profile -> ProfilePage { page = Page.Menu }
         Page.Devices -> DevicesPage { page = Page.Menu }
         Page.Sync -> SyncSettingsPage(vm) { page = Page.Menu }
         Page.Update -> UpdatePage { page = Page.Menu }
         Page.Backup -> BackupPage { page = Page.Menu }
-        Page.Theme -> ThemePage { page = Page.Menu }
+        Page.Theme -> ThemePage(onBack = { page = Page.Menu }) { DesignExtras(vm, onOpenPreview = { page = Page.DeveloperPreview }) }
+        Page.Genres -> GenresPage { page = Page.Menu }
+        Page.Playback -> PlaybackPage { page = Page.Menu }
         Page.Download -> DownloadPage(onBack = { page = Page.Menu }, onOpenNew = { page = Page.New })
     }
 }
@@ -305,34 +220,137 @@ private fun CleanupHubPage(vm: MusicViewModel, locked: Boolean, onOpen: (Page) -
             if (dupes == null) "Wird gesucht …" else if (dupes.isEmpty()) "Keine Duplikate" else "$sure eindeutig gleich · $maybe ähnlich (nach Klang-ID und Daten)",
             enabled = !locked, badge = dupes?.size ?: 0
         ) { onOpen(Page.Dupes) }
+        val hubCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+        var quickMove by remember { mutableStateOf(Store.quickMove) }
+        SettingRow(
+            Icons.Filled.FolderOpen, "Schnell-Speichern verschiebt",
+            info = "Der orange Speichern-Knopf im Player (Dateinamen übernehmen) schiebt das Lied zusätzlich in den Interpreten-Ordner. " +
+                "Lieder, die schon im Interpreten-Ordner oder einem Unterordner (Album) liegen, bleiben, wo sie sind.",
+            onClick = { quickMove = !quickMove; Store.setQuickMove(hubCtx, quickMove) }
+        ) {
+            androidx.compose.material3.Switch(checked = quickMove, onCheckedChange = { quickMove = it; Store.setQuickMove(hubCtx, it) })
+        }
     }
 }
 
 @Composable
-private fun DeveloperOptionsPage(vm: MusicViewModel, onOpenPreview: () -> Unit, onBack: () -> Unit) {
+private fun DeveloperOptionsPage(vm: MusicViewModel, onBack: () -> Unit) {
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     ScrollPage(Modifier.fillMaxSize()) {
-        PageHeader("Developer Options", onBack)
-        SettingRow(Icons.Filled.Tune, "UI Preview", info = "Preview the actual song-list row and quick actions in all UI sizes.", onClick = onOpenPreview)
+        PageHeader("Entwickleroptionen", onBack)
         var jamEdit by remember { mutableStateOf(Store.devJamEdit) }
         SettingRow(
-            Icons.Filled.Groups, "Allow editing in Jam",
-            info = "Edit files, tags, covers, block and delete while in a Jam. Only takes effect if everyone in the Jam has this enabled. Off by default.",
+            Icons.Filled.Groups, "Bearbeiten im Jam erlauben",
+            info = "Dateien, Angaben, Cover, Sperren und Löschen auch während eines Jams. Wirkt nur, wenn alle im Jam das eingeschaltet haben. Standard: aus.",
             onClick = { jamEdit = !jamEdit; Store.setDevJamEdit(appContext, jamEdit) }
         ) { androidx.compose.material3.Switch(checked = jamEdit, onCheckedChange = { jamEdit = it; Store.setDevJamEdit(appContext, it) }) }
-        var showAlbum by remember { mutableStateOf(Store.showAlbum) }
-        SettingRow(
-            Icons.Filled.Album, "Show Album", info = "Show the album name in song lists.",
-            onClick = { showAlbum = !showAlbum; Store.setShowAlbum(appContext, showAlbum) }
-        ) { androidx.compose.material3.Switch(checked = showAlbum, onCheckedChange = { showAlbum = it; Store.setShowAlbum(appContext, it) }) }
-        Column(Modifier.padding(16.dp)) {
-            Text("UI Size", style = MaterialTheme.typography.titleMedium)
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Small" to 0.85f, "Medium" to 1.0f, "Large" to 1.25f).forEach { (label, value) ->
-                    LetterChip(label, kotlin.math.abs(vm.rowScale - value) < 0.05f, true) { vm.changeRowScale(value) }
-                }
+    }
+}
+
+/** Unten auf der Design-Seite: Anzeige (Größe, Album, Vorschau) und Songtext im Player. */
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.DesignExtras(vm: MusicViewModel, onOpenPreview: () -> Unit) {
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    MenuSection("Anzeige")
+    Column(Modifier.padding(16.dp)) {
+        Text("Größe der Liederliste", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Klein" to 0.85f, "Mittel" to 1.0f, "Groß" to 1.25f).forEach { (label, value) ->
+                LetterChip(label, kotlin.math.abs(vm.rowScale - value) < 0.05f, true) { vm.changeRowScale(value) }
             }
         }
+    }
+    var showAlbum by remember { mutableStateOf(Store.showAlbum) }
+    SettingRow(
+        Icons.Filled.Album, "Album anzeigen", info = "Den Albumnamen in den Liederlisten zeigen.",
+        onClick = { showAlbum = !showAlbum; Store.setShowAlbum(appCtx, showAlbum) }
+    ) { androidx.compose.material3.Switch(checked = showAlbum, onCheckedChange = { showAlbum = it; Store.setShowAlbum(appCtx, it) }) }
+    SettingRow(Icons.Filled.Tune, "Vorschau der Liederzeile", info = "Zeigt die echte Liederzeile mit Schnellaktionen in allen drei Größen.", onClick = onOpenPreview)
+    MenuSection("Player")
+    var lyrMode by remember { mutableStateOf(Store.lyricsMode) }
+    var lyrPick by remember { mutableStateOf(false) }
+    SettingRow(
+        Icons.Filled.MusicNote, "Songtext im Player", sub = LYRICS_MODES[lyrMode],
+        info = "Songtext zum Mitlesen: Die gesungene Zeile leuchtet orange, Antippen einer Zeile springt dorthin.\n\n" +
+            "Woher: eine .lrc-Datei neben dem Lied (gleicher Name), der Songtext in der Datei (MP3) oder online von LRCLIB " +
+            "(frei; dabei werden Interpret, Titel und Länge dorthin geschickt). Gefundenes wird gespeichert. " +
+            "Gibt es keine Zeiten, wird der Text ohne Karaoke-Hervorhebung gezeigt.\n\n" +
+            "Cover antippen: Der Text erscheint an Stelle des Covers. Karte: Im großen Player nach unten scrollen, ⤢ öffnet den ganzen Text.",
+        onClick = { lyrPick = true }
+    )
+    if (lyrPick) AlertDialog(
+        onDismissRequest = { lyrPick = false },
+        title = { Text("Songtext im Player") },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                LYRICS_MODES.indices.chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        row.forEach { m ->
+                            Column(
+                                Modifier.clip(RoundedCornerShape(16.dp))
+                                    .border(if (m == lyrMode) 2.dp else 0.dp, if (m == lyrMode) ORANGE else Color.Transparent, RoundedCornerShape(16.dp))
+                                    .clickable { lyrMode = m; Store.setLyricsMode(appCtx, m); lyrPick = false }.padding(6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                LyricsModePreview(m)
+                                Text(LYRICS_MODES[m], style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
+                                    color = if (m == lyrMode) ORANGE else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(120.dp).padding(top = 6.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { lyrPick = false }) { Text("Schließen") } }
+    )
+}
+
+@Composable
+private fun PlaybackPage(onBack: () -> Unit) {
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    ScrollPage(Modifier.fillMaxSize()) {
+        PageHeader("Wiedergabe", onBack)
+        var autoP by remember { mutableStateOf(Store.autoplay) }
+        SettingRow(
+            Icons.Filled.AllInclusive, "Danach ähnliche Musik",
+            info = "Ist eine Playlist, ein Album oder deine Auswahl zu Ende, geht es mit passenden Liedern aus deiner Bibliothek weiter – " +
+                "ausgesucht nach Genre, Interpret, Favoriten und wie oft du sie hörst. In der Warteschlange tragen sie ein ✦. " +
+                "Nicht bei „Wiederholen“, „Nur dieses Lied“ und im Jam.",
+            onClick = { autoP = !autoP; Store.setAutoplay(appCtx, autoP) }
+        ) { androidx.compose.material3.Switch(checked = autoP, onCheckedChange = { autoP = it; Store.setAutoplay(appCtx, it) }) }
+        Text(
+            "„Lückenlos abspielen“ und „Lautstärke angleichen“ stehen unter Stille & Lautstärke – dort gelten sie für Handy und PC gleich.",
+            Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun GenresPage(onBack: () -> Unit) {
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    ScrollPage(Modifier.fillMaxSize()) {
+        PageHeader("Genres", onBack)
+        var autoG by remember { mutableStateOf(Store.autoGenres) }
+        fun setAutoG(on: Boolean) { autoG = on; Store.setAutoGenres(appCtx, on); if (on) Genres.detect(appCtx) else Genres.stop(); Genres.changed() }
+        SettingRow(
+            Icons.Filled.Category, "Genres automatisch erkennen", sub = Genres.info,
+            info = "Liest das Genre aus den Dateien und holt dazu pro Lied weitere Genres aus MusicBrainz (online, von Hörern vergeben) – " +
+                "so bekommt ein Lied auch „Rock, Folk, Pop“ statt nur eines (höchstens 3). Das läuft langsam im Hintergrund " +
+                "(1 Lied pro Sekunde, so verlangt es MusicBrainz). Findet sich gar nichts, gilt das Genre des Interpreten (iTunes). " +
+                "Automatische Genres sind vorläufig – erkennbar am ✦. Ändern kannst du es jederzeit im Menü eines Liedes, Albums oder Interpreten " +
+                "(Bearbeiten › Genres) oder für mehrere Lieder in der Auswahl. Deine Wahl wird nie überschrieben.",
+            onClick = { setAutoG(!autoG) }
+        ) { androidx.compose.material3.Switch(checked = autoG, onCheckedChange = { setAutoG(it) }) }
+        if (autoG) SettingRow(
+            Icons.Filled.Refresh, "Genres neu suchen", sub = Genres.info ?: Genres.result,
+            info = "Holt die Online-Genres (MusicBrainz, iTunes) für alle Lieder neu. Genres aus den Dateien bleiben und werden ergänzt, " +
+                "selbst gesetzte bleiben unverändert. Das laufende Lied kommt immer zuerst dran.",
+            onClick = { Genres.searchAgain(appCtx) }
+        ) { if (Genres.running) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+        if (autoG && Genres.running && Genres.total > 0) androidx.compose.material3.LinearProgressIndicator(
+            progress = { Genres.done.toFloat() / Genres.total }, color = ORANGE,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+        )
     }
 }
 
@@ -348,9 +366,9 @@ private fun DeveloperPreviewPage(vm: MusicViewModel, onBack: () -> Unit) {
         )
     }
     Column(Modifier.fillMaxSize()) {
-        PageHeader("UI Preview", onBack, info = "Actual song row in all UI sizes. Uses the same component as song lists; actions are inert.")
-        listOf("Small" to 0.85f, "Medium" to 1.0f, "Large" to 1.25f).forEach { (label, v) ->
-            Text(label + if (kotlin.math.abs(vm.rowScale - v) < 0.05f) " (current)" else "", style = MaterialTheme.typography.labelMedium, color = ORANGE, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+        PageHeader("Vorschau der Liederzeile", onBack, info = "Die echte Liederzeile in allen Größen. Gleiche Darstellung wie in den Listen; die Aktionen tun nichts.")
+        listOf("Klein" to 0.85f, "Mittel" to 1.0f, "Groß" to 1.25f).forEach { (label, v) ->
+            Text(label + if (kotlin.math.abs(vm.rowScale - v) < 0.05f) " (aktuell)" else "", style = MaterialTheme.typography.labelMedium, color = ORANGE, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
             androidx.compose.runtime.CompositionLocalProvider(LocalRowScale provides v) {
                 TrackRow(sample, inert, compact = false, swipe = false, onClick = {})
             }

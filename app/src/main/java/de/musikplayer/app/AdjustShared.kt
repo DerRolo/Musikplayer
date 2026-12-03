@@ -45,6 +45,46 @@ object AdjustShared {
     }
     class Conflict(val key: String, val mine: Rec, val theirs: Rec)
 
+    /** Gemeinsame Schalter (gelten auf Handy und PC gleich), gleiches Format wie am PC. */
+    class Cfg(val skip: Boolean, val norm: Boolean, val ign: Boolean, val accept: Boolean, val t: Long) {
+        fun same(o: Cfg) = skip == o.skip && norm == o.norm && ign == o.ign && accept == o.accept
+        fun toJson(): JSONObject = JSONObject().put("skip", skip).put("norm", norm).put("ign", ign).put("acc", accept).put("t", t)
+        fun diffTo(o: Cfg): List<String> = buildList {
+            fun w(b: Boolean) = if (b) "an" else "aus"
+            if (skip != o.skip) add("Stille überspringen: ${w(skip)} → ${w(o.skip)}")
+            if (norm != o.norm) add("Lautstärke angleichen: ${w(norm)} → ${w(o.norm)}")
+            if (ign != o.ign) add("Gesperrte ignorieren: ${w(ign)} → ${w(o.ign)}")
+            if (accept != o.accept) add("Einstellungen automatisch übernehmen: ${w(accept)} → ${w(o.accept)}")
+        }
+        companion object { fun from(x: JSONObject) = Cfg(x.optBoolean("skip", true), x.optBoolean("norm"), x.optBoolean("ign", true), x.optBoolean("acc"), x.optLong("t")) }
+    }
+
+    /** „Einstellungen anderer Geräte automatisch übernehmen“ (wird selbst auch abgeglichen). */
+    var accept by mutableStateOf(false)
+    /** Änderung eines anderen Geräts, die noch auf Entscheidung wartet. */
+    var pending by mutableStateOf<Cfg?>(null)
+        private set
+    private var ownCfg: Cfg? = null
+    private var baseCfg = 0L
+
+    private fun current(t: Long) = Cfg(Store.skipSilence, autoNormalize, ignoreBlocked, accept, t)
+
+    /** Nach jeder Änderung eines der gemeinsamen Schalter aufrufen (Zeitstempel, wird verteilt). */
+    @Synchronized fun cfgChanged(ctx: Context) { ownCfg = current(System.currentTimeMillis()); pending = null; saveState(ctx); writeMine(ctx); tick++ }
+
+    @Synchronized fun takeCfg(ctx: Context) {
+        val c = pending ?: return
+        Store.setSkipSilence(ctx, c.skip); autoNormalize = c.norm; ignoreBlocked = c.ign; accept = c.accept
+        ownCfg = Cfg(c.skip, c.norm, c.ign, c.accept, c.t); baseCfg = c.t; pending = null
+        saveState(ctx); writeMine(ctx); tick++
+    }
+
+    @Synchronized fun keepCfg(ctx: Context) {
+        val c = pending ?: return
+        baseCfg = c.t; ownCfg = current(System.currentTimeMillis()); pending = null
+        saveState(ctx); writeMine(ctx); tick++
+    }
+
     private fun secs(ms: Long) = "%.1f s".format(java.util.Locale.GERMANY, ms / 1000.0)
 
     var tick by mutableIntStateOf(0)
@@ -79,6 +119,8 @@ object AdjustShared {
             ignoreBlocked = o.optBoolean("ign", true); autoNormalize = o.optBoolean("norm", false); autoRun = o.optBoolean("auto", false); target = o.optDouble("target", -14.0)
             o.optJSONObject("own")?.let { tr -> for (k in tr.keys()) own[k] = Rec.from(tr.getJSONObject(k)) }
             o.optJSONObject("base")?.let { b -> for (k in b.keys()) base[k] = b.optLong(k) }
+            o.optJSONObject("cfg")?.let { ownCfg = Cfg.from(it) }
+            baseCfg = o.optLong("baseCfg"); accept = o.optBoolean("acc", ownCfg?.accept ?: false)
         } catch (e: Exception) { }
         try {
             val o = JSONObject(loudFile(ctx).readText())
@@ -94,7 +136,8 @@ object AdjustShared {
         try {
             val tr = JSONObject(); for ((k, v) in own) tr.put(k, v.toJson())
             val b = JSONObject(); for ((k, v) in base) b.put(k, v)
-            stateFile(ctx).writeText(JSONObject().put("ign", ignoreBlocked).put("norm", autoNormalize).put("auto", autoRun).put("target", target).put("own", tr).put("base", b).toString())
+            stateFile(ctx).writeText(JSONObject().put("ign", ignoreBlocked).put("norm", autoNormalize).put("auto", autoRun).put("target", target).put("own", tr).put("base", b)
+                .put("acc", accept).put("baseCfg", baseCfg).also { j -> ownCfg?.let { j.put("cfg", it.toJson()) } }.toString())
         } catch (e: Exception) { }
     }
 
@@ -236,7 +279,8 @@ object AdjustShared {
         try {
             val tr = JSONObject(); synchronized(this) { for ((k, v) in own) tr.put(k, v.toJson()) }
             val b = JSONObject(); synchronized(this) { for ((k, v) in base) b.put(k, v) }
-            val text = JSONObject().put("device", Store.deviceId).put("tracks", tr).put("base", b).toString()
+            val text = JSONObject().put("device", Store.deviceId).put("tracks", tr).put("base", b)
+                .also { j -> synchronized(this) { ownCfg?.let { j.put("cfg", it.toJson()) }; j.put("baseCfg", baseCfg) } }.toString()
             if (text == lastText) return
             if (!d.isDirectory && !d.mkdirs()) return
             File(d, Store.deviceId + ".cut").writeText(text); lastText = text
@@ -250,9 +294,14 @@ object AdjustShared {
         if (Store.syncMode != 1) return false
         val d = dir() ?: return false
         var changed = false
+        var newestCfg: Cfg? = null
         val found = HashMap<String, Conflict>()
         for (f in d.listFiles { x -> x.isFile && x.name.endsWith(".cut") && x.name != Store.deviceId + ".cut" && !x.name.contains("sync-conflict") }.orEmpty()) {
             val o = try { JSONObject(f.readText()) } catch (e: Exception) { continue }
+            o.optJSONObject("cfg")?.let { x ->
+                val c = Cfg.from(x)
+                if (c.t > baseCfg && (newestCfg == null || c.t > newestCfg!!.t)) newestCfg = c
+            }
             val tr = o.optJSONObject("tracks") ?: continue
             for (k in tr.keys()) {
                 val theirs = Rec.from(tr.getJSONObject(k)); val key = k.lowercase()
@@ -263,6 +312,14 @@ object AdjustShared {
                     val cur = found[key]
                     if (cur == null || theirs.t > cur.theirs.t) found[key] = Conflict(key, mine, theirs)
                 } else { own[key] = theirs; base[key] = theirs.t; changed = true }
+            }
+        }
+        newestCfg?.let { c ->
+            val mine = current(c.t)
+            when {
+                c.same(mine) -> { baseCfg = c.t; if (ownCfg == null || ownCfg!!.t < c.t) ownCfg = mine; changed = true; pending = null }
+                accept -> { pending = c; takeCfg(ctx) }
+                else -> if (pending?.t != c.t) { pending = c; tick++ }
             }
         }
         val keep = conflicts.filter { c -> c.key !in found && own[c.key]?.let { it.t == c.mine.t } == true }

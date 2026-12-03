@@ -99,6 +99,16 @@ fun AdjustPage(vm: MusicViewModel, onBack: () -> Unit) {
     var showConf by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Track?>(null) }
     var showFine by remember { mutableStateOf(false) }
+    var warnOff by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    warnOff?.let { (name, act) ->
+        AlertDialog(
+            onDismissRequest = { warnOff = null },
+            title = { Text("„$name“ ausschalten?") },
+            text = { Text("Das gilt dann auf allen deinen Geräten (der PC fragt nach oder übernimmt es, je nach Einstellung). Gespeicherte Schnitte und Lautstärken bleiben erhalten, wirken aber nicht mehr.") },
+            confirmButton = { TextButton(onClick = { act(); warnOff = null }) { Text("Ausschalten", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { warnOff = null }) { Text("Abbrechen") } }
+        )
+    }
     if (showFine) SilenceDialog { showFine = false }
     val sortS = rememberSortChoice(vm, "adj.s", listOf(false, false, true, true, true))
     val sortL = rememberSortChoice(vm, "adj.l", listOf(false, false, false, true))
@@ -139,11 +149,30 @@ fun AdjustPage(vm: MusicViewModel, onBack: () -> Unit) {
     }
     Column(Modifier.fillMaxSize()) {
         PageHeader("Stille & Lautstärke", onBack, info = ADJ_INFO)
+        // --- Einstellung am PC geändert: übernehmen? ---
+        AdjustShared.pending?.let { c ->
+            val mine = AdjustShared.Cfg(Store.skipSilence, AdjustShared.autoNormalize, AdjustShared.ignoreBlocked, AdjustShared.accept, 0L)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.secondaryContainer).padding(12.dp)) {
+                Text("Am PC wurde eine Einstellung geändert – übernehmen?", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                for (l in mine.diffTo(c)) Text("• $l", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                Row { 
+                    TextButton(onClick = { AdjustShared.takeCfg(ctx) }) { Text("Übernehmen") }
+                    TextButton(onClick = { AdjustShared.keepCfg(ctx) }) { Text("Meine behalten") }
+                }
+            }
+        }
         // --- Schalter und Messstand immer sichtbar (wie am PC), Feineinstellung einklappbar ---
         Column(Modifier.padding(horizontal = 16.dp)) {
-            AdjSwitch("Stille am Anfang und Ende überspringen", Store.skipSilence) { vm.setSkipSilence(it) }
-            AdjSwitch("Lautstärke angleichen (beim Abspielen)", AdjustShared.autoNormalize) { AdjustShared.autoNormalize = it; AdjustShared.saveSettings(ctx) }
-            AdjSwitch("Gesperrte ignorieren", AdjustShared.ignoreBlocked) { AdjustShared.ignoreBlocked = it; AdjustShared.saveSettings(ctx) }
+            AdjSwitch("Stille am Anfang und Ende überspringen", Store.skipSilence) { v ->
+                if (v) { vm.setSkipSilence(true); AdjustShared.cfgChanged(ctx) }
+                else warnOff = "Stille überspringen" to { vm.setSkipSilence(false); AdjustShared.cfgChanged(ctx) }
+            }
+            AdjSwitch("Lautstärke angleichen (beim Abspielen)", AdjustShared.autoNormalize) { v ->
+                if (v) { AdjustShared.autoNormalize = true; AdjustShared.cfgChanged(ctx) }
+                else warnOff = "Lautstärke angleichen" to { AdjustShared.autoNormalize = false; AdjustShared.cfgChanged(ctx) }
+            }
+            AdjSwitch("Gesperrte ignorieren", AdjustShared.ignoreBlocked) { AdjustShared.ignoreBlocked = it; AdjustShared.cfgChanged(ctx) }
+            AdjSwitch("Einstellungen vom PC automatisch übernehmen", AdjustShared.accept) { AdjustShared.accept = it; AdjustShared.cfgChanged(ctx) }
             AdjSwitch("Neue Lieder automatisch im Hintergrund messen", AdjustShared.autoRun) { AdjustShared.autoRun = it; AdjustShared.saveSettings(ctx); if (it) vm.adjustMeasure(false) }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {

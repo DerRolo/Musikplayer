@@ -145,25 +145,60 @@ object Lyrics {
         .trim()
 
     private fun fetchLrclib(t: RTrack): String? {
-        val title = cleanTitle(t.title)
         val sec = t.durationMs / 1000
         fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
-        val exact = get("https://lrclib.net/api/get?track_name=${enc(title)}&artist_name=${enc(t.artist)}&duration=$sec") ?: return null
-        if (exact.isNotEmpty()) {
-            val o = try { JSONObject(exact) } catch (e: Exception) { JSONObject() }
-            o.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }?.let { return it }
-            o.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }?.let { return it }
-        }
-        val list = get("https://lrclib.net/api/search?track_name=${enc(title)}&artist_name=${enc(t.artist)}") ?: return null
-        val arr = try { JSONArray(list) } catch (e: Exception) { return null }
         var plain: String? = null
-        for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
-            if (sec > 0 && kotlin.math.abs(o.optDouble("duration", sec.toDouble()) - sec) > 6) continue
-            o.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }?.let { return it }
-            if (plain == null) plain = o.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
+        var netError = false
+        for (title in titleVariants(cleanTitle(t.title))) {
+            val exact = get("https://lrclib.net/api/get?track_name=${enc(title)}&artist_name=${enc(t.artist)}&duration=$sec")
+            if (exact == null) netError = true
+            else if (exact.isNotEmpty()) {
+                val o = try { JSONObject(exact) } catch (e: Exception) { JSONObject() }
+                if (!o.optBoolean("instrumental")) {
+                    o.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }?.let { return it }
+                    if (plain == null) plain = o.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
+                }
+            }
+            val list = get("https://lrclib.net/api/search?track_name=${enc(title)}&artist_name=${enc(t.artist)}")
+            if (list == null) { netError = true; continue }
+            val arr = try { JSONArray(list) } catch (e: Exception) { continue }
+            val (synced, pl) = chooseHit(arr, sec)
+            if (synced != null) return synced
+            if (plain == null) plain = pl
         }
-        return plain
+        val free = get("https://lrclib.net/api/search?q=" + enc((t.artist + " " + cleanTitle(t.title)).trim()))
+        if (free == null) netError = true
+        else try {
+            val (synced, pl) = chooseHit(JSONArray(free), sec)
+            if (synced != null) return synced
+            if (plain == null) plain = pl
+        } catch (e: Exception) { }
+        return plain ?: if (netError) null else ""
+    }
+
+    /** Titel ohne Zusätze wie „(Remastered 2011)“, „- Live“, „[feat. X]“ – LRCLIB kennt oft nur die schlichte Fassung. */
+    private fun titleVariants(title: String): List<String> {
+        val plain = title.replace(Regex("\\s*[\\(\\[][^\\)\\]]*[\\)\\]]"), " ")
+            .replace(Regex("\\s+[-–]\\s+(remaster|live|version|edit|mix|mono|stereo|radio|single|album|bonus|deluxe|\\d{4}).*$", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("^\\d{1,3}\\s*[-_. ]+\\s*"), "")
+            .replace(Regex("\\s+"), " ").trim()
+        return listOf(title.trim(), plain).filter { it.isNotBlank() }.distinct()
+    }
+
+    /** Beste Treffer aus einer LRCLIB-Suche: mit Zeiten und passender Länge, sonst reiner Text (Länge großzügiger). */
+    private fun chooseHit(arr: JSONArray, sec: Long): Pair<String?, String?> {
+        var best: String? = null; var bestDiff = Double.MAX_VALUE
+        var plain: String? = null; var plainDiff = Double.MAX_VALUE
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optBoolean("instrumental")) continue
+            val diff = if (sec > 0) kotlin.math.abs(o.optDouble("duration", sec.toDouble()) - sec) else 0.0
+            val s = o.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
+            if (s != null && diff <= 6 && diff < bestDiff) { best = s; bestDiff = diff }
+            val p = o.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
+            if (p != null && diff <= 25 && diff < plainDiff) { plain = p; plainDiff = diff }
+        }
+        return best to plain
     }
 
     private fun get(url: String): String? = try {

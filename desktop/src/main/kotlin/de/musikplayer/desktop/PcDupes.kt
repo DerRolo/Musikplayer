@@ -73,6 +73,11 @@ object PcDupes {
         }
     }
 
+    /** Kennung einer Gruppe (für „Getrennt lassen“, bleibt über Neustarts erhalten). */
+    fun keyOf(g: Group): String = "dup.ign." + g.tracks.map { it.rel.lowercase() }.sorted().joinToString("|").hashCode()
+    fun ignored(g: Group): Boolean = Prefs.ui(keyOf(g), 0) == 1
+    fun setIgnored(g: Group, on: Boolean) { Prefs.setUi(keyOf(g), if (on) 1 else 0); groups = groups?.toList() }
+
     /** Aus der Liste entfernen (nach dem Löschen). */
     fun drop(rels: Set<String>) {
         groups = groups?.map { g -> g.tracks.filter { it.rel !in rels } to g }?.filter { it.first.size >= 2 }?.map { (l, g) -> Group(l, g.level, g.confidence, g.label, g.recommend, g.notes) }

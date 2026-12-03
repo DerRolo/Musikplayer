@@ -6,6 +6,14 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 73 · 03.12.2026
++ Duplikate am PC im Look des Eingangs: je Gruppe die Versionen groß nebeneinander (Cover, ▶ Probehören, Qualitätsbalken, Angaben), empfohlene Version orange, Filter mit Anzahl (eindeutig / sehr wahrscheinlich / ähnlich), „Empfehlung für alle“, „Stattdessen diese behalten“, „Getrennt lassen“ (wird gemerkt)
++ Schalter „Stille überspringen“, „Lautstärke angleichen“, „Gesperrte ignorieren“ gelten auf PC und Handy gleich: Änderung am einen Gerät fragt am anderen nach („Übernehmen / Meine behalten“); „Einstellungen automatisch übernehmen“ macht es ohne Nachfrage (wird selbst auch abgeglichen)
++ Warnung vor dem Ausschalten von Stille überspringen / Lautstärke angleichen (gilt dann auf allen Geräten, Schnitte bleiben gespeichert)
++ Songtext-Suche gründlicher: Titel ohne Zusätze („Remastered“, „Live“, „feat.“), freie Suche, notfalls reiner Text ohne Zeiten
+* Handy-Optionen sortiert: Design (Farben, Listengröße, Album anzeigen, Vorschau der Liederzeile, Songtext im Player), neue Seiten „Wiedergabe“ und „Genres“, „Schnell-Speichern verschiebt“ unter Aufräumen, Entwickleroptionen nur noch mit „Bearbeiten im Jam“ (alles auf Deutsch)
+! Genre-Suche am PC: ein kurzer Server-Aussetzer (MusicBrainz 503/Zeitüberschreitung) galt als „keine Verbindung“, brach den Durchgang ab und ließ „noch nie durchsucht“ stehen. Jetzt bis zu 3 Versuche mit Pause, betroffene Lieder werden nicht als geprüft gezählt und beim nächsten „Neue Lieder prüfen“ nachgeholt
+
 ## Update 72 · 03.12.2026
 * Stille & Lautstärke am Handy wie am PC: Schalter (Stille überspringen, Lautstärke angleichen, Gesperrte ignorieren) und Messstand stehen immer oben, nur die Feineinstellung ist einklappbar
 + „Neue Lieder automatisch im Hintergrund messen“ (Handy), startet nach dem Laden der Bibliothek

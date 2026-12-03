@@ -141,12 +141,13 @@ fun AppTheme(content: @Composable () -> Unit) {
 }
 
 /** Optionen → Design: Hell/Dunkel/System und Farbvorlagen mit Vorschau (Antippen wirkt sofort). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun ThemePage(onBack: () -> Unit) {
+fun ThemePage(onBack: () -> Unit, extra: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {}) {
     val ctx = LocalContext.current.applicationContext
     val systemDark = isSystemInDarkTheme()
     val dark = when (ThemePrefs.mode) { 1 -> false; 2 -> true; else -> systemDark }
-    Column(Modifier.fillMaxSize()) {
+    ScrollPage(Modifier.fillMaxSize()) {
         PageHeader("Design", onBack)
         Text("Helligkeit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp))
         Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -156,13 +157,13 @@ fun ThemePage(onBack: () -> Unit) {
         }
         Text("Farben", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
         val choices = (if (Build.VERSION.SDK_INT >= 31) listOf<Palette?>(null) else emptyList()) + AppThemes.palettes
-        ScrollGrid(GridCells.Adaptive(104.dp), Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)) {
-            items(choices, key = { it?.id ?: AppThemes.SYSTEM_COLORS }) { p ->
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(8.dp)) {
+            for (p in choices) {
                 val id = p?.id ?: AppThemes.SYSTEM_COLORS
                 val selected = ThemePrefs.paletteId == id
-                val sc = if (p == null) MaterialTheme.colorScheme.let { if (selected) it else it } else AppThemes.scheme(p, dark)
+                val sc = if (p == null) MaterialTheme.colorScheme else AppThemes.scheme(p, dark)
                 Column(
-                    Modifier.padding(4.dp).clip(RoundedCornerShape(14.dp))
+                    Modifier.width(104.dp).padding(4.dp).clip(RoundedCornerShape(14.dp))
                         .border(BorderStroke(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(14.dp))
                         .clickable { ThemePrefs.paletteId = id; Store.setTheme(ctx, ThemePrefs.mode, id) },
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -187,5 +188,6 @@ fun ThemePage(onBack: () -> Unit) {
                 }
             }
         }
+        extra()
     }
 }
