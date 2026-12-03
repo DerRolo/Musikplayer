@@ -7,6 +7,7 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
 ## Update 69 · 03.12.2026
+* Handy: Schnellerer Start – die zuletzt gespeicherte Bibliothek erscheint sofort, die Medien-Datenbank wird danach im Hintergrund gelesen und gleicht nur Abweichungen ab
 ! Cover ändern: Neue Treffer kommen nur noch hinten dran – schon sichtbare Cover springen nicht mehr weg, wenn weitere Quellen antworten
 ! Cover ändern: Fenster passt sich der Bildschirmhöhe an und lässt sich scrollen (nichts mehr abgeschnitten)
 + Cover ändern: „Bilder im Internet“ öffnet die Bildersuche direkt in der App – Bild lange drücken → „Verwenden“, fertig (kein Herunterladen und Zurückgehen mehr)

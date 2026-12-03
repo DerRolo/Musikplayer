@@ -83,11 +83,62 @@ object Library {
     /** Zählt jedes Neueinlesen (für den PC: Bibliothek neu holen). */
     @Volatile var version = 0L
 
+    // ---------- Schnellstart: letzte Bibliothek von der Platte ----------
+
+    private const val CACHE_VERSION = 1
+    private fun cacheFile(ctx: Context) = File(ctx.applicationContext.filesDir, "library_cache.bin")
+
+    /** Fertige Liste sichern (im Hintergrund), damit die App beim nächsten Start sofort Lieder zeigt statt erst die Medien-Datenbank zu lesen. */
+    private fun saveCache(ctx: Context, all: List<Track>) {
+        val app = ctx.applicationContext
+        Thread {
+            try {
+                val tmp = File(app.filesDir, "library_cache.tmp")
+                java.io.DataOutputStream(tmp.outputStream().buffered(1 shl 16)).use { o ->
+                    o.writeInt(CACHE_VERSION); o.writeInt(all.size)
+                    for (t in all) {
+                        o.writeLong(t.id); o.writeUTF(t.path); o.writeUTF(t.title); o.writeUTF(t.artist); o.writeUTF(t.tagArtist); o.writeUTF(t.album)
+                        o.writeLong(t.albumId); o.writeLong(t.durationMs); o.writeLong(t.size); o.writeLong(t.modified); o.writeBoolean(t.manual); o.writeUTF(t.albumName)
+                    }
+                }
+                tmp.renameTo(cacheFile(app)).let { if (!it) { cacheFile(app).delete(); tmp.renameTo(cacheFile(app)) } }
+            } catch (e: Exception) { }
+        }.start()
+    }
+
+    /**
+     * Beim Start: die zuletzt gespeicherte Bibliothek sofort bereitstellen (die echte Ladung läuft danach und korrigiert Abweichungen).
+     * Gibt false zurück, wenn es keinen Stand gibt oder schon geladen ist.
+     */
+    @Synchronized
+    fun loadCached(ctx: Context): Boolean {
+        if (allTracks.isNotEmpty()) return false
+        val f = cacheFile(ctx)
+        if (!f.isFile) return false
+        return try {
+            appContext = ctx.applicationContext
+            Store.load(ctx)
+            val list = java.io.DataInputStream(f.inputStream().buffered(1 shl 16)).use { i ->
+                if (i.readInt() != CACHE_VERSION) return false
+                List(i.readInt()) {
+                    Track(i.readLong(), i.readUTF(), i.readUTF(), i.readUTF(), i.readUTF(), i.readUTF(), i.readLong(), i.readLong(), i.readLong(), i.readLong(), i.readBoolean(),
+                        albumName = i.readUTF())
+                }
+            }
+            if (list.isEmpty()) return false
+            allTracks = list
+            tracks = list.filter { !Store.isBlocked(it) && !Store.isSoftBlocked(it) }
+            blocked = list.filter { Store.isBlocked(it) || Store.isSoftBlocked(it) }
+            true
+        } catch (e: Exception) { false }
+    }
+
     @Synchronized
     fun load(ctx: Context): List<Track> {
         appContext = ctx.applicationContext
         Store.load(ctx)
         val all = unifyArtistCase(scan(ctx))
+        saveCache(ctx, all)
         allTracks = all
         version++
         tracks = all.filter { !Store.isBlocked(it) && !Store.isSoftBlocked(it) }

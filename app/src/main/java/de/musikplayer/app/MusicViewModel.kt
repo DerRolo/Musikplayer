@@ -247,13 +247,17 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         if (loading) return
         loading = true
         viewModelScope.launch {
+            // Schnellstart: zuletzt gespeicherte Bibliothek sofort zeigen, die echte Ladung läuft im Hintergrund und gleicht ab
+            val cached = withContext(Dispatchers.IO) { Library.loadCached(app) }
+            val first = if (cached) Library.allTracks else null
+            if (cached) refreshFromLibrary()
             withContext(Dispatchers.IO) {
                 // Papierkorb: was älter als 30 Tage ist, endgültig löschen
                 if (Trash.purgeOld(app) > 0) trashTick++
                 Library.load(app)
             }
             Store.initKnown(app, Library.tracks.map { it.path })
-            refreshFromLibrary()
+            if (first == null || first != Library.allTracks) refreshFromLibrary()
             loading = false
             startTrimSync()
         }
