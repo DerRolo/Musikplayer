@@ -45,6 +45,7 @@ object PcShared {
     /** Alles neu lesen (Start, alle 30 s, nach Sync). */
     @Synchronized
     fun reload() {
+        try { AdjShared.reload() } catch (e: Exception) { }
         val d = dir() ?: return
         if (loadedFor != d.path) {
             own.clear(); moves.clear(); loadedFor = d.path

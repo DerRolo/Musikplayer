@@ -104,22 +104,79 @@ object Dupes {
                 if (abs(x.durationMs - y.durationMs) <= tol) parent[root(idx[a + 1])] = root(idx[a])
             }
         }
+        // Drittes Kriterium: Klang-ID (Fingerabdruck) – gleicher Ton, egal wie die Datei heißt oder welches Format sie hat
+        val fps = list.map { SoundPrints.of(it)?.fp?.takeIf { f -> f.isNotEmpty() } }
+        val withFp = list.indices.filter { fps[it] != null }
+        if (withFp.size >= 2) {
+            try {
+                val index = SoundId.Index(withFp.map { fps[it]!! })
+                for ((k, i) in withFp.withIndex()) {
+                    val m = index.best(fps[i]!!) { it == k } ?: continue
+                    if (m.sure) parent[root(withFp[m.item])] = root(i)
+                }
+            } catch (e: Exception) { }
+        }
         val groups = HashMap<Int, MutableList<Track>>()
         for (i in list.indices) groups.getOrPut(root(i)) { ArrayList() }.add(list[i])
-        return groups.values.filter { it.size >= 2 }
-            .map { g ->
-                val o = order(g)
-                val albums = o.map { it.albumName }
-                val variant = albums.all { it.isNotBlank() } && albums.map { Names.fold(it) }.toSet().size == o.size
-                val ident = o.all { sizeClose(it.size, o[0].size) && abs(it.durationMs - o[0].durationMs) <= DURATION_TOLERANCE_MS }
-                DupGroup(
-                    o, o.all { it.size == o[0].size },
-                    if (variant) "Gleiches Lied auf verschiedenen Alben"
-                    else if (ident) "Name, Größe und Länge passen" else "Gleicher Titel und Interpret, Länge ähnlich",
-                    variant
-                )
+        return groups.values.filter { it.size >= 2 }.map { grade(it) }
+            .sortedWith(compareBy<DupGroup> { it.albumVariant }.thenByDescending { it.level }.thenByDescending { it.confidence }.thenByDescending { it.tracks[0].size * it.tracks.size })
+    }
+
+    private fun kbps(t: Track): Int = if (t.durationMs > 0) (t.size * 8 / t.durationMs).toInt() else 0
+
+    private fun metaQuality(t: Track): Int = SoundId.metaScore(t.title, t.artist, t.albumName, "", UNKNOWN_ARTIST)
+
+    /** Gruppe bewerten: Stufe, Sicherheit, Empfehlung (was behalten) und Hinweise je Version. */
+    private fun grade(g: List<Track>): DupGroup {
+        val o = order(g)
+        val best = o[0]
+        val albums = o.map { it.albumName }
+        val variant = albums.all { it.isNotBlank() } && albums.map { Names.fold(it) }.toSet().size == o.size
+        val ident = o.all { sizeClose(it.size, best.size) && abs(it.durationMs - best.durationMs) <= DURATION_TOLERANCE_MS }
+        val sameSize = o.all { it.size == best.size }
+        // Klang-Vergleich jeder Version mit der empfohlenen
+        val fpBest = SoundPrints.of(best)?.fp?.takeIf { it.isNotEmpty() }
+        val bers = HashMap<String, Float?>()
+        if (fpBest != null) {
+            val idx = try { SoundId.Index(listOf(fpBest)) } catch (e: Exception) { null }
+            for (t in o.drop(1)) {
+                val fp = SoundPrints.of(t)?.fp?.takeIf { it.isNotEmpty() }
+                bers[t.path] = if (fp != null && idx != null) idx.best(fp)?.takeIf { it.overlap >= SoundId.MIN_OVERLAP / 2 }?.ber else null
             }
-            .sortedWith(compareBy<DupGroup> { it.albumVariant }.thenByDescending { it.sameSize }.thenByDescending { it.tracks[0].size * it.tracks.size })
+        }
+        val soundKnown = fpBest != null && o.drop(1).all { SoundPrints.of(it)?.fp?.isNotEmpty() == true }
+        val allSure = soundKnown && o.drop(1).all { (bers[it.path] ?: 1f) <= SoundId.SURE_BER }
+        val allLikely = soundKnown && o.drop(1).all { (bers[it.path] ?: 1f) <= SoundId.LIKELY_BER }
+        val level: Int; val conf: Int; val label: String
+        when {
+            variant -> { level = 0; conf = if (allSure) 70 else 45; label = "Gleiches Lied auf verschiedenen Alben" }
+            allSure -> {
+                val avg = o.drop(1).map { (bers[it.path] ?: 0.3f).toDouble() }.average()
+                level = 2; conf = (90 + (SoundId.SURE_BER - avg) / SoundId.SURE_BER * 10).toInt().coerceIn(90, 100); label = "Eindeutig gleich (gleicher Klang)"
+            }
+            allLikely -> { level = 1; conf = 80; label = "Sehr wahrscheinlich gleich (Klang ähnlich)" }
+            soundKnown && !allLikely -> { level = 0; conf = 40; label = "Gleicher Titel, aber der Klang weicht ab – andere Version?" }
+            ident && sameSize -> { level = 2; conf = 95; label = "Eindeutig gleich (Name, Größe und Länge)" }
+            ident -> { level = 1; conf = 82; label = "Name, Größe und Länge passen" }
+            else -> { level = 0; conf = 60; label = "Gleicher Titel und Interpret, Länge ähnlich" }
+        }
+        // Empfehlung: warum die erste Version
+        val second = o[1]
+        val rec = when {
+            kbps(best) / 24 != kbps(second) / 24 && kbps(best) > 0 -> "höhere Qualität (~${kbps(best)} statt ~${kbps(second)} kbit/s)"
+            metaQuality(best) > metaQuality(second) -> "sauberere Angaben (Titel, Interpret, Album)"
+            SUFFIX.containsMatchIn(second.fileName.substringBeforeLast('.')) -> "Original statt Kopie"
+            else -> "ältere Datei"
+        }
+        val notes = LinkedHashMap<String, String>()
+        for ((i, t) in o.withIndex()) {
+            val parts = ArrayList<String>()
+            if (i == 0) parts += "★ Empfehlung: behalten – $rec"
+            if (kbps(t) > 0) parts += "~${kbps(t)} kbit/s"
+            bers[t.path]?.let { b -> parts += "Klang " + (100 - (b * 100).toInt().coerceIn(0, 100)) + " % gleich wie die Empfehlung" }
+            notes[t.path] = parts.joinToString(" · ")
+        }
+        return DupGroup(o, sameSize, "$label · $conf %", variant, level, conf, rec, notes)
     }
 
     /** Dieselben Kriterien wie [find], für ein einzelnes Paar (z. B. ein Lied aus einem Jam gegen die eigene Bibliothek). */
@@ -156,9 +213,11 @@ object Dupes {
         }
     }
 
-    /** Erster Eintrag = Vorschlag zum Behalten: größte Datei (beste Qualität), Original statt „(1)“-Kopie, ältere zuerst. */
+    /** Erster Eintrag = Vorschlag zum Behalten: beste Qualität (Bitrate), saubere Angaben, Original statt „(1)“-Kopie, ältere zuerst. */
     private fun order(g: List<Track>): List<Track> = g.sortedWith(
-        compareByDescending<Track> { it.size }
+        compareByDescending<Track> { kbps(it) / 24 }
+            .thenByDescending { metaQuality(it) }
+            .thenByDescending { it.size }
             .thenBy { if (SUFFIX.containsMatchIn(it.fileName.substringBeforeLast('.'))) 1 else 0 }
             .thenBy { it.modified }
     )

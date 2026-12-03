@@ -115,7 +115,13 @@ object Normalize {
         val t = item?.let { Library.trackOf(it) }
         val i = t?.let { info(it.path) }
         val pv = previewDb
+        val adjMode = AdjustShared.previewMode
         val db = if (pv != null && t != null && t.path == previewPath) pv
+            // Hörprobe in „Stille & Lautstärke“: vorher = Original, nachher = mit der Anpassung dieses Liedes
+            else if (t != null && adjMode != 0 && item?.mediaId?.startsWith("t:adj:") == true) {
+                if (adjMode == 2) 0.0 else (AdjustShared.of(t.path)?.g ?: AdjustShared.autoGain(t) ?: 0.0)
+            }
+            else if (t != null && AdjustShared.playGainDb(t) != null) AdjustShared.playGainDb(t)!!
             else if (i != null && i.first == Method.Playback) i.second else 0.0
         playFactor = if (db < 0) 10.0.pow(db / 20.0).toFloat() else 1f
         p.volume = SleepTimer.fadeFactor * playFactor

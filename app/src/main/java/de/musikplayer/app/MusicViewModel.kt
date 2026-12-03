@@ -17,6 +17,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -1683,6 +1684,92 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         c.prepare(); c.play()
     }
 
+    // ---------- Stille & Lautstärke: Hörprobe nur mit der angezeigten Liste ----------
+
+    private fun adjItem(t: Track, after: Boolean): MediaItem {
+        val base = Library.mediaItem(t, "adj").buildUpon().setClippingConfiguration(MediaItem.ClippingConfiguration.UNSET).build()
+        val r = if (after) AdjustShared.silenceRow(t) else null
+        if (r == null || (r.head <= 0 && r.tail <= 0)) return base
+        return base.buildUpon().setClippingConfiguration(
+            MediaItem.ClippingConfiguration.Builder().setStartPositionMs(r.head)
+                .setEndPositionMs(if (r.tail <= 0) C.TIME_END_OF_SOURCE else t.durationMs - r.tail).build()
+        ).build()
+    }
+
+    /** Liste ab [index] abspielen: [mode] 1 = nachher (angepasst), 2 = vorher (Original). Kein Zufall, kein Wiederholen, keine Vorschläge. */
+    fun adjustPlay(list: List<Track>, index: Int, mode: Int) {
+        if (list.isEmpty()) return
+        if (jamRemote || Jam.active) { message = "Im Jam nicht möglich"; return }
+        if (Devices.outIsRemote) { message = "Hörprobe geht nur, wenn das Handy spielt – erst die Ausgabe aufs Handy legen"; return }
+        val c = controller ?: return
+        Normalize.previewPath = null; Normalize.previewDb = null
+        AdjustShared.previewMode = mode
+        val items = list.map { adjItem(it, mode == 1) }
+        baseList = items
+        c.shuffleModeEnabled = false
+        c.repeatMode = Player.REPEAT_MODE_OFF
+        c.setMediaItems(items, index.coerceIn(0, items.lastIndex), 0L)
+        c.prepare(); c.play()
+        refreshPlayGain()
+    }
+
+    /** Vorher/Nachher umschalten: dasselbe Lied der Liste neu starten. */
+    fun adjustSwitchMode(list: List<Track>, mode: Int) {
+        val c = controller ?: return
+        val idx = c.currentMediaItemIndex.coerceAtLeast(0)
+        if (c.currentMediaItem?.mediaId?.startsWith("t:adj:") != true) { AdjustShared.previewMode = mode; return }
+        adjustPlay(list, idx, mode)
+    }
+
+    /** Feinschnitt: ein Lied von [from] bis [to] (0 = Ende) mit [gainDb] anhören, ohne etwas zu speichern. */
+    fun adjustPlayRaw(t: Track, from: Long, to: Long, gainDb: Double) {
+        if (jamRemote || Jam.active) { message = "Im Jam nicht möglich"; return }
+        if (Devices.outIsRemote) { message = "Hörprobe geht nur, wenn das Handy spielt – erst die Ausgabe aufs Handy legen"; return }
+        val c = controller ?: return
+        AdjustShared.previewMode = 0
+        Normalize.previewPath = t.path; Normalize.previewDb = gainDb
+        val base = Library.mediaItem(t, "adj")
+        val item = base.buildUpon().setClippingConfiguration(
+            MediaItem.ClippingConfiguration.Builder().setStartPositionMs(from.coerceAtLeast(0L))
+                .setEndPositionMs(if (to <= 0L) C.TIME_END_OF_SOURCE else to).build()
+        ).build()
+        baseList = listOf(item)
+        c.shuffleModeEnabled = false
+        c.repeatMode = Player.REPEAT_MODE_OFF
+        c.setMediaItems(listOf(item), 0, 0L)
+        c.prepare(); c.play()
+        refreshPlayGain()
+    }
+
+    fun adjustStop() {
+        val was = Normalize.previewDb != null || AdjustShared.previewMode != 0
+        Normalize.previewPath = null; Normalize.previewDb = null; AdjustShared.previewMode = 0
+        if (controller?.currentMediaItem?.mediaId?.startsWith("t:adj:") == true) controller?.pause()
+        if (was) refreshPlayGain()
+    }
+
+    private var adjMeasureJob: kotlinx.coroutines.Job? = null
+    var adjProgress by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+    /** Lautheit der Lieder ohne Messwert bestimmen (Hintergrund). */
+    fun adjustMeasure(all: Boolean = false) {
+        if (adjMeasureJob?.isActive == true) return
+        adjMeasureJob = viewModelScope.launch(Dispatchers.IO) {
+            AdjustShared.init(app)
+            val todo = Library.tracks.filter { !AdjustShared.isBlocked(it.path) && (all || AdjustShared.lufsOf(it) == null) }
+            var n = 0
+            try {
+                for (t in todo) {
+                    if (!isActive) break
+                    AdjustShared.measure(app, t)
+                    if (++n % 5 == 0) { withContext(Dispatchers.Main) { adjProgress = n to todo.size }; if (n % 25 == 0) AdjustShared.saveLoud(app) }
+                }
+            } finally { AdjustShared.saveLoud(app); withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) { adjProgress = null; silenceTick++ } }
+        }
+    }
+
+    fun adjustStopMeasure() { adjMeasureJob?.cancel() }
+
     fun toggleTrimOff(t: Track) {
         val off = t.path !in Store.trimOff
         Store.setTrimOff(app, t.path, off)
@@ -1878,7 +1965,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 d to r
             }
             refreshFromLibrary()
-            dupes = withContext(Dispatchers.Default) { Dupes.find(Library.tracks) }
+            dupes = withContext(Dispatchers.Default) { try { SoundPrints.load(app) } catch (e: Exception) { }; Dupes.find(Library.tracks) }
             loading = false
             message = "$d in den Papierkorb, $r umbenannt"
         }

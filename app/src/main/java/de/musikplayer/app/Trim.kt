@@ -30,6 +30,15 @@ object Trim {
 
     /** Start und Ende in ms (Ende = C.TIME_END_OF_SOURCE, wenn hinten nichts zu schneiden ist); null = nicht schneiden. */
     fun clip(t: Track): Pair<Long, Long>? {
+        if (AdjustShared.isBlocked(t.path)) return null
+        val m = AdjustShared.of(t.path)
+        if (m != null && m.offTrim) return null
+        // von Hand gesetzter Schnitt (auch vom PC) gilt immer
+        if (m != null && (m.s >= 0 || m.e >= 0)) {
+            val start = m.s.coerceAtLeast(0L)
+            val end = if (m.e > 0 && (t.durationMs <= 0 || m.e < t.durationMs - 100)) m.e else C.TIME_END_OF_SOURCE
+            return if (start < 50 && end == C.TIME_END_OF_SOURCE) null else start to end
+        }
         if (!Store.skipSilence || t.path in Store.trimOff) return null
         val (first, last) = tones(t) ?: return null
         if (first < 0) return null

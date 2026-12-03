@@ -21,7 +21,7 @@ import kotlin.math.tan
  */
 object PcAdjust {
     class Info(val size: Long, val thr: Int, val first: Long, val last: Long, val lufs: Double, val peak: Double)
-    class Row(val t: PcTrack, val headMs: Long, val tailMs: Long, val gainDb: Double?, val lufs: Double)
+    class Row(val t: PcTrack, val headMs: Long, val tailMs: Long, val gainDb: Double?, val lufs: Double, val manual: AdjShared.Rec? = null, val auto: Boolean = true)
 
     private val file = File(Prefs.dir, "audio_adjust.json")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -37,6 +37,8 @@ object PcAdjust {
     var normalize by mutableStateOf(false)
     var target by mutableStateOf(-14.0)      // Ziel-Lautheit in LUFS
     var autoRun by mutableStateOf(false)
+    /** Gesperrte Lieder werden weder gemessen noch angepasst. */
+    var ignoreBlocked by mutableStateOf(true)
 
     var running by mutableStateOf(false)
         private set
@@ -53,7 +55,7 @@ object PcAdjust {
             if (file.isFile) {
                 val o = JSONObject(file.readText())
                 skipSilence = o.optBoolean("skip", true); thr = o.optInt("thr", 33); keepMs = o.optInt("keep", 300); tailMs = o.optInt("tail", 1000)
-                normalize = o.optBoolean("norm", false); target = o.optDouble("target", -14.0); autoRun = o.optBoolean("auto", false)
+                normalize = o.optBoolean("norm", false); target = o.optDouble("target", -14.0); autoRun = o.optBoolean("auto", false); ignoreBlocked = o.optBoolean("ignBlocked", true)
                 o.optJSONArray("offTrim")?.let { a -> for (i in 0 until a.length()) offTrim += a.optString(i) }
                 o.optJSONArray("offNorm")?.let { a -> for (i in 0 until a.length()) offNorm += a.optString(i) }
                 o.optJSONObject("tracks")?.let { t -> for (k in t.keys()) t.optJSONArray(k)?.let { a ->
@@ -67,7 +69,7 @@ object PcAdjust {
     fun save() {
         try {
             val o = JSONObject().put("skip", skipSilence).put("thr", thr).put("keep", keepMs).put("tail", tailMs)
-                .put("norm", normalize).put("target", target).put("auto", autoRun)
+                .put("norm", normalize).put("target", target).put("auto", autoRun).put("ignBlocked", ignoreBlocked)
                 .put("offTrim", org.json.JSONArray(offTrim.toList())).put("offNorm", org.json.JSONArray(offNorm.toList()))
             o.put("tracks", JSONObject().also { t -> for ((k, v) in map) t.put(k, org.json.JSONArray(listOf(v.size, v.thr, v.first, v.last, v.lufs, v.peak))) })
             file.writeText(o.toString())
@@ -80,11 +82,37 @@ object PcAdjust {
     private fun good(t: PcTrack): Info? = info(t)?.takeIf { it.lufs > -69.0 }
     @Synchronized private fun silenceInfo(t: PcTrack): Info? = good(t)?.takeIf { it.thr == thr && it.first >= 0 }
 
+    private var migrated = false
+    /** Alte lokale „nie“-Listen einmal in die gemeinsamen Daten übernehmen (damit sie auch aufs Handy gehen). */
+    private fun migrate() {
+        if (migrated || PcLibrary.dir == null) return
+        migrated = true
+        val ot = synchronized(this) { offTrim.toList() }; val on = synchronized(this) { offNorm.toList() }
+        if (ot.isEmpty() && on.isEmpty()) return
+        val byKey = PcLibrary.tracks.associateBy { key(it) }
+        AdjShared.set(ot.mapNotNull { byKey[it]?.rel }.filter { AdjShared.of(it) == null }) { it.copy(offTrim = true) }
+        AdjShared.set(on.mapNotNull { byKey[it]?.rel }.filter { AdjShared.of(it)?.offNorm != true }) { it.copy(offNorm = true) }
+        synchronized(this) { offTrim.clear(); offNorm.clear() }; save()
+    }
+
+    fun isBlocked(t: PcTrack): Boolean = ignoreBlocked && (PcShared.of(t.rel)?.blocked ?: 0) != 0
+
     /** Beim Abspielen: (Start, Ende) in ms; Ende 0 = bis zum Schluss; null = nichts schneiden. */
     fun clip(t: PcTrack): Pair<Long, Long>? {
+        migrate()
+        if (isBlocked(t)) return null
+        val m = AdjShared.of(t.rel)
+        if (m != null && m.offTrim) return null
+        if (m != null && (m.s >= 0 || m.e >= 0)) return manualClip(m, t.durationMs)
         if (!skipSilence || key(t) in synchronized(this) { offTrim }) return null
         val i = silenceInfo(t) ?: return null
         return computeClip(i, t.durationMs)
+    }
+
+    private fun manualClip(m: AdjShared.Rec, dur: Long): Pair<Long, Long>? {
+        val start = m.s.coerceAtLeast(0L)
+        val end = if (m.e > 0 && (dur <= 0 || m.e < dur - 100)) m.e else 0L
+        return if (start < 50 && end == 0L) null else start to end
     }
 
     private fun computeClip(i: Info, dur: Long): Pair<Long, Long>? {
@@ -104,6 +132,11 @@ object PcAdjust {
 
     /** Faktor für den Player (1 = unverändert). */
     fun gainOf(t: PcTrack): Float {
+        migrate()
+        if (isBlocked(t)) return 1f
+        val m = AdjShared.of(t.rel)
+        if (m != null && m.offNorm) return 1f
+        if (m?.g != null) return Math.pow(10.0, m.g / 20.0).toFloat().coerceIn(0.05f, 8f)
         if (!normalize || key(t) in synchronized(this) { offNorm }) return 1f
         val i = good(t) ?: return 1f
         return Math.pow(10.0, gainFor(i) / 20.0).toFloat().coerceIn(0.05f, 8f)
@@ -114,28 +147,92 @@ object PcAdjust {
     fun analyzedCount(): Int = PcLibrary.tracks.count { info(it) != null }
     fun staleSilenceCount(): Int = PcLibrary.tracks.count { val i = info(it); i != null && i.thr != thr }
 
-    /** Lieder, bei denen Stille übersprungen würde (unabhängig vom Ausnehmen) – mit Vorlauf/Nachlauf. */
-    fun silenceRows(): List<Row> = PcLibrary.tracks.mapNotNull { t ->
-        val i = silenceInfo(t) ?: return@mapNotNull null
-        val c = computeClip(i, t.durationMs) ?: return@mapNotNull null
-        Row(t, c.first, if (c.second > 0) t.durationMs - c.second else 0L, null, i.lufs)
+    /** Zeile für die Stille-Liste: was am Anfang/Ende wegfällt (von Hand gesetzt oder gemessen). null = Lied nicht gemessen. */
+    fun silenceRow(t: PcTrack): Row? {
+        val m = AdjShared.of(t.rel)
+        if (m != null && (m.s >= 0 || m.e >= 0)) {
+            val c = manualClip(m, t.durationMs)
+            val head = c?.first ?: 0L
+            val tail = if (c != null && c.second > 0 && t.durationMs > 0) t.durationMs - c.second else 0L
+            return Row(t, head, tail, null, good(t)?.lufs ?: 0.0, m, false)
+        }
+        val i = silenceInfo(t) ?: return null
+        val c = computeClip(i, t.durationMs)
+        return Row(t, c?.first ?: 0L, if (c != null && c.second > 0) t.durationMs - c.second else 0L, null, i.lufs, m, true)
+    }
+
+    /** Zeile für die Lautstärke-Liste (Änderung in dB, von Hand oder aus der Messung). null = nicht gemessen. */
+    fun loudRow(t: PcTrack): Row? {
+        val i = good(t)
+        val m = AdjShared.of(t.rel)
+        if (m?.g != null) return Row(t, 0, 0, m.g, i?.lufs ?: 0.0, m, false)
+        if (i == null) return null
+        return Row(t, 0, 0, gainFor(i), i.lufs, m, true)
+    }
+
+    private fun usable(t: PcTrack) = !isBlocked(t)
+
+    /** Lieder, bei denen Stille übersprungen würde (oder die von Hand geschnitten sind); [all] = auch unveränderte gemessene. */
+    fun silenceRows(all: Boolean = false): List<Row> = PcLibrary.tracks.filter { usable(it) }.mapNotNull { t ->
+        val r = silenceRow(t) ?: return@mapNotNull null
+        if (!all && r.headMs <= 0 && r.tailMs <= 0) null else r
     }.sortedByDescending { it.headMs + it.tailMs }
 
-    /** Lieder, die lauter/leiser würden (Änderung ≥ 0,5 dB). */
-    fun loudRows(): List<Row> = PcLibrary.tracks.mapNotNull { t ->
-        val i = good(t) ?: return@mapNotNull null
-        val g = gainFor(i)
-        if (abs(g) < 0.5) null else Row(t, 0, 0, g, i.lufs)
+    /** Lieder, die lauter/leiser würden (Änderung ≥ 0,5 dB) oder von Hand eingestellt sind. */
+    fun loudRows(all: Boolean = false): List<Row> = PcLibrary.tracks.filter { usable(it) }.mapNotNull { t ->
+        val r = loudRow(t) ?: return@mapNotNull null
+        if (!all && r.manual?.g == null && abs(r.gainDb ?: 0.0) < 0.5) null else r
     }.sortedByDescending { abs(it.gainDb ?: 0.0) }
 
-    @Synchronized fun trimOn(t: PcTrack) = key(t) !in offTrim
-    @Synchronized fun normOn(t: PcTrack) = key(t) !in offNorm
-    fun setTrim(ts: Collection<PcTrack>, on: Boolean) { synchronized(this) { ts.forEach { if (on) offTrim -= key(it) else offTrim += key(it) } }; save(); tick++ }
-    fun setNorm(ts: Collection<PcTrack>, on: Boolean) { synchronized(this) { ts.forEach { if (on) offNorm -= key(it) else offNorm += key(it) } }; save(); tick++ }
+    /** Was die Messung für dieses Lied vorschlägt (Start, Ende; −1 = nichts) – Grundlage für „Übernehmen“ und den Feinschnitt. */
+    fun suggestion(t: PcTrack): Triple<Long, Long, Double?> {
+        val i = good(t) ?: return Triple(-1L, -1L, null)
+        val c = silenceInfo(t)?.let { computeClip(it, t.durationMs) }
+        return Triple(c?.first ?: -1L, c?.second?.takeIf { it > 0 } ?: -1L, gainFor(i))
+    }
+
+    /** Ansicht neu aufbauen lassen (z. B. nach „Gesperrte ignorieren“). */
+    fun tick2() { tick++ }
+
+    fun measuredLufs(t: PcTrack): Double? = good(t)?.lufs
+
+    fun trimOn(t: PcTrack): Boolean { migrate(); return AdjShared.of(t.rel)?.offTrim != true }
+    fun normOn(t: PcTrack): Boolean { migrate(); return AdjShared.of(t.rel)?.offNorm != true }
+    fun setTrim(ts: Collection<PcTrack>, on: Boolean) { migrate(); AdjShared.set(ts.map { it.rel }) { it.copy(offTrim = !on) }; tick++ }
+    fun setNorm(ts: Collection<PcTrack>, on: Boolean) { migrate(); AdjShared.set(ts.map { it.rel }) { it.copy(offNorm = !on) }; tick++ }
+
+    /** Gemessene Schnitte als feste Schnitte übernehmen (gemeinsam, geht aufs Handy) – dort braucht es dann keine Messung mehr. */
+    fun commitSilence(rows: Collection<Row>) {
+        val by = rows.associateBy { it.t.rel }
+        AdjShared.update(by.keys) { rel, cur ->
+            val r = by[rel]!!
+            val dur = r.t.durationMs
+            cur.copy(s = if (r.headMs > 0) r.headMs else -1L, e = if (r.tailMs > 0 && dur > 0) dur - r.tailMs else -1L, offTrim = false)
+        }
+        tick++
+    }
+
+    fun commitGain(rows: Collection<Row>) {
+        val by = rows.associateBy { it.t.rel }
+        AdjShared.update(by.keys) { rel, cur -> cur.copy(g = by[rel]!!.gainDb, offNorm = false) }
+        tick++
+    }
+
+    /** Von Hand gesetzte Werte entfernen – es gilt wieder die automatische Messung. */
+    fun resetManual(rows: Collection<Row>, silence: Boolean) {
+        AdjShared.set(rows.map { it.t.rel }) { if (silence) it.copy(s = -1L, e = -1L) else it.copy(g = null) }
+        tick++
+    }
+
+    /** Ein Lied genau einstellen (Feinschnitt). s/e = −1: automatisch; g = null: automatisch. */
+    fun setManual(t: PcTrack, s: Long, e: Long, g: Double?) {
+        AdjShared.set(listOf(t.rel)) { it.copy(s = s, e = e, g = g, offTrim = false, offNorm = false) }
+        tick++
+    }
 
     // ---------- Messen ----------
 
-    fun countNew(): Int = PcLibrary.tracks.count { info(it) == null }
+    fun countNew(): Int = PcLibrary.tracks.count { usable(it) && info(it) == null }
 
     /** Nach dem Einlesen des Musikordners: neue Lieder messen, wenn der Schalter an ist. */
     fun autoStart() { if (autoRun && countNew() > 0) start(false) }
@@ -144,7 +241,7 @@ object PcAdjust {
     fun start(all: Boolean) {
         if (job?.isActive == true) return
         job = scope.launch {
-            val todo = PcLibrary.tracks.filter { all || info(it) == null }
+            val todo = PcLibrary.tracks.filter { usable(it) && (all || info(it) == null) }
             running = true; result = null; batchTotal = todo.size; batchDone = 0
             var bad = 0
             for (t in todo) {
@@ -237,5 +334,33 @@ object PcAdjust {
             }
             return doubleArrayOf(first.toDouble(), last.toDouble(), lufs, peak)
         } finally { try { g.stop(); g.release() } catch (e: Throwable) { } }
+    }
+
+    /** Verlauf der Lautstärke über das Lied für den Feinschnitt: [buckets] Werte 0…1 (aus dem Effektivpegel, −80…0 dB). */
+    fun waveform(f: File, durationMs: Long, buckets: Int = 700): FloatArray? {
+        val rate = 22050
+        val g = FFmpegFrameGrabber(f).apply { sampleMode = FrameGrabber.SampleMode.SHORT; sampleRate = rate; audioChannels = 1 }
+        try {
+            g.start()
+            val dur = (g.lengthInTime / 1000L).takeIf { it > 0 } ?: durationMs
+            if (dur <= 0) return null
+            val total = dur * rate / 1000.0
+            val sum = DoubleArray(buckets); val cnt = IntArray(buckets)
+            var frames = 0L
+            while (true) {
+                val fr = g.grabSamples() ?: break
+                val b = (fr.samples?.firstOrNull() as? ShortBuffer) ?: continue
+                val n = b.remaining()
+                for (i in 0 until n) {
+                    val x = b.get(b.position() + i) / 32768.0
+                    val k = ((frames * buckets) / total).toInt().coerceIn(0, buckets - 1)
+                    sum[k] += x * x; cnt[k]++
+                    frames++
+                }
+            }
+            return FloatArray(buckets) { k ->
+                if (cnt[k] == 0) 0f else ((20.0 * log10(sqrt(sum[k] / cnt[k]).coerceAtLeast(1e-5)) + 80.0) / 80.0).coerceIn(0.0, 1.0).toFloat()
+            }
+        } catch (e: Throwable) { return null } finally { try { g.stop(); g.release() } catch (e: Throwable) { } }
     }
 }

@@ -73,7 +73,9 @@ object SharedData {
         val changed = importOthers(ctx, root, dir)
         exportMine(ctx, dir)
         saveStamps(ctx)
-        return changed
+        // Schnitte und Lautstärke je Lied (eigene Datei „.cut“)
+        val adj = try { AdjustShared.sync(ctx) } catch (e: Exception) { false }
+        return changed || adj
     }
 
     private fun importOthers(ctx: Context, root: File, dir: File): Boolean {

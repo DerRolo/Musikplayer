@@ -41,7 +41,17 @@ data class Playlist(
 )
 
 /** Gruppe von Titeln, die vermutlich dasselbe Lied sind. */
-data class DupGroup(val tracks: List<Track>, val sameSize: Boolean, val reason: String = "", val albumVariant: Boolean = false)
+data class DupGroup(
+    val tracks: List<Track>, val sameSize: Boolean, val reason: String = "", val albumVariant: Boolean = false,
+    /** 2 = eindeutig gleich, 1 = sehr wahrscheinlich gleich, 0 = ähnlich (bitte prüfen). */
+    val level: Int = 1,
+    /** Sicherheit in Prozent. */
+    val confidence: Int = 0,
+    /** Warum die erste Version empfohlen wird (Qualität, Angaben …). */
+    val recommend: String = "",
+    /** Pfad → Hinweis zur Version (Bitrate, Klang-Abgleich zur empfohlenen). */
+    val notes: Map<String, String> = emptyMap()
+)
 
 /** Vorschlag: Ordner ohne eindeutigen Interpret im Tag. */
 data class FolderInfo(

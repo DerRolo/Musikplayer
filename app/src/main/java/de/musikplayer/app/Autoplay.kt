@@ -81,6 +81,8 @@ object Autoplay {
         val cur = p.currentMediaItem ?: return
         // nur für Lieder aus der eigenen Bibliothek (nicht für von außen geöffnete Dateien)
         if (!cur.mediaId.startsWith("t:")) return
+        // Hörprobe in „Stille & Lautstärke“: nur die Liste, keine Vorschläge
+        if (cur.mediaId.startsWith("t:adj:")) return
         if (remaining(p, 2) >= 2) return
         val key = cur.mediaId + "#" + p.currentMediaItemIndex + "#" + p.mediaItemCount
         if (key == lastKey) return

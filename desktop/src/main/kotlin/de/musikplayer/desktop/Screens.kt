@@ -191,18 +191,25 @@ fun SettingsPage(onPair: () -> Unit) {
     var auto by remember { mutableStateOf(Prefs.autoUpdate) }
     var remove by remember { mutableStateOf<Phone?>(null) }
     LaunchedEffect(Pairing.paired) { phones = Prefs.phones; active = Prefs.activePhone }
-    var tab by remember { mutableStateOf(Prefs.ui("pc.opt", 0).coerceIn(0, 5)) }
+    var tab by remember { mutableStateOf(Prefs.ui("pc.opt", 0).coerceIn(0, 6)) }
     LaunchedEffect(Nav.updateRequest) {
-        if (Nav.updateRequest) { Nav.updateRequest = false; tab = 5; Prefs.setUi("pc.opt", 5); Updater.check(manual = true) }
+        if (Nav.updateRequest) { Nav.updateRequest = false; tab = 6; Prefs.setUi("pc.opt", 6); Updater.check(manual = true) }
     }
-    ScrollPage(spacing = 10.dp) {
+    val head: @Composable () -> Unit = {
         Text("Optionen", style = MaterialTheme.typography.headlineSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((i, label) in listOf("Dieser PC", "Design", "Synchronisation", "Klang-IDs & Genres", "Stille & Lautstärke", "Update").withIndex()) {
+            for ((i, label) in listOf("Dieser PC", "Design", "Synchronisation", "Klang-IDs & Genres", "Stille & Lautstärke", "Duplikate", "Update").withIndex()) {
                 FilterChip(tab == i, { tab = i; Prefs.setUi("pc.opt", i) }, label = { Text(label) })
             }
         }
         HorizontalDivider()
+    }
+    // „Stille & Lautstärke“ nutzt das ganze Fenster (Liste füllt den Rest, nichts davor scrollt weg)
+    if (tab == 4 || tab == 5) Column(Modifier.fillMaxSize().padding(start = 24.dp, top = 16.dp, end = 24.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        head()
+        if (tab == 4) AdjustPage(Modifier.weight(1f)) else PcDupesPage(Modifier.weight(1f))
+    } else ScrollPage(spacing = 10.dp) {
+        head()
         when (tab) {
             0 -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -260,7 +267,6 @@ fun SettingsPage(onPair: () -> Unit) {
                 TailscaleSection()
             }
             3 -> { SoundIdStatus(); HorizontalDivider(); GenreStatus() }
-            4 -> AdjustPage()
             else -> {
                 Text("Installiert: Version ${BuildInfo.VERSION} (Build ${BuildInfo.BUILD})")
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

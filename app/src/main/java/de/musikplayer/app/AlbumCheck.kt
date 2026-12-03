@@ -1,5 +1,6 @@
 package de.musikplayer.app
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -73,6 +83,52 @@ object AlbumCheck {
         return prev[b.length]
     }
 
+    private val ROMAN = mapOf("i" to 1, "ii" to 2, "iii" to 3, "iv" to 4, "v" to 5, "vi" to 6, "vii" to 7, "viii" to 8, "ix" to 9, "x" to 10, "xi" to 11, "xii" to 12)
+    private val SERIES_WORDS = setOf("vol", "volume", "teil", "part", "pt", "cd", "disc", "disk", "episode", "folge", "band", "chapter", "kapitel", "no", "nr")
+
+    /**
+     * Zählmarken im Albumnamen: Zahlen („2“), römische Zahlen („II“) und Wörter wie Volume/Teil/Part/CD/Folge.
+     * Unterscheiden sich zwei Namen darin, sind es verschiedene Alben (Vol. 1 ≠ Vol. 2) – nie zum Zusammenführen vorschlagen.
+     * Jahreszahlen (1900–2099) zählen nicht (z. B. „Remastered 2011“).
+     */
+    fun seriesMarks(name: String): List<String> {
+        val words = Names.fold(name).split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        val out = ArrayList<String>()
+        for ((i, w) in words.withIndex()) {
+            val n = w.toIntOrNull()
+            when {
+                n != null && n in 1900..2099 -> {}
+                n != null -> out += "#$n"
+                w in ROMAN && (words.size > 1) && (i > 0) -> out += "#${ROMAN[w]}"
+                else -> {
+                    // „vol2“, „part3“, „cd2“
+                    val m = Regex("^([a-z]+)(\\d+)$").find(w)
+                    if (m != null && m.groupValues[1] in SERIES_WORDS) out += "#${m.groupValues[2].toInt()}"
+                }
+            }
+        }
+        return out
+    }
+
+    /** Wie gut passen zwei Alben zusammen (0–100): Namensähnlichkeit und gemeinsame Titel. */
+    class Match(val percent: Int, val name: Int, val titles: Int)
+
+    fun match(a: Alb, b: Alb): Match {
+        val ka = key(a.name); val kb = key(b.name)
+        val maxLen = maxOf(ka.length, kb.length).coerceAtLeast(1)
+        val nameSim = (100 * (1.0 - lev(ka, kb).toDouble() / maxLen)).toInt().coerceIn(0, 100)
+        val ta = a.tracks.map { Names.fold(it.title) }.toSet(); val tb = b.tracks.map { Names.fold(it.title) }.toSet()
+        val overlap = if (ta.isEmpty() || tb.isEmpty()) 0 else (100 * ta.intersect(tb).size / minOf(ta.size, tb.size))
+        return Match(((nameSim * 6 + overlap * 4) / 10), nameSim, overlap)
+    }
+
+    /** Übereinstimmung einer Gruppe: schlechtester Wert gegenüber dem größten Album. */
+    fun groupMatch(g: List<Alb>): Match {
+        val best = g.maxByOrNull { it.tracks.size }!!
+        val ms = g.filter { it !== best }.map { match(best, it) }
+        return ms.minByOrNull { it.percent } ?: Match(100, 100, 100)
+    }
+
     /** Gruppen ähnlich geschriebener Albumnamen desselben Einzelinterpreten (nicht identisch – die sind schon zusammengeführt). */
     fun similarGroups(albums: List<Alb>): List<List<Alb>> {
         val byArtist = HashMap<String, MutableList<Alb>>()
@@ -88,6 +144,8 @@ object AlbumCheck {
                     if (used[j]) continue
                     val kj = key(list[j].name)
                     if (ki.length < 4 || kj.length < 4) continue
+                    // Volume/Teil/römische Zahlen unterscheiden sich = verschiedene Alben
+                    if (seriesMarks(list[i].name) != seriesMarks(list[j].name)) continue
                     val close = kj.startsWith(ki) || ki.startsWith(kj) || lev(ki, kj) <= (if (maxOf(ki.length, kj.length) > 10) 2 else 1)
                     // oder stark übereinstimmende Titellisten
                     val ta = list[i].tracks.map { Names.fold(it.title) }.toSet(); val tb = list[j].tracks.map { Names.fold(it.title) }.toSet()
@@ -97,13 +155,14 @@ object AlbumCheck {
                 if (g.size > 1) { val sig = g.map { it.artist + "\u0000" + it.name }.toSet(); if (seen.add(sig)) out += g }
             }
         }
-        return out.sortedByDescending { it.sumOf { a -> a.tracks.size } }
+        return out.sortedByDescending { groupMatch(it).percent }
     }
 }
 
 @Composable
 fun AlbumCheckPage(vm: MusicViewModel, onBack: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var dismissed by remember { mutableStateOf(setOf<String>()) }
     val albums = remember(vm.tracks) { AlbumCheck.mergedAlbums(vm.tracks) }
     val similar = remember(albums) { AlbumCheck.similarGroups(albums) }
     val singles = remember(albums) { albums.filter { it.tracks.size == 1 }.sortedWith(compareBy({ Names.fold(it.artist) }, { Names.fold(it.name) })) }
@@ -118,16 +177,8 @@ fun AlbumCheckPage(vm: MusicViewModel, onBack: () -> Unit) {
         if (tab == 0) {
             if (similar.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Keine auffälligen Alben") }
             else ScrollColumn(Modifier.fillMaxSize()) {
-                items(similar, key = { g -> g.joinToString("|") { it.artist + it.name } }) { g ->
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        for (a in g) Text("${a.name} · ${a.artist} · ${a.tracks.size} Lieder", style = MaterialTheme.typography.bodyMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                            // Zusammenführen: alle Lieder bekommen den Namen des größten Albums
-                            OutlinedButton(onClick = { val best = g.maxByOrNull { it.tracks.size }!!; vm.renameAlbum(g.flatMap { it.tracks }, best.name) }) {
-                                Text("Zu „${g.maxByOrNull { it.tracks.size }!!.name}“ zusammenführen", maxLines = 1)
-                            }
-                        }
-                    }
+                items(similar.filter { g -> g.joinToString("|") { it.artist + it.name } !in dismissed }, key = { g -> g.joinToString("|") { it.artist + it.name } }) { g ->
+                    SimilarCard(vm, g) { dismissed = dismissed + g.joinToString("|") { it.artist + it.name } }
                     HorizontalDivider()
                 }
             }
@@ -146,6 +197,41 @@ fun AlbumCheckPage(vm: MusicViewModel, onBack: () -> Unit) {
                     HorizontalDivider()
                 }
             }
+        }
+    }
+}
+
+/** Eine Gruppe ähnlicher Alben nebeneinander: Cover, Titelzahl, aufklappbare Titel, Übereinstimmung – du wählst, welcher Name bleibt. */
+@Composable
+private fun SimilarCard(vm: MusicViewModel, g: List<AlbumCheck.Alb>, onDismiss: () -> Unit) {
+    var keep by remember(g) { mutableIntStateOf(g.indices.maxByOrNull { g[it].tracks.size } ?: 0) }
+    var open by remember(g) { mutableStateOf(setOf<Int>()) }
+    val m = remember(g) { AlbumCheck.groupMatch(g) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            "Übereinstimmung ${m.percent} % · Name ${m.name} % · gleiche Titel ${m.titles} %",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (m.percent >= 80) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        for ((i, a) in g.withIndex()) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (i == keep) ORANGE.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)).padding(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = i == keep, onClick = { keep = i })
+                    Cover(a.tracks.take(4), a.name, Modifier.size(56.dp).clip(RoundedCornerShape(6.dp)), sizePx = 128)
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text(a.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
+                        Text("${a.artist} · ${a.tracks.size} Lieder" + if (i == keep) " · dieser Name bleibt" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                    IconButton(onClick = { open = if (i in open) open - i else open + i }) { Icon(if (i in open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, "Titel zeigen") }
+                }
+                if (i in open) Column(Modifier.padding(start = 48.dp, top = 4.dp)) {
+                    for (t in a.tracks.sortedBy { it.title.lowercase() }) Text("• ${t.title}  ·  ${formatDuration(t.durationMs)}", style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { vm.renameAlbum(g.flatMap { it.tracks }, g[keep].name) }) { Text("Zu „${g[keep].name}“ zusammenführen", maxLines = 1) }
+            TextButton(onClick = onDismiss) { Text("Getrennt lassen") }
         }
     }
 }

@@ -83,6 +83,11 @@ fun CleanupPage(vm: MusicViewModel, onBack: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
+        val sureGroups = groups.orEmpty().filter { it.level == 2 }
+        if (sureGroups.isNotEmpty()) TextButton(
+            onClick = { for (g in sureGroups) for (t in g.tracks.drop(1)) choice[t.path] = DELETE },
+            modifier = Modifier.padding(horizontal = 8.dp)
+        ) { Text("Empfehlung für ${sureGroups.size} eindeutige Gruppen übernehmen (Rest löschen)", color = ORANGE) }
         if (vm.dupes?.any { it.albumVariant } == true) {
             Row(Modifier.clickable { vm.dupAlbums = !vm.dupAlbums }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = vm.dupAlbums, onCheckedChange = { vm.dupAlbums = it })
@@ -107,7 +112,7 @@ fun CleanupPage(vm: MusicViewModel, onBack: () -> Unit) {
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         if (g.reason.isNotEmpty()) Text(g.reason, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
-                        for (t in g.tracks) VersionCard(vm, t, choice, centered = true) { edit = it }
+                        for (t in g.tracks) VersionCard(vm, t, choice, centered = true, note = g.notes[t.path]) { edit = it }
                     }
                 }
             }
@@ -121,7 +126,7 @@ fun CleanupPage(vm: MusicViewModel, onBack: () -> Unit) {
                             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 2.dp)
                         )
                     }
-                    items(g.tracks.size, key = { "c${gi}_${g.tracks[it].path}" }) { idx -> VersionCard(vm, g.tracks[idx], choice, centered = false) { edit = it } }
+                    items(g.tracks.size, key = { "c${gi}_${g.tracks[it].path}" }) { idx -> VersionCard(vm, g.tracks[idx], choice, centered = false, note = g.notes[g.tracks[idx].path]) { edit = it } }
                 }
             }
         }
@@ -168,7 +173,7 @@ fun CleanupPage(vm: MusicViewModel, onBack: () -> Unit) {
 
 /** Eine Version eines Liedes. Ohne Markierung bleibt sie unverändert; markiert wird nur eine Aktion (Löschen oder Name übernehmen). */
 @Composable
-private fun VersionCard(vm: MusicViewModel, t: Track, choice: MutableMap<String, Int>, centered: Boolean, onEdit: (Track) -> Unit) {
+private fun VersionCard(vm: MusicViewModel, t: Track, choice: MutableMap<String, Int>, centered: Boolean, note: String? = null, onEdit: (Track) -> Unit) {
     val proposed = Library.proposedFileName(t)
     val hasProposal = proposed != t.fileName
     val c = choice[t.path]
@@ -185,6 +190,7 @@ private fun VersionCard(vm: MusicViewModel, t: Track, choice: MutableMap<String,
     ) {
         Text(t.fileName, style = MaterialTheme.typography.bodyMedium, textAlign = align)
         Text(formatSize(t.size) + " · " + formatDuration(t.durationMs), style = MaterialTheme.typography.bodySmall, color = dim, textAlign = align)
+        if (!note.isNullOrBlank()) Text(note, style = MaterialTheme.typography.bodySmall, color = if (note.startsWith("★")) ORANGE else dim, textAlign = align)
         Text(
             "Ordner: " + t.folder.removePrefix("/storage/emulated/0/").removePrefix("/sdcard/"),
             style = MaterialTheme.typography.bodySmall, color = dim, textAlign = align

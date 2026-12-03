@@ -94,7 +94,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-private enum class Page { Menu, New, Folders, Sort, Names, Dupes, Cleanup, Silence, Strip, Albums, Blocked, Developer, DeveloperPreview, Trash, Profile, Update, Backup, Theme, Download, Devices, Sync }
+private enum class Page { Menu, CleanupHub, New, Folders, Sort, Names, Dupes, Cleanup, Silence, Strip, Albums, Blocked, Developer, DeveloperPreview, Trash, Profile, Update, Backup, Theme, Download, Devices, Sync }
+private val HUB_CHILDREN: Set<Page> = setOf(Page.Folders, Page.Sort, Page.Names, Page.Dupes, Page.Albums, Page.Cleanup)
 
 @Composable
 fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset: Int) {
@@ -111,7 +112,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
         if (vm.settingsPageRequest == "profile") { page = Page.Profile; vm.settingsPageRequest = null }
     }
     val leaveNew = { if (vm.newFromLibrary) { vm.newFromLibrary = false; vm.wantTab = 0 }; page = Page.Menu }
-    BackHandler(enabled = page != Page.Menu) { if (page == Page.New) leaveNew() else page = if (page == Page.DeveloperPreview) Page.Developer else Page.Menu }
+    BackHandler(enabled = page != Page.Menu) { if (page == Page.New) leaveNew() else page = if (page == Page.DeveloperPreview) Page.Developer else if (page in HUB_CHILDREN) Page.CleanupHub else Page.Menu }
     when (page) {
         Page.Menu -> ScrollPage(Modifier.fillMaxSize(), state = menuScroll) {
             val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -149,13 +150,8 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
             MenuSection("Musik ordnen")
             val newCount = remember(vm.tracks, vm.seenTick) { vm.newTracks().size }
             MenuEntry(Icons.Filled.FiberNew, "Neue Lieder", "Zuordnen und einsortieren", badge = newCount) { page = Page.New }
-            MenuEntry(Icons.Filled.Person, "Interpreten & Ordner", "Ordner prüfen, Interpret zuordnen", enabled = !locked) { page = Page.Folders }
-            MenuEntry(Icons.Filled.DriveFileMove, "Nach Interpret einsortieren", "In Musik/<Interpret> verschieben", enabled = !locked) { page = Page.Sort }
-            MenuEntry(Icons.Filled.Edit, "Dateinamen übernehmen", "Dateien wie in der App benennen", enabled = !locked) { page = Page.Names }
-            MenuEntry(Icons.Filled.Album, "Alben prüfen", "Dubletten, Einzel-Titel-Alben, ähnliche Namen", enabled = !locked) { page = Page.Albums }
-            MenuEntry(Icons.Filled.ContentCopy, "Duplikate", "Ähnliche Lieder finden", enabled = !locked) { page = Page.Dupes }
-            MenuEntry(Icons.Filled.Build, "Aufräumen", "Duplikate und Namen zusammen", enabled = !locked) { page = Page.Cleanup }
-            MenuEntry(Icons.Filled.ContentCut, "Stille prüfen", "Übersprungene Stille ansehen, anhören, zuschneiden", enabled = !locked) { page = Page.Silence }
+            MenuEntry(Icons.Filled.Build, "Aufräumen", "Interpreten, Einsortieren, Namen, Alben, Duplikate", enabled = !locked) { page = Page.CleanupHub }
+            MenuEntry(Icons.Filled.ContentCut, "Stille & Lautstärke", "Übersicht, Feinschnitt, Hörprobe – wie am PC", enabled = !locked) { page = Page.Silence }
             MenuEntry(Icons.Filled.FilterAlt, "Namen-Filter", "z. B. „Official Video“ entfernen", enabled = !locked) { page = Page.Strip }
             MenuSection("Verwalten")
             MenuEntry(Icons.Filled.DeleteOutline, "Papierkorb", "${Trash.DAYS} Tage wiederherstellbar") { page = Page.Trash }
@@ -257,14 +253,15 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
                 androidx.compose.material3.Switch(checked = quickMove, onCheckedChange = { quickMove = it; Store.setQuickMove(appCtx, it) })
             }
         }
-        Page.Folders -> FoldersPage(vm, actions) { page = Page.Menu }
-        Page.Sort -> SortPage(vm) { page = Page.Menu }
+        Page.Folders -> FoldersPage(vm, actions) { page = Page.CleanupHub }
+        Page.Sort -> SortPage(vm) { page = Page.CleanupHub }
         Page.New -> NewSongsPage(vm, actions, onDownload = { page = Page.Download }) { leaveNew() }
-        Page.Names -> NamesPage(vm) { page = Page.Menu }
-        Page.Dupes -> DupesPage(vm) { page = Page.Menu }
-        Page.Albums -> AlbumCheckPage(vm) { page = Page.Menu }
-        Page.Cleanup -> CleanupPage(vm) { page = Page.Menu }
-        Page.Silence -> SilencePage(vm) { page = Page.Menu }
+        Page.Names -> NamesPage(vm) { page = Page.CleanupHub }
+        Page.Dupes -> DupesPage(vm) { page = Page.CleanupHub }
+        Page.Albums -> AlbumCheckPage(vm) { page = Page.CleanupHub }
+        Page.CleanupHub -> CleanupHubPage(vm, locked = Jam.editLocked, onOpen = { page = it }, onBack = { page = Page.Menu })
+        Page.Cleanup -> CleanupPage(vm) { page = Page.CleanupHub }
+        Page.Silence -> AdjustPage(vm) { page = Page.Menu }
         Page.Strip -> StripPage(vm) { page = Page.Menu }
         Page.Blocked -> BlockedPage(vm) { page = Page.Menu }
         Page.Developer -> DeveloperOptionsPage(vm, onOpenPreview = { page = Page.DeveloperPreview }) { page = Page.Menu }
@@ -277,6 +274,37 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
         Page.Backup -> BackupPage { page = Page.Menu }
         Page.Theme -> ThemePage { page = Page.Menu }
         Page.Download -> DownloadPage(onBack = { page = Page.Menu }, onOpenNew = { page = Page.New })
+    }
+}
+
+/** Sammelmenü „Aufräumen“: alle Ordnungs-Werkzeuge an einer Stelle, mit Einschätzung, wie viel jeweils zu tun ist. */
+@Composable
+private fun CleanupHubPage(vm: MusicViewModel, locked: Boolean, onOpen: (Page) -> Unit, onBack: () -> Unit) {
+    LaunchedEffect(Unit) { if (vm.dupes == null) vm.scanDupes() }
+    val noArtist = remember(vm.tracks) { vm.tracks.count { it.artist == UNKNOWN_ARTIST } }
+    val sortN = remember(vm.tracks) { vm.sortCandidates().size }
+    val namesN = remember(vm.tracks) { vm.renameCandidates().size }
+    val albumsN = remember(vm.tracks) { AlbumCheck.similarGroups(AlbumCheck.mergedAlbums(vm.tracks)).size }
+    val dupes = vm.visibleDupes()
+    val sure = dupes?.count { it.level == 2 } ?: 0
+    val maybe = dupes?.count { it.level < 2 } ?: 0
+    val total = noArtist.coerceAtMost(1) + sortN.coerceAtMost(1) + namesN.coerceAtMost(1) + albumsN.coerceAtMost(1) + (if (sure + maybe > 0) 1 else 0)
+    ScrollPage(Modifier.fillMaxSize()) {
+        PageHeader("Aufräumen", onBack, info = "Alle Werkzeuge zum Ordnen deiner Musik an einer Stelle. Die Zahl zeigt, wie viel dort laut Einschätzung zu prüfen ist. Es wird nichts ohne deine Bestätigung geändert; Gelöschtes landet im Papierkorb.")
+        Text(
+            if (dupes == null) "Einschätzung wird erstellt …" else if (total == 0) "Alles aufgeräumt – nichts zu tun." else "Einschätzung: In $total Bereichen gibt es etwas zu prüfen.",
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = if (total == 0 && dupes != null) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        MenuEntry(Icons.Filled.Build, "Gesamtpaket", "Duplikate und Dateinamen in einem Durchgang", enabled = !locked, badge = (dupes?.size ?: 0) + namesN) { onOpen(Page.Cleanup) }
+        MenuEntry(Icons.Filled.Person, "Interpreten & Ordner", if (noArtist == 0) "Alle Lieder haben einen Interpreten" else "$noArtist Lieder ohne Interpret – Ordner prüfen", enabled = !locked, badge = noArtist) { onOpen(Page.Folders) }
+        MenuEntry(Icons.Filled.DriveFileMove, "Nach Interpret einsortieren", if (sortN == 0) "Nichts einzusortieren" else "$sortN Lieder in Musik/<Interpret> verschieben", enabled = !locked, badge = sortN) { onOpen(Page.Sort) }
+        MenuEntry(Icons.Filled.Edit, "Dateinamen übernehmen", if (namesN == 0) "Alle Dateinamen passen" else "$namesN Dateien wie in der App benennen", enabled = !locked, badge = namesN) { onOpen(Page.Names) }
+        MenuEntry(Icons.Filled.Album, "Alben prüfen", if (albumsN == 0) "Keine auffälligen Alben" else "$albumsN ähnliche Alben zum Vergleichen", enabled = !locked, badge = albumsN) { onOpen(Page.Albums) }
+        MenuEntry(
+            Icons.Filled.ContentCopy, "Duplikate",
+            if (dupes == null) "Wird gesucht …" else if (dupes.isEmpty()) "Keine Duplikate" else "$sure eindeutig gleich · $maybe ähnlich (nach Klang-ID und Daten)",
+            enabled = !locked, badge = dupes?.size ?: 0
+        ) { onOpen(Page.Dupes) }
     }
 }
 
@@ -413,20 +441,22 @@ private fun DupesPage(vm: MusicViewModel, onBack: () -> Unit) {
     val marked: SnapshotStateList<String> = remember { mutableStateListOf() }
     var showDelete by remember { mutableStateOf(false) }
     var renameConfirm by remember { mutableStateOf<List<Pair<Track, String>>?>(null) }
-    val groups = vm.visibleDupes()
+    var lvl by remember { mutableStateOf(-1) }   // -1 alle, 2 eindeutig, 0 ähnlich (inkl. wahrscheinlich)
+    val groups = vm.visibleDupes()?.filter { lvl == -1 || (lvl == 2 && it.level == 2) || (lvl == 0 && it.level < 2) }
     val byPath = vm.tracks.associateBy { it.path }
     val toDelete = marked.mapNotNull { byPath[it] }
 
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Duplikate", onBack, info = "Erkennt Lieder mit ähnlichem Dateinamen, ähnlicher Dateigröße und gleicher Länge. " + 
-                "Das erste Lied jeder Gruppe wird zum Behalten vorgeschlagen. Auf ein Lied tippen = anhören, Kästchen = zum Löschen markieren.")
+        PageHeader("Duplikate", onBack, info = "Erkennt gleiche Lieder an der Klang-ID (gleicher Ton, egal wie die Datei heißt oder welches Format sie hat) und an Name, Größe, Länge und Titel. " +
+                "Stufen: „Eindeutig gleich“ (sicher), „Sehr wahrscheinlich“ und „Ähnlich“ (bitte prüfen). Sortiert nach Sicherheit. " +
+                "Das erste Lied jeder Gruppe wird zum Behalten empfohlen (bessere Qualität bzw. sauberere Angaben). Auf ein Lied tippen = anhören, Kästchen = zum Löschen markieren.")
         Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { marked.clear(); vm.scanDupes() }, enabled = !vm.dupBusy) { Text(if (groups == null) "Suchen" else "Neu suchen") }
             if (groups != null && groups.isNotEmpty()) {
                 TextButton(onClick = {
                     marked.clear()
                     groups.forEach { g -> marked.addAll(g.tracks.drop(1).map { it.path }) }
-                }) { Text("Alle Reste markieren") }
+                }) { Text("Alle Reste markieren (${groups.size})") }
             }
             if (vm.dupBusy) CircularProgressIndicator(Modifier.padding(start = 4.dp))
         }
@@ -435,6 +465,12 @@ private fun DupesPage(vm: MusicViewModel, onBack: () -> Unit) {
                 Checkbox(checked = vm.dupAlbums, onCheckedChange = { vm.dupAlbums = it })
                 Text("Auch gleiche Lieder auf verschiedenen Alben zeigen (${vm.dupes?.count { it.albumVariant }})", style = MaterialTheme.typography.bodySmall)
             }
+        }
+        val all0 = vm.visibleDupes()
+        if (all0 != null && all0.isNotEmpty()) Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            LetterChip("Alle · ${all0.size}", lvl == -1, true) { lvl = -1 }
+            LetterChip("Eindeutig gleich · ${all0.count { it.level == 2 }}", lvl == 2, true) { lvl = 2 }
+            LetterChip("Ähnlich · ${all0.count { it.level < 2 }}", lvl == 0, true) { lvl = 0 }
         }
         if (toDelete.isNotEmpty()) {
             Button(
@@ -454,9 +490,9 @@ private fun DupesPage(vm: MusicViewModel, onBack: () -> Unit) {
                 item(key = "h$gi") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "${g.tracks.size} ähnliche Dateien" + (if (g.sameSize) " · gleiche Größe" else "") +
+                            "${g.tracks.size} Versionen" + (if (g.sameSize) " · gleiche Größe" else "") +
                                 (if (g.reason.isNotEmpty()) "\n" + g.reason else ""),
-                            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.titleSmall, color = if (g.level == 2) ORANGE else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(onClick = {
@@ -479,6 +515,9 @@ private fun DupesPage(vm: MusicViewModel, onBack: () -> Unit) {
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
+                            g.notes[t.path]?.takeIf { it.isNotBlank() }?.let { n ->
+                                Text(n, style = MaterialTheme.typography.bodySmall, color = if (t == g.tracks[0]) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             val proposed = Library.proposedFileName(t)
                             if (proposed != t.fileName) {
                                 var unsureInfo by remember { mutableStateOf(false) }

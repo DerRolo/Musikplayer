@@ -1,0 +1,129 @@
+package de.musikplayer.desktop
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Gemeinsame Schnitte und Lautstärke je Lied – Gegenstück zu AdjustShared am Handy (gleiches Dateiformat).
+ * Datei „.musikplayer/<Geräte-Id>.cut“ im Sync-Ordner; jedes Gerät schreibt nur seine eigene.
+ * Je Lied: eigener Start/Ende (ms, −1 = automatisch), eigene Lautstärke (dB), „nie kürzen“, „nie angleichen“.
+ * Neueres gewinnt. Haben beide Geräte dasselbe Lied seit dem letzten Abgleich verschieden geändert, ist es ein Konflikt:
+ * Es gilt vorerst die eigene Änderung, und der Konflikt steht zur Entscheidung in den Optionen.
+ */
+object AdjShared {
+    class Rec(val s: Long, val e: Long, val g: Double?, val offTrim: Boolean, val offNorm: Boolean, val t: Long) {
+        fun sameAs(o: Rec) = s == o.s && e == o.e && g == o.g && offTrim == o.offTrim && offNorm == o.offNorm
+        fun copy(s: Long = this.s, e: Long = this.e, g: Double? = this.g, offTrim: Boolean = this.offTrim, offNorm: Boolean = this.offNorm, t: Long = System.currentTimeMillis()) =
+            Rec(s, e, g, offTrim, offNorm, t)
+        val empty: Boolean get() = s < 0 && e < 0 && g == null && !offTrim && !offNorm
+        fun toJson(): JSONObject = JSONObject().put("s", s).put("e", e).put("g", g ?: JSONObject.NULL).put("ot", offTrim).put("on", offNorm).put("t", t)
+        fun describe(): String = buildString {
+            if (s >= 0) append("Anfang ab ${secs(s)}")
+            if (e >= 0) { if (isNotEmpty()) append(" · "); append("Ende bei ${secs(e)}") }
+            if (g != null) { if (isNotEmpty()) append(" · "); append(String.format(java.util.Locale.GERMANY, "%+.1f dB", g)) }
+            if (offTrim) { if (isNotEmpty()) append(" · "); append("nie kürzen") }
+            if (offNorm) { if (isNotEmpty()) append(" · "); append("nie angleichen") }
+            if (isEmpty()) append("automatisch")
+        }
+        companion object {
+            val NONE = Rec(-1, -1, null, false, false, 0L)
+            fun from(x: JSONObject) = Rec(x.optLong("s", -1), x.optLong("e", -1), if (x.isNull("g") || !x.has("g")) null else x.optDouble("g"), x.optBoolean("ot"), x.optBoolean("on"), x.optLong("t"))
+        }
+    }
+    class Conflict(val rel: String, val mine: Rec, val theirs: Rec)
+
+    private fun secs(ms: Long) = String.format(java.util.Locale.GERMANY, "%.1f s", ms / 1000.0)
+
+    var tick by mutableStateOf(0)
+        private set
+    var conflicts by mutableStateOf<List<Conflict>>(emptyList())
+        private set
+
+    private val own = HashMap<String, Rec>()
+    private val base = HashMap<String, Long>()
+    private var loadedFor: String? = null
+    private var lastText = ""
+
+    private fun dir(): File? = PcLibrary.dir?.let { File(it, ".musikplayer") }
+    private fun ownFile(): File? = dir()?.let { File(it, Prefs.pcId + ".cut") }
+
+    /** Was für dieses Lied gilt (eigene oder übernommene Angabe); null = nichts. */
+    @Synchronized fun of(rel: String): Rec? = own[rel.lowercase()]?.takeIf { !it.empty }
+
+    @Synchronized fun count(): Int = own.values.count { !it.empty }
+
+    /** Am PC ändern (sofort gespeichert und verteilt). */
+    @Synchronized
+    fun set(rels: Collection<String>, change: (Rec) -> Rec) {
+        for (r in rels) { val k = r.lowercase(); own[k] = change(own[k] ?: Rec.NONE) }
+        write(); tick++
+    }
+
+    /** Wie [set], aber die Änderung kennt das Lied (für viele Lieder mit je eigenen Werten, eine Speicherung). */
+    @Synchronized
+    fun update(rels: Collection<String>, change: (String, Rec) -> Rec) {
+        for (r in rels) { val k = r.lowercase(); own[k] = change(r, own[k] ?: Rec.NONE) }
+        write(); tick++
+    }
+
+    /** Einlesen/Abgleichen: Start, alle 30 s, nach Sync. */
+    @Synchronized
+    fun reload() {
+        val d = dir() ?: return
+        if (loadedFor != d.path) {
+            own.clear(); base.clear(); loadedFor = d.path
+            try {
+                ownFile()?.takeIf { it.isFile }?.let { f ->
+                    val o = JSONObject(f.readText())
+                    o.optJSONObject("tracks")?.let { tr -> for (k in tr.keys()) own[k] = Rec.from(tr.getJSONObject(k)) }
+                    o.optJSONObject("base")?.let { b -> for (k in b.keys()) base[k] = b.optLong(k) }
+                }
+            } catch (e: Exception) { }
+        }
+        var changed = false
+        val found = HashMap<String, Conflict>()
+        for (f in d.listFiles { x -> x.isFile && x.name.endsWith(".cut") && x.name != Prefs.pcId + ".cut" && !x.name.contains("sync-conflict") }.orEmpty()) {
+            val o = try { JSONObject(f.readText()) } catch (e: Exception) { continue }
+            val tr = o.optJSONObject("tracks") ?: continue
+            for (k in tr.keys()) {
+                val theirs = Rec.from(tr.getJSONObject(k)); val key = k.lowercase()
+                val b = base[key] ?: 0L
+                if (theirs.t <= b) continue
+                val mine = own[key]
+                if (mine != null && mine.t > b && !mine.sameAs(theirs)) {
+                    val cur = found[key]
+                    if (cur == null || theirs.t > cur.theirs.t) found[key] = Conflict(key, mine, theirs)
+                } else {
+                    own[key] = theirs; base[key] = theirs.t; changed = true
+                }
+            }
+        }
+        // Konflikte: neu gefundene + noch offene (die inzwischen nicht gelöst wurden)
+        val keep = conflicts.filter { c -> c.rel !in found && own[c.rel]?.let { it.t == c.mine.t } == true }
+        conflicts = (found.values + keep).sortedBy { it.rel }
+        if (changed) { write(); tick++ } else if (conflicts.isNotEmpty()) tick++
+    }
+
+    /** Konflikt entscheiden: die eigene Version behalten (wird dann die neuere) oder die des Handys übernehmen. */
+    @Synchronized
+    fun resolve(c: Conflict, takeMine: Boolean) {
+        if (takeMine) own[c.rel] = c.mine.copy() else own[c.rel] = c.theirs
+        base[c.rel] = c.theirs.t
+        conflicts = conflicts.filter { it.rel != c.rel }
+        write(); tick++
+    }
+
+    private fun write() {
+        val f = ownFile() ?: return
+        try {
+            val tr = JSONObject(); for ((k, v) in own) tr.put(k, v.toJson())
+            val b = JSONObject(); for ((k, v) in base) b.put(k, v)
+            val text = JSONObject().put("device", Prefs.pcId).put("tracks", tr).put("base", b).toString()
+            if (text == lastText) return
+            f.parentFile.mkdirs(); f.writeText(text); lastText = text
+        } catch (e: Exception) { }
+    }
+}

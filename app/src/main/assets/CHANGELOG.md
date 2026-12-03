@@ -6,7 +6,16 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
-## Update 70 · 03.12.2026
+## Update 71 · 03.12.2026
++ Stille & Lautstärke (PC und Handy gleich): eine Übersicht mit Spalten Anfang/Ende bzw. Lautheit/Änderung, Sortieren per Klick, Filter (Anfang/Ende geändert oder nicht, Quelle automatisch/von Hand, Suche), „Alle übernehmen“ nur für die gefilterten Lieder, Häkchen je Lied, „Gesperrte ignorieren“ (gilt auf beiden Geräten)
++ Hörprobe nur mit der angezeigten Liste: kein Zufall, keine Vorschläge, „Weiter“ spielt das nächste Lied der Liste; Vorher (Original) / Nachher (angepasst)
++ Feinschnitt je Lied mit Lautstärke-Verlauf: Anfang, Ende und Lautstärke per Regler (±0,1 s), Anfang/Ende/Nachher/Original anhören; auch ohne Messung für jedes Lied
++ Schnitte und Lautstärke werden zwischen PC und Handy abgeglichen (Datei .musikplayer/<Gerät>.cut): was am einen Gerät festgelegt wird, gilt am anderen, ohne dort nochmal zu messen. Ändern beide dasselbe Lied verschieden, erscheint ein Hinweis mit „PC behalten“ / „Handy übernehmen“
++ PC: „Stille & Lautstärke“ nutzt das ganze Fenster – oben Schalter und Messstand, darunter gleich die Liste; Feineinstellung einklappbar
++ PC: neuer Reiter „Duplikate“ (Klang-ID, Name, Größe, Länge; Stufen, Empfehlung, Hörprobe, Löschen in den Papierkorb)
++ Handy: „Aufräumen“ bündelt Interpreten & Ordner, Einsortieren, Dateinamen, Alben prüfen, Duplikate und das Gesamtpaket – mit Einschätzung, wie viel jeweils zu tun ist
++ Duplikate (Handy): erkennen auch am Klang (Klang-ID); Stufen „eindeutig gleich“ / „sehr wahrscheinlich“ / „ähnlich“ mit Prozent, sortiert nach Sicherheit; Empfehlung „behalten“ nach Qualität (kbit/s) und sauberen Angaben, mit Begründung
+* Alben prüfen: Alben, die sich nur durch Volume/Teil/Part/CD/römische Zahlen unterscheiden, werden nicht mehr zum Zusammenführen vorgeschlagen; Vergleich nebeneinander mit Covern, aufklappbaren Titeln, Übereinstimmung in % und Wahl, welcher Name bleibt
 ! Spielt der PC und das Handy ist gesperrt: Sperrbildschirm und Benachrichtigung zeigen jetzt den echten Stand (Spielt/Pause, Position), Lautstärketasten steuern den PC, „Abspielen“ startet nicht mehr das Handy
 ! Handy: Tippen auf das rote ⚠ bei Namensvorschlägen erklärt, was es bedeutet
 * Handy + PC: Keine Info-Leiste mehr oben (Status steht in der Glocke); nur eine Sync-Anfrage der Gegenseite erscheint noch kurz. Anfragen laufen nach ca. 8–10 s ohne Antwort ab
