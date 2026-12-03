@@ -55,6 +55,8 @@ object AdjustShared {
     // ---- Einstellungen (nur dieses Gerät) ----
     var ignoreBlocked by mutableStateOf(true)
     var autoNormalize by mutableStateOf(false)
+    /** Neue Lieder automatisch im Hintergrund messen. */
+    var autoRun by mutableStateOf(false)
     var target by mutableStateOf(-14.0)
     /** Vorhören in „Stille & Lautstärke“: 0 aus, 1 nachher (angepasst), 2 vorher (Original). */
     @Volatile var previewMode = 0
@@ -74,7 +76,7 @@ object AdjustShared {
         loaded = true
         try {
             val o = JSONObject(stateFile(ctx).readText())
-            ignoreBlocked = o.optBoolean("ign", true); autoNormalize = o.optBoolean("norm", false); target = o.optDouble("target", -14.0)
+            ignoreBlocked = o.optBoolean("ign", true); autoNormalize = o.optBoolean("norm", false); autoRun = o.optBoolean("auto", false); target = o.optDouble("target", -14.0)
             o.optJSONObject("own")?.let { tr -> for (k in tr.keys()) own[k] = Rec.from(tr.getJSONObject(k)) }
             o.optJSONObject("base")?.let { b -> for (k in b.keys()) base[k] = b.optLong(k) }
         } catch (e: Exception) { }
@@ -92,7 +94,7 @@ object AdjustShared {
         try {
             val tr = JSONObject(); for ((k, v) in own) tr.put(k, v.toJson())
             val b = JSONObject(); for ((k, v) in base) b.put(k, v)
-            stateFile(ctx).writeText(JSONObject().put("ign", ignoreBlocked).put("norm", autoNormalize).put("target", target).put("own", tr).put("base", b).toString())
+            stateFile(ctx).writeText(JSONObject().put("ign", ignoreBlocked).put("norm", autoNormalize).put("auto", autoRun).put("target", target).put("own", tr).put("base", b).toString())
         } catch (e: Exception) { }
     }
 

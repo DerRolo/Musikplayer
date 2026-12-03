@@ -6,6 +6,10 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 72 · 03.12.2026
+* Stille & Lautstärke am Handy wie am PC: Schalter (Stille überspringen, Lautstärke angleichen, Gesperrte ignorieren) und Messstand stehen immer oben, nur die Feineinstellung ist einklappbar
++ „Neue Lieder automatisch im Hintergrund messen“ (Handy), startet nach dem Laden der Bibliothek
+
 ## Update 71 · 03.12.2026
 + Stille & Lautstärke (PC und Handy gleich): eine Übersicht mit Spalten Anfang/Ende bzw. Lautheit/Änderung, Sortieren per Klick, Filter (Anfang/Ende geändert oder nicht, Quelle automatisch/von Hand, Suche), „Alle übernehmen“ nur für die gefilterten Lieder, Häkchen je Lied, „Gesperrte ignorieren“ (gilt auf beiden Geräten)
 + Hörprobe nur mit der angezeigten Liste: kein Zufall, keine Vorschläge, „Weiter“ spielt das nächste Lied der Liste; Vorher (Original) / Nachher (angepasst)

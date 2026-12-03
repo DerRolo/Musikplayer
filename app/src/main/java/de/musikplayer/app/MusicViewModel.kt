@@ -261,6 +261,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             if (first == null || first != Library.allTracks) refreshFromLibrary()
             loading = false
             startTrimSync()
+            AdjustShared.init(app)
+            if (AdjustShared.autoRun) adjustMeasure(false)
         }
     }
 

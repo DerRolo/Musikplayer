@@ -139,25 +139,29 @@ fun AdjustPage(vm: MusicViewModel, onBack: () -> Unit) {
     }
     Column(Modifier.fillMaxSize()) {
         PageHeader("Stille & Lautstärke", onBack, info = ADJ_INFO)
-        // --- Einstellungen (einklappbar) ---
-        Row(Modifier.fillMaxWidth().clickable { showSet = !showSet }.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            val gemessen = remember(vm.tracks, AdjustShared.tick) { AdjustShared.measuredCount() }
-            Text("Lautheit gemessen: $gemessen von ${vm.tracks.size}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Text("Einstellungen")
-            Icon(if (showSet) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null)
-        }
-        if (showSet) Column(Modifier.padding(horizontal = 16.dp)) {
+        // --- Schalter und Messstand immer sichtbar (wie am PC), Feineinstellung einklappbar ---
+        Column(Modifier.padding(horizontal = 16.dp)) {
             AdjSwitch("Stille am Anfang und Ende überspringen", Store.skipSilence) { vm.setSkipSilence(it) }
             AdjSwitch("Lautstärke angleichen (beim Abspielen)", AdjustShared.autoNormalize) { AdjustShared.autoNormalize = it; AdjustShared.saveSettings(ctx) }
             AdjSwitch("Gesperrte ignorieren", AdjustShared.ignoreBlocked) { AdjustShared.ignoreBlocked = it; AdjustShared.saveSettings(ctx) }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (vm.adjProgress != null) TextButton(onClick = { vm.adjustStopMeasure() }) { Text("Messung abbrechen") }
-                else {
-                    TextButton(onClick = { vm.adjustMeasure(false) }) { Text("Lautheit messen") }
-                    TextButton(onClick = { vm.adjustMeasure(true) }) { Text("Alle neu") }
-                }
-                TextButton(onClick = { showFine = true }) { Text("Feineinstellung Stille") }
+            AdjSwitch("Neue Lieder automatisch im Hintergrund messen", AdjustShared.autoRun) { AdjustShared.autoRun = it; AdjustShared.saveSettings(ctx); if (it) vm.adjustMeasure(false) }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            val gemessen = remember(vm.tracks, AdjustShared.tick, vm.silenceTick) { AdjustShared.measuredCount() }
+            val stille = remember(vm.tracks, vm.silenceTick) { vm.tracks.count { Trim.known(it) } }
+            Text("Gemessen: Stille $stille · Lautheit $gemessen von ${vm.tracks.size}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            if (vm.adjProgress != null) TextButton(onClick = { vm.adjustStopMeasure() }) { Text("Abbrechen") }
+            else {
+                TextButton(onClick = { vm.adjustMeasure(false) }) { Text("Neue messen") }
+                TextButton(onClick = { vm.adjustMeasure(true) }) { Text("Alle neu") }
             }
+        }
+        Row(Modifier.fillMaxWidth().clickable { showSet = !showSet }.padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Feineinstellung", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Icon(if (showSet) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null)
+        }
+        if (showSet) Column(Modifier.padding(horizontal = 16.dp)) {
+            TextButton(onClick = { showFine = true }) { Text("Empfindlichkeit, Vorlauf, Nachlauf der Stille") }
             Text("Ziel-Lautheit: ${String.format(Locale.GERMANY, "%.0f", AdjustShared.target)} LUFS", style = MaterialTheme.typography.bodySmall)
             Slider(AdjustShared.target.toFloat(), { AdjustShared.target = it.roundToInt().toDouble() }, valueRange = -23f..-8f, onValueChangeFinished = { AdjustShared.saveSettings(ctx) })
         }
