@@ -710,7 +710,7 @@ fun ArtistsTab(
                 if (albumDetail) {
                     // gleicher stufenloser Kopf wie bei Playlists und Hörbüchern
                     CollapsingHeader(
-                        ctx, shown.size >= 14,
+                        ctx, true,
                         header = {
                             AlbumDetailHeader(
                                 artist = artist, album = detailAlbumName, tracks = shown,
@@ -956,6 +956,10 @@ fun PlaylistsTab(
         var mode by rememberSaveable { mutableIntStateOf(Store.sortPref("playlistDetail", 0)) } // 0 eigene Reihenfolge, 1 zuletzt hinzugefügt, 2 Titel, 3 Interpret, 4 Länge
         val modes = listOf("Eigene Reihenfolge", "Zuletzt hinzugefügt", "Titel", "Interpret", "Länge")
         val order = remember(entries) { entries.toMutableStateList() }
+        // Stabile Schlüssel (Lied + n-tes Vorkommen) statt Index in der Liste: Nach dem Verschieben ändern sich die Indizes aller Zeilen,
+        // das ließ die Liste springen und Zeilen alte Werte behalten.
+        val rowKeys = remember(entries) { val seen = HashMap<Long, Int>(); entries.associate { (i, t) -> i to "${t.id}:${seen.merge(t.id, 1, Int::plus)}" } }
+        val entriesNow by rememberUpdatedState(entries)
         val shown: List<Pair<Int, Track>> = when (mode) {
             0 -> order
             1 -> if (open.id == FAV_ID) entries else entries.reversed()
@@ -975,7 +979,7 @@ fun PlaylistsTab(
         val rmLabel = if (open.audio) "Aus Hörbuch entfernen" else "Aus Playlist entfernen"
         // Kopf (Bild, Steuerung, Sortierung) läuft stufenlos mit dem Finger weg; oben blendet eine schmale Leiste ein
         CollapsingHeader(
-            open.id, shown.size >= 14,
+            open.id, true,
             compactBar = {
                 PlaylistHeader(
                     vm, open, list, compact = true,
@@ -1012,7 +1016,7 @@ fun PlaylistsTab(
             androidx.compose.runtime.CompositionLocalProvider(LocalSwipeAllowed provides swipeOkPl) {
             LazyColumn(Modifier.fillMaxSize(), state = listState) {
                 // Index in der gespeicherten Liste als Schlüssel: dasselbe Lied darf mehrfach vorkommen
-                itemsIndexed(shown, key = { _, e -> e.first }) { i, (idx, t) ->
+                itemsIndexed(shown, key = { _, e -> rowKeys[e.first] ?: e.first }) { i, (idx, t) ->
                     val rowActions = actions.copy(onRemoveFromPlaylist = { vm.removeFromPlaylistAt(open.id, idx) }, removeLabel = rmLabel)
                     if (mode == 0 && !selecting) {
                         val pos by rememberUpdatedState(i)
@@ -1027,8 +1031,8 @@ fun PlaylistsTab(
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); rs.start(pos) },
                                         onDrag = { change, offset -> change.consume(); rs.drag(offset.y) },
-                                        onDragEnd = { rs.end(scope) { from, to -> vm.movePlaylistTrack(open.id, entries[from].first, entries[to].first) } },
-                                        onDragCancel = { rs.end(scope) { from, to -> vm.movePlaylistTrack(open.id, entries[from].first, entries[to].first) } }
+                                        onDragEnd = { rs.end(scope) { from, to -> vm.movePlaylistTrack(open.id, entriesNow[from].first, entriesNow[to].first) } },
+                                        onDragCancel = { rs.end(scope) { from, to -> vm.movePlaylistTrack(open.id, entriesNow[from].first, entriesNow[to].first) } }
                                     )
                                 }
                         ) {

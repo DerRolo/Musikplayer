@@ -6,6 +6,16 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 69 · 03.12.2026
+! Synchronisation ohne PC: „Jetzt synchronisieren“ startete früher auch ohne Verbindung (die Rückfrage an den PC wurde übersprungen, dann ~70 s Warten bis zum Abbruch). Jetzt klopft die App im Hintergrund alle paar Sekunden beim PC an; nur wenn er antwortet, ist Synchronisation möglich – am Handy und am PC (auch „Synchronisation verfügbar“ erscheint nur dann)
+! „2 neue Lieder“ kam immer wieder: Dateien im Sync-Ordner, die die Medien-Datenbank nicht aufnimmt, wurden bei jedem Einlesen erneut als neu gezählt. Jetzt werden sie einmal verworfen (steht im Verlauf) und nicht mehr gemeldet
++ Handy: Obere Leiste wie am PC – links Verbindungspunkt (grün = PC antwortet) mit PC-Name, rechts Glocke, Synchronisation (grau und gesperrt ohne Verbindung, dreht sich beim Synchronisieren) und Profil
++ Handy: Glocke zeigt Verbindung, was gerade läuft, Auslöser von „Synchronisation verfügbar“ (Handy/PC), Ergebnis mit Protokoll, Eingang am PC und den Verlauf der letzten 30 Vorgänge
+- Handy: Eintrag „Synchronisation“ aus den Optionen entfernt – die Einstellungen erreicht man über die Glocke (Knopf „Einstellungen“)
+! Playlists/Alben: Kopf wird in allen Listen beim Scrollen kleiner (vorher nur ab 14 Liedern)
+! Lieder in der Playlist verschieben: Liste springt nach dem Loslassen nicht mehr zurück (stabile Zeilen-Schlüssel, aktuelle Positionen beim zweiten Verschieben)
+* Lieder verschieben: Automatisches Scrollen wie bei Spotify – in der Randzone oben/unten, je näher am Rand desto schneller, ganz am Rand am schnellsten; die Liste sortiert dabei laufend mit
+
 ## Update 68 · 03.12.2026
 + PC: Genres am PC finden und zuordnen (Datei-Tag → MusicBrainz → Interpret), wie am Handy; Optionen › „Klang-IDs & Genres“: „Neue Lieder prüfen“ (nur noch nie geprüfte), „Alle neu durchsuchen“, Schalter für automatisch im Hintergrund (nach dem ersten kompletten Durchgang), Stand und letzter Durchgang werden gespeichert; selbst gesetzte Genres bleiben immer unangetastet; Fortschritt und Ergebnis stehen in der Glocke
 * PC: Reiter „Klang-IDs“ heißt jetzt „Klang-IDs & Genres“ (Klang-IDs mit „Nochmal versuchen“ unverändert)

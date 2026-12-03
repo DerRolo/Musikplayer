@@ -232,6 +232,10 @@ fun MusicApp(vm: MusicViewModel) {
     ) { pad ->
         PullRefresh(onRefresh = { vm.refreshAll() }, modifier = Modifier.padding(pad)) {
         Column(Modifier.fillMaxSize()) {
+            if (!showPlayer) TopStatusBar(
+                onSyncSettings = { SyncActivity.openSync = true; tab = 4; showPlayer = false },
+                onProfile = { vm.settingsPageRequest = "profile"; tab = 4; showPlayer = false }
+            )
             SyncAvailBanner()
             if (showPlayer) {
                 NowPlayingScreen(

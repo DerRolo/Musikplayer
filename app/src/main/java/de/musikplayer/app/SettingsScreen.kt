@@ -107,6 +107,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
         if (vm.settingsPageRequest == "trash") { page = Page.Trash; vm.settingsPageRequest = null }
         if (vm.settingsPageRequest == "devices") { page = Page.Devices; vm.settingsPageRequest = null }
         if (vm.settingsPageRequest == "new") { page = Page.New; vm.settingsPageRequest = null }
+        if (vm.settingsPageRequest == "profile") { page = Page.Profile; vm.settingsPageRequest = null }
     }
     val leaveNew = { if (vm.newFromLibrary) { vm.newFromLibrary = false; vm.wantTab = 0 }; page = Page.Menu }
     BackHandler(enabled = page != Page.Menu) { if (page == Page.New) leaveNew() else page = if (page == Page.DeveloperPreview) Page.Developer else Page.Menu }
@@ -135,15 +136,6 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
                     dismissButton = { if (rel != null) TextButton(onClick = { updDialog = false }) { Text("Nicht installieren") } }
                 )
             }
-            MenuEntry(
-                Icons.Filled.Sync, "Synchronisation",
-                when {
-                    SyncActivity.pending > 0 -> "Eingang am PC: ${SyncActivity.pending} prüfen"
-                    SyncActivity.transferring -> "Überträgt … ${SyncActivity.st?.percent ?: 0} %"
-                    Store.syncMode == 1 -> "Syncthing · Klang-IDs · unterwegs"
-                    else -> "Klang-IDs · unterwegs"
-                }
-            ) { page = Page.Sync }
             MenuEntry(Icons.Filled.Computer, "Meine Geräte", if (Store.pairedDevices.isEmpty()) "PC koppeln" else "${Store.pairedDevices.size} gekoppelt") { page = Page.Devices }
             MenuEntry(Icons.Filled.Palette, "Design", "Hell, dunkel, Farben") { page = Page.Theme }
             // Im Jam sind die Bearbeiten-Werkzeuge gesperrt (außer alle erlauben es in den Developer Options)

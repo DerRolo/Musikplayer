@@ -781,14 +781,17 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         indexing = true
         SyncActivity.step = "Neue Lieder suchen …"
         viewModelScope.launch {
-            val (n, g) = withContext(Dispatchers.IO) { Library.ensureLoaded(app); Library.indexFolder(app, PlaylistFiles.root()) { done, total -> SyncActivity.step = "Neue Lieder einlesen … $done von $total" } }
+            var (n, g) = withContext(Dispatchers.IO) { Library.ensureLoaded(app); Library.indexFolder(app, PlaylistFiles.root()) { done, total -> SyncActivity.step = "Neue Lieder einlesen … $done von $total" } }
             if (n > 0 || g > 0) {
                 SyncActivity.step = "Bibliothek aktualisieren …"
                 withContext(Dispatchers.IO) { Library.load(app) }
                 refreshFromLibrary()
+                val bad = withContext(Dispatchers.IO) { Library.dropUnindexable() }
+                if (bad > 0) SyncActivity.note("$bad Dateien im Sync-Ordner nicht einlesbar – verworfen, werden nicht mehr als neu gemeldet")
+                n -= bad
                 val msg = listOfNotNull(if (n > 0) "$n neue Lieder vom PC" else null, if (g > 0) "$g entfernt" else null).joinToString(" · ")
                 // Antippen öffnet „Neue Lieder“ – dort stehen die Lieder einzeln
-                if (n > 0) linked(msg, "new") else message = msg
+                if (n > 0) linked(msg, "new") else if (msg.isNotBlank()) message = msg
                 importPlaylistFiles()
             }
             val s = SyncActivity.st

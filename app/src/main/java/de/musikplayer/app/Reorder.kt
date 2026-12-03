@@ -65,31 +65,40 @@ class ReorderState(val listState: LazyListState, private val onSwap: (from: Int,
     }
 }
 
-/** Entsperrt das Tauschen nach jedem Layout und scrollt automatisch, wenn der gezogene Eintrag an den Rand kommt. */
+/**
+ * Entsperrt das Tauschen nach jedem Layout und scrollt automatisch (wie Spotify), wenn der gezogene Eintrag an den Rand kommt:
+ * Randzone oben/unten (ca. 22 % der Höhe), darin je näher am Rand, desto schneller; ganz am Rand und darüber hinaus am schnellsten.
+ * Beim Scrollen wird der Eintrag unter dem Finger gehalten und laufend neu einsortiert.
+ */
 @Composable
 fun ReorderEffects(state: ReorderState) {
     LaunchedEffect(state) {
         snapshotFlow { state.listState.layoutInfo.visibleItemsInfo.map { it.key } }.collect { state.unlock() }
     }
     LaunchedEffect(state.dragging >= 0) {
+        var last = 0L
         while (state.dragging >= 0) {
+            val now = withFrameNanos { it }
+            val dt = if (last == 0L) 0.016f else ((now - last) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+            last = now
             val info = state.listState.layoutInfo
-            val cur = info.visibleItemsInfo.firstOrNull { it.index == state.dragging }
-            if (cur != null) {
-                val top = cur.offset + state.delta
-                val bottom = top + cur.size
-                val edge = 140f
-                val amount = when {
-                    top < info.viewportStartOffset + edge -> -(((info.viewportStartOffset + edge - top) / edge) * 26f).coerceAtMost(26f)
-                    bottom > info.viewportEndOffset - edge -> (((bottom - (info.viewportEndOffset - edge)) / edge) * 26f).coerceAtMost(26f)
-                    else -> 0f
-                }
-                if (amount != 0f) {
-                    val used = state.listState.scrollBy(amount)
-                    state.delta += used
-                }
+            val cur = info.visibleItemsInfo.firstOrNull { it.index == state.dragging } ?: continue
+            val top = cur.offset + state.delta
+            val bottom = top + cur.size
+            val viewH = (info.viewportEndOffset - info.viewportStartOffset).toFloat()
+            val zone = (viewH * 0.22f).coerceAtLeast(120f)
+            // Tiefe in der Randzone: 0 = Zonenrand, 1 = Bildschirmrand, bis 1,6 = Eintrag ragt über den Rand hinaus
+            val depth = when {
+                top < info.viewportStartOffset + zone -> -((info.viewportStartOffset + zone - top) / zone)
+                bottom > info.viewportEndOffset - zone -> (bottom - (info.viewportEndOffset - zone)) / zone
+                else -> 0f
             }
-            withFrameNanos { }
+            if (depth != 0f) {
+                val f = kotlin.math.abs(depth).coerceAtMost(1.6f)
+                val speed = 2600f * f * f   // Pixel pro Sekunde: außen deutlich schneller als innen
+                val used = state.listState.scrollBy(speed * dt * (if (depth < 0) -1f else 1f))
+                if (used != 0f) { state.delta += used; state.drag(0f) }
+            }
         }
     }
 }

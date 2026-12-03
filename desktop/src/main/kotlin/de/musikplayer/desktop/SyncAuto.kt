@@ -53,7 +53,7 @@ object SyncAuto {
     @Volatile var manual = false
     private var paused: Boolean? = null
 
-    val available: Boolean get() = !auto && PhoneLink.syncBlock() == null && (availOwn || availPeer) && dismissedKey != key
+    val available: Boolean get() = PhoneLink.connected && !auto && PhoneLink.syncBlock() == null && (availOwn || availPeer) && dismissedKey != key
 
     private val SIG_EXT = setOf("mp3", "flac", "m4a", "ogg", "opus", "wav", "aac", "wma", "m3u8", "m3u")
 
@@ -82,7 +82,7 @@ object SyncAuto {
     suspend fun tick() {
         if (Prefs.syncMode != 1) { availOwn = false; availPeer = false; return }
         withContext(Dispatchers.IO) { applyPause() }
-        if (Prefs.autoSync) { availOwn = false; availPeer = false; return }
+        if (Prefs.autoSync || !PhoneLink.connected) { availOwn = false; availPeer = false; return }
         val own = withContext(Dispatchers.IO) { sig() }
         if (own.isEmpty()) return
         if (!Prefs.lastSyncSig.startsWith("v2:")) { Prefs.lastSyncSig = own; Prefs.save() }   // erster Start: Stand gilt als gleich

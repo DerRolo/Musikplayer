@@ -408,6 +408,27 @@ object Library {
      * Was Syncthing in den gemeinsamen Ordner gelegt (oder daraus gelöscht) hat, kennt Androids Medien-Datenbank oft nicht –
      * dann fehlen die Lieder in der App. Hier den Ordner durchgehen und Neues/Fehlendes nachmelden. Ergebnis: (neu, weg).
      */
+    /** Dateien, die die Medien-Datenbank nicht aufnimmt (kaputt, kein Musiktyp …): einmal gemerkt, danach nie wieder als „neu“ gemeldet. Schlüssel: Pfad|Größe|Änderung. */
+    private val unindexable: MutableSet<String> by lazy {
+        val f = File(appContext?.filesDir, "unindexable.txt")
+        (try { if (f.isFile) f.readLines().toHashSet() else HashSet() } catch (e: Exception) { HashSet<String>() })
+    }
+    private fun fileKey(p: String): String { val f = File(p); return "$p|${f.length()}|${f.lastModified()}" }
+    /** Pfade, die der letzte [indexFolder]-Lauf als neu gefunden hat. */
+    @Volatile var lastFresh: List<String> = emptyList()
+    /** Nach dem Neuladen: welche der gefundenen Dateien sind trotzdem nicht in der Bibliothek? Die werden verworfen (gemerkt). Gibt die Zahl zurück. */
+    fun dropUnindexable(): Int {
+        val have = allTracks.map { it.path }.toHashSet()
+        val bad = lastFresh.filter { it !in have }
+        lastFresh = emptyList()
+        if (bad.isEmpty()) return 0
+        synchronized(unindexable) {
+            bad.forEach { unindexable += fileKey(it) }
+            try { File(appContext?.filesDir, "unindexable.txt").writeText(unindexable.joinToString("\n")) } catch (e: Exception) { }
+        }
+        return bad.size
+    }
+
     fun indexFolder(ctx: Context, root: File, progress: (Int, Int) -> Unit = { _, _ -> }): Pair<Int, Int> {
         if (!root.isDirectory) return 0 to 0
         val audio = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "wma", "mka")
@@ -415,7 +436,8 @@ object Library {
         val fresh = root.walkTopDown()
             .onEnter { d -> d == root || !d.name.startsWith(".") }
             .filter { it.isFile && !it.name.startsWith(".") && it.extension.lowercase() in audio && it.path !in known }
-            .map { it.path }.toList()
+            .map { it.path }.filter { synchronized(unindexable) { fileKey(it) !in unindexable } }.toList()
+        lastFresh = fresh
         val gone = allTracks.filter { it.path.startsWith(root.path + "/") && !File(it.path).exists() }.map { it.path }
         // in Häppchen, damit die Medien-Datenbank nicht überläuft
         val all = fresh + gone

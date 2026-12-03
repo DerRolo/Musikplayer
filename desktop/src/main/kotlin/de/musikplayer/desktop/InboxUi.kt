@@ -307,7 +307,7 @@ fun SyncTopButton() {
     val rot by androidx.compose.animation.core.rememberInfiniteTransition().animateFloat(
         0f, -360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1400, easing = androidx.compose.animation.core.LinearEasing))
     )
-    IconButton(onClick = { Inbox.sync() }, enabled = PhoneLink.syncBlock() == null) {
+    IconButton(onClick = { Inbox.sync() }, enabled = PhoneLink.syncBlock() == null && PhoneLink.connected) {
         Icon(
             Icons.Filled.Sync, if (working) "Synchronisation läuft …" else "Synchronisation",
             Modifier.rotate(if (working) rot else 0f),

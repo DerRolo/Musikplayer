@@ -120,6 +120,12 @@ object Inbox {
     fun sync(fromPeer: Boolean = false) {
         if (Activity.step != null) return
         PhoneLink.syncBlock()?.let { Activity.result = it; return }
+        if (!fromPeer && !PhoneLink.connected) {
+            val txt = "Handy nicht verbunden – Synchronisation nicht möglich"
+            Activity.result = txt
+            scope.launch { delay(10_000); if (Activity.result == txt && Activity.step == null) Activity.result = null }
+            return
+        }
         // Wir lösen aus: erst das Handy fragen (es sagt bei eingeschalteter Automatik sofort zu)
         if (!fromPeer && Prefs.syncMode == 1 && PhoneLink.connected) {
             Activity.result = null

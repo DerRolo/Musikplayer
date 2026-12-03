@@ -164,6 +164,25 @@ object SyncActivity {
         return "Version nicht aktuell (Handy $me, PC ${pv.ifEmpty { "alt" }}) – Synchronisation nicht möglich. Erst beide aktualisieren."
     }
 
+    /** PC hat in den letzten Sekunden auf die App geantwortet (Ping im Hintergrund) – nur dann ist Synchronisation erlaubt und „verfügbar“ sichtbar. */
+    var linkUp by mutableStateOf(false)
+        private set
+    /** Name des gekoppelten PCs (auch wenn gerade nicht erreichbar). */
+    var pcName by mutableStateOf<String?>(null)
+        private set
+
+    /** Blockierend: einmal beim PC anklopfen. Setzt [linkUp] und [pcName]. */
+    fun pingNow(): Boolean {
+        pcName = (Store.pairedDevices.firstOrNull { Devices.isOnline(it.id) } ?: Store.pairedDevices.firstOrNull())?.name
+        val up = pc()?.let { (dev, base) -> http("$base/pc/sync/status", dev) != null } ?: false
+        if (up != linkUp) {
+            linkUp = up
+            note(if (up) "PC \"${pcName ?: "PC"}\" antwortet – verbunden" else "PC antwortet nicht – nicht verbunden, Synchronisation gesperrt")
+            if (!up) { availOwn = false; availPeer = false; askFromPc = false }
+        }
+        return up
+    }
+
     fun clock(): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date())
     val pending: Int get() = inbox?.size ?: 0
 
@@ -243,6 +262,7 @@ object SyncActivity {
                 if (blk != null) { Devices.onMessage?.invoke("Version nicht aktuell – Synchronisation nicht möglich"); note(blk) }
                 Library.appContext?.let { SyncEngine.recheck(it) }
             }
+            withContext(Dispatchers.IO) { pingNow() }
             // Verlauf: nur Änderungen notieren
             val cur = st
             if (cur == null) { if (prevRunning != null) note(if (SyncEngine.running) "Syncthing antwortet nicht" else "Syncthing läuft nicht"); prevRunning = null }
@@ -354,7 +374,7 @@ object SyncActivity {
         private set
     @Volatile var availKey = ""
     /** Hinweis zeigen: Automatik aus, es gibt Änderungen, und er wurde nicht weggewischt. */
-    val available: Boolean get() = Store.syncMode == 1 && !Store.autoSync && syncBlock() == null && (availOwn || availPeer) && availKey != Store.availDismissed && step == null
+    val available: Boolean get() = linkUp && Store.syncMode == 1 && !Store.autoSync && syncBlock() == null && (availOwn || availPeer) && availKey != Store.availDismissed && step == null
 
     /** Stand des Musikordners: Anzahl, Größe, neueste Änderung (ohne Punkt-Ordner wie .musikplayer und ohne Eingang). Blockiert – nicht im Hauptthread. */
     fun folderSig(): String {
@@ -372,7 +392,7 @@ object SyncActivity {
 
     /** Blockierend aufrufen (Hintergrund). Setzt [availOwn]/[availPeer]; mit Automatik an gibt es nichts anzuzeigen. */
     fun checkAvail() {
-        if (Store.syncMode != 1 || Store.autoSync) { availOwn = false; availPeer = false; return }
+        if (Store.syncMode != 1 || Store.autoSync || !linkUp) { availOwn = false; availPeer = false; return }
         val sig = folderSig()
         if (!Store.lastSyncSig.startsWith("v2:")) Library.appContext?.let { Store.setLastSyncSig(it, sig) }   // neues Format: heutiger Stand gilt als gleich
         availOwn = sig != Store.lastSyncSig
@@ -402,6 +422,10 @@ object SyncActivity {
     suspend fun syncNow(peer: Boolean = false) {
         if (syncing) return
         syncBlock()?.let { result = it; note(it); return }
+        if (!peer && !withContext(Dispatchers.IO) { pingNow() }) {
+            result = "PC nicht verbunden – Synchronisation nicht möglich"; note("Synchronisation abgelehnt: PC antwortet nicht")
+            fadeResult(result); return
+        }
         syncing = true
         result = null
         val ctx = Library.appContext
