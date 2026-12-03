@@ -237,7 +237,7 @@ object Inbox {
         if (busy) return
         if (allow != true) {
             if (allow == null && askText == null && files().isNotEmpty()) {
-                val st = PhoneLink.phoneState
+                val st = PhoneLink.phoneRaw
                 if (PhoneLink.connected && st != null && st.ver != BuildInfo.VERSION) {
                     info = "Eingang wartet: Version nicht aktuell (Handy ${st.ver.ifEmpty { "alt" }}, PC ${BuildInfo.VERSION}) – erst beide aktualisieren"
                     return
