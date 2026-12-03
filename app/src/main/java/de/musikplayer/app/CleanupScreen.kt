@@ -113,6 +113,7 @@ fun CleanupPage(vm: MusicViewModel, onBack: () -> Unit) {
                     ) {
                         if (g.reason.isNotEmpty()) Text(g.reason, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
                         for (t in g.tracks) VersionCard(vm, t, choice, centered = true, note = g.notes[t.path]) { edit = it }
+                        TextButton(onClick = { g.tracks.forEach { choice.remove(it.path) }; vm.dupeOk(g) }) { Text("Passt so – alle behalten") }
                     }
                 }
             }
@@ -127,6 +128,7 @@ fun CleanupPage(vm: MusicViewModel, onBack: () -> Unit) {
                         )
                     }
                     items(g.tracks.size, key = { "c${gi}_${g.tracks[it].path}" }) { idx -> VersionCard(vm, g.tracks[idx], choice, centered = false, note = g.notes[g.tracks[idx].path]) { edit = it } }
+                    item(key = "ok$gi") { TextButton(onClick = { g.tracks.forEach { choice.remove(it.path) }; vm.dupeOk(g) }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Passt so – alle behalten") } }
                 }
             }
         }

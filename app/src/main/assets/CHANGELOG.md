@@ -6,6 +6,11 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 75 · 03.12.2026
+! Duplikate: Die Klang-ID entscheidet. Haben zwei Lieder eine Klang-ID und die weicht deutlich ab (z. B. „Szene 1“ und „Szene 5“ mit gleicher Länge und Größe), werden sie nicht mehr als Duplikat gruppiert, auch wenn Name, Länge oder Größe passen. Ohne Klang-ID gilt: unterschiedliche Remix-/Live-/Acoustic-/Extended-Vermerke (auch verschiedene Remixer) bedeuten eine andere Version
++ „Passt so – alle behalten“ (Handy und PC): die Gruppe wird dauerhaft nicht mehr gezeigt (am PC Filter „Passt so“ zum Zurückholen); ersetzt „Getrennt lassen“, das am PC wirkungslos war
++ PC-Duplikate: Versionen per Klick/Haken auswählen (eine, mehrere, alle), Knopf „N behalten, M löschen“; Vorauswahl ist die Empfehlung; unsichere Gruppen mit ⚠
+
 ## Update 74 · 03.12.2026
 + Ein Player, solange Handy und PC verbunden sind: wer zuletzt startet, gilt – der andere pausiert, und beide zeigen und steuern denselben Stand (ohne Meldung)
 + Beim Verbinden gleichen sie sich still ab: spielt der PC, erscheint am Handy sofort der Mini-Player mit der richtigen Stelle (Play/Pause, Weiter gehen); spielt das Handy, zeigt und steuert der PC es

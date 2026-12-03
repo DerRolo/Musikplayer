@@ -95,7 +95,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         private set
     /** false = nur echte Duplikate; true = auch „gleiches Lied auf verschiedenen Alben“. */
     var dupAlbums by mutableStateOf(false)
-    fun visibleDupes(): List<DupGroup>? = dupes?.filter { dupAlbums || !it.albumVariant }
+    fun visibleDupes(): List<DupGroup>? = dupes?.filter { (dupAlbums || !it.albumVariant) && !DupeIgnore.ignored(it) }
+    fun dupeOk(g: DupGroup) = DupeIgnore.set(app, g, true)
 
     // ---------- Wiedergabe ----------
     private var controller: MediaController? = null
@@ -1967,7 +1968,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 d to r
             }
             refreshFromLibrary()
-            dupes = withContext(Dispatchers.Default) { try { SoundPrints.load(app) } catch (e: Exception) { }; Dupes.find(Library.tracks) }
+            dupes = withContext(Dispatchers.Default) { try { SoundPrints.load(app); DupeIgnore.load(app) } catch (e: Exception) { }; Dupes.find(Library.tracks) }
             loading = false
             message = "$d in den Papierkorb, $r umbenannt"
         }

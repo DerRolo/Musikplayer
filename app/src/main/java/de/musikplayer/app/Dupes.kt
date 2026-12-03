@@ -56,6 +56,23 @@ object Dupes {
         return prev[b.length]
     }
 
+
+    /** Bearbeitungs-/Versionsvermerke aus Titel und Dateiname (Remix, Live, Acoustic …, samt Namen in der Klammer). Unterschiedlich = andere Version. */
+    private val VTAG = Regex("remix|rmx|live|acoustic|instrumental|karaoke|slowed|sped|nightcore|reverb|extended|bootleg|mashup|vip|cover|demo|flip|rework|dub|version|edit")
+    private fun variantSig(title: String, fileName: String): Set<String> {
+        val out = HashSet<String>()
+        for (src in listOf(title, fileName.substringBeforeLast('.', fileName))) {
+            val segs = ArrayList<String>()
+            Regex("[(\\[]([^)\\]]*)[)\\]]").findAll(src).forEach { segs += it.groupValues[1] }
+            src.substringAfterLast(" - ", "").takeIf { it.isNotBlank() && src.contains(" - ") }?.let { segs += it }
+            for (sg in segs) {
+                val f = Names.fold(sg)
+                if (VTAG.containsMatchIn(f)) out += f.filter { it.isLetterOrDigit() }.replace("original", "").replace("radio", "")
+            }
+        }
+        return out
+    }
+
     private fun sizeClose(a: Long, b: Long): Boolean {
         if (a == b) return true
         val m = max(a, b).toDouble()
@@ -66,6 +83,17 @@ object Dupes {
         val list = tracks.sortedBy { it.durationMs }
         val names = list.map { normName(it.fileName) }
         val parent = IntArray(list.size) { it }
+        val fps = list.map { SoundPrints.of(it)?.fp?.takeIf { f -> f.isNotEmpty() } }
+        val sig = list.map { variantSig(it.title, it.fileName) }
+        val diffCache = HashMap<Long, Boolean>()
+        /** Sicher verschieden? Andere Remix-/Live-Vermerke, oder beide haben eine Klang-ID und die weicht deutlich ab. Klang-ID zählt am meisten. */
+        fun differs(i: Int, j: Int): Boolean {
+            val a = fps[i]; val b = fps[j]
+            if (a != null && b != null) return diffCache.getOrPut((i.toLong() shl 32) or j.toLong()) {
+                try { val m = SoundId.Index(listOf(a)).best(b); m == null || (m.overlap >= SoundId.MIN_OVERLAP / 2 && m.ber > SoundId.LIKELY_BER) } catch (e: Exception) { false }
+            }
+            return sig[i] != sig[j]
+        }
         fun root(x: Int): Int {
             var r = x
             while (parent[r] != r) r = parent[r]
@@ -79,7 +107,8 @@ object Dupes {
             while (j < list.size && list[j].durationMs - list[i].durationMs <= DURATION_TOLERANCE_MS) {
                 if (list[i].path != list[j].path &&
                     sizeClose(list[i].size, list[j].size) &&
-                    similarity(names[i], names[j]) >= NAME_SIMILARITY
+                    similarity(names[i], names[j]) >= NAME_SIMILARITY &&
+                    !differs(i, j)
                 ) {
                     parent[root(j)] = root(i)
                 }
@@ -101,11 +130,10 @@ object Dupes {
                 val x = list[idx[a]]
                 val y = list[idx[a + 1]]
                 val tol = max(6000L, (max(x.durationMs, y.durationMs) * 0.03).toLong())
-                if (abs(x.durationMs - y.durationMs) <= tol) parent[root(idx[a + 1])] = root(idx[a])
+                if (abs(x.durationMs - y.durationMs) <= tol && !differs(idx[a], idx[a + 1])) parent[root(idx[a + 1])] = root(idx[a])
             }
         }
         // Drittes Kriterium: Klang-ID (Fingerabdruck) – gleicher Ton, egal wie die Datei heißt oder welches Format sie hat
-        val fps = list.map { SoundPrints.of(it)?.fp?.takeIf { f -> f.isNotEmpty() } }
         val withFp = list.indices.filter { fps[it] != null }
         if (withFp.size >= 2) {
             try {
@@ -221,4 +249,35 @@ object Dupes {
             .thenBy { if (SUFFIX.containsMatchIn(it.fileName.substringBeforeLast('.'))) 1 else 0 }
             .thenBy { it.modified }
     )
+}
+
+
+/** „Passt so“: Duplikat-Gruppen, die man bewusst behalten will, werden nicht mehr gezeigt (gemerkt über Neustarts). */
+object DupeIgnore {
+    private var keys: Set<String> = emptySet()
+    private var loaded = false
+    /** Ändert sich bei jeder Änderung (damit die Listen neu aufgebaut werden). */
+    var tick by androidx.compose.runtime.mutableStateOf(0)
+        private set
+
+    private fun file(ctx: android.content.Context) = java.io.File(ctx.filesDir, "dupe_ignore.json")
+    fun key(g: DupGroup): String = g.tracks.map { it.path.lowercase() }.sorted().joinToString("|").hashCode().toString()
+
+    fun load(ctx: android.content.Context) {
+        if (loaded) return
+        loaded = true
+        try {
+            val f = file(ctx)
+            if (f.isFile) { val a = org.json.JSONArray(f.readText()); keys = List(a.length()) { a.optString(it) }.toSet() }
+        } catch (e: Exception) { }
+    }
+
+    fun ignored(g: DupGroup): Boolean { tick; return key(g) in keys }
+
+    fun set(ctx: android.content.Context, g: DupGroup, on: Boolean) {
+        load(ctx)
+        keys = if (on) keys + key(g) else keys - key(g)
+        try { file(ctx).writeText(org.json.JSONArray(keys.toList()).toString()) } catch (e: Exception) { }
+        tick++
+    }
 }

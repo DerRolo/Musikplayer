@@ -38,6 +38,23 @@ object PcDupes {
         return fold(base.replace(TRACK_NO, "")).filter { it.isLetterOrDigit() }
     }
 
+
+    /** Bearbeitungs-/Versionsvermerke aus Titel und Dateiname (Remix, Live, Acoustic …, samt Namen in der Klammer). Unterschiedlich = andere Version. */
+    private val VTAG = Regex("remix|rmx|live|acoustic|instrumental|karaoke|slowed|sped|nightcore|reverb|extended|bootleg|mashup|vip|cover|demo|flip|rework|dub|version|edit")
+    private fun variantSig(title: String, fileName: String): Set<String> {
+        val out = HashSet<String>()
+        for (src in listOf(title, fileName.substringBeforeLast('.', fileName))) {
+            val segs = ArrayList<String>()
+            Regex("[(\\[]([^)\\]]*)[)\\]]").findAll(src).forEach { segs += it.groupValues[1] }
+            src.substringAfterLast(" - ", "").takeIf { it.isNotBlank() && src.contains(" - ") }?.let { segs += it }
+            for (sg in segs) {
+                val f = fold(sg)
+                if (VTAG.containsMatchIn(f)) out += f.filter { it.isLetterOrDigit() }.replace("original", "").replace("radio", "")
+            }
+        }
+        return out
+    }
+
     private fun lev(a: String, b: String): Int {
         var prev = IntArray(b.length + 1) { it }
         for (i in 1..a.length) {
@@ -76,7 +93,10 @@ object PcDupes {
     /** Kennung einer Gruppe (für „Getrennt lassen“, bleibt über Neustarts erhalten). */
     fun keyOf(g: Group): String = "dup.ign." + g.tracks.map { it.rel.lowercase() }.sorted().joinToString("|").hashCode()
     fun ignored(g: Group): Boolean = Prefs.ui(keyOf(g), 0) == 1
-    fun setIgnored(g: Group, on: Boolean) { Prefs.setUi(keyOf(g), if (on) 1 else 0); groups = groups?.toList() }
+    /** Zählt hoch, wenn sich „Passt so“ geändert hat (die Liste dann neu aufbauen). */
+    var ignoreTick by mutableStateOf(0)
+        private set
+    fun setIgnored(g: Group, on: Boolean) { Prefs.setUi(keyOf(g), if (on) 1 else 0); ignoreTick++ }
 
     /** Aus der Liste entfernen (nach dem Löschen). */
     fun drop(rels: Set<String>) {
@@ -87,12 +107,23 @@ object PcDupes {
         val list = all.sortedBy { it.durationMs }
         val names = list.map { normName(it.fileName) }
         val parent = IntArray(list.size) { it }
+        val fps = list.map { PcSoundPrints.of(it)?.fp?.takeIf { f -> f.isNotEmpty() } }
+        val sig = list.map { variantSig(it.title, it.fileName) }
+        val diffCache = HashMap<Long, Boolean>()
+        /** Sicher verschieden? Andere Remix-/Live-Vermerke, oder beide haben eine Klang-ID und die weicht deutlich ab. Klang-ID zählt am meisten. */
+        fun differs(i: Int, j: Int): Boolean {
+            val a = fps[i]; val b = fps[j]
+            if (a != null && b != null) return diffCache.getOrPut((i.toLong() shl 32) or j.toLong()) {
+                try { val m = SoundId.Index(listOf(a)).best(b); m == null || (m.overlap >= SoundId.MIN_OVERLAP / 2 && m.ber > SoundId.LIKELY_BER) } catch (e: Exception) { false }
+            }
+            return sig[i] != sig[j]
+        }
         fun root(x: Int): Int { var r = x; while (parent[r] != r) r = parent[r]; var c = x; while (parent[c] != r) { val n = parent[c]; parent[c] = r; c = n }; return r }
         for (i in list.indices) {
             if (names[i].length < 3) continue
             var j = i + 1
             while (j < list.size && list[j].durationMs - list[i].durationMs <= 2000) {
-                if (sizeClose(list[i].size, list[j].size) && nameSim(names[i], names[j]) >= 0.85) parent[root(j)] = root(i)
+                if (sizeClose(list[i].size, list[j].size) && nameSim(names[i], names[j]) >= 0.85 && !differs(i, j)) parent[root(j)] = root(i)
                 j++
             }
         }
@@ -104,10 +135,9 @@ object PcDupes {
         }
         for (idx in byKey.values) for (a in 0 until idx.size - 1) {
             val x = list[idx[a]]; val y = list[idx[a + 1]]
-            if (abs(x.durationMs - y.durationMs) <= max(6000L, (max(x.durationMs, y.durationMs) * 0.03).toLong())) parent[root(idx[a + 1])] = root(idx[a])
+            if (abs(x.durationMs - y.durationMs) <= max(6000L, (max(x.durationMs, y.durationMs) * 0.03).toLong()) && !differs(idx[a], idx[a + 1])) parent[root(idx[a + 1])] = root(idx[a])
         }
         // Klang-ID
-        val fps = list.map { PcSoundPrints.of(it)?.fp?.takeIf { f -> f.isNotEmpty() } }
         val withFp = list.indices.filter { fps[it] != null }
         if (withFp.size >= 2) {
             val index = SoundId.Index(withFp.map { fps[it]!! })

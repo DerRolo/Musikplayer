@@ -467,7 +467,7 @@ private fun DupesPage(vm: MusicViewModel, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         PageHeader("Duplikate", onBack, info = "Erkennt gleiche Lieder an der Klang-ID (gleicher Ton, egal wie die Datei heißt oder welches Format sie hat) und an Name, Größe, Länge und Titel. " +
                 "Stufen: „Eindeutig gleich“ (sicher), „Sehr wahrscheinlich“ und „Ähnlich“ (bitte prüfen). Sortiert nach Sicherheit. " +
-                "Das erste Lied jeder Gruppe wird zum Behalten empfohlen (bessere Qualität bzw. sauberere Angaben). Auf ein Lied tippen = anhören, Kästchen = zum Löschen markieren.")
+                "Das erste Lied jeder Gruppe wird zum Behalten empfohlen (bessere Qualität bzw. sauberere Angaben). Auf ein Lied tippen = anhören, Kästchen = zum Löschen markieren. „Passt so“ blendet die Gruppe dauerhaft aus. Haben die Versionen verschiedene Remix-/Live-Vermerke oder weicht die Klang-ID ab, werden sie nicht als Duplikat gezeigt.")
         Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { marked.clear(); vm.scanDupes() }, enabled = !vm.dupBusy) { Text(if (groups == null) "Suchen" else "Neu suchen") }
             if (groups != null && groups.isNotEmpty()) {
@@ -513,10 +513,13 @@ private fun DupesPage(vm: MusicViewModel, onBack: () -> Unit) {
                             style = MaterialTheme.typography.titleSmall, color = if (g.level == 2) ORANGE else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = {
-                            for (t in g.tracks.drop(1)) if (t.path !in marked) marked.add(t.path)
-                            marked.remove(g.tracks[0].path)
-                        }) { Text("Rest markieren") }
+                        Column(horizontalAlignment = Alignment.End) {
+                            TextButton(onClick = {
+                                for (t in g.tracks.drop(1)) if (t.path !in marked) marked.add(t.path)
+                                marked.remove(g.tracks[0].path)
+                            }) { Text("Rest markieren") }
+                            TextButton(onClick = { g.tracks.forEach { marked.remove(it.path) }; vm.dupeOk(g) }) { Text("Passt so – alle behalten") }
+                        }
                     }
                 }
                 items(g.tracks, key = { "d${gi}_${it.path}" }) { t ->

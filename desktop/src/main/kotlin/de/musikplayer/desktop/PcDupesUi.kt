@@ -74,6 +74,7 @@ fun PcDupesPage(modifier: Modifier = Modifier) {
     var showIgnored by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<List<PcDupes.Group>?>(null) }
     val all = PcDupes.groups
+    @Suppress("UNUSED_VARIABLE") val tick = PcDupes.ignoreTick
     val open = all?.filter { !PcDupes.ignored(it) }.orEmpty()
     val ignoredN = (all?.size ?: 0) - open.size
     val base = if (showIgnored) all?.filter { PcDupes.ignored(it) }.orEmpty() else open
@@ -88,7 +89,7 @@ fun PcDupesPage(modifier: Modifier = Modifier) {
                 "Duplikate",
                 "Gleiche Lieder werden an der Klang-ID erkannt (gleicher Ton, egal wie die Datei heißt oder welches Format sie hat) und zusätzlich an Name, Größe, Länge sowie Titel und Interpret.\n\n" +
                     "Stufen: eindeutig gleich, sehr wahrscheinlich, ähnlich. Die Empfehlung (orange) vergleicht Qualität (kbit/s, verlustfrei zählt am meisten) und Angaben (Titel, Interpret, Album).\n\n" +
-                    "„Getrennt lassen“ merkt sich die Gruppe, sie taucht dann nicht mehr auf (Filter „Getrennt gelassen“ zeigt sie wieder). Gelöschtes kommt in den Windows-Papierkorb und verschwindet per Sync auch auf dem Handy."
+                    "Zum Behalten die Versionen anklicken (Haken): eine, mehrere oder alle. „Passt so“ merkt sich die Gruppe, sie taucht dann nicht mehr auf (Filter „Passt so“ zeigt sie wieder). Wo der Klang abweicht oder die Versionen verschiedene Remix-/Live-Vermerke tragen, wird nicht gruppiert. Gelöschtes kommt in den Windows-Papierkorb und verschwindet per Sync auch auf dem Handy."
             )
         }
         if (all != null && all.isNotEmpty()) {
@@ -98,7 +99,7 @@ fun PcDupesPage(modifier: Modifier = Modifier) {
                     val n = open.count { it.level == l }
                     if (n > 0) FilterChip(!showIgnored && lvl == l, { showIgnored = false; lvl = if (lvl == l) -1 else l }, { Text("$name · $n") })
                 }
-                if (ignoredN > 0) FilterChip(showIgnored, { showIgnored = !showIgnored; lvl = -1 }, { Text("Getrennt gelassen · $ignoredN") })
+                if (ignoredN > 0) FilterChip(showIgnored, { showIgnored = !showIgnored; lvl = -1 }, { Text("Passt so · $ignoredN") })
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${shown.size} Gruppen", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
@@ -140,8 +141,12 @@ fun PcDupesPage(modifier: Modifier = Modifier) {
 
 @Composable
 private fun DupeCard(g: PcDupes.Group, ignoredView: Boolean, onDelete: () -> Unit) {
-    var keepOnly by remember { mutableStateOf<PcTrack?>(null) }
+    val key = g.tracks.joinToString("|") { it.rel }
+    var keep by remember(key) { mutableStateOf(setOf(g.tracks[0].rel)) }
+    var confirmKeep by remember(key) { mutableStateOf(false) }
     val best = g.tracks[0]
+    val n = g.tracks.size
+    val unsure = g.level < 2
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp).clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)).padding(12.dp)
@@ -149,46 +154,56 @@ private fun DupeCard(g: PcDupes.Group, ignoredView: Boolean, onDelete: () -> Uni
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(best.title.ifBlank { best.fileName } + if (best.artist.isNotBlank()) " – ${best.artist}" else "", style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(g.label, style = MaterialTheme.typography.labelMedium, color = if (g.level == 2) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text((if (unsure) "⚠ " else "") + g.label, style = MaterialTheme.typography.labelMedium, color = if (g.level == 2) ORANGE else MaterialTheme.colorScheme.error)
         }
         Spacer(Modifier.height(8.dp))
         val maxK = maxOf(g.tracks.maxOf { t -> if (t.durationMs > 0) (t.size * 8 / t.durationMs).toInt() else 0 }, 320)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            g.tracks.forEachIndexed { i, t -> VersionBox(t, i == 0, g.notes[t.rel].orEmpty(), maxK, Modifier.weight(1f)) }
+            g.tracks.forEachIndexed { i, t ->
+                VersionBox(
+                    t, i == 0, t.rel in keep, g.notes[t.rel].orEmpty(), maxK, !ignoredView,
+                    { keep = if (t.rel in keep) keep - t.rel else keep + t.rel }, Modifier.weight(1f)
+                )
+            }
         }
         Spacer(Modifier.height(8.dp))
-        Text((if (g.level == 2) "★ " else "⚠ ") + "Behalten: ${if (best.title.isBlank()) best.fileName else best.fileName} – ${g.recommend}",
-            color = if (g.level == 2) ORANGE else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        FlowRowButtons(g, ignoredView, onDelete) { keepOnly = it }
+        Text(
+            (if (unsure) "⚠ nicht eindeutig – bitte anhören. " else "★ ") + "Empfehlung: ${best.fileName} behalten – ${g.recommend}",
+            color = if (unsure) MaterialTheme.colorScheme.error else ORANGE, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis
+        )
+        FlowRowButtons(Modifier.padding(top = 6.dp)) {
+            if (!ignoredView) {
+                val del = n - keep.size
+                Button(
+                    onClick = { confirmKeep = true }, enabled = keep.isNotEmpty() && del > 0,
+                    colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)
+                ) { Text(if (keep.isEmpty()) "Mindestens eine Version wählen" else if (del == 0) "Alle ausgewählt" else "${keep.size} behalten, $del löschen") }
+                OutlinedButton(onClick = { PcDupes.setIgnored(g, true) }) { Text("Passt so – alle behalten") }
+                if (keep != setOf(best.rel)) TextButton(onClick = { keep = setOf(best.rel) }) { Text("Empfehlung wählen") }
+            } else OutlinedButton(onClick = { PcDupes.setIgnored(g, false) }) { Text("Wieder prüfen") }
+        }
     }
-    keepOnly?.let { k ->
+    if (confirmKeep) {
+        val gone = g.tracks.filter { it.rel !in keep }
         AlertDialog(
-            onDismissRequest = { keepOnly = null },
-            title = { Text("Nur „${k.fileName}“ behalten?") },
-            text = { Text("${g.tracks.size - 1} andere Dateien kommen in den Papierkorb und verschwinden per Sync auch auf dem Handy.") },
-            confirmButton = { TextButton(onClick = { deleteTracks(g.tracks.filter { it.rel != k.rel }); keepOnly = null }) { Text("Löschen", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { keepOnly = null }) { Text("Abbrechen") } }
+            onDismissRequest = { confirmKeep = false },
+            title = { Text("${keep.size} behalten, ${gone.size} löschen?") },
+            text = { Text("In den Papierkorb:\n" + gone.joinToString("\n") { "• " + it.fileName } + "\n\nPer Sync verschwinden sie auch auf dem Handy.") },
+            confirmButton = { TextButton(onClick = { deleteTracks(gone); confirmKeep = false }) { Text("Löschen", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmKeep = false }) { Text("Abbrechen") } }
         )
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FlowRowButtons(g: PcDupes.Group, ignoredView: Boolean, onDelete: () -> Unit, keepOnly: (PcTrack) -> Unit) {
-    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (!ignoredView) Button(onClick = onDelete, colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) {
-            Text("Empfehlung: Beste behalten, ${g.tracks.size - 1} löschen")
-        }
-        if (!ignoredView) for (t in g.tracks.drop(1)) OutlinedButton(onClick = { keepOnly(t) }) {
-            Text(if (g.tracks.size == 2) "Stattdessen diese behalten" else "Nur „${t.fileName.take(24)}“ behalten")
-        }
-        OutlinedButton(onClick = { PcDupes.setIgnored(g, !ignoredView) }) { Text(if (ignoredView) "Wieder prüfen" else "Getrennt lassen") }
-    }
+private fun FlowRowButtons(modifier: Modifier, content: @Composable () -> Unit) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
 }
 
 /** Eine Version: Cover, ▶ Probehören, Datei, Qualitätsbalken, Länge, Größe, Angaben; empfohlene Seite orange. */
 @Composable
-private fun VersionBox(t: PcTrack, best: Boolean, note: String, maxKbps: Int, modifier: Modifier) {
+private fun VersionBox(t: PcTrack, best: Boolean, selected: Boolean, note: String, maxKbps: Int, selectable: Boolean, onToggle: () -> Unit, modifier: Modifier) {
     val file = remember(t.rel) { PcLibrary.fileOf(t) }
     val id = "dup:${t.rel}"
     val playing = Preview.playing == id
@@ -196,7 +211,9 @@ private fun VersionBox(t: PcTrack, best: Boolean, note: String, maxKbps: Int, mo
     val lossless = ext in LOSSLESS
     val kbps = if (t.durationMs > 0) (t.size * 8 / t.durationMs).toInt() else 0
     Column(
-        modifier.clip(RoundedCornerShape(10.dp)).border(if (best) 2.dp else 1.dp, if (best) ORANGE else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)).padding(10.dp)
+        modifier.clip(RoundedCornerShape(10.dp))
+            .border(if (selected && selectable) 2.dp else 1.dp, if (selected && selectable) ORANGE else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+            .then(if (selectable) Modifier.clickable { onToggle() } else Modifier).padding(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(64.dp)) {
@@ -209,7 +226,8 @@ private fun VersionBox(t: PcTrack, best: Boolean, note: String, maxKbps: Int, mo
             }
             Column(Modifier.padding(start = 10.dp).weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (best) "Behalten" else "Löschen?", style = MaterialTheme.typography.labelLarge, color = if (best) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (selectable) androidx.compose.material3.Checkbox(selected, { onToggle() }, Modifier.size(24.dp))
+                    Text(if (!selectable) "" else if (selected) "  Behalten" else "  Löschen", style = MaterialTheme.typography.labelLarge, color = if (selected) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
                     if (best) Text("  ★ empfohlen", style = MaterialTheme.typography.labelSmall, color = ORANGE)
                     if (playing) { Spacer(Modifier.width(8.dp)); Text("♪ läuft", style = MaterialTheme.typography.labelSmall, color = ORANGE) }
                 }
