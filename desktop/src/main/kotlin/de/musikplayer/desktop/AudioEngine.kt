@@ -16,6 +16,8 @@ class AudioEngine {
     @Volatile var volume: Float = 0.8f
     /** Ausblenden (Sleep-Timer/Ausklingen am Handy): 1 = normal. */
     @Volatile var fade: Float = 1f
+    /** Lautstärke-Angleichung je Lied (1 = unverändert, auch > 1 möglich). */
+    @Volatile var gain: Float = 1f
     /** Position im ganzen Lied (ms). */
     @Volatile var positionMs: Long = 0L
         private set
@@ -150,7 +152,8 @@ class AudioEngine {
                     val x = (l + r) * 0.5f
                     lp += (x - lp) * 0.04f
                     sumLow += (lp * lp).toDouble(); val hp = x - lp; sumHigh += (hp * hp).toDouble()
-                    val lv = (l * vol).toInt(); val rv = (r * vol).toInt()
+                    val gn = gain
+                    val lv = (l * vol * gn).toInt().coerceIn(-32768, 32767); val rv = (r * vol * gn).toInt().coerceIn(-32768, 32767)
                     bytes[o++] = lv.toByte(); bytes[o++] = (lv shr 8).toByte()
                     bytes[o++] = rv.toByte(); bytes[o++] = (rv shr 8).toByte()
                 }

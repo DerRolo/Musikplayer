@@ -237,6 +237,7 @@ object PhoneLink {
                     val ps = phoneState
                     val pos = engine.positionMs; val wasActive = engine.active
                     connected = false
+                    prevPhonePlaying = null; prevPcPlaying = null
                     Local.controlPhone = false
                     if (wasConnected && wasRemote) Local.adopt(ps, pos, wasActive)
                     status = "${p.name} nicht erreichbar – ist „Für meine Geräte erreichbar“ an und das Handy im selben Netz" +
@@ -681,7 +682,28 @@ object PhoneLink {
     /** Dem Stand des Handys folgen: Liegt die Ausgabe hier, das aktuelle Lied an der richtigen Stelle spielen. */
     private var seenLibV = -1L
 
+    /** Wer hat zuletzt gestartet? Für „nur ein Player“: Spielen beide, gewinnt der, der zuletzt auf Abspielen gedrückt hat. */
+    private var prevPhonePlaying: Boolean? = null
+    private var prevPcPlaying: Boolean? = null
+
+    private fun resolveConflict(s: PState) {
+        val phonePl = s.playing && s.out == "phone"
+        val pcPl = Local.on && Local.isPlaying
+        if (Local.on && phonePl && pcPl) {
+            if (prevPhonePlaying == null || (prevPhonePlaying == false && prevPcPlaying == true)) {
+                // Handy hat zuletzt gestartet (oder nach dem Wiederverbinden: dort wurde weitergespielt): PC pausiert
+                Local.yieldToPhone(); message = "Das Handy spielt – der PC pausiert"
+            } else if (prevPcPlaying == false && prevPhonePlaying == true) {
+                // PC hat zuletzt gestartet: Handy pausieren
+                phoneCmd(JSONObject().put("cmd", "pause")); message = "Der PC spielt – das Handy pausiert"
+            }
+        }
+        prevPhonePlaying = phonePl
+        prevPcPlaying = Local.on && Local.isPlaying
+    }
+
     private fun follow(s: PState) {
+        resolveConflict(s)
         // Handy hat seine Bibliothek neu eingelesen (neue Lieder, umbenannt …): hier auch neu holen
         if (s.libV >= 0 && s.libV != seenLibV) { val first = seenLibV < 0; seenLibV = s.libV; if (!first && !libraryLoading) loadPhoneLibrary() }
         // Der PC spielt selbst: nicht dazwischenfunken (lief hier eben noch die Musik des Handys, die anhalten)
@@ -704,6 +726,7 @@ object PhoneLink {
             else {
                 // Liegt das Lied auch hier (gleicher Pfad): direkt aus der Datei, sonst vom Handy
                 val url = Local.pcIdOf(t.id)?.let { PcLibrary.byId(it) }?.let { PcLibrary.fileOf(it) }?.takeIf { it.isFile }?.absolutePath ?: fileUrl(t.id) ?: return
+                engine.gain = Local.pcIdOf(t.id)?.let { PcLibrary.byId(it) }?.let { PcAdjust.gainOf(it) } ?: 1f
                 engine.load(url, s.pos, s.clipE, s.playing, s.seq)
             }
             loadedSeq = s.seq; loadedTrack = t.id

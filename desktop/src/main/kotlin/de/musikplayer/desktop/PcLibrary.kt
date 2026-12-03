@@ -128,6 +128,7 @@ object PcLibrary {
             // Klang-IDs für neue/geänderte Lieder (für die sichere Erkennung beim Abgleich)
             PcSoundPrints.start()
             PcGenres.autoStart()
+            PcAdjust.autoStart()
             done?.invoke()
         }
     }

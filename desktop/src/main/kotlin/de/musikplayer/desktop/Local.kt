@@ -204,7 +204,11 @@ object Local {
         playing = play
         PhoneLink.engine.volume = Prefs.volume
         PhoneLink.engine.fade = curFade
-        PhoneLink.engine.load(f.absolutePath, startMs, 0L, play, seq)
+        // Stille überspringen / Lautstärke angleichen (nur beim Abspielen)
+        val clip = PcAdjust.clip(t)
+        PhoneLink.engine.gain = PcAdjust.gainOf(t)
+        val from = if (clip != null && startMs < clip.first) clip.first else startMs
+        PhoneLink.engine.load(f.absolutePath, from, clip?.second ?: 0L, play, seq)
         publish()
     }
 
@@ -513,6 +517,12 @@ object Local {
             publish()
         }
     }
+
+    /** Spielt der PC gerade selbst? */
+    val isPlaying: Boolean get() = playing
+
+    /** Das Handy hat übernommen (dort wurde gestartet): hier anhalten, Stelle bleibt. */
+    fun yieldToPhone() { pauseNow(); publish() }
 
     private fun pauseNow() {
         val e = PhoneLink.engine

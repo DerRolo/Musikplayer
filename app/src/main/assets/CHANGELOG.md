@@ -7,6 +7,9 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
 ## Update 69 · 03.12.2026
++ PC: Stille überspringen und Lautstärke angleichen beim Abspielen (Dateien bleiben unverändert) – Optionen › „Stille & Lautstärke“: Schalter, Feineinstellung (Empfindlichkeit, Vorlauf, Nachlauf, Ziel-Lautheit), Messung der Bibliothek im Hintergrund (Fortschritt in der Glocke) und zwei Unterreiter „Stille“ und „Lautstärke“ mit allen Liedern, die angepasst würden – Häkchen je Lied zum Ausnehmen
+! Handy ↔ PC: Gibt der PC die Musik aus, hält das Handy jetzt CPU und WLAN wach (auch bei gesperrtem Bildschirm) und gibt erst nach 30 s ohne Lebenszeichen auf (vorher 12 s) – die Verbindung reißt nicht mehr so schnell ab
+! Nur ein Player: Spielen Handy und PC gleichzeitig (z. B. nach einem Verbindungsabbruch), gewinnt der, der zuletzt auf Abspielen gedrückt hat – der andere pausiert und meldet es
 * Handy: Schnellerer Start – die zuletzt gespeicherte Bibliothek erscheint sofort, die Medien-Datenbank wird danach im Hintergrund gelesen und gleicht nur Abweichungen ab
 ! Cover ändern: Neue Treffer kommen nur noch hinten dran – schon sichtbare Cover springen nicht mehr weg, wenn weitere Quellen antworten
 ! Cover ändern: Fenster passt sich der Bildschirmhöhe an und lässt sich scrollen (nichts mehr abgeschnitten)

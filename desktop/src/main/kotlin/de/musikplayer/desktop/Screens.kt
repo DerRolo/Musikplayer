@@ -191,11 +191,11 @@ fun SettingsPage(onPair: () -> Unit) {
     var auto by remember { mutableStateOf(Prefs.autoUpdate) }
     var remove by remember { mutableStateOf<Phone?>(null) }
     LaunchedEffect(Pairing.paired) { phones = Prefs.phones; active = Prefs.activePhone }
-    var tab by remember { mutableStateOf(Prefs.ui("pc.opt", 0).coerceIn(0, 4)) }
+    var tab by remember { mutableStateOf(Prefs.ui("pc.opt", 0).coerceIn(0, 5)) }
     ScrollPage(spacing = 10.dp) {
         Text("Optionen", style = MaterialTheme.typography.headlineSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((i, label) in listOf("Dieser PC", "Design", "Synchronisation", "Klang-IDs & Genres", "Update").withIndex()) {
+            for ((i, label) in listOf("Dieser PC", "Design", "Synchronisation", "Klang-IDs & Genres", "Stille & Lautstärke", "Update").withIndex()) {
                 FilterChip(tab == i, { tab = i; Prefs.setUi("pc.opt", i) }, label = { Text(label) })
             }
         }
@@ -257,6 +257,7 @@ fun SettingsPage(onPair: () -> Unit) {
                 TailscaleSection()
             }
             3 -> { SoundIdStatus(); HorizontalDivider(); GenreStatus() }
+            4 -> AdjustPage()
             else -> {
                 Text("Installiert: Version ${BuildInfo.VERSION} (Build ${BuildInfo.BUILD})")
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
