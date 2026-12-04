@@ -2,6 +2,8 @@ package de.musikplayer.desktop
 
 import java.text.Normalizer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -292,9 +294,9 @@ object PcTags {
 
             // MusicBrainz (1 Anfrage/s) und die übrigen Quellen laufen gleichzeitig
             var paused = false
-            kotlinx.coroutines.coroutineScope {
-                val x = kotlinx.coroutines.async { pass { it == "mb" } }
-                val y = kotlinx.coroutines.async { pass { it != "mb" && it != "wiki" } }
+            coroutineScope {
+                val x = async { pass { it == "mb" } }
+                val y = async { pass { it != "mb" && it != "wiki" } }
                 paused = x.await() or y.await()
             }
             if (!paused && isActive && masterOn) paused = pass { it == "wiki" }
