@@ -319,7 +319,7 @@ private fun PlaybackPage(onBack: () -> Unit) {
             onClick = { autoP = !autoP; Store.setAutoplay(appCtx, autoP) }
         ) { androidx.compose.material3.Switch(checked = autoP, onCheckedChange = { autoP = it; Store.setAutoplay(appCtx, it) }) }
         Text(
-            "„Lückenlos abspielen“ und „Lautstärke angleichen“ stehen unter Stille & Lautstärke – dort gelten sie für Smartphone und PC gleich.",
+            "„Lückenlos abspielen“ und „Lautstärke angleichen“ stehen unter Stille & Lautstärke.",
             Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -582,7 +582,7 @@ private fun RenameConfirmDialog(entries: List<Pair<Track, String>>, onDismiss: (
         title = { Text(if (entries.size == 1) "Datei umbenennen?" else "${entries.size} Dateien umbenennen?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Die Dateien werden auf dem Smartphone umbenannt. Playlists und Favoriten bleiben erhalten.", style = MaterialTheme.typography.bodySmall)
+                Text("Die Dateien werden umbenannt. Playlists und Favoriten bleiben erhalten.", style = MaterialTheme.typography.bodySmall)
                 LazyColumn(Modifier.padding(vertical = 4.dp)) {
                     items(entries.take(6)) { (t, base) ->
                         Column(Modifier.padding(vertical = 3.dp)) {

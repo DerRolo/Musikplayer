@@ -536,7 +536,7 @@ private const val SYNC_TABS_INFO =
         "Bessere Angaben: dasselbe Lied, eine Seite ist sauberer benannt – angehakt = übernehmen.\n\n" +
         "Ordnung: dieselben Lieder, aber anders abgelegt oder benannt. Je Interpret (oder je Lied) wählen: ◀ Stand vom Smartphone oder Stand vom PC ▶. " +
         "Übernommen werden Ordner, Dateiname, Titel, Interpret und Album (in MP3-Dateien auch in der Datei). Nichts gewählt = bleibt, wie es ist.\n\n" +
-        "▶ = reinhören (hier am PC). Auge = nicht mehr vorschlagen, auch bei späteren Abgleichen."
+        "▶ = reinhören. Auge = nicht mehr vorschlagen, auch bei späteren Abgleichen."
 
 /**
  * Reiter „Ordnung“: je Interpret eine Zeile mit kurzer Übersicht (Alben/ohne Album auf beiden Seiten) und der Wahl
@@ -694,7 +694,7 @@ internal fun GenreStatus() {
             InfoButton(
                 "Genres",
                 "Der PC sucht Genres wie das Smartphone: erst das Genre in der Datei, dann MusicBrainz (bis zu 3 je Lied), zuletzt das Hauptgenre des Interpreten (iTunes). " +
-                    "Gefundene Genres sind mit ✦ markiert. Selbst gesetzte Genres (am PC oder Smartphone) werden nie verändert oder gelöscht.\n\n" +
+                    "Gefundene Genres sind mit ✦ markiert. Selbst gesetzte Genres werden nie verändert oder gelöscht.\n\n" +
                     "„Fehlende prüfen“ geht nur die Lieder durch, die noch nicht geprüft wurden – bereits vorhandene Ergebnisse bleiben erhalten. „Alle neu durchsuchen“ prüft alles erneut und ersetzt nur automatische Genres – das dauert bei vielen Liedern lange (ca. 1–2 Sekunden je Lied), läuft aber im Hintergrund; Fortschritt steht in der Glocke."
             )
         }

@@ -417,7 +417,7 @@ private fun SyncPlanDialog(p: DeviceSync.Plan) {
 
 /** Erklärung der vier Stufen (hinter ⓘ). */
 internal const val SYNC_INFO =
-    "Gelöscht und überschrieben wird nie. Deine Namen und Sortierung am Smartphone bleiben.\n\n" +
+    "Gelöscht und überschrieben wird nie. Deine Namen und Sortierung bleiben.\n\n" +
         "Ob ein Lied schon da ist, prüft die App in vier Stufen:\n" +
         "1. Gleiche Datei – dieselben Musikdaten, auch wenn umbenannt oder neu getaggt.\n" +
         "2. Früherer Name – das Smartphone merkt sich alte Dateinamen beim Umbenennen.\n" +
@@ -477,7 +477,7 @@ private fun VersionWarning(me: String, pc: String) {
     if (ask) AlertDialog(
         onDismissRequest = { ask = false },
         title = { Text("Trotzdem nutzen?") },
-        text = { Text("Mit unterschiedlichen Versionen kann Komisches passieren: falsche Anzeige, Abgleich findet Lieder nicht, Wiedergabe am PC hakt. Besser beide auf dieselbe Version bringen.") },
+        text = { Text("Mit unterschiedlichen Versionen kann Komisches passieren: falsche Anzeige, Abgleich findet Lieder nicht, Wiedergabe hakt. Besser beide auf dieselbe Version bringen.") },
         confirmButton = { TextButton(onClick = { Store.setVersionOverride(ctx, "$me|$pc"); ask = false; Devices.refreshSeen() }) { Text("Trotzdem nutzen", color = ORANGE) } },
         dismissButton = { TextButton(onClick = { ask = false }) { Text("Abbrechen") } }
     )

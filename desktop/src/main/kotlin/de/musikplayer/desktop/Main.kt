@@ -462,7 +462,7 @@ private fun VersionBanner(phone: String, pc: String) {
     if (ask) androidx.compose.material3.AlertDialog(
         onDismissRequest = { ask = false },
         title = { Text("Trotzdem mit dem Smartphone verbinden?") },
-        text = { Text("Mit unterschiedlichen Versionen kann Komisches passieren: falsche Anzeige, der Abgleich findet Lieder nicht, die Wiedergabe am PC hakt. Besser beide auf dieselbe Version bringen.") },
+        text = { Text("Mit unterschiedlichen Versionen kann Komisches passieren: falsche Anzeige, der Abgleich findet Lieder nicht, die Wiedergabe hakt. Besser beide auf dieselbe Version bringen.") },
         confirmButton = { TextButton(onClick = { Prefs.versionOverride = "$phone|$pc"; Prefs.save(); ask = false }) { Text("Trotzdem nutzen", color = ORANGE) } },
         dismissButton = { TextButton(onClick = { ask = false }) { Text("Abbrechen") } }
     )

@@ -367,7 +367,7 @@ fun LyricsSection() {
         }
     }
     Text(
-        "Woher: vom Smartphone (.lrc-Datei neben dem Lied, Songtext in der Datei oder online von LRCLIB). Klick auf eine Zeile springt dorthin.",
+        "Quellen: .lrc-Datei neben dem Lied, Songtext in der Datei oder online von LRCLIB. Klick auf eine Zeile springt dorthin.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 }

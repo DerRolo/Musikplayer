@@ -117,7 +117,7 @@ object Syncthing {
      */
     fun setupWithPhone(dir: String): Pair<Boolean, String> {
         if (dir.isBlank() || !File(dir).isDirectory) return false to "Erst einen Ordner wählen"
-        if (!ensureRunning()) return false to "Syncthing läuft am PC nicht"
+        if (!ensureRunning()) return false to "Syncthing läuft nicht"
         val info = PhoneLink.stInfo() ?: return false to "Smartphone nicht erreichbar (oder Smartphone-App zu alt)"
         if (!info.optBoolean("available")) return false to "Syncthing ist für dieses Smartphone nicht in der App enthalten"
         val myId = call("GET", "/rest/system/status")?.let { JSONObject(it).optString("myID") } ?: return false to "Syncthing antwortet nicht"
@@ -144,7 +144,7 @@ object Syncthing {
         val had = call("GET", "/rest/config/devices/${enc(phoneId)}")?.let { JSONObject(it).optJSONArray("addresses")?.toString() }
         if (had != dev.optJSONArray("addresses").toString() &&
             call("PUT", "/rest/config/devices/${enc(phoneId)}", dev.toString()) == null && call("POST", "/rest/config/devices", dev.toString()) == null)
-            return false to "Smartphone konnte am PC nicht eingetragen werden"
+            return false to "Smartphone konnte nicht eingetragen werden"
         // nur direkt im eigenen Netz (wie am Handy)
         call("GET", "/rest/config/options")?.let { JSONObject(it) }?.takeIf { it.optBoolean("relaysEnabled", true) || it.optBoolean("globalAnnounceEnabled", true) }
             ?.let { call("PUT", "/rest/config/options", it.put("relaysEnabled", false).put("globalAnnounceEnabled", false).toString()) }
@@ -156,7 +156,7 @@ object Syncthing {
         f.put("devices", JSONArray(ids.map { JSONObject().put("deviceID", it) })).put("fsWatcherEnabled", true).put("paused", false)
             .put("versioning", JSONObject().put("type", "trashcan").put("params", JSONObject().put("cleanoutDays", DAYS.toString())))
         if (call("PUT", "/rest/config/folders/${enc(folderId)}", f.toString()) == null && call("POST", "/rest/config/folders", f.toString()) == null)
-            return false to "Ordner konnte am PC nicht geteilt werden"
+            return false to "Ordner konnte nicht geteilt werden"
         return true to "Verbunden ✓ – Smartphone und PC gleichen jetzt ab"
     }
 

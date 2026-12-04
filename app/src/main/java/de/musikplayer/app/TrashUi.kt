@@ -102,7 +102,7 @@ fun TrashPage(vm: MusicViewModel, onBack: () -> Unit) {
     }
     if (confirmEmpty) ConfirmDialog(
         title = "Papierkorb leeren?",
-        text = "${items.size} Dateien werden endgültig vom Smartphone gelöscht. Das lässt sich nicht rückgängig machen.",
+        text = "${items.size} Dateien werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.",
         confirmText = "Endgültig löschen",
         onDismiss = { confirmEmpty = false },
         onConfirm = { vm.deleteTrashForever(items); sel.clear(); confirmEmpty = false }
@@ -110,7 +110,7 @@ fun TrashPage(vm: MusicViewModel, onBack: () -> Unit) {
     confirmDelete?.let { list ->
         ConfirmDialog(
             title = if (list.size == 1) "Endgültig löschen?" else "${list.size} Dateien endgültig löschen?",
-            text = "Die Dateien werden endgültig vom Smartphone gelöscht. Das lässt sich nicht rückgängig machen.",
+            text = "Die Dateien werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.",
             confirmText = "Endgültig löschen",
             onDismiss = { confirmDelete = null },
             onConfirm = { vm.deleteTrashForever(list); sel.removeAll(list.map { it.id }); confirmDelete = null }

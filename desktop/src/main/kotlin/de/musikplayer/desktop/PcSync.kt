@@ -338,7 +338,7 @@ object PcSync {
         }
         if (orderHere.isNotEmpty()) scope.launch {
             val r = withContext(Dispatchers.IO) { applyOrder(orderHere) }
-            orderInfo = "Ordnung am PC: ${r.first} Lieder" + (if (r.second > 0) ", ${r.second} Name schon vergeben" else "") + (if (r.third > 0) ", ${r.third} fehlgeschlagen" else "")
+            orderInfo = "Ordnung angewendet: ${r.first} Lieder" + (if (r.second > 0) ", ${r.second} Name schon vergeben" else "") + (if (r.third > 0) ", ${r.third} fehlgeschlagen" else "")
         }
         if (phoneIds.isNotEmpty() || adopt.isNotEmpty() || ignore.isNotEmpty() || orderPhone.isNotEmpty()) scope.launch {
             val body = JSONObject().put("toPhone", JSONArray(phoneIds)).put("better", JSONArray(adopt)).put("ignore", JSONArray(ignore.toList()))

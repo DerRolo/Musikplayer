@@ -56,7 +56,7 @@ object Pairing {
     private fun handle(body: String): JSONObject {
         val o = try { JSONObject(body) } catch (e: Exception) { return JSONObject().put("ok", false).put("error", "Ungültige Anfrage") }
         if (o.optString("secret").uppercase() != secret || secret.isEmpty()) {
-            return JSONObject().put("ok", false).put("error", "Code passt nicht – am PC den aktuellen Code verwenden.")
+            return JSONObject().put("ok", false).put("error", "Code passt nicht – bitte den aktuellen Code verwenden.")
         }
         val addrs = o.optJSONArray("addrs") ?: JSONArray()
         val phone = Phone(

@@ -108,7 +108,7 @@ fun AdjustPage(modifier: Modifier = Modifier) {
             InfoButton("Lautstärke angleichen", "Leise Lieder werden beim Abspielen angehoben, laute abgesenkt – auf die Ziel-Lautheit (Standard −14 LUFS wie Spotify). Von Hand eingestellte Lautstärke gilt immer. Die Dateien bleiben unverändert.")
             Switch(PcAdjust.ignoreBlocked, { PcAdjust.ignoreBlocked = it; PcAdjust.save(); PcAdjust.tick2(); AdjShared.cfgChanged() }, Modifier.padding(start = 16.dp))
             Text("Gesperrte ignorieren")
-            InfoButton("Gesperrte ignorieren", "Gesperrte Lieder werden nicht gemessen, nicht angepasst und stehen nicht in der Liste – am PC und am Smartphone.")
+            InfoButton("Gesperrte ignorieren", "Gesperrte Lieder werden nicht gemessen, nicht angepasst und stehen nicht in der Liste.")
         }
         // --- Einstellung auf einem anderen Gerät geändert: übernehmen? ---
         AdjShared.pending?.let { c ->
@@ -125,7 +125,7 @@ fun AdjustPage(modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Switch(AdjShared.accept, { AdjShared.accept = it; AdjShared.cfgChanged() })
             Text("Einstellungen vom anderen Gerät automatisch übernehmen", style = MaterialTheme.typography.bodyMedium)
-            InfoButton("Automatisch übernehmen", "Aus: Ändert du am Smartphone einen der Schalter oben, fragt der PC nach, ob er ihn übernehmen soll (und umgekehrt). An: Änderungen werden ohne Nachfrage übernommen. Diese Einstellung gilt auf beiden Geräten gleich.")
+            InfoButton("Automatisch übernehmen", "Aus: Änderungen an den Schaltern oben werden erst nach Rückfrage übernommen. An: Sie werden ohne Rückfrage übernommen. Die Einstellung gilt auf allen verbundenen Geräten.")
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Gemessen: $analyzed von $total" + (if (stale > 0) " · $stale mit alter Empfindlichkeit" else ""), style = MaterialTheme.typography.bodyMedium)
@@ -151,7 +151,7 @@ fun AdjustPage(modifier: Modifier = Modifier) {
         val confs = AdjShared.conflicts
         if (confs.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).clickable { showConf = !showConf }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("⚠ ${confs.size} Lied${if (confs.size == 1) "" else "er"} wurde${if (confs.size == 1) "" else "n"} am PC und am Smartphone verschieden angepasst – bitte entscheiden", Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer)
+                Text("⚠ ${confs.size} Lied${if (confs.size == 1) "" else "er"} wurde${if (confs.size == 1) "" else "n"} auf beiden Geräten unterschiedlich angepasst – bitte entscheiden", Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer)
                 Icon(if (showConf) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null)
             }
             if (showConf) ConflictList(confs)
@@ -160,7 +160,7 @@ fun AdjustPage(modifier: Modifier = Modifier) {
             AlertDialog(
                 onDismissRequest = { warnOff = null },
                 title = { Text("„$name“ ausschalten?") },
-                text = { Text("Das gilt dann auf allen deinen Geräten (am Smartphone fragt die App nach oder übernimmt es, je nach Einstellung). Gespeicherte Schnitte und Lautstärken bleiben erhalten, wirken aber nicht mehr.") },
+                text = { Text("Das gilt dann auf allen verbundenen Geräten. Gespeicherte Schnitte und Lautstärken bleiben erhalten, wirken aber nicht mehr.") },
                 confirmButton = { TextButton(onClick = { act(); warnOff = null }) { Text("Ausschalten", color = MaterialTheme.colorScheme.error) } },
                 dismissButton = { TextButton(onClick = { warnOff = null }) { Text("Abbrechen") } }
             )

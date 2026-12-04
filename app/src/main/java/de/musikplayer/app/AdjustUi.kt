@@ -79,7 +79,7 @@ private const val ADJ_INFO =
         "• ✂ Feinschnitt: Anfang, Ende und Lautstärke mit Reglern einstellen und anhören.\n" +
         "• „Alle übernehmen“ legt die gemessenen Werte für die gefilterten Lieder fest – sie gehen dann auch an den PC, der nicht mehr messen muss.\n" +
         "• Häkchen aus = dieses Lied nie anpassen. „Gesperrte ignorieren“ gilt auf beiden Geräten.\n" +
-        "• Haben PC und Smartphone dasselbe Lied verschieden eingestellt, erscheint oben ein Hinweis zum Entscheiden."
+        "• Ist dasselbe Lied auf verbundenen Geräten verschieden eingestellt, erscheint oben ein Hinweis zum Entscheiden."
 
 /** „Stille & Lautstärke“: eine Übersicht wie am PC – Tabelle mit Filtern, Hörprobe nur mit der Liste, Feinschnitt je Lied. */
 @Composable
@@ -210,7 +210,7 @@ fun AdjustPage(vm: MusicViewModel, onBack: () -> Unit) {
         val confs = AdjustShared.conflicts
         if (confs.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).clickable { showConf = !showConf }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("⚠ ${confs.size} Lied${if (confs.size == 1) "" else "er"} am PC und am Smartphone verschieden angepasst – tippen zum Entscheiden", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                Text("⚠ ${confs.size} Lied${if (confs.size == 1) "" else "er"} auf beiden Geräten unterschiedlich angepasst – tippen zum Entscheiden", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
                 Icon(if (showConf) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null)
             }
             if (showConf) AdjConflicts(vm, confs)

@@ -279,7 +279,7 @@ object DeviceSync {
                 }
                 val r = withContext(Dispatchers.IO) { val x = Library.applyOrder(app, moves); Library.load(app); x }
                 Jam.onLibraryChanged?.invoke()
-                Devices.onMessage?.invoke("Ordnung vom PC: ${r.done} Lieder" + (if (r.taken > 0) ", ${r.taken} Name schon vergeben" else "") + (if (r.failed > 0) ", ${r.failed} fehlgeschlagen" else ""))
+                Devices.onMessage?.invoke("Ordnung angewendet: ${r.done} Lieder" + (if (r.taken > 0) ", ${r.taken} Name schon vergeben" else "") + (if (r.failed > 0) ", ${r.failed} fehlgeschlagen" else ""))
             }
             val pick = p.result.better.filter { it.onPhone && it.phone.id in better.toHashSet() }
             if (pick.isNotEmpty()) {

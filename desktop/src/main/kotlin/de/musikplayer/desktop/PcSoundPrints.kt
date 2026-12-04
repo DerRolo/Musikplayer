@@ -122,6 +122,7 @@ object PcSoundPrints {
             var dirty = 0
             for ((i, t) in todo.withIndex()) {
                 if (!isActive) break
+                if (of(t) != null) { done++; batchDone++; continue }   // inzwischen vom anderen Gerät geliefert
                 if (i % 5 == 0) info = "Klang-IDs ${tracks.size - todo.size + i} von ${tracks.size}"
                 val f = PcLibrary.fileOf(t) ?: continue
                 val key = SoundId.audioKey(f)
