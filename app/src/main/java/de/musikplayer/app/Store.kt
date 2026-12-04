@@ -196,6 +196,11 @@ object Store {
     /** „Automatisch synchronisieren“: aus = Syncthing ruht, bis man „Jetzt synchronisieren“ drückt. [lastSyncSig] = Stand des Ordners beim letzten Abgleich, [availDismissed] = weggewischter Hinweis. */
     var autoSync: Boolean = true
         private set
+    /** Zuletzt gemeldeter Schalter „Automatisch synchronisieren“ des verbundenen PCs (bleibt auch ohne Verbindung gemerkt). */
+    var peerAutoSync: Boolean = true
+        private set
+    /** Automatisch wird nur synchronisiert, wenn der Schalter auf BEIDEN Geräten an ist. */
+    val autoSyncBoth: Boolean get() = autoSync && peerAutoSync
     var lastSyncSig: String = ""
         private set
     var availDismissed: String = ""
@@ -261,6 +266,10 @@ object Store {
         if (!f.exists()) { ensureFavorites(); restoreOffered = false; return }
         try {
             val o = JSONObject(f.readText())
+            // Schalter zuerst lesen: scheitert weiter unten ein anderer Eintrag, dürfen sie nicht auf Standard zurückfallen
+            // (sonst würde der nächste Speichervorgang sie überschreiben)
+            autoSync = o.optBoolean("autoSyncOn", true); peerAutoSync = o.optBoolean("peerAutoSync", true)
+            syncMode = o.optInt("syncMode", 0).coerceIn(0, 1); stUserPaused = o.optBoolean("stUserPaused", false)
             playlists = o.optJSONArray("playlists").mapObjects { p ->
                 Playlist(
                     p.getString("id"), p.getString("name"), p.optJSONArray("tracks").strings(),
@@ -353,7 +362,7 @@ object Store {
             stKey = o.optString("stKey"); stWifiOnly = o.optBoolean("stWifiOnly", true); stChargingOnly = o.optBoolean("stChargingOnly", false)
             stUserPaused = o.optBoolean("stUserPaused", false)
             fastSync = o.optBoolean("fastSync", false); fastSyncUnsent = o.optBoolean("fastSyncUnsent", false)
-            autoSync = o.optBoolean("autoSyncOn", true); lastSyncSig = o.optString("lastSyncSig"); availDismissed = o.optString("availDismissed")
+            autoSync = o.optBoolean("autoSyncOn", true); peerAutoSync = o.optBoolean("peerAutoSync", true); lastSyncSig = o.optString("lastSyncSig"); availDismissed = o.optString("availDismissed")
             plStamps = o.optJSONObject("plStamps")?.let { j -> j.keys().asSequence().associateWith { j.optLong(it) } }.orEmpty()
             lyricsOffsets = o.optJSONObject("lyricsOffsets")?.let { j -> j.keys().asSequence().associateWith { j.optLong(it) } }.orEmpty()
             silenceKeepMs = o.optInt("silenceKeepMs", 300)
@@ -468,7 +477,7 @@ object Store {
         o.put("syncMode", syncMode).put("syncFolder", syncFolder).put("plStamps", JSONObject(plStamps))
         o.put("stKey", stKey).put("stWifiOnly", stWifiOnly).put("stChargingOnly", stChargingOnly).put("stUserPaused", stUserPaused)
         o.put("fastSync", fastSync).put("fastSyncUnsent", fastSyncUnsent)
-        o.put("autoSyncOn", autoSync).put("lastSyncSig", lastSyncSig).put("availDismissed", availDismissed)
+        o.put("autoSyncOn", autoSync).put("peerAutoSync", peerAutoSync).put("lastSyncSig", lastSyncSig).put("availDismissed", availDismissed)
         o.put("lyricsOffsets", JSONObject(lyricsOffsets))
         o.put("silenceKeepMs", silenceKeepMs)
         o.put("silenceStartSec", silenceStartSec)
@@ -627,6 +636,7 @@ object Store {
     fun setFastSync(ctx: Context, on: Boolean, unsent: Boolean) { fastSync = on; fastSyncUnsent = unsent; save(ctx) }
     fun clearFastSyncUnsent(ctx: Context) { fastSyncUnsent = false; save(ctx) }
     fun setAutoSync(ctx: Context, on: Boolean) { autoSync = on; save(ctx) }
+    fun setPeerAutoSync(ctx: Context, on: Boolean) { if (peerAutoSync == on) return; peerAutoSync = on; save(ctx) }
     fun setLastSyncSig(ctx: Context, sig: String) { lastSyncSig = sig; availDismissed = ""; save(ctx) }
     fun setAvailDismissed(ctx: Context, key: String) { availDismissed = key; save(ctx) }
 

@@ -333,7 +333,7 @@ private fun HiddenRow(icon: androidx.compose.ui.graphics.vector.ImageVector, tit
 
 /** Erklärung zum Jam (hinter ⓘ). */
 private const val JAM_INFO =
-    "Zusammen Musik hören mit Handys im selben WLAN – wie bei Spotify. Es gibt eine gemeinsame Ausgabe: ein Handy oder " +
+    "Zusammen Musik hören mit Smartphones im selben WLAN – wie bei Spotify. Es gibt eine gemeinsame Ausgabe: ein Smartphone oder " +
         "eine verbundene Box von irgendwem im Jam. Jeder kann Lieder starten, einreihen und die Ausgabe wechseln.\n\n" +
         "Jeder im WLAN kann einem Jam beitreten und bekommt dafür ein Pop-up, der Host kann Leute wieder entfernen. " +
         "Außerdem könnt ihr Lieder, Alben, Interpreten und Playlists voneinander übernehmen."
@@ -760,8 +760,8 @@ fun OutputChip(modifier: Modifier = Modifier) {
     // Anzeige-Liste vereinheitlichen: (Schlüssel, Name, Art, Besitzer-Name)
     data class Choice(val key: String, val member: String, val id: Int, val name: String, val kind: String)
     val choices: List<Choice> = if (inJam) s?.outputs.orEmpty().map { o ->
-        val who = if (o.member == Jam.myId) "dieses Handy" else o.memberName
-        val label = if (o.kind == "speaker") (if (o.member == Jam.myId) "Dieses Handy" else "Handy von ${o.memberName}") else "${o.name} · $who"
+        val who = if (o.member == Jam.myId) "dieses Smartphone" else o.memberName
+        val label = if (o.kind == "speaker") (if (o.member == Jam.myId) "Dieses Smartphone" else "Smartphone von ${o.memberName}") else "${o.name} · $who"
         Choice(o.key, o.member, o.id, label, o.kind)
     } else listOf(Choice("auto", "", Output.AUTO, "Automatisch", "auto")) + Output.devices.map { Choice("${it.id}", "", it.id, it.name, it.kind) }
     val selKey = if (inJam) s?.outSelected.orEmpty() else (if (Output.selected == Output.AUTO) "auto" else "${Output.selected}")
@@ -786,7 +786,7 @@ fun OutputChip(modifier: Modifier = Modifier) {
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             Text(
-                if (inJam) "Gemeinsame Ausgabe für den ganzen Jam" else "Ausgabe auf diesem Handy",
+                if (inJam) "Gemeinsame Ausgabe für den ganzen Jam" else "Ausgabe auf diesem Smartphone",
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
             )

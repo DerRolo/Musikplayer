@@ -97,7 +97,7 @@ private fun SyncBellDialog(onClose: () -> Unit, onSyncSettings: () -> Unit) {
                 if (SyncActivity.available) Column {
                     Section("Synchronisation verfügbar",
                         "Auslöser: " + listOfNotNull(
-                            if (SyncActivity.availOwn) "Lieder oder Playlist-Dateien am Handy geändert" else null,
+                            if (SyncActivity.availOwn) "Lieder oder Playlist-Dateien am Smartphone geändert" else null,
                             if (SyncActivity.availPeer) "Lieder oder Playlist-Dateien am PC geändert" else null
                         ).joinToString(" · ") + "\nSynchronisiert werden Lieder (neu, gelöscht, umbenannt) und Playlist-Dateien.")
                     Row { 

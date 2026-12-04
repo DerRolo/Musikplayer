@@ -103,10 +103,8 @@ fun AutoSyncRow() {
     SettingRow(Icons.Filled.Sync, "Automatisch synchronisieren", onClick = { on = !on; SyncActivity.setAuto(ctx, on) }) {
         InfoButton(
             "Automatisch synchronisieren",
-            "An (Standard): Syncthing läuft ständig und gleicht von selbst ab, sobald PC und Handy da sind.\n\n" +
-                "Aus: Syncthing ruht und braucht keine Akkuleistung. Ändert sich hier oder am PC etwas, erscheint „Synchronisation verfügbar“ " +
-                "(wegwischbar, auch als Benachrichtigung). Mit „Jetzt synchronisieren“ wird einmal abgeglichen, danach ruht es wieder – der PC wird dabei mit geweckt.\n\n" +
-                "Der Schalter gilt pro Gerät; am PC gibt es denselben unter Abgleich."
+            "Automatisch wird nur synchronisiert, wenn der Schalter auf beiden verbundenen Geräten an ist. Ist er auf einem Gerät aus, ruht die Synchronisation und spart Akku.\n\n" +
+                "Gibt es Änderungen, erscheint „Synchronisation verfügbar“ (wegwischbar, auch als Benachrichtigung). Mit „Jetzt synchronisieren“ wird einmal abgeglichen und danach wieder pausiert."
         )
         Switch(on, { on = it; SyncActivity.setAuto(ctx, it) })
     }
@@ -138,7 +136,7 @@ fun SyncConflictSection() {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Unterschiedliche Versionen (${items.size})", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            InfoButton("Unterschiedliche Versionen", "Diese Dateien wurden auf Handy und PC gleichzeitig geändert, während sie nicht verbunden waren. Syncthing hat eine Version behalten und die andere daneben gelegt. Du entscheidest, welche gilt – oder behältst beide.")
+            InfoButton("Unterschiedliche Versionen", "Diese Dateien wurden auf Smartphone und PC gleichzeitig geändert, während sie nicht verbunden waren. Syncthing hat eine Version behalten und die andere daneben gelegt. Du entscheidest, welche gilt – oder behältst beide.")
         }
         for (i in items.take(30)) Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)).padding(10.dp)

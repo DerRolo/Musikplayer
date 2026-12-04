@@ -37,7 +37,7 @@ private fun methodText(m: Normalize.Method) = when (m) {
     Normalize.Method.Mp3 -> "Die MP3-Datei wird verlustfrei angepasst (wie mp3gain): nichts wird neu kodiert, Tags bleiben, jederzeit exakt umkehrbar. " +
         "Auch andere Player spielen das Lied danach angeglichen."
     Normalize.Method.Wav -> "Die WAV-Datei wird umgerechnet. Zurücknehmen ist jederzeit möglich."
-    Normalize.Method.Playback -> "Dieses Format lässt sich auf dem Handy nicht ohne Qualitätsverlust ändern. " +
+    Normalize.Method.Playback -> "Dieses Format lässt sich auf dem Smartphone nicht ohne Qualitätsverlust ändern. " +
         "Die App gleicht die Lautstärke deshalb beim Abspielen an – die Datei bleibt unverändert."
 }
 

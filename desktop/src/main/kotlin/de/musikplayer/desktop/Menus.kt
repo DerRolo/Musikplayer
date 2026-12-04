@@ -61,7 +61,7 @@ fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onAddToPl
     if (confirmDel) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmDel = false },
         title = { Text("Lied löschen?") },
-        text = { Text("„${t.title}“ von ${t.artist.ifBlank { "?" }} kommt in den Windows-Papierkorb und verschwindet per Sync auch auf dem Handy.") },
+        text = { Text("„${t.title}“ von ${t.artist.ifBlank { "?" }} kommt in den Windows-Papierkorb und verschwindet per Sync auch auf dem Smartphone.") },
         confirmButton = { androidx.compose.material3.Button(onClick = { confirmDel = false; deleteFromPc(t) }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) { Text("Löschen") } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDel = false }) { Text("Abbrechen") } }
     )
@@ -86,7 +86,7 @@ fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onAddToPl
         } else {
             DropdownMenuItem(text = { Text("Bearbeiten", style = MaterialTheme.typography.titleSmall) }, leadingIcon = { Icon(Icons.Filled.ChevronLeft, "Zurück") }, onClick = { section = 0 })
             HorizontalDivider()
-            if (!PhoneLink.connected) Text("Handy nicht verbunden", Modifier.padding(16.dp, 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!PhoneLink.connected) Text("Smartphone nicht verbunden", Modifier.padding(16.dp, 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             else {
                 t.proposal?.let { pr ->
                     DropdownMenuItem(

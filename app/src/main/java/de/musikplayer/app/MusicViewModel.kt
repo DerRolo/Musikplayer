@@ -1703,7 +1703,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun adjustPlay(list: List<Track>, index: Int, mode: Int) {
         if (list.isEmpty()) return
         if (jamRemote || Jam.active) { message = "Im Jam nicht möglich"; return }
-        if (Devices.outIsRemote) { message = "Hörprobe geht nur, wenn das Handy spielt – erst die Ausgabe aufs Handy legen"; return }
+        if (Devices.outIsRemote) { message = "Hörprobe geht nur, wenn das Smartphone spielt – erst die Ausgabe aufs Smartphone legen"; return }
         val c = controller ?: return
         Normalize.previewPath = null; Normalize.previewDb = null
         AdjustShared.previewMode = mode
@@ -1727,7 +1727,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Feinschnitt: ein Lied von [from] bis [to] (0 = Ende) mit [gainDb] anhören, ohne etwas zu speichern. */
     fun adjustPlayRaw(t: Track, from: Long, to: Long, gainDb: Double) {
         if (jamRemote || Jam.active) { message = "Im Jam nicht möglich"; return }
-        if (Devices.outIsRemote) { message = "Hörprobe geht nur, wenn das Handy spielt – erst die Ausgabe aufs Handy legen"; return }
+        if (Devices.outIsRemote) { message = "Hörprobe geht nur, wenn das Smartphone spielt – erst die Ausgabe aufs Smartphone legen"; return }
         val c = controller ?: return
         AdjustShared.previewMode = 0
         Normalize.previewPath = t.path; Normalize.previewDb = gainDb
@@ -1871,9 +1871,9 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             if (was) refreshPlayGain()
             return
         }
-        if (jamRemote) { message = "Im Jam nur auf dem Handy möglich, das gerade abspielt"; return }
+        if (jamRemote) { message = "Im Jam nur auf dem Smartphone möglich, das gerade abspielt"; return }
         // Spielt der PC, hört man die Vorschau dort nicht (sie wirkt nur auf die Handy-Wiedergabe) – und der Handy-Player soll nicht anspringen
-        if (Devices.outIsRemote) { message = "Vorhören geht nur, wenn das Handy spielt"; return }
+        if (Devices.outIsRemote) { message = "Vorhören geht nur, wenn das Smartphone spielt"; return }
         Normalize.previewPath = t.path
         Normalize.previewDb = db
         val c = controller ?: return

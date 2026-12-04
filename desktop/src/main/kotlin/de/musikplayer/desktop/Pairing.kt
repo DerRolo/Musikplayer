@@ -46,7 +46,7 @@ object Pairing {
     /** Vom Server ([PcSync]) für „/pair“ aufgerufen. */
     fun handleExchange(ex: com.sun.net.httpserver.HttpExchange) {
         val body = try { String(ex.requestBody.readBytes(), Charsets.UTF_8) } catch (e: Exception) { "" }
-        val res = if (active) handle(body) else JSONObject().put("ok", false).put("error", "Am PC ist „Handy koppeln“ gerade nicht offen.")
+        val res = if (active) handle(body) else JSONObject().put("ok", false).put("error", "Am PC ist „Smartphone koppeln“ gerade nicht offen.")
         val bytes = res.toString().toByteArray(Charsets.UTF_8)
         ex.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
         ex.sendResponseHeaders(200, bytes.size.toLong())
@@ -60,7 +60,7 @@ object Pairing {
         }
         val addrs = o.optJSONArray("addrs") ?: JSONArray()
         val phone = Phone(
-            o.optString("id"), o.optString("name").ifBlank { "Handy" }, o.optString("key"), o.optInt("port", 47820),
+            o.optString("id"), o.optString("name").ifBlank { "Smartphone" }, o.optString("key"), o.optInt("port", 47820),
             List(addrs.length()) { addrs.optString(it) }.filter { it.isNotBlank() }
         )
         if (phone.id.isBlank() || phone.key.isBlank()) return JSONObject().put("ok", false).put("error", "Antwort unvollständig")

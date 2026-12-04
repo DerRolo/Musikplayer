@@ -105,7 +105,7 @@ object Lyrics {
         if (j != null && j != "OLD") {
             val o = try { JSONObject(j) } catch (e: Exception) { return null }
             if (o.optBoolean("none")) return null
-            return parse(o.optString("lrc"), o.optString("src", "Handy"))
+            return parse(o.optString("lrc"), o.optString("src", "Smartphone"))
         }
         if (j == null) return null
         return parse(fetchLrclib(t), "LRCLIB")
@@ -367,7 +367,7 @@ fun LyricsSection() {
         }
     }
     Text(
-        "Woher: vom Handy (.lrc-Datei neben dem Lied, Songtext in der Datei oder online von LRCLIB). Klick auf eine Zeile springt dorthin.",
+        "Woher: vom Smartphone (.lrc-Datei neben dem Lied, Songtext in der Datei oder online von LRCLIB). Klick auf eine Zeile springt dorthin.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 }

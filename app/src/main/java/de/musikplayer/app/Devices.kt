@@ -262,7 +262,7 @@ object Devices {
         if (outTarget != null || Jam.active || Output.selected != Output.AUTO) return
         if (Output.devices.any { it.kind == "bt" || it.kind == "wired" || it.kind == "usb" }) return
         val now = System.currentTimeMillis()
-        val pc = Store.pairedDevices.firstOrNull { (lastSeen[it.id] ?: 0L) > now - 6000 && mismatch(app, it.id) == null } ?: return
+        val pc = Store.pairedDevices.firstOrNull { (lastSeen[it.id] ?: 0L) > now - 12_000 && mismatch(app, it.id) == null } ?: return
         sendTo(pc.id)
     }
 
@@ -295,15 +295,19 @@ object Devices {
     fun sendTo(id: String): Boolean = onMain {
         val c = controller ?: return@onMain false
         if (Jam.active) return@onMain false
-        val wasPlaying = c.playWhenReady
+        val raw = Jam.player
+        val wasPlaying = raw?.playWhenReady ?: c.playWhenReady
         pcPos = c.currentPosition + clipStart(c.currentMediaItem)
         pcAt = System.currentTimeMillis()
         lastReport = pcAt // Zeit zum Ansetzen geben
+        // Erst den eigentlichen Player anhalten, dann umschalten: Sobald outTarget gesetzt ist, ändert pause() über die
+        // Mediensitzung nur noch das Flag „spielt am PC“ und hält den Ton am Handy NICHT an.
+        raw?.pause()
         outTarget = id
         main.removeCallbacks(watchdogTick); main.postDelayed(watchdogTick, 4000)
         outName = Store.pairedDevices.firstOrNull { it.id == id }?.name ?: "PC"
         virtualPlaying = wasPlaying
-        c.pause()
+        if (raw == null) c.pause()
         seq++
         remoteChanged()
         true
@@ -368,9 +372,14 @@ object Devices {
     private fun watchdog() {
         val id = outTarget ?: return
         val last = maxOf(lastReport, lastSeen[id] ?: 0L)
-        if (System.currentTimeMillis() - last > 30_000) {   // großzügig: das Handy-WLAN schläft bei gesperrtem Bildschirm gern kurz
+        val now = System.currentTimeMillis()
+        if (now - last > 30_000) {   // großzügig: das WLAN schläft bei gesperrtem Bildschirm gern kurz
             backToPhone(play = false)
-            onMessage?.invoke("${Store.pairedDevices.firstOrNull { it.id == id }?.name ?: "PC"} nicht mehr erreichbar – Ausgabe wieder auf dem Handy")
+            onMessage?.invoke("${Store.pairedDevices.firstOrNull { it.id == id }?.name ?: "PC"} nicht mehr erreichbar – Ausgabe wieder auf diesem Gerät")
+        } else if (virtualPlaying && now - lastReport > 12_000) {
+            // Der PC antwortet, meldet aber keine Position: er hat die Wiedergabe nicht übernommen. Nicht stumm bleiben.
+            backToPhone(play = true)
+            onMessage?.invoke("Wiedergabe wurde am PC nicht gestartet – sie läuft wieder auf diesem Gerät")
         }
     }
 
@@ -416,7 +425,7 @@ object Devices {
             .put("port", if (port > 0) port else PORT)
             .put("addrs", JSONArray(myAddresses()))
             .toString()
-        var last = "PC nicht erreichbar. Sind PC und Handy im selben Netz, und ist die Kopplung am PC noch offen?"
+        var last = "PC nicht erreichbar. Sind PC und Smartphone im selben Netz, und ist die Kopplung am PC noch offen?"
         for (h in info.hosts) {
             try {
                 val res = JSONObject(httpPost("http://$h:${info.port}/pair", body))
@@ -470,6 +479,12 @@ object Devices {
         if (versions.put(id, v) != v) main.post { seenTick++ }
         val pr = r.headers["x-proto"]?.toIntOrNull() ?: 0
         if (protos.put(id, pr) != pr) main.post { seenTick++ }
+        // Schalter „Automatisch synchronisieren“ am PC: gilt nur zusammen mit dem eigenen (fehlt bei älterer PC-App = an)
+        val peerOn = r.headers["x-auto"] != "0"
+        if (peerOn != Store.peerAutoSync) {
+            Store.setPeerAutoSync(app, peerOn)
+            Thread { try { SyncEngine.applyConditions(app); SyncActivity.checkAvail() } catch (e: Exception) { } }.start()
+        }
         val f = r.headers["x-ver-ok"].orEmpty()
         if (forcedOnPc.put(id, f) != f) main.post { seenTick++ }
         val before = lastSeen.put(id, now) ?: 0L
@@ -680,7 +695,8 @@ object Devices {
             .put("ver", myVer).put("verOk", Store.versionOverride).put("proto", PROTO)
             // Bibliothek geändert (z. B. neue Lieder vom PC eingelesen) → der PC holt sie neu
             .put("libV", Library.version)
-    } ?: JSONObject().put("ready", false)
+            .put("asy", Store.autoSync)
+    } ?: JSONObject().put("ready", false).put("ver", myVer).put("proto", PROTO).put("asy", Store.autoSync)
 
     /** Befehl vom gekoppelten Gerät. Rückgabe: "" = ok, sonst Fehlertext. Läuft auf dem Hauptthread. */
     private fun command(dev: PairedDevice, o: JSONObject): String {
@@ -717,9 +733,9 @@ object Devices {
             // PC wird beendet/heruntergefahren: Ausgabe zurück aufs Handy (pausiert)
             "bye" -> if (outTarget == dev.id) {
                 backToPhone(play = false)
-                onMessage?.invoke("${dev.name} wurde beendet – Ausgabe wieder auf dem Handy")
+                onMessage?.invoke("${dev.name} wurde beendet – Ausgabe wieder auf dem Smartphone")
             }
-            "dislike" -> onDislike?.invoke() ?: return "App auf dem Handy öffnen"
+            "dislike" -> onDislike?.invoke() ?: return "App auf dem Smartphone öffnen"
             "autoAdd" -> if (onAutoAdd?.invoke() != true) return "Keine Playlist als Herkunft"
             "volume" -> {
                 setVolume(o.optDouble("v", 0.5).toFloat())
@@ -738,10 +754,10 @@ object Devices {
                 Jam.onLibraryChanged?.invoke()
             }
             // Vom PC: Bearbeiten (Name, Interpret, Album, Genres, Sperren, Herz, Cover)
-            "edit" -> { val err = (onEdit ?: return "App auf dem Handy öffnen").invoke(o); if (err != null) return err; Jam.onLibraryChanged?.invoke() }
+            "edit" -> { val err = (onEdit ?: return "App auf dem Smartphone öffnen").invoke(o); if (err != null) return err; Jam.onLibraryChanged?.invoke() }
             // Vom PC: Songradio zu diesem Lied
-            "radio" -> onRadio?.invoke(o.optLong("id")) ?: return "App auf dem Handy öffnen"
-            "act" -> { val err = (onAction ?: return "App auf dem Handy öffnen").invoke(o); if (err != null) return err }
+            "radio" -> onRadio?.invoke(o.optLong("id")) ?: return "App auf dem Smartphone öffnen"
+            "act" -> { val err = (onAction ?: return "App auf dem Smartphone öffnen").invoke(o); if (err != null) return err }
             "fav" -> {
                 val t = c.currentMediaItem?.let { Library.trackOf(it) } ?: return "Kein Lied"
                 Store.toggleFavorite(app, t.path)

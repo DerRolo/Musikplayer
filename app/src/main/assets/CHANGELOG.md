@@ -6,6 +6,15 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 78 · 04.12.2026
+! Player: Beim Umschalten auf den PC wird die Wiedergabe am Smartphone jetzt wirklich angehalten; übernimmt der PC nicht, spielt das Smartphone selbst weiter
+! Verbindung: Ein unvollständiger Stand oder ein einzelner Fehlversuch gilt nicht mehr als Trennung oder Versionskonflikt
+* Automatische Synchronisation läuft nur, wenn sie auf beiden Geräten an ist; Prüfung etwa jede Minute
+* Anpassungen: Nur echte Unterschiede gelten als Konflikt, kleine Messabweichungen nicht mehr
+* Genres: Stand „x von y geprüft“, „Fehlende prüfen“, letzte Zusammenfassung bleibt sichtbar; Genres und Klang-IDs in gleicher Reihenfolge auf beiden Geräten
+* Erweiterte Textsuche: Fortschritt zählt über alle Schlagwörter, nach Pausen automatischer Neuversuch
+* Einheitliche Sprache: „Smartphone“, keine Vergleiche zwischen den Geräten
+
 ## Update 77 · 03.12.2026
 + Erweiterte Textsuche (Handy: Optionen › Genres, PC: Optionen › Abgleich › Genres): unsichtbare Schlagwörter zu Interpreten und Alben für die Suche („Soundtrack“, Filmtitel, Stimmungen; Deutsch = Englisch). Quellen einzeln zuschaltbar: MusicBrainz, Deezer, iTunes-Katalog (ohne iTunes-Programm), Wikipedia (Filmtitel bei Soundtracks), Last.fm (kostenloser Schlüssel, Anleitung in der App). Eigene Schlagwörter je Album: Menü › Bearbeiten › Schlagwörter. Alles wird zwischen Handy und PC geteilt (Sync-Ordner; mit Schnell-Sync sofort), jedes Gerät übernimmt, was dem anderen fehlt
 + Suche findet jetzt auch über Album (Handy) und Genre (PC); am PC zusätzlich Genre-Treffer als Chips

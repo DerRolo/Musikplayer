@@ -26,6 +26,19 @@ object SyncAuto {
     /** Spiegel von [Prefs.autoSync] als Zustand, damit die Anzeige mitgeht. */
     var auto by mutableStateOf(Prefs.autoSync)
         private set
+    /** Spiegel des Schalters am verbundenen Smartphone (zuletzt gemeldet, bleibt auch ohne Verbindung gemerkt). */
+    var peer by mutableStateOf(Prefs.peerAutoSync)
+        private set
+
+    /** Automatisch wird nur synchronisiert, wenn der Schalter auf BEIDEN Geräten an ist. Ein Gerät allein entscheidet nichts. */
+    val both: Boolean get() = auto && peer
+
+    /** Das Smartphone meldet seinen Schalter. */
+    fun peerChanged(on: Boolean) {
+        if (peer == on) return
+        peer = on; Prefs.peerAutoSync = on; Prefs.save()
+        Thread { applyPause() }.start()
+    }
 
     /** Das Handy möchte synchronisieren und wartet auf unsere Antwort (Automatik aus). */
     var askFromPhone by mutableStateOf(false)
@@ -53,7 +66,7 @@ object SyncAuto {
     @Volatile var manual = false
     private var paused: Boolean? = null
 
-    val available: Boolean get() = PhoneLink.connected && !auto && PhoneLink.syncBlock() == null && (availOwn || availPeer) && dismissedKey != key
+    val available: Boolean get() = PhoneLink.connected && !both && PhoneLink.syncBlock() == null && (availOwn || availPeer) && dismissedKey != key
 
     private val SIG_EXT = setOf("mp3", "flac", "m4a", "ogg", "opus", "wav", "aac", "wma", "m3u8", "m3u")
 
@@ -74,15 +87,15 @@ object SyncAuto {
     /** Schlafen legen bzw. aufwecken, wie es der Schalter und ein laufender Sync verlangen (nur bei Änderung). */
     fun applyPause() {
         if (Prefs.syncMode != 1) return
-        val want = PhoneLink.syncBlock() != null || (!Prefs.autoSync && !manual)
+        val want = PhoneLink.syncBlock() != null || (!(Prefs.autoSync && Prefs.peerAutoSync) && !manual)
         if (paused != want) { Syncthing.pause(want); paused = want }
     }
 
-    /** Alle 30 s: Ruhezustand abgleichen und prüfen, ob ein Sync verfügbar ist. */
+    /** Etwa jede Minute: Ruhezustand abgleichen und prüfen, ob ein Sync verfügbar ist. */
     suspend fun tick() {
         if (Prefs.syncMode != 1) { availOwn = false; availPeer = false; return }
         withContext(Dispatchers.IO) { applyPause() }
-        if (Prefs.autoSync || !PhoneLink.connected) { availOwn = false; availPeer = false; return }
+        if (both || !PhoneLink.connected) { availOwn = false; availPeer = false; return }
         val own = withContext(Dispatchers.IO) { sig() }
         if (own.isEmpty()) return
         if (!Prefs.lastSyncSig.startsWith("v2:")) { Prefs.lastSyncSig = own; Prefs.save() }   // erster Start: Stand gilt als gleich

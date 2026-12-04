@@ -89,7 +89,7 @@ fun PcDupesPage(modifier: Modifier = Modifier) {
                 "Duplikate",
                 "Gleiche Lieder werden an der Klang-ID erkannt (gleicher Ton, egal wie die Datei heißt oder welches Format sie hat) und zusätzlich an Name, Größe, Länge sowie Titel und Interpret.\n\n" +
                     "Stufen: eindeutig gleich, sehr wahrscheinlich, ähnlich. Die Empfehlung (orange) vergleicht Qualität (kbit/s, verlustfrei zählt am meisten) und Angaben (Titel, Interpret, Album).\n\n" +
-                    "Zum Behalten die Versionen anklicken (Haken): eine, mehrere oder alle. „Passt so“ merkt sich die Gruppe, sie taucht dann nicht mehr auf (Filter „Passt so“ zeigt sie wieder). Wo der Klang abweicht oder die Versionen verschiedene Remix-/Live-Vermerke tragen, wird nicht gruppiert. Gelöschtes kommt in den Windows-Papierkorb und verschwindet per Sync auch auf dem Handy."
+                    "Zum Behalten die Versionen anklicken (Haken): eine, mehrere oder alle. „Passt so“ merkt sich die Gruppe, sie taucht dann nicht mehr auf (Filter „Passt so“ zeigt sie wieder). Wo der Klang abweicht oder die Versionen verschiedene Remix-/Live-Vermerke tragen, wird nicht gruppiert. Gelöschtes kommt in den Windows-Papierkorb und verschwindet per Sync auch auf dem Smartphone."
             )
         }
         if (all != null && all.isNotEmpty()) {
@@ -130,7 +130,7 @@ fun PcDupesPage(modifier: Modifier = Modifier) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Pro Gruppe bleibt die empfohlene Version, $n Dateien kommen in den Papierkorb.")
                     if (unsure > 0) Text("⚠ $unsure Gruppen sind nicht eindeutig – vorher reinhören lohnt sich.", color = ORANGE, style = MaterialTheme.typography.bodySmall)
-                    Text("Per Sync verschwinden sie auch auf dem Handy.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Per Sync verschwinden sie auch auf dem Smartphone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
             confirmButton = { TextButton(onClick = { deleteTracks(list.flatMap { it.tracks.drop(1) }); confirm = null }) { Text("Übernehmen", color = ORANGE) } },
@@ -188,7 +188,7 @@ private fun DupeCard(g: PcDupes.Group, ignoredView: Boolean, onDelete: () -> Uni
         AlertDialog(
             onDismissRequest = { confirmKeep = false },
             title = { Text("${keep.size} behalten, ${gone.size} löschen?") },
-            text = { Text("In den Papierkorb:\n" + gone.joinToString("\n") { "• " + it.fileName } + "\n\nPer Sync verschwinden sie auch auf dem Handy.") },
+            text = { Text("In den Papierkorb:\n" + gone.joinToString("\n") { "• " + it.fileName } + "\n\nPer Sync verschwinden sie auch auf dem Smartphone.") },
             confirmButton = { TextButton(onClick = { deleteTracks(gone); confirmKeep = false }) { Text("Löschen", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { confirmKeep = false }) { Text("Abbrechen") } }
         )

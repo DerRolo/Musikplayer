@@ -115,14 +115,14 @@ fun DevicesPage(onBack: () -> Unit) {
     ScrollPage(Modifier.fillMaxSize()) {
         PageHeader(
             "Meine Geräte", onBack,
-            info = "Höre die Musik von diesem Handy auf deinem PC – wie bei Spotify: Der PC sieht, was hier läuft, kann es steuern, " +
-                "und mit „Ausgabe“ wechselst du zwischen Handy und PC. Die Musik bleibt auf dem Handy und wird zum PC gestreamt. " +
+            info = "Höre die Musik von diesem Smartphone auf deinem PC – wie bei Spotify: Der PC sieht, was hier läuft, kann es steuern, " +
+                "und mit „Ausgabe“ wechselst du zwischen Smartphone und PC. Die Musik bleibt auf dem Smartphone und wird zum PC gestreamt. " +
                 "Dafür brauchst du die Musikplayer-App für Windows (liegt im selben Release wie die APK)."
         )
         SettingRow(
             Icons.Filled.Wifi, "Für meine Geräte erreichbar",
-            info = "An: Der PC findet dieses Handy, auch wenn die App geschlossen ist. Android zeigt dafür die Benachrichtigung " +
-                "„Für meine Geräte erreichbar“.\n\nAus: Kein gekoppeltes Gerät kann dieses Handy erreichen.",
+            info = "An: Der PC findet dieses Smartphone, auch wenn die App geschlossen ist. Android zeigt dafür die Benachrichtigung " +
+                "„Für meine Geräte erreichbar“.\n\nAus: Kein gekoppeltes Gerät kann dieses Smartphone erreichen.",
             onClick = { setReachable(!reachable) }
         ) { Switch(checked = reachable, onCheckedChange = { setReachable(it) }) }
 
@@ -139,8 +139,8 @@ fun DevicesPage(onBack: () -> Unit) {
             OutlinedButton(onClick = { manual = true }, enabled = !busy) { Text("Code eingeben") }
             InfoButton(
                 "PC koppeln",
-                "In der PC-App auf „Handy koppeln“ klicken, dann den QR-Code scannen. Ohne Kamera: „Code eingeben“ mit Adresse und Code, " +
-                    "die unter dem QR-Code stehen.\n\nPC und Handy müssen dafür im selben Netz sein (PC per Kabel und Handy im WLAN am selben Router geht auch)."
+                "In der PC-App auf „Smartphone koppeln“ klicken, dann den QR-Code scannen. Ohne Kamera: „Code eingeben“ mit Adresse und Code, " +
+                    "die unter dem QR-Code stehen.\n\nPC und Smartphone müssen dafür im selben Netz sein (PC per Kabel und Smartphone im WLAN am selben Router geht auch)."
             )
         }
         if (busy) CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
@@ -190,7 +190,7 @@ fun DevicesPage(onBack: () -> Unit) {
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
         DevSection(
             "Akku",
-            "Damit das Handy auch nach Stunden noch erreichbar ist: Akku-Optimierung für den Musikplayer ausschalten. " +
+            "Damit das Smartphone auch nach Stunden noch erreichbar ist: Akku-Optimierung für den Musikplayer ausschalten. " +
                 "Auf Xiaomi zusätzlich in den App-Einstellungen „Autostart“ erlauben und Energiesparen auf „Keine Einschränkungen“."
         )
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -238,7 +238,7 @@ fun DevicesPage(onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { remove = null },
             title = { Text("${d.name} entkoppeln?") },
-            text = { Text("Der PC hat danach keinen Zugriff mehr auf dieses Handy. Zum erneuten Verbinden einfach wieder koppeln.") },
+            text = { Text("Der PC hat danach keinen Zugriff mehr auf dieses Smartphone. Zum erneuten Verbinden einfach wieder koppeln.") },
             confirmButton = { TextButton(onClick = { Devices.unpair(ctx, d.id); devices = Store.pairedDevices; remove = null }) { Text("Entkoppeln") } },
             dismissButton = { TextButton(onClick = { remove = null }) { Text("Abbrechen") } }
         )
@@ -260,12 +260,12 @@ internal fun TailscaleSection(addrs: List<String>) {
     }
     DevSection(
         "Unterwegs (Tailscale)",
-        "Tailscale verbindet Handy und PC über das Internet, als wären sie im selben Netz. Ohne Tailscale klappt es nur am selben Router.\n\n" +
+        "Tailscale verbindet Smartphone und PC über das Internet, als wären sie im selben Netz. Ohne Tailscale klappt es nur am selben Router.\n\n" +
             "So geht's (einmalig, kostenlos für private Nutzung):\n" +
-            "1. Tailscale auf dem Handy und auf dem PC installieren.\n" +
+            "1. Tailscale auf dem Smartphone und auf dem PC installieren.\n" +
             "2. Auf beiden mit demselben Konto anmelden (z. B. Google) und einschalten.\n" +
             "3. Einmal verbinden, während Tailscale an ist (z. B. noch zu Hause). Dann merkt sich der PC die Tailscale-Adresse – neu koppeln ist nicht nötig.\n\n" +
-            "Unterwegs streamt das Handy über mobile Daten: etwa 1 MB pro Minute Musik."
+            "Unterwegs streamt das Smartphone über mobile Daten: etwa 1 MB pro Minute Musik."
     )
     Text(
         when {
@@ -289,7 +289,7 @@ internal fun TailscaleSection(addrs: List<String>) {
         }) { Text("Tailscale installieren") }
     }
     if (addrs.isNotEmpty()) Text(
-        "Adressen dieses Handys: " + addrs.joinToString(", ") { if (Devices.isTailscale(it)) "$it (Tailscale)" else it },
+        "Adressen dieses Smartphones: " + addrs.joinToString(", ") { if (Devices.isTailscale(it)) "$it (Tailscale)" else it },
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
     )
@@ -312,7 +312,7 @@ private fun SyncStatus() {
         CircularProgressIndicator(Modifier.size(18.dp)); Text("  Vergleiche mit dem PC …", style = MaterialTheme.typography.bodySmall)
     }
     DeviceSync.error?.let { Text(it, color = ORANGE, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
-    DeviceSync.progress?.let { SyncLine("Aufs Handy", it) }
+    DeviceSync.progress?.let { SyncLine("Aufs Smartphone", it) }
     DeviceSync.pcProgress?.let { SyncLine("Auf den PC", it) }
     DeviceSync.plan?.let { p -> SyncPlanDialog(p) }
 }
@@ -332,7 +332,7 @@ private fun SyncPlanDialog(p: DeviceSync.Plan) {
     val selMaybe = remember(p) { androidx.compose.runtime.mutableStateListOf<Int>() }
     val selBetter = remember(p) { androidx.compose.runtime.mutableStateListOf<Int>().also { it.addAll(r.better.indices) } }
     val hidden = remember(p) { androidx.compose.runtime.mutableStateListOf<String>() }
-    val tabs = listOf("Aufs Handy" to r.toPhone.size, "Auf den PC" to r.toPc.size, "Vielleicht" to r.maybe.size, "Bessere Angaben" to r.better.size)
+    val tabs = listOf("Aufs Smartphone" to r.toPhone.size, "Auf den PC" to r.toPc.size, "Vielleicht" to r.maybe.size, "Bessere Angaben" to r.better.size)
     var tab by remember(p) { mutableStateOf(tabs.indexOfFirst { it.second > 0 }.coerceAtLeast(0)) }
     var filter by remember(p) { mutableStateOf("") }
     val nothing = tabs.all { it.second == 0 }
@@ -343,7 +343,7 @@ private fun SyncPlanDialog(p: DeviceSync.Plan) {
         0 -> r.toPhone.mapIndexed { i, s -> Row5(i, s, null, "", s.ignoreKey("pc"), true) }
         1 -> r.toPc.mapIndexed { i, s -> Row5(i, s, null, "", s.ignoreKey("ph"), false) }
         2 -> r.maybe.mapIndexed { i, m -> Row5(i, m.src, m.other, m.why + if (m.srcBetter) " · ★ bessere Angaben" else "", m.ignoreKey, m.toPhone) }
-        else -> r.better.mapIndexed { i, b -> Row5(i, if (b.onPhone) b.pc else b.phone, if (b.onPhone) b.phone else b.pc, if (b.onPhone) "PC-Angaben aufs Handy" else "PC-Datei wie am Handy benennen", b.ignoreKey, b.onPhone) }
+        else -> r.better.mapIndexed { i, b -> Row5(i, if (b.onPhone) b.pc else b.phone, if (b.onPhone) b.phone else b.pc, if (b.onPhone) "PC-Angaben aufs Smartphone" else "Dateiname vom Smartphone übernehmen", b.ignoreKey, b.onPhone) }
     }
     val sel = when (tab) { 0 -> selPhone; 1 -> selPc; 2 -> selMaybe; else -> selBetter }
     val q = Names.fold(filter.trim())
@@ -417,13 +417,13 @@ private fun SyncPlanDialog(p: DeviceSync.Plan) {
 
 /** Erklärung der vier Stufen (hinter ⓘ). */
 internal const val SYNC_INFO =
-    "Gelöscht und überschrieben wird nie. Deine Namen und Sortierung am Handy bleiben.\n\n" +
+    "Gelöscht und überschrieben wird nie. Deine Namen und Sortierung am Smartphone bleiben.\n\n" +
         "Ob ein Lied schon da ist, prüft die App in vier Stufen:\n" +
         "1. Gleiche Datei – dieselben Musikdaten, auch wenn umbenannt oder neu getaggt.\n" +
-        "2. Früherer Name – das Handy merkt sich alte Dateinamen beim Umbenennen.\n" +
+        "2. Früherer Name – das Smartphone merkt sich alte Dateinamen beim Umbenennen.\n" +
         "3. Gleicher Klang – der Klang-Fingerabdruck erkennt dasselbe Lied auch in anderer Qualität, anderem Format oder anderer Lautstärke.\n" +
         "4. Name und Länge – wie die Duplikat-Suche.\n\n" +
-        "Reiter: Aufs Handy / Auf den PC = neue Lieder (angehakt). Vielleicht = ähnlich, aber nicht sicher gleich (nicht angehakt, angehakt = trotzdem kopieren). " +
+        "Reiter: Aufs Smartphone / Auf den PC = neue Lieder (angehakt). Vielleicht = ähnlich, aber nicht sicher gleich (nicht angehakt, angehakt = trotzdem kopieren). " +
         "Bessere Angaben = dasselbe Lied, eine Seite ist sauberer benannt (angehakt = übernehmen).\n\n" +
         "Auge = nicht mehr vorschlagen (auch bei späteren Abgleichen). „wieder zeigen“ holt sie zurück."
 
@@ -461,13 +461,13 @@ private fun VersionWarning(me: String, pc: String) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Warning, null, tint = ORANGE)
             Text("  Versionen unterschiedlich", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            InfoButton("Versionen", "Handy und PC sprechen miteinander – das klappt nur sicher mit derselben Version. Bis beide gleich sind, ist am PC die Verbindung gesperrt. „Trotzdem nutzen“ hebt die Sperre für genau diese beiden Versionen auf.")
+            InfoButton("Versionen", "Smartphone und PC sprechen miteinander – das klappt nur sicher mit derselben Version. Bis beide gleich sind, ist am PC die Verbindung gesperrt. „Trotzdem nutzen“ hebt die Sperre für genau diese beiden Versionen auf.")
         }
-        Text("Handy $me · PC ${pc.ifEmpty { "älter" }}", style = MaterialTheme.typography.bodySmall)
+        Text("Smartphone $me · PC ${pc.ifEmpty { "älter" }}", style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (phoneOlder) TextButton(onClick = {
                 scope.launch { Updater.check(ctx, manual = true); Updater.available?.let { Updater.install(ctx, it) } }
-            }) { Icon(Icons.Filled.SystemUpdate, null, Modifier.size(18.dp)); Text(" Handy aktualisieren") }
+            }) { Icon(Icons.Filled.SystemUpdate, null, Modifier.size(18.dp)); Text(" Smartphone aktualisieren") }
             else Text("PC aktualisieren: dort Optionen › App-Update", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (phoneOlder) Spacer(Modifier.weight(1f))
             TextButton(onClick = { ask = true }) { Text("Trotzdem nutzen", color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -512,7 +512,7 @@ internal fun SoundIdStatus() {
                 "Klang-IDs",
                 "Jedes Lied bekommt einmal eine Klang-ID (Ton-Schlüssel und Klang-Fingerabdruck). Damit erkennt der Abgleich mit dem PC " +
                     "und das Übernehmen im Jam dasselbe Lied, egal wie es heißt. Berechnet wird im Hintergrund, etwa eine halbe Sekunde je Lied; " +
-                    "danach nur noch für neue Lieder.\n\nOhne Klang-ID bleiben Dateien, die das Handy nicht lesen kann – sie werden beim Abgleich nach Name und Länge verglichen."
+                    "danach nur noch für neue Lieder.\n\nOhne Klang-ID bleiben Dateien, die das Smartphone nicht lesen kann – sie werden beim Abgleich nach Name und Länge verglichen."
             )
         }
         if (total > 0 && !ready) androidx.compose.material3.LinearProgressIndicator(

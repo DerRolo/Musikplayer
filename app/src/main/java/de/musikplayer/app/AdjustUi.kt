@@ -73,13 +73,13 @@ private val ADJ_CHG = listOf("alle", "geändert", "unverändert")
 private val ADJ_SRC = listOf("alle", "automatisch", "von Hand")
 
 private const val ADJ_INFO =
-    "Hier siehst du, was die App beim Abspielen am Anfang/Ende wegschneidet (Stille) und bei welchen Liedern sie die Lautstärke ändert – genauso wie am PC.\n\n" +
+    "Hier siehst du, was die App beim Abspielen am Anfang/Ende wegschneidet (Stille) und bei welchen Liedern sie die Lautstärke ändert.\n\n" +
         "• Spalten Anfang/Ende: wie viel wegfällt. Filter: nur Lieder, bei denen Anfang bzw. Ende angefasst wird (oder nicht).\n" +
         "• ▶ spielt nur die angezeigte Liste (kein Zufall, keine Vorschläge). Vorher = Original, Nachher = angepasst.\n" +
         "• ✂ Feinschnitt: Anfang, Ende und Lautstärke mit Reglern einstellen und anhören.\n" +
         "• „Alle übernehmen“ legt die gemessenen Werte für die gefilterten Lieder fest – sie gehen dann auch an den PC, der nicht mehr messen muss.\n" +
         "• Häkchen aus = dieses Lied nie anpassen. „Gesperrte ignorieren“ gilt auf beiden Geräten.\n" +
-        "• Haben PC und Handy dasselbe Lied verschieden eingestellt, erscheint oben ein Hinweis zum Entscheiden."
+        "• Haben PC und Smartphone dasselbe Lied verschieden eingestellt, erscheint oben ein Hinweis zum Entscheiden."
 
 /** „Stille & Lautstärke“: eine Übersicht wie am PC – Tabelle mit Filtern, Hörprobe nur mit der Liste, Feinschnitt je Lied. */
 @Composable
@@ -210,7 +210,7 @@ fun AdjustPage(vm: MusicViewModel, onBack: () -> Unit) {
         val confs = AdjustShared.conflicts
         if (confs.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).clickable { showConf = !showConf }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("⚠ ${confs.size} Lied${if (confs.size == 1) "" else "er"} am PC und am Handy verschieden angepasst – tippen zum Entscheiden", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                Text("⚠ ${confs.size} Lied${if (confs.size == 1) "" else "er"} am PC und am Smartphone verschieden angepasst – tippen zum Entscheiden", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
                 Icon(if (showConf) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null)
             }
             if (showConf) AdjConflicts(vm, confs)
@@ -302,10 +302,10 @@ private fun AdjConflicts(vm: MusicViewModel, confs: List<AdjustShared.Conflict>)
             val t = vm.tracks.firstOrNull { AdjustShared.key(it.path) == c.key }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp)) {
                 Text(t?.title ?: c.key, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Dieses Handy: ${c.mine.describe()}", style = MaterialTheme.typography.bodySmall)
+                Text("Dieses Smartphone: ${c.mine.describe()}", style = MaterialTheme.typography.bodySmall)
                 Text("PC: ${c.theirs.describe()}", style = MaterialTheme.typography.bodySmall)
                 Row {
-                    TextButton(onClick = { AdjustShared.resolve(ctx, c, true) }) { Text("Handy behalten", color = ORANGE) }
+                    TextButton(onClick = { AdjustShared.resolve(ctx, c, true) }) { Text("Smartphone behalten", color = ORANGE) }
                     TextButton(onClick = { AdjustShared.resolve(ctx, c, false) }) { Text("PC übernehmen", color = ORANGE) }
                 }
             }

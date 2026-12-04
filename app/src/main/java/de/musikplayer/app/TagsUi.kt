@@ -34,12 +34,13 @@ fun TagsSection() {
     var key by remember(Tags.lastfmKey) { mutableStateOf(Tags.lastfmKey) }
     var keyErr by remember { mutableStateOf(false) }
     val (na, nb) = Tags.counts()
+    val (pd, po) = remember(Tags.tick, Tags.masterOn) { Tags.progress() }
     Text("Erweiterte Textsuche", Modifier.padding(start = 16.dp, top = 20.dp, end = 16.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
     SettingRow(
-        Icons.Filled.Search, "Schlagwörter für die Suche", sub = Tags.info ?: "$na Interpreten · $nb Alben mit Schlagwörtern",
+        Icons.Filled.Search, "Schlagwörter für die Suche", sub = Tags.info ?: ("$na Interpreten · $nb Alben mit Schlagwörtern" + if (po > 0) " · $pd von $po geprüft" else ""),
         info = "Die App holt im Hintergrund Schlagwörter zu deinen Interpreten und Alben (z. B. „Soundtrack“, „Filmmusik“, den Filmtitel, Stimmungen). " +
             "Du siehst sie nirgends, aber die Suche findet damit Lieder, in deren Namen das Wort nicht vorkommt – auch auf Deutsch (Weltraum = Space). " +
-            "Handy und PC teilen die Ergebnisse über den Sync-Ordner (mit Schnell-Sync sofort, sonst beim normalen Abgleich) und holen nur, was dem anderen fehlt.",
+            "Smartphone und PC teilen die Ergebnisse über den Sync-Ordner (mit Schnell-Sync sofort, sonst beim normalen Abgleich) und holen nur, was dem anderen fehlt.",
         onClick = { Tags.setOn("all", !Tags.masterOn) }
     ) { Switch(Tags.masterOn, { Tags.setOn("all", it) }) }
     if (Tags.masterOn) {

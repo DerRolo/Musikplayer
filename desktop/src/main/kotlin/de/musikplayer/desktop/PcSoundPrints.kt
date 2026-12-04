@@ -113,7 +113,7 @@ object PcSoundPrints {
         job = scope.launch {
             load()
             val tracks = PcLibrary.tracks
-            val todo = tracks.filter { of(it) == null }
+            val todo = tracks.filter { of(it) == null }.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.title.lowercase() }))
             total = tracks.size
             failed = tracks.count { of(it)?.fp?.isEmpty() == true }
             done = tracks.size - todo.size

@@ -25,7 +25,15 @@ import kotlin.math.sqrt
  */
 object AdjustShared {
     class Rec(val s: Long, val e: Long, val g: Double?, val offTrim: Boolean, val offNorm: Boolean, val t: Long) {
-        fun sameAs(o: Rec) = s == o.s && e == o.e && g == o.g && offTrim == o.offTrim && offNorm == o.offNorm
+        /**
+         * Gleich genug, um keinen Konflikt zu melden: Nur echte Unterschiede zählen (Schalter „nie kürzen/angleichen“, deutlich andere Schnittstellen).
+         * Gemessene Lautstärke-Werte weichen zwischen den Geräten leicht ab und ein fehlender Wert heißt „automatisch“ – beides ist kein Widerspruch.
+         */
+        fun sameAs(o: Rec): Boolean {
+            fun near(a: Long, b: Long) = a == b || (a >= 0 && b >= 0 && Math.abs(a - b) <= 750L)
+            val gOk = g == null || o.g == null || Math.abs(g - o.g) <= 1.5
+            return offTrim == o.offTrim && offNorm == o.offNorm && near(s, o.s) && near(e, o.e) && gOk
+        }
         fun copy(s: Long = this.s, e: Long = this.e, g: Double? = this.g, offTrim: Boolean = this.offTrim, offNorm: Boolean = this.offNorm, t: Long = System.currentTimeMillis()) =
             Rec(s, e, g, offTrim, offNorm, t)
         val empty: Boolean get() = s < 0 && e < 0 && g == null && !offTrim && !offNorm

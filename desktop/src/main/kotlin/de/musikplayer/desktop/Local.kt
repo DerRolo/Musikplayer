@@ -254,12 +254,12 @@ object Local {
         pausedAt = pos
         when {
             playHere -> load(ps.playing, pos)
-            pcOut && ps.playing -> { load(true, pos); PhoneLink.message = "Handy nicht mehr verbunden – der PC spielt selbst weiter" }
+            pcOut && ps.playing -> { load(true, pos); PhoneLink.message = "Smartphone nicht mehr verbunden – der PC spielt selbst weiter" }
             else -> {
                 if (pcOut) PhoneLink.engine.stop()
                 playing = false
                 publish()
-                PhoneLink.message = "Handy nicht mehr verbunden – ▶ spielt hier am PC weiter"
+                PhoneLink.message = "Smartphone nicht mehr verbunden – ▶ spielt hier am PC weiter"
             }
         }
         return true
@@ -282,7 +282,7 @@ object Local {
         if (ids.isEmpty()) {
             // nichts in der Warteschlange: einfach das Handy steuern
             if (queue.isEmpty()) { controlPhone = true; return }
-            PhoneLink.message = "Diese Lieder liegen (noch) nicht auf dem Handy"; return
+            PhoneLink.message = "Diese Lieder liegen (noch) nicht auf dem Smartphone"; return
         }
         val pos = if (owns && PhoneLink.engine.active) PhoneLink.engine.positionMs else pausedAt
         val wasPlaying = playing
@@ -296,7 +296,7 @@ object Local {
         if (pos > 1000) list += JSONObject().put("cmd", "seek").put("ms", pos)
         if (!wasPlaying) list += JSONObject().put("cmd", "pause")
         PhoneLink.phoneCmds(list)
-        PhoneLink.message = "Spielt jetzt am Handy"
+        PhoneLink.message = "Spielt jetzt am Smartphone"
     }
 
     fun volumeChanged() = publish()

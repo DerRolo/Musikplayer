@@ -55,12 +55,12 @@ private const val SYNCTHING_FDROID = "https://f-droid.org/packages/com.github.ca
 
 private const val SYNC_MODE_INFO =
     "Abgleich: Du startest ihn selbst (Meine Geräte › Abgleichen) und wählst, was kopiert, übernommen oder neu geordnet wird.\n\n" +
-        "Syncthing (in der App eingebaut, kostenlos, kein Konto, keine Cloud, kein Speicherlimit) hält den Musikordner auf Handy und PC " +
+        "Syncthing (in der App eingebaut, kostenlos, kein Konto, keine Cloud, kein Speicherlimit) hält den Musikordner auf Smartphone und PC " +
         "von selbst gleich – direkt von Gerät zu Gerät, sobald beide an sind. Neue, umbenannte und verschobene Lieder kommen drüben an, " +
         "Playlists als Dateien im Ordner „Playlists“ auch. Verbinden: einmal „Mit PC verbinden“ (PC-App muss offen und gekoppelt sein).\n\n" +
         "Gelöschtes wird auch drüben gelöscht – es landet aber 30 Tage im Papierkorb (wird beim Verbinden auf beiden Seiten eingeschaltet). " +
         "„Nur im WLAN“ und „Nur beim Laden“ legen fest, wann übertragen wird.\n\n" +
-        "Haken „eingerichtet“ heißt: Handy und PC kennen sich. Die Verbindung selbst besteht nur, solange synchronisiert wird (bei ausgeschalteter Automatik ruht sie) – dafür gibt es oben „Jetzt synchronisieren“.\n\nKlang-IDs gelten in beiden Arten."
+        "Haken „eingerichtet“ heißt: Smartphone und PC kennen sich. Die Verbindung selbst besteht nur, solange synchronisiert wird (bei ausgeschalteter Automatik ruht sie) – dafür gibt es oben „Jetzt synchronisieren“.\n\nKlang-IDs gelten in beiden Arten."
 
 /** Optionen › Abgleich & Sync: wie Handy und PC gleich bleiben, Syncthing einrichten, Klang-IDs, unterwegs (Tailscale). */
 @Composable
@@ -100,7 +100,7 @@ fun SyncSettingsPage(vm: MusicViewModel, onBack: () -> Unit) {
         if (mode == 1) {
             SettingRow(Icons.Filled.FolderOpen, "Gemeinsamer Ordner", sub = folder, onClick = { pick.launch(null) })
             if (!SyncEngine.available(ctx)) Text(
-                "Syncthing ist für dieses Handy nicht in der App enthalten (nur 64-Bit-Handys).",
+                "Syncthing ist für dieses Smartphone nicht in der App enthalten (nur 64-Bit-Smartphones).",
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)
             ) else SyncthingStatus(ctx) { devOpen = true }
             if (installed) StepRow(0, "Syncthing-Fork wird nicht mehr gebraucht – nach dem Verbinden deinstallieren", icon = Icons.Filled.DeleteOutline) {

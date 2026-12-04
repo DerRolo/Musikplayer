@@ -94,7 +94,7 @@ fun MicButton(onText: (String) -> Unit) {
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "de-DE")
             .putExtra(RecognizerIntent.EXTRA_PROMPT, "z. B. „Spiel Interstellar“ oder ein Suchbegriff")
         try { launcher.launch(i) } catch (e: ActivityNotFoundException) {
-            android.widget.Toast.makeText(ctx, "Keine Spracheingabe auf diesem Handy (Google-App nötig)", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(ctx, "Keine Spracheingabe auf diesem Smartphone (Google-App nötig)", android.widget.Toast.LENGTH_LONG).show()
         }
     }) { Icon(Icons.Filled.Mic, "Sprechen") }
 }

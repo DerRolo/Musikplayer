@@ -146,7 +146,8 @@ object SoundPrints {
             map.keys.filter { it !in paths }.forEach { map.remove(it); dirty++ }
             // Vom PC mitgelieferte Klang-IDs übernehmen (spart die Berechnung hier)
             adoptShared(all.filter { of(it) == null })
-            val todo = all.filter { of(it) == null }
+            // gleiche Reihenfolge wie am PC (Interpret, Album, Titel); dieses Gerät arbeitet von hinten, der PC von vorn – so treffen sie sich in der Mitte
+            val todo = all.filter { of(it) == null }.sortedWith(compareBy({ it.artist.lowercase() }, { it.albumName.lowercase() }, { it.title.lowercase() })).asReversed()
             total = all.size
             failed = all.count { of(it)?.fp?.isEmpty() == true }
             done = all.size - todo.size

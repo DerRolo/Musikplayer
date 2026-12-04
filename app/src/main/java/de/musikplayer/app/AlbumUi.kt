@@ -95,7 +95,7 @@ fun AlbumEditDialog(
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text("Dateien umbenennen?") },
-            text = { Text("${changes.size} Dateien werden auf dem Handy umbenannt. Playlists und Favoriten bleiben erhalten.") },
+            text = { Text("${changes.size} Dateien werden auf dem Smartphone umbenannt. Playlists und Favoriten bleiben erhalten.") },
             confirmButton = { TextButton(onClick = { confirm = false; onRenameFiles(changes); onDismiss() }) { Text("Umbenennen", color = ORANGE) } },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Abbrechen") } }
         )

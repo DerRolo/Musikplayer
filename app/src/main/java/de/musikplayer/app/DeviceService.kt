@@ -30,7 +30,7 @@ class DeviceService : Service() {
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL, "Meine Geräte", NotificationManager.IMPORTANCE_MIN).apply {
-                    description = "Hält das Handy für deine gekoppelten Geräte (z. B. PC) erreichbar"
+                    description = "Hält das Smartphone für deine gekoppelten Geräte (z. B. PC) erreichbar"
                     setShowBadge(false)
                 }
             )
@@ -42,7 +42,7 @@ class DeviceService : Service() {
         val n: Notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("Für meine Geräte erreichbar")
-            .setContentText("Dein PC kann Musik von diesem Handy abspielen und es steuern.")
+            .setContentText("Dein PC kann Musik von diesem Smartphone abspielen und es steuern.")
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)

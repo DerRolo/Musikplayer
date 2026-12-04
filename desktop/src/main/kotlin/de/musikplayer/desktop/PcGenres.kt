@@ -40,6 +40,9 @@ object PcGenres {
         private set
     /** Ergebnis des letzten Durchgangs (für die Glocke), null = nichts zu melden. */
     var result by mutableStateOf<String?>(null)
+    /** Zusammenfassung des letzten Durchgangs – bleibt gespeichert und sichtbar, bis ein neuer Durchgang fertig ist. */
+    var lastSummary by mutableStateOf("")
+        private set
     var tick by mutableStateOf(0)
         private set
     var openNew by mutableStateOf(0)
@@ -49,7 +52,7 @@ object PcGenres {
         try {
             if (file.isFile) {
                 val o = JSONObject(file.readText())
-                lastScan = o.optLong("lastScan"); autoRun = o.optBoolean("auto", true)
+                lastScan = o.optLong("lastScan"); autoRun = o.optBoolean("auto", true); lastSummary = o.optString("summary")
                 o.optJSONObject("genres")?.let { g -> for (k in g.keys()) g.optJSONArray(k)?.let { a -> auto[k] = List(a.length()) { a.optString(it) } } }
                 o.optJSONArray("done")?.let { a -> for (i in 0 until a.length()) done += a.optString(i) }
             }
@@ -60,7 +63,7 @@ object PcGenres {
 
     @Synchronized fun save() {
         try {
-            val o = JSONObject().put("lastScan", lastScan).put("auto", autoRun)
+            val o = JSONObject().put("lastScan", lastScan).put("auto", autoRun).put("summary", lastSummary)
             o.put("genres", JSONObject().also { g -> for ((k, v) in auto) g.put(k, JSONArray(v)) })
             o.put("done", JSONArray(done.toList()))
             file.writeText(o.toString())
@@ -102,6 +105,12 @@ object PcGenres {
         return ch
     }
 
+    /** Lieder, für die automatisch ein Genre gefunden wurde. */
+    fun genreCount(): Int = synchronized(this) { auto.values.count { it.isNotEmpty() } }
+
+    /** Wurde schon einmal gesucht (auch ein unterbrochener Durchgang zählt)? */
+    val started: Boolean get() = synchronized(this) { lastScan > 0L || done.isNotEmpty() }
+
     /** Lieder, die noch nie durchgegangen wurden. */
     fun countNew(): Int = synchronized(this) { PcLibrary.tracks.count { it.rel.lowercase() !in done } }
 
@@ -111,7 +120,7 @@ object PcGenres {
     }
 
     /** Nach dem Einlesen des Musikordners: neue Lieder automatisch prüfen – aber erst, wenn einmal alles durchsucht wurde. */
-    fun autoStart() { if (autoRun && lastScan > 0L && countNew() > 0) start(false) }
+    fun autoStart() { if (autoRun && started && countNew() > 0) start(false) }
 
     /** all = alle Lieder neu durchsuchen (ersetzt nur automatische Genres), sonst nur die noch nicht geprüften. */
     fun start(all: Boolean) {
@@ -124,7 +133,7 @@ object PcGenres {
                 if (!all && k in synchronized(this@PcGenres) { done }) return@filter false
                 val manual = libTracks[k]?.genresManual == true || PcShared.of(t.rel)?.genres != null
                 !manual
-            }
+            }.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.title.lowercase() }))
             running = true; result = null
             batchTotal = todo.size; batchDone = 0; found = 0
             var fails = 0; var dirty = 0; var unresolved = 0
@@ -155,13 +164,17 @@ object PcGenres {
                 batchDone++
                 if (++dirty >= 25) { save(); tick++; dirty = 0; syncShared() }
             }
-            if (isActive && net && unresolved <= todo.size / 10) lastScan = System.currentTimeMillis()
+            if (isActive) lastScan = System.currentTimeMillis()
+            val stamp = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm").format(java.util.Date())
             save(); tick++; syncShared()
             result = when {
+                !isActive -> "Abgebrochen · $batchDone von $batchTotal Lieder geprüft, $found neue Genres – „Fehlende prüfen“ macht dort weiter"
                 !net -> "Server antwortet nicht (MusicBrainz/iTunes) – später nochmal, $batchDone von $batchTotal durchgegangen, $unresolved ohne Antwort"
-                unresolved > 0 -> "Fertig · $batchTotal Lieder, $found neue Genres – bei $unresolved antwortete der Server nicht, „Neue Lieder prüfen“ holt sie nach"
+                unresolved > 0 -> "Fertig · $batchTotal Lieder, $found neue Genres – bei $unresolved antwortete der Server nicht, „Fehlende prüfen“ holt sie nach"
                 else -> "Fertig · $batchTotal Lieder geprüft, $found neue Genres"
             }
+            lastSummary = "$stamp · ${result ?: ""}"
+            save()
             running = false
         }
     }

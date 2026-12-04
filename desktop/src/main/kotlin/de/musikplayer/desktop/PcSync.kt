@@ -170,7 +170,7 @@ object PcSync {
         // gleiche Verbindungs-Version: unterschiedliche App-Versionen stören nicht
         val proto = ex.requestHeaders.getFirst("X-Proto")?.toIntOrNull() ?: 0
         if (proto != PhoneLink.PROTO && pv != BuildInfo.VERSION && Prefs.versionOverride != pair && PhoneLink.state?.verOk != pair)
-            return send(ex, 409, JSONObject().put("error", "Versionen unterschiedlich (Handy ${pv.ifEmpty { "alt" }}, PC ${BuildInfo.VERSION}) – bitte erst aktualisieren").toString())
+            return send(ex, 409, JSONObject().put("error", "Versionen unterschiedlich (Smartphone ${pv.ifEmpty { "alt" }}, PC ${BuildInfo.VERSION}) – bitte erst aktualisieren").toString())
         when {
             path == "/pc/library" -> {
                 val a = JSONArray(); PcLibrary.tracks.forEach { a.put(it.toRemoteJson()) }
@@ -291,8 +291,8 @@ object PcSync {
 
     /** Prüfen: Musikordner neu einlesen, dann rechnet das Handy den Plan aus (es kennt Klang-IDs und frühere Namen). */
     fun check() {
-        val p = PhoneLink.phone() ?: run { error = "Kein Handy gekoppelt"; return }
-        val a = PhoneLink.address ?: run { error = "Handy nicht verbunden"; return }
+        val p = PhoneLink.phone() ?: run { error = "Kein Smartphone gekoppelt"; return }
+        val a = PhoneLink.address ?: run { error = "Smartphone nicht verbunden"; return }
         if (PcLibrary.dir == null) { error = "Bitte zuerst einen Musikordner wählen"; return }
         checking = true; error = null; plan = null
         PcLibrary.rescan {
@@ -300,8 +300,8 @@ object PcSync {
                 val res = withContext(Dispatchers.IO) {
                     try {
                         val (code, text) = PhoneLink.httpPost(a, "/c/sync/plan", p, JSONObject().put("port", PORT).toString(), 180_000)
-                        if (code == 404) throw RuntimeException("Die Handy-App ist zu alt – bitte aktualisieren")
-                        if (code !in 200..299) throw RuntimeException("Handy antwortet mit Fehler $code")
+                        if (code == 404) throw RuntimeException("Die Smartphone-App ist zu alt – bitte aktualisieren")
+                        if (code !in 200..299) throw RuntimeException("Smartphone antwortet mit Fehler $code")
                         val o = JSONObject(text)
                         o.optString("error").takeIf { it.isNotBlank() }?.let { throw RuntimeException(it) }
                         SyncPlan.from(o) to null
@@ -344,7 +344,7 @@ object PcSync {
             val body = JSONObject().put("toPhone", JSONArray(phoneIds)).put("better", JSONArray(adopt)).put("ignore", JSONArray(ignore.toList()))
                 .put("order", JSONArray(orderPhone))
             val res = withContext(Dispatchers.IO) { try { PhoneLink.httpPost(a, "/c/sync/run", p, body.toString(), 8000) } catch (e: Exception) { null } }
-            if (res == null || res.first !in 200..299) error = "Handy hat den Abgleich nicht angenommen"
+            if (res == null || res.first !in 200..299) error = "Smartphone hat den Abgleich nicht angenommen"
             else if (phoneIds.isNotEmpty()) watchPhone(p, a)
         }
         if (renames.isNotEmpty()) scope.launch(Dispatchers.IO) {

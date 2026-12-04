@@ -101,7 +101,9 @@ data class PState(
     val ctx: String = "",
     val ctxName: String = "",
     /** Zähler der Handy-Bibliothek: ändert er sich, holt der PC sie neu (z. B. neue Lieder vom PC eingelesen). */
-    val libV: Long = -1L
+    val libV: Long = -1L,
+    /** Schalter „Automatisch synchronisieren“ des Smartphones (fehlt bei älterer App = an). */
+    val autoSync: Boolean = true
 ) {
     companion object {
         fun from(o: JSONObject): PState {
@@ -120,7 +122,7 @@ data class PState(
                 o.optString("autoFrom").takeIf { it.isNotEmpty() && !o.isNull("autoFrom") },
                 if (o.has("sm")) o.optInt("sm") else null,
                 o.optLong("sleep"), o.optLong("fade"), o.optInt("fv", 100), o.optInt("proto"),
-                o.optString("ctx"), o.optString("ctxN"), o.optLong("libV", -1L)
+                o.optString("ctx"), o.optString("ctxN"), o.optLong("libV", -1L), o.optBoolean("asy", true)
             )
         }
     }
@@ -166,7 +168,7 @@ object PhoneLink {
     /** Adresse, unter der das Handy zuletzt antwortete (z. B. „192.168.178.31:47820“). */
     var address by mutableStateOf<String?>(null)
         private set
-    var status by mutableStateOf("Suche Handy …")
+    var status by mutableStateOf("Suche Smartphone …")
         private set
     /** Bibliothek des Handys – nur noch als Zusatz (Namensvorschläge, erkannte Genres, Höranzahl, Playlist-Bilder). */
     var phoneLib by mutableStateOf<RLibrary?>(null)
@@ -195,6 +197,8 @@ object PhoneLink {
 
     private var started = false
     private var failures = 0
+    /** Zeitpunkt (PC-Uhr) der letzten Antwort des Smartphones. */
+    private var lastContact = 0L
 
     fun start() {
         if (started) return
@@ -207,9 +211,9 @@ object PhoneLink {
 
     /** Handy gewechselt oder neu gekoppelt: von vorn suchen. */
     fun reset() {
-        address = null; phoneState = null; connected = false; phoneLib = null; failures = 0; Local.controlPhone = false; contactDone = false
+        address = null; phoneState = null; connected = false; phoneLib = null; failures = 0; lastContact = 0L; Local.controlPhone = false; contactDone = false; prevPhonePlaying = null; prevPcPlaying = null
         engine.stop(); loadedSeq = -1; loadedTrack = -1
-        status = "Suche Handy …"
+        status = "Suche Smartphone …"
     }
 
     // ---------- Abfragen ----------
@@ -217,20 +221,30 @@ object PhoneLink {
     private suspend fun pollLoop() {
         while (true) {
             val p = phone()
-            if (p == null) { status = "Noch kein Handy gekoppelt"; connected = false; delay(1000); continue }
+            if (p == null) { status = "Noch kein Smartphone gekoppelt"; connected = false; delay(1000); continue }
             val res = withContext(Dispatchers.IO) { fetchState(p) }
-            if (res != null) {
+            if (res != null && !res.ready) {
+                // Das Smartphone antwortet, ist aber noch nicht bereit (Player startet oder App gerade ausgelastet):
+                // Verbindung besteht, der letzte vollständige Stand bleibt gültig. Ein leerer Stand ist keine Aussage über Wiedergabe oder Version.
                 failures = 0
+                lastContact = System.currentTimeMillis()
+                connected = true
+                status = if (viaTailscale) "Verbunden mit ${p.name} über Tailscale (unterwegs)" else "Verbunden mit ${p.name}"
+            } else if (res != null) {
+                failures = 0
+                lastContact = System.currentTimeMillis()
                 connected = true
                 status = if (viaTailscale) "Verbunden mit ${p.name} über Tailscale (unterwegs)" else "Verbunden mit ${p.name}"
                 phoneState = res
+                SyncAuto.peerChanged(res.autoSync)
                 rememberAddrs(p, res.addrs)
                 follow(res)
                 if (phoneLib == null && !libraryLoading) loadPhoneLibrary()
             } else {
                 failures++
-                if (failures >= 3) {
-                    // Lief gerade die Wiedergabe des Handys (hier ausgegeben oder vom PC gesteuert): der PC übernimmt
+                // Ein einzelner fehlgeschlagener Abruf ist kein Verbindungsverlust: erst nach mehreren Fehlversuchen UND 15 s ohne Antwort
+                if (failures >= 3 && System.currentTimeMillis() - lastContact > 15_000) {
+                    // Lief gerade die Wiedergabe des Smartphones (hier ausgegeben oder vom PC gesteuert): der PC übernimmt
                     // Warteschlange und Stelle und spielt selbst weiter. Spielte der PC ohnehin selbst, ändert sich nichts.
                     val wasConnected = connected
                     val wasRemote = Local.remote
@@ -240,7 +254,7 @@ object PhoneLink {
                     prevPhonePlaying = null; prevPcPlaying = null; contactDone = false
                     Local.controlPhone = false
                     if (wasConnected && wasRemote) Local.adopt(ps, pos, wasActive)
-                    status = "${p.name} nicht erreichbar – ist „Für meine Geräte erreichbar“ an und das Handy im selben Netz" +
+                    status = "${p.name} nicht erreichbar – ist „Für meine Geräte erreichbar“ an und das Gerät im selben Netz" +
                         (if (p.addrs.any { isTailscale(it) }) " oder Tailscale auf beiden an?" else "? Für unterwegs: Tailscale (siehe Optionen).")
                     if (!Local.owns && loadedSeq >= 0) { engine.stop(); loadedSeq = -1; loadedTrack = -1 }
                 }
@@ -257,6 +271,7 @@ object PhoneLink {
         c.setRequestProperty("X-Ver", BuildInfo.VERSION)
         c.setRequestProperty("X-Ver-Ok", Prefs.versionOverride)
         c.setRequestProperty("X-Proto", PROTO.toString())
+        c.setRequestProperty("X-Auto", if (Prefs.autoSync) "1" else "0")
     }
 
     /**
@@ -270,7 +285,7 @@ object PhoneLink {
     fun syncBlock(): String? {
         val s = phoneState ?: return null
         if (!connected || s.ver == BuildInfo.VERSION) return null
-        return "Version nicht aktuell (Handy ${s.ver.ifEmpty { "alt" }}, PC ${BuildInfo.VERSION}) – Synchronisation nicht möglich. Erst beide aktualisieren."
+        return "Version nicht aktuell (Smartphone ${s.ver.ifEmpty { "alt" }}, PC ${BuildInfo.VERSION}) – Synchronisation nicht möglich. Erst beide aktualisieren."
     }
 
     fun versionMismatch(): Pair<String, String>? {
@@ -432,15 +447,15 @@ object PhoneLink {
     /** Befehle der Reihe nach ans Handy (z. B. Liste übergeben, dann an die Stelle springen). */
     fun phoneCmds(list: List<JSONObject>) {
         val p = phone() ?: return
-        val a = address ?: run { message = "Handy nicht verbunden"; return }
+        val a = address ?: run { message = "Smartphone nicht verbunden"; return }
         scope.launch {
             for (o in list) {
                 val res = withContext(Dispatchers.IO) { try { post(a, "/c/cmd", p, o.toString()) } catch (e: Exception) { null } }
                 if (res == null || res.first !in 200..299) {
-                    message = if (res == null) "Handy antwortet nicht" else try { JSONObject(res.second).optString("error") } catch (e: Exception) { "Fehler ${res.first}" }
+                    message = if (res == null) "Smartphone antwortet nicht" else try { JSONObject(res.second).optString("error") } catch (e: Exception) { "Fehler ${res.first}" }
                     break
                 }
-                try { PState.from(JSONObject(res.second)).also { phoneState = it; follow(it) } } catch (e: Exception) { }
+                try { PState.from(JSONObject(res.second)).takeIf { it.ready }?.also { phoneState = it; follow(it) } } catch (e: Exception) { }
             }
         }
     }
@@ -448,12 +463,12 @@ object PhoneLink {
     /** Befehl direkt ans Handy (Handy-Nummern). */
     fun phoneCmd(o: JSONObject) {
         val p = phone() ?: return
-        val a = address ?: run { message = "Handy nicht verbunden"; return }
+        val a = address ?: run { message = "Smartphone nicht verbunden"; return }
         scope.launch {
             val res = withContext(Dispatchers.IO) { try { post(a, "/c/cmd", p, o.toString()) } catch (e: Exception) { null } }
             when {
-                res == null -> message = "Handy antwortet nicht"
-                res.first in 200..299 -> try { PState.from(JSONObject(res.second)).also { phoneState = it; follow(it) } } catch (e: Exception) { }
+                res == null -> message = "Smartphone antwortet nicht"
+                res.first in 200..299 -> try { PState.from(JSONObject(res.second)).takeIf { it.ready }?.also { phoneState = it; follow(it) } } catch (e: Exception) { }
                 else -> message = try { JSONObject(res.second).optString("error") } catch (e: Exception) { "Fehler ${res.first}" }
             }
         }
@@ -520,12 +535,12 @@ object PhoneLink {
         val toPhoneOnly = a == "remap" || a == "fastsync" || a == "syncnow" || a == "syncask" || a == "syncyes" || a == "syncno"
         if (!toPhoneOnly && (Local.on || local)) { Local.cmd(o); return }
         val p = phone() ?: return
-        val addr = address ?: run { if (!toPhoneOnly) message = "Handy nicht verbunden"; return }
+        val addr = address ?: run { if (!toPhoneOnly) message = "Smartphone nicht verbunden"; return }
         val send = toPhone(o)
         scope.launch {
             val res = withContext(Dispatchers.IO) { try { post(addr, "/c/cmd", p, send.toString(), 8000) } catch (e: Exception) { null } }
             message = when {
-                res == null -> "Handy nicht erreichbar"
+                res == null -> "Smartphone nicht erreichbar"
                 res.first !in 200..299 -> try { JSONObject(res.second).optString("error").ifBlank { "Hat nicht geklappt" } } catch (e: Exception) { "Hat nicht geklappt" }
                 a == "next" -> "Als Nächstes eingereiht"
                 a == "queue" -> "Zur Warteschlange hinzugefügt"
@@ -587,7 +602,7 @@ object PhoneLink {
 
     /** Ausgabe „Handy“: der PC gibt seine Warteschlange ans Handy und steuert es; gibt das Handy hier aus, geht es zurück aufs Handy. */
     fun outputToPhone() {
-        if (!connected) { message = "Handy nicht verbunden"; return }
+        if (!connected) { message = "Smartphone nicht verbunden"; return }
         if (phoneCasting) { Local.controlPhone = true; phoneCmd(JSONObject().put("cmd", "out").put("to", "phone")); return }
         if (Local.on) Local.pushToPhone()
     }

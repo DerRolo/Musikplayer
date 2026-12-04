@@ -88,7 +88,7 @@ fun BackupPage(onBack: () -> Unit) {
     ScrollPage(Modifier.fillMaxSize()) {
         PageHeader(
             "Sicherung", onBack,
-            info = "Für eine Neuinstallation: Die App sichert ihre Daten in den Ordner „${Backup.DIR}“ im Handyspeicher. Der bleibt beim Deinstallieren erhalten. " +
+            info = "Für eine Neuinstallation: Die App sichert ihre Daten in den Ordner „${Backup.DIR}“ im Smartphonespeicher. Der bleibt beim Deinstallieren erhalten. " +
                 "Nach dem Neuinstallieren fragt die App beim ersten Start, ob alles wiederhergestellt werden soll.\n\nGesichert werden: $WHAT. " +
                 "Die Musikdateien selbst bleiben, wo sie sind – liegen sie nach der Neuinstallation an denselben Stellen, ist alles wie vorher. " +
                 "Auch der Papierkorb liegt in diesem Ordner.\n\nPlaylists, Zuordnungen und Einstellungen liegen nur in der App, deine Musikdateien werden nie kopiert."
