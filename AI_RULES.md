@@ -186,3 +186,18 @@ Vor Abschluss einer Änderung diese Punkte prüfen:
 **Der Nutzer beschreibt oft eine konkrete Stelle, aber meint damit eine allgemeine Regel.** Die KI soll diese Regel erkennen, auf die gesamte App übertragen und die Konsistenz der App aktiv sicherstellen.
 
 Wenn die Reichweite nicht sicher erkennbar ist oder unterschiedliche sinnvolle Interpretationen existieren, lieber eine gezielte Rückfrage stellen als eine unvollständige oder uneinheitliche Lösung liefern.
+
+## Sprachrichtlinie (verbindlich für alle sichtbaren Texte)
+
+- Die App tritt als eigenständiges Produkt auf. Keine Vergleiche mit dem jeweils anderen Gerät („wie am Handy“, „wie auf dem PC“, „Auf dem Handy kannst du …“).
+- Geräte werden nur genannt, wo die Verbindung selbst Thema ist (Meine Geräte, Geräteverbindung, Synchronisation zwischen Geräten, Ausgabegerät).
+- Begriffe: „Smartphone“ statt „Handy“; „PC“; „Geräteverbindung“; „Ausgabegerät“.
+- Texte kurz, sachlich, einheitlich; keine Selbstverständlichkeiten, keine technischen Details ohne Nutzen für die Bedienung.
+- Gilt für Menüs, Tooltips, Dialoge, Fehler-, Status- und Hilfetexte sowie Sync-Anzeigen – auch für künftige Funktionen.
+
+## Synchronisation (verbindlich)
+
+- Automatische Synchronisation läuft nur, wenn der Schalter auf BEIDEN Geräten an ist; manuell geht immer.
+- Prüfintervall etwa 60 s.
+- Konflikte nur bei echten Unterschieden; Genres/Stichwörter werden zusammengeführt, Wiedergabezähler addiert.
+- Ein leerer/unvollständiger Gerätestand (`ready=false`) ist nie Grundlage für Wiedergabe- oder Versionsentscheidungen.
