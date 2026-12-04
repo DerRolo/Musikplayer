@@ -96,7 +96,7 @@ fun InboxScreen() {
                     "Die Empfehlung vergleicht Länge (andere Länge = andere Fassung, beide behalten), Qualität (kbit/s, verlustfrei zählt am meisten) und Angaben (Titel, Interpret, Album, Cover).\n\n" +
                     "Ersetzen legt die neue Datei an den Platz der alten – Playlists und Höranzahl bleiben. Die alte kommt in den Windows-Papierkorb.\n\n" +
                     "Entscheidungen laufen im Hintergrund: das Lied verschwindet sofort aus der Liste, du kannst gleich weiterklicken. Vorher angehörte Dateien werden dafür freigegeben.\n\n" +
-                    "Das geht genauso am Smartphone (Optionen › Sync), solange die PC-App offen ist."
+                    "Das geht auch am Smartphone (Optionen › Sync), solange die PC-App offen ist."
             )
             TextButton(onClick = { Inbox.openFolder() }) { Icon(Icons.Filled.FolderOpen, null, Modifier.size(18.dp)); Text("  Eingang öffnen") }
         }
@@ -503,9 +503,9 @@ fun FastSyncRow() {
             InfoButton(
                 "Schnell-Sync",
                 "Aus: Jedes neue Lied aus dem Eingang bekommt zuerst seine Klang-ID und geht dann ans Smartphone – die ID wandert gleich mit, das Smartphone muss sie nicht nochmal berechnen. Doppelte werden am Klang erkannt.\n\n" +
-                    "An: Neue Lieder gehen sofort ans Smartphone. Klang-IDs werden danach nachgeholt (am PC und am Smartphone), für den Sync sind sie nicht nötig. " +
+                    "An: Neue Lieder gehen sofort ans Smartphone. Klang-IDs werden danach nachgeholt (auf beiden Geräten), für den Sync sind sie nicht nötig. " +
                     "Doppelte im Eingang erkennt der PC dann nur an Datei, Dateiname und Titel + Länge.\n\n" +
-                    "Der Schalter gilt am PC und am Smartphone gleich: Schaltest du hier um, fragt das Smartphone groß nach – und umgekehrt."
+                    "Der Schalter gilt auf beiden Geräten: Eine Änderung wird dem anderen Gerät gemeldet und muss dort bestätigt werden."
             )
         }
         FastSync.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ORANGE) }

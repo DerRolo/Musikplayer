@@ -155,6 +155,9 @@ object SoundPrints {
             batchTotal = todo.size; batchDone = 0
             for ((i, t) in todo.withIndex()) {
                 if (!isActive) break
+                // Zwischendurch übernehmen, was das andere Gerät inzwischen geliefert hat, und solche Lieder überspringen
+                if (i > 0 && i % 200 == 0) adoptShared(todo.drop(i).filter { of(it) == null })
+                if (of(t) != null) { done++; batchDone++; continue }
                 if (i % 5 == 0) info = "Klang-IDs: noch ${todo.size - i} von ${todo.size}"
                 compute(t)?.let { map[t.path] = it; dirty++; if (it.fp.isEmpty()) failed++ }
                 done++; batchDone++

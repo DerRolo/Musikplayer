@@ -226,7 +226,7 @@ fun SettingsPage(onPair: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.Switch(Edit.on, { Edit.set(it) })
                     Text("Am PC bearbeiten")
-                    InfoButton("Bearbeiten am PC", "Ist der Schalter an, kannst du am PC Namen übernehmen, Interpret, Album, Genres und Cover ändern, Herz setzen und sperren – über ⋮ an jedem Lied oder durch Anklicken im großen Player. Das Smartphone muss dafür nicht verbunden sein.\n\nDateinamen ändert der PC direkt; alles andere steht in den gemeinsamen Daten im Sync-Ordner (.musikplayer). Das Smartphone übernimmt es von dort – und umgekehrt. Haben beide dasselbe Lied geändert, gilt die neuere Änderung; verschiedene Änderungen gelten beide.")
+                    InfoButton("Bearbeiten am PC", "Ist der Schalter an, kannst du Namen übernehmen, Interpret, Album, Genres und Cover ändern, Herz setzen und sperren – über ⋮ an jedem Lied oder durch Anklicken im großen Player. Das Smartphone muss dafür nicht verbunden sein.\n\nDateinamen ändert der PC direkt; alles andere steht in den gemeinsamen Daten im Sync-Ordner (.musikplayer). Das Smartphone übernimmt es von dort – und umgekehrt. Haben beide dasselbe Lied geändert, gilt die neuere Änderung; verschiedene Änderungen gelten beide.")
                 }
                 BlockedSongs()
                 HorizontalDivider()

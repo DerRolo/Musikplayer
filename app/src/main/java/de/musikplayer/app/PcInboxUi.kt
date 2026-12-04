@@ -326,7 +326,7 @@ fun FastSyncRow() {
         Icons.Filled.Speed, "Schnell-Sync", sub = if (Store.fastSyncUnsent) "Wird dem PC gemeldet …" else null,
         info = "Aus (Standard): Neue Lieder bekommen zuerst ihre Klang-ID und kommen dann rüber – die ID wandert vom PC mit, das Smartphone muss sie nicht nochmal berechnen.\n\n" +
             "An: Neue Lieder kommen sofort rüber, die Klang-IDs werden danach nachgeholt. Für den Sync sind sie nicht nötig.\n\n" +
-            "Der Schalter gilt am Smartphone und am PC gleich: Schaltest du hier um, fragt der PC groß nach – und umgekehrt.",
+            "Der Schalter gilt auf beiden Geräten: Eine Änderung wird dem anderen Gerät gemeldet und muss dort bestätigt werden.",
         onClick = { on = !on; SyncActivity.setFast(ctx, on) }
     ) { Switch(on, { on = it; SyncActivity.setFast(ctx, it) }) }
     SyncActivity.fastNote?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = ORANGE) }
