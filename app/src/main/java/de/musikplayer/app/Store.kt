@@ -266,6 +266,10 @@ object Store {
         if (!f.exists()) { ensureFavorites(); restoreOffered = false; return }
         try {
             val o = JSONObject(f.readText())
+            // Schalter zuerst lesen: scheitert weiter unten ein anderer Eintrag, dürfen sie nicht auf Standard zurückfallen
+            // (sonst würde der nächste Speichervorgang sie überschreiben)
+            autoSync = o.optBoolean("autoSyncOn", true); peerAutoSync = o.optBoolean("peerAutoSync", true)
+            syncMode = o.optInt("syncMode", 0).coerceIn(0, 1); stUserPaused = o.optBoolean("stUserPaused", false)
             playlists = o.optJSONArray("playlists").mapObjects { p ->
                 Playlist(
                     p.getString("id"), p.getString("name"), p.optJSONArray("tracks").strings(),

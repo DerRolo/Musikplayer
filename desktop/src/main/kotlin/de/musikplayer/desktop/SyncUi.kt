@@ -724,11 +724,12 @@ internal fun TagsStatus() {
     var keyErr by remember { mutableStateOf(false) }
     var guide by remember { mutableStateOf(false) }
     val (na, nb) = PcTags.counts()
+    val (pd, po) = remember(PcTags.tick, PcTags.masterOn) { PcTags.progress() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Filled.Search, null, tint = ORANGE)
             Text("Erweiterte Textsuche", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Text(PcTags.info ?: "$na Interpreten · $nb Alben", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(PcTags.info ?: ("$na Interpreten · $nb Alben" + if (po > 0) " · $pd von $po geprüft" else ""), color = MaterialTheme.colorScheme.onSurfaceVariant)
             androidx.compose.material3.Switch(PcTags.masterOn, { PcTags.setOn("all", it) })
             InfoButton(
                 "Erweiterte Textsuche",

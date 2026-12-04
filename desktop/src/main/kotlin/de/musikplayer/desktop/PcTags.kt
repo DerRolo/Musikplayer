@@ -230,6 +230,7 @@ object PcTags {
         load()
         job = scope.launch {
             delay(3000)
+            while (isActive && masterOn) {
             // erst die Genre-Suche fertig laufen lassen (teilen sich dieselbe Abfragestelle)
             while (genresBusy()) { info = "Wartet auf die Genre-Suche …"; delay(5000) }
             syncShared()
@@ -240,7 +241,9 @@ object PcTags {
             if (reverse) { artists = artists.asReversed(); albums = albums.asReversed() }
             val aAll = artistSources(); val bAll = albumSources()
             val total = artists.sumOf { a -> aAll.count { it !in ds["a:" + fold(a)].orEmpty() } } + albums.sumOf { b -> bAll.count { it !in ds["al:" + akey(b.first, b.second)].orEmpty() } }
-            val n = java.util.concurrent.atomic.AtomicInteger()
+            // Zähler läuft über alle Schlagwörter: bereits Geholtes zählt mit, der Fortschritt beginnt nie von vorn
+            val overall = artists.size * aAll.size + albums.size * bAll.size
+            val n = java.util.concurrent.atomic.AtomicInteger((overall - total).coerceAtLeast(0))
 
             /** Ein Durchgang über alle Interpreten und Alben mit den Quellen, die [sub] erlaubt. true = Verbindung weg. */
             suspend fun pass(sub: (String) -> Boolean): Boolean {
@@ -254,13 +257,13 @@ object PcTags {
                     if (need.isEmpty()) continue
                     var net = true
                     for (s in need) {
-                        info = "Schlagwörter … ${n.incrementAndGet()}/$total"
+                        info = "Schlagwörter … ${n.incrementAndGet()} von $overall"
                         val r = withContext(Dispatchers.IO) { try { if (s == "mb") mbArtist(a) else lfmArtist(a) } catch (e: Exception) { null } }
                         if (r == null) { net = false; break }
                         synchronized(this@PcTags) { art[fa] = (art[fa].orEmpty() + r).distinct(); ds["a:$fa"] = ds["a:$fa"].orEmpty() + s }
                     }
-                    if (!net) { fails++; if (fails >= 3) return true; delay(10_000) } else fails = 0
-                    if (n.get() % 25 == 0) { persist(); syncShared(); tick++ } else if (n.get() % 5 == 0) tick++
+                    if (!net) { fails++; if (fails >= 5) return true; delay(10_000) } else fails = 0
+                    if (n.get() % 10 == 0) { persist(); syncShared(); tick++ } else if (n.get() % 5 == 0) tick++
                 }
                 for (b in albums) {
                     if (!isActive || !masterOn) return false
@@ -271,7 +274,7 @@ object PcTags {
                     for (s in need) {
                         // Wikipedia erst, wenn die anderen Quellen schon gesagt haben, ob es ein Soundtrack ist
                         if (s == "wiki" && "mb" !in synchronized(this@PcTags) { ds["al:$k"].orEmpty() }) continue
-                        info = "Schlagwörter … ${n.incrementAndGet()}/$total"
+                        info = "Schlagwörter … ${n.incrementAndGet()} von $overall"
                         val r = withContext(Dispatchers.IO) {
                             try {
                                 when (s) {
@@ -286,8 +289,8 @@ object PcTags {
                         if (r == null) { net = false; break }
                         synchronized(this@PcTags) { alb[k] = (alb[k].orEmpty() + r).distinct(); ds["al:$k"] = ds["al:$k"].orEmpty() + s }
                     }
-                    if (!net) { fails++; if (fails >= 3) return true; delay(10_000) } else fails = 0
-                    if (n.get() % 25 == 0) { persist(); syncShared(); tick++ } else if (n.get() % 5 == 0) tick++
+                    if (!net) { fails++; if (fails >= 5) return true; delay(10_000) } else fails = 0
+                    if (n.get() % 10 == 0) { persist(); syncShared(); tick++ } else if (n.get() % 5 == 0) tick++
                 }
                 return false
             }
@@ -301,12 +304,26 @@ object PcTags {
             }
             if (!paused && isActive && masterOn) paused = pass { it == "wiki" }
             persist(); syncShared(); tick++
-            info = if (paused) "Pausiert – keine Verbindung (läuft später weiter)" else null
+            if (!paused) { info = null; break }
+            // Nicht dauerhaft stehen bleiben: nach einer Pause automatisch erneut versuchen
+            for (m in 5 downTo 1) { info = "Pausiert – Server nicht erreichbar, nächster Versuch in $m Min."; delay(60_000); if (!masterOn) break }
+            }
         }
     }
 
+    /** Fortschritt über alle Schlagwörter: (bereits geholt, insgesamt). */
+    fun progress(): Pair<Int, Int> = synchronized(this) {
+        val tr = trackList().filter { it.first.isNotBlank() }
+        val aS = artistSources(); val bS = albumSources()
+        val artists = tr.map { it.first }.distinctBy { fold(it) }
+        val albums = tr.filter { it.second.isNotBlank() && !it.second.equals(it.first, true) }.distinctBy { akey(it.first, it.second) }
+        val overall = artists.size * aS.size + albums.size * bS.size
+        val missing = artists.sumOf { a -> aS.count { it !in ds["a:" + fold(a)].orEmpty() } } + albums.sumOf { b -> bS.count { it !in ds["al:" + akey(b.first, b.second)].orEmpty() } }
+        (overall - missing).coerceAtLeast(0) to overall
+    }
+
     val running: Boolean get() = job?.isActive == true
-    fun stop() { job?.cancel(); job = null; info = null }
+    fun stop() { job?.cancel(); job = null; info = null; persist(); tick++ }
 
     // ---------- Quellen (null = Netzfehler, leer = nichts gefunden) ----------
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")

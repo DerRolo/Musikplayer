@@ -133,7 +133,7 @@ object PcGenres {
                 if (!all && k in synchronized(this@PcGenres) { done }) return@filter false
                 val manual = libTracks[k]?.genresManual == true || PcShared.of(t.rel)?.genres != null
                 !manual
-            }
+            }.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.title.lowercase() }))
             running = true; result = null
             batchTotal = todo.size; batchDone = 0; found = 0
             var fails = 0; var dirty = 0; var unresolved = 0

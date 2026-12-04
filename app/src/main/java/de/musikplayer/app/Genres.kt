@@ -175,7 +175,8 @@ object Genres {
             // 2. Pro Lied mehrere Genres aus MusicBrainz (1 Anfrage pro Sekunde – so verlangt es MusicBrainz)
             val artistCache = HashMap<String, String>()
             // Handy arbeitet von hinten, der PC von vorn – so teilen sich beide die Arbeit und treffen sich in der Mitte
-            val songs = tracks.filter { it.path !in Store.webGenres && it.artist != UNKNOWN_ARTIST && it.artist.isNotBlank() }.asReversed()
+            val songs = tracks.filter { it.path !in Store.webGenres && it.artist != UNKNOWN_ARTIST && it.artist.isNotBlank() }
+                .sortedWith(compareBy({ it.artist.lowercase() }, { it.albumName.lowercase() }, { it.title.lowercase() })).asReversed()
             val found = HashMap<String, String>()
             var fails = 0
             total = songs.size; done = 0; result = null
