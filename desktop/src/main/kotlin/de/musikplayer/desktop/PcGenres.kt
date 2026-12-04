@@ -69,6 +69,39 @@ object PcGenres {
 
     fun setAuto(on: Boolean) { autoRun = on; save() }
 
+    private var lastShared = ""
+
+    /**
+     * Mit dem Handy abgleichen (über den Sync-Ordner, Datei „genres_<Gerät>.json“): Genres, die das Handy schon hat, werden
+     * übernommen und gelten als geprüft; die eigenen gehen ans Handy. Nur wenn der Sync aktiv ist. true = hier hat sich etwas geändert.
+     */
+    fun syncShared(): Boolean {
+        val dir = PcShared.dir() ?: return false
+        if (Prefs.syncMode != 1) return false
+        var ch = false
+        try {
+            if (!dir.isDirectory) dir.mkdirs()
+            val me = "genres_" + Prefs.pcId + ".json"
+            val have = PcLibrary.tracks.map { it.rel.lowercase() }.toHashSet()
+            for (f in dir.listFiles { x -> x.isFile && x.name.startsWith("genres_") && x.name.endsWith(".json") && x.name != me && !x.name.contains("sync-conflict") }.orEmpty()) {
+                val g = try { JSONObject(f.readText()).optJSONObject("g") } catch (e: Exception) { null } ?: continue
+                synchronized(this) {
+                    for (k in g.keys()) {
+                        if (k in done || k !in have) continue
+                        val l = g.optString(k).split(',', ';').map { it.trim() }.filter { it.isNotBlank() }
+                        if (l.isNotEmpty()) { auto[k] = l; done += k; ch = true }
+                    }
+                }
+            }
+            val o = JSONObject()
+            synchronized(this) { for ((k, v) in auto) if (v.isNotEmpty()) o.put(k, v.joinToString(", ")) }
+            val text = JSONObject().put("g", o).toString()
+            if (text != lastShared) { File(dir, me).writeText(text); lastShared = text }
+        } catch (e: Exception) { }
+        if (ch) { save(); tick++ }
+        return ch
+    }
+
     /** Lieder, die noch nie durchgegangen wurden. */
     fun countNew(): Int = synchronized(this) { PcLibrary.tracks.count { it.rel.lowercase() !in done } }
 
@@ -119,10 +152,10 @@ object PcGenres {
                     if (g.isNotEmpty() || (!lookupFailed && net)) done += k else unresolved++
                 }
                 batchDone++
-                if (++dirty >= 25) { save(); tick++; dirty = 0 }
+                if (++dirty >= 25) { save(); tick++; dirty = 0; if (batchDone % 100 < 25) syncShared() }
             }
             if (isActive && net && unresolved <= todo.size / 10) lastScan = System.currentTimeMillis()
-            save(); tick++
+            save(); tick++; syncShared()
             result = when {
                 !net -> "Server antwortet nicht (MusicBrainz/iTunes) – später nochmal, $batchDone von $batchTotal durchgegangen, $unresolved ohne Antwort"
                 unresolved > 0 -> "Fertig · $batchTotal Lieder, $found neue Genres – bei $unresolved antwortete der Server nicht, „Neue Lieder prüfen“ holt sie nach"

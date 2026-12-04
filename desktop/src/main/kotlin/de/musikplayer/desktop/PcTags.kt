@@ -61,7 +61,7 @@ object PcTags {
     private fun deviceId() = Prefs.pcId
     private fun trackList(): List<Pair<String, String>> = PcLibrary.tracks.map { it.artist to it.album }
     private fun mbGet(url: String) = PcGenres.get(url)
-    private fun genresBusy() = PcGenres.running
+    private fun genresBusy() = PcGenres.running || (PcGenres.autoRun && PcGenres.lastScan > 0L && PcGenres.countNew() > 0)
     private fun mbEsc(s: String) = PcGenres.esc(s)
     init { load() }
     fun autoStart() { start() }

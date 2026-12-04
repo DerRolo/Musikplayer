@@ -209,10 +209,53 @@ object Genres {
             }
             if (result == null && isActive) result = "Fertig · ${tracks.count { parse(Store.webGenres[it.path]).isNotEmpty() }} Lieder mit Online-Genres"
             info = null
+            withContext(Dispatchers.IO) { syncShared(app) }
         }
     }
 
     fun stop() { job?.cancel(); job = null; info = null }
+
+    private var lastShared = ""
+
+    /**
+     * Mit dem PC abgleichen (Sync-Ordner, Datei „genres_<Gerät>.json“): Genres, die der PC schon gefunden hat, werden übernommen
+     * (das Handy sucht sie dann nicht mehr), die eigenen gehen an den PC. Nur wenn der Sync aktiv ist.
+     */
+    fun syncShared(ctx: Context): Boolean {
+        if (Store.syncMode != 1) return false
+        var ch = false
+        try {
+            val dir = java.io.File(PlaylistFiles.root(), ".musikplayer")
+            if (!dir.isDirectory) dir.mkdirs()
+            val rootPath = PlaylistFiles.root().path + "/"
+            val tracks = Library.allTracks.toList()
+            fun relOf(t: Track) = if (t.path.startsWith(rootPath)) t.path.substring(rootPath.length).lowercase() else null
+            val byRel = HashMap<String, Track>()
+            for (t in tracks) relOf(t)?.let { byRel[it] = t }
+            val me = "genres_" + Store.deviceId + ".json"
+            val found = HashMap<String, String>()
+            for (f in dir.listFiles { x -> x.isFile && x.name.startsWith("genres_") && x.name.endsWith(".json") && x.name != me && !x.name.contains("sync-conflict") }.orEmpty()) {
+                val g = try { JSONObject(f.readText()).optJSONObject("g") } catch (e: Exception) { null } ?: continue
+                for (k in g.keys()) {
+                    val t = byRel[k] ?: continue
+                    val v = g.optString(k)
+                    if (v.isNotBlank() && t.path !in Store.webGenres && t.path !in found) found[t.path] = v
+                }
+            }
+            if (found.isNotEmpty()) { Store.addWebGenres(ctx.applicationContext, found); ch = true; changed() }
+            val o = JSONObject()
+            for (t in tracks) {
+                val k = relOf(t) ?: continue
+                if (t.path in Store.trackGenres) continue
+                val l = (parse(Store.tagGenres[t.path]) + parse(Store.webGenres[t.path])).distinctBy { key(it) }.take(MAX)
+                    .ifEmpty { Store.artistGenres[t.artist]?.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList() }
+                if (l.isNotEmpty()) o.put(k, l.joinToString(", "))
+            }
+            val text = JSONObject().put("g", o).toString()
+            if (text != lastShared) { java.io.File(dir, me).writeText(text); lastShared = text }
+        } catch (e: Exception) { }
+        return ch
+    }
 
     private fun readTag(path: String): String {
         val r = MediaMetadataRetriever()
