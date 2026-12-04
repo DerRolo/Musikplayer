@@ -199,7 +199,7 @@ object SyncEngine {
         val reason = when {
             Store.stUserPaused -> "Pausiert"
             SyncActivity.syncBlock() != null -> "Versionen unterschiedlich – Sync gesperrt"
-            !Store.autoSync && !manual -> "Automatik aus – Sync nur auf Knopfdruck"
+            !Store.autoSyncBoth && !manual -> if (Store.autoSync) "Automatik am PC aus – Sync nur auf Knopfdruck" else "Automatik aus – Sync nur auf Knopfdruck"
             Store.stWifiOnly && !wifi -> "Wartet auf WLAN"
             Store.stChargingOnly && !charging -> "Wartet aufs Laden"
             else -> null

@@ -159,7 +159,7 @@ object Jam {
 
     val myId: String get() = Store.deviceId
     /** Name des Geräts (Android-Einstellungen) – Vorgabe, solange im Profil kein eigener Name steht. */
-    var deviceName: String = "Handy"
+    var deviceName: String = "Smartphone"
         private set
     /** Angezeigter Name im Jam: Profilname, sonst Gerätename. */
     val myName: String get() = Store.profileName.ifBlank { deviceName }
@@ -221,7 +221,7 @@ object Jam {
         Store.load(app)
         Store.ensureDeviceId(app)
         deviceName = (try { Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME) } catch (e: Exception) { null })
-            ?.takeIf { it.isNotBlank() } ?: Build.MODEL ?: "Handy"
+            ?.takeIf { it.isNotBlank() } ?: Build.MODEL ?: "Smartphone"
         val s = JamServer(::route)
         try { s.start(); server = s } catch (e: Exception) { server = null }
         if (Store.jamVisible) register()
@@ -339,7 +339,7 @@ object Jam {
         val o = try { JSONObject(http("$url/info", timeout = 3000)) } catch (e: Exception) { return }
         val id = o.optString("id")
         if (id.isBlank() || id == myId) return
-        val peer = JamPeer(id, o.optString("name", "Handy"), url, o.optString("jam").takeIf { it.isNotBlank() })
+        val peer = JamPeer(id, o.optString("name", "Smartphone"), url, o.optString("jam").takeIf { it.isNotBlank() })
         if (serviceName != null) serviceToPeer[serviceName] = id
         main.post { updatePeer(peer) }
     }
@@ -668,7 +668,7 @@ object Jam {
                     speakerId = member
                     takeSnapshot()
                     if (member == myId) onRemoteState?.invoke(null)
-                    message = "Ausgabe: " + (if (member == myId) "dieses Handy" else memberName(member))
+                    message = "Ausgabe: " + (if (member == myId) "dieses Smartphone" else memberName(member))
                 }
             } catch (x: Exception) {
                 withContext(Dispatchers.Main) { message = "Ausgabe konnte nicht gewechselt werden" }
@@ -682,7 +682,7 @@ object Jam {
         if (speakerId == id) {
             speakerId = myId
             onRemoteState?.invoke(null)
-            message = "Die Ausgabe war bei ${memberName(id)} – jetzt wieder auf diesem Handy"
+            message = "Die Ausgabe war bei ${memberName(id)} – jetzt wieder auf diesem Smartphone"
         }
     }
 

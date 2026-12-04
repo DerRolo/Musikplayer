@@ -91,17 +91,17 @@ fun InboxScreen() {
             Text("Eingang", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
             InfoButton(
                 "Eingang",
-                "Neue Musik in den Ordner „_Eingang“ im Musikordner legen (der Unterstrich hält ihn ganz oben). Die App prüft jedes Lied per Klang-ID: Neues kommt sofort in die Bibliothek und geht ans Handy. " +
-                    "Was es schon gibt, wartet hier – das hält den Rest nicht auf. Jedes neue Lied bekommt seine Klang-ID, bevor es ans Handy geht (außer im Schnell-Sync, siehe Optionen).\n\n" +
+                "Neue Musik in den Ordner „_Eingang“ im Musikordner legen (der Unterstrich hält ihn ganz oben). Die App prüft jedes Lied per Klang-ID: Neues kommt sofort in die Bibliothek und geht ans Smartphone. " +
+                    "Was es schon gibt, wartet hier – das hält den Rest nicht auf. Jedes neue Lied bekommt seine Klang-ID, bevor es ans Smartphone geht (außer im Schnell-Sync, siehe Optionen).\n\n" +
                     "Die Empfehlung vergleicht Länge (andere Länge = andere Fassung, beide behalten), Qualität (kbit/s, verlustfrei zählt am meisten) und Angaben (Titel, Interpret, Album, Cover).\n\n" +
                     "Ersetzen legt die neue Datei an den Platz der alten – Playlists und Höranzahl bleiben. Die alte kommt in den Windows-Papierkorb.\n\n" +
                     "Entscheidungen laufen im Hintergrund: das Lied verschwindet sofort aus der Liste, du kannst gleich weiterklicken. Vorher angehörte Dateien werden dafür freigegeben.\n\n" +
-                    "Das geht genauso am Handy (Optionen › Sync), solange die PC-App offen ist."
+                    "Das geht genauso am Smartphone (Optionen › Sync), solange die PC-App offen ist."
             )
             TextButton(onClick = { Inbox.openFolder() }) { Icon(Icons.Filled.FolderOpen, null, Modifier.size(18.dp)); Text("  Eingang öffnen") }
         }
         Inbox.info?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = ORANGE, style = MaterialTheme.typography.bodySmall) }
-        if (Inbox.lastMoved > 0) Text("✓ ${Inbox.lastMoved} neue Lieder sind schon in der Bibliothek und auf dem Weg zum Handy",
+        if (Inbox.lastMoved > 0) Text("✓ ${Inbox.lastMoved} neue Lieder sind schon in der Bibliothek und auf dem Weg zum Smartphone",
             Modifier.padding(horizontal = 20.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall, color = Color(0xFF66BB6A))
 
         // Rückmeldung groß und eindeutig: läuft noch / fertig / etwas ging nicht
@@ -342,8 +342,8 @@ object Activity {
         val l = live ?: return null
         if (!l.connected) return null
         val parts = ArrayList<String>()
-        if (l.phoneNeedItems > 0) parts += "PC → Handy: noch ${l.phoneNeedItems} von ${maxOf(peakTo, l.phoneNeedItems)} Dateien" + (if (l.phoneNeedBytes > 0) " (${"%.0f".format(l.phoneNeedBytes / 1048576.0)} MB)" else "")
-        if (l.needItems > 0) parts += "Handy → PC: noch ${l.needItems} von ${maxOf(peakFrom, l.needItems)} Dateien"
+        if (l.phoneNeedItems > 0) parts += "PC → Smartphone: noch ${l.phoneNeedItems} von ${maxOf(peakTo, l.phoneNeedItems)} Dateien" + (if (l.phoneNeedBytes > 0) " (${"%.0f".format(l.phoneNeedBytes / 1048576.0)} MB)" else "")
+        if (l.needItems > 0) parts += "Smartphone → PC: noch ${l.needItems} von ${maxOf(peakFrom, l.needItems)} Dateien"
         return if (parts.isEmpty()) null else parts.joinToString("  ·  ")
     }
 
@@ -402,13 +402,13 @@ fun ActivityBell() {
                 // Abgleich mit dem Handy – nur „abgeglichen“, wenn das auch gerade stimmt
                 val l = Activity.live
                 if (Prefs.syncMode == 1) ActivityRow(
-                    "Abgleich mit dem Handy",
+                    "Abgleich mit dem Smartphone",
                     when {
                         l == null -> "Syncthing startet …"
                         l.state == "scanning" -> "Prüft den Musikordner auf Änderungen …"
-                        !l.connected -> "Handy nicht verbunden – " + (Activity.lastOk?.let { "zuletzt abgeglichen ${Activity.clock(it)}" } ?: "Stand unbekannt")
-                        l.percent < 100 -> "Überträgt ans Handy … ${l.percent} % · noch ${l.phoneNeedItems} Dateien, ${mb(l.phoneNeedBytes)}"
-                        l.needItems > 0 || l.state.startsWith("sync") -> "Holt ${l.needItems} Dateien vom Handy …"
+                        !l.connected -> "Smartphone nicht verbunden – " + (Activity.lastOk?.let { "zuletzt abgeglichen ${Activity.clock(it)}" } ?: "Stand unbekannt")
+                        l.percent < 100 -> "Überträgt ans Smartphone … ${l.percent} % · noch ${l.phoneNeedItems} Dateien, ${mb(l.phoneNeedBytes)}"
+                        l.needItems > 0 || l.state.startsWith("sync") -> "Holt ${l.needItems} Dateien vom Smartphone …"
                         else -> "Alles abgeglichen ✓" + (Activity.lastOk?.let { " · ${Activity.clock(it)}" } ?: "")
                     },
                     if (l != null && l.connected && l.percent < 100) l.percent / 100f else if (l?.state == "scanning" || l?.state?.startsWith("sync") == true) -1f else null
@@ -433,7 +433,7 @@ fun ActivityBell() {
                     }
                     TextButton(onClick = { open = false; Nav.page = Page.Inbox; Nav.playerOpen = false }) { Text("Prüfen", color = ORANGE) }
                 }
-                Activity.phoneKlang.let { (r, t) -> if (r > 0) ActivityRow("Klang-IDs am Handy", "noch $r von $t", if (t > 0) (t - r).toFloat() / t else -1f) }
+                Activity.phoneKlang.let { (r, t) -> if (r > 0) ActivityRow("Klang-IDs am Smartphone", "noch $r von $t", if (t > 0) (t - r).toFloat() / t else -1f) }
                 if (SyncAuto.available && Activity.step == null) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Synchronisation verfügbar", Modifier.weight(1f), color = ORANGE, style = MaterialTheme.typography.labelLarge)
                     TextButton(onClick = { SyncAuto.dismiss() }) { Text("Ausblenden") }
@@ -483,9 +483,9 @@ fun FastSyncHost() {
         title = { Text(if (on) "Schnell-Sync einschalten?" else "Schnell-Sync ausschalten?", style = MaterialTheme.typography.headlineSmall) },
         text = {
             Text(
-                if (on) "Das Handy hat Schnell-Sync eingeschaltet. Neue Lieder gehen dann ohne vorherige Klang-ID ans Handy, die Klang-IDs werden später nachgeholt. " +
+                if (on) "Das Smartphone hat Schnell-Sync eingeschaltet. Neue Lieder gehen dann ohne vorherige Klang-ID ans Smartphone, die Klang-IDs werden später nachgeholt. " +
                     "Doppelte im Eingang erkennt der PC dann nur an Datei, Dateiname und Titel + Länge."
-                else "Das Handy hat Schnell-Sync ausgeschaltet. Neue Lieder bekommen ihre Klang-ID, bevor sie ans Handy gehen."
+                else "Das Smartphone hat Schnell-Sync ausgeschaltet. Neue Lieder bekommen ihre Klang-ID, bevor sie ans Smartphone gehen."
             )
         },
         confirmButton = { Button(onClick = { FastSync.answer(true) }, colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) { Text(if (on) "Einschalten" else "Ausschalten") } },
@@ -502,14 +502,14 @@ fun FastSyncRow() {
             Text("Schnell-Sync")
             InfoButton(
                 "Schnell-Sync",
-                "Aus: Jedes neue Lied aus dem Eingang bekommt zuerst seine Klang-ID und geht dann ans Handy – die ID wandert gleich mit, das Handy muss sie nicht nochmal berechnen. Doppelte werden am Klang erkannt.\n\n" +
-                    "An: Neue Lieder gehen sofort ans Handy. Klang-IDs werden danach nachgeholt (am PC und am Handy), für den Sync sind sie nicht nötig. " +
+                "Aus: Jedes neue Lied aus dem Eingang bekommt zuerst seine Klang-ID und geht dann ans Smartphone – die ID wandert gleich mit, das Smartphone muss sie nicht nochmal berechnen. Doppelte werden am Klang erkannt.\n\n" +
+                    "An: Neue Lieder gehen sofort ans Smartphone. Klang-IDs werden danach nachgeholt (am PC und am Smartphone), für den Sync sind sie nicht nötig. " +
                     "Doppelte im Eingang erkennt der PC dann nur an Datei, Dateiname und Titel + Länge.\n\n" +
-                    "Der Schalter gilt am PC und am Handy gleich: Schaltest du hier um, fragt das Handy groß nach – und umgekehrt."
+                    "Der Schalter gilt am PC und am Smartphone gleich: Schaltest du hier um, fragt das Smartphone groß nach – und umgekehrt."
             )
         }
         FastSync.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ORANGE) }
-        if (Prefs.fastSyncUnsent) Text("Wird dem Handy gemeldet, sobald es verbunden ist", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (Prefs.fastSyncUnsent) Text("Wird dem Smartphone gemeldet, sobald es verbunden ist", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -525,7 +525,7 @@ fun ActivityStrip() {
     if (SyncAuto.askFromPhone) {
         Row(Modifier.fillMaxWidth().background(ORANGE.copy(alpha = 0.18f)).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Filled.Sync, null, Modifier.size(18.dp), tint = ORANGE)
-            Text("Das Handy möchte synchronisieren", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = ORANGE)
+            Text("Das Smartphone möchte synchronisieren", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = ORANGE)
             Button(onClick = { SyncAuto.answer(true) }) { Text("Annehmen") }
             TextButton(onClick = { SyncAuto.answer(false) }) { Text("Ablehnen") }
         }
@@ -540,10 +540,8 @@ fun AutoSyncRow() {
         Text("Automatisch synchronisieren")
         InfoButton(
             "Automatisch synchronisieren",
-            "An (Standard): Syncthing läuft ständig und gleicht von selbst ab, sobald Handy und PC da sind.\n\n" +
-                "Aus: Syncthing ruht und verbraucht nichts. Mit „Sync“ (unten links) läuft es einmal los, gleicht beide Seiten ab und legt sich wieder schlafen – auch das Handy wird dafür geweckt. " +
-                "Ändert sich am PC oder am Handy etwas, erscheint oben „Synchronisation verfügbar“ mit „Jetzt synchronisieren“; du kannst es auch ausblenden.\n\n" +
-                "Die Einstellung gilt pro Gerät: Am Handy gibt es denselben Schalter unter Optionen › Abgleich & Sync. Damit etwas übertragen wird, müssen beide Seiten laufen – ein Sync von einer Seite weckt die andere mit."
+            "Automatisch wird nur synchronisiert, wenn der Schalter auf beiden verbundenen Geräten an ist. Ist er auf einem Gerät aus, ruht die Synchronisation und läuft nur auf Knopfdruck.\n\n" +
+                "Mit „Sync“ (unten links) wird einmal abgeglichen und danach wieder pausiert. Gibt es Änderungen, erscheint oben „Synchronisation verfügbar“; du kannst den Hinweis ausblenden."
         )
     }
 }

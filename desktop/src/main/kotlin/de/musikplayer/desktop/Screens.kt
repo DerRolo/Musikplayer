@@ -140,8 +140,8 @@ private fun NotConnected() {
             Text(PhoneLink.status, style = MaterialTheme.typography.bodyLarge)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Auf dem Handy: Optionen → Meine Geräte → „Für meine Geräte erreichbar“ einschalten. " +
-                    "PC und Handy müssen im selben Netz sein (Kabel und WLAN am selben Router geht).",
+                "Auf dem Smartphone: Optionen → Meine Geräte → „Für meine Geräte erreichbar“ einschalten. " +
+                    "PC und Smartphone müssen im selben Netz sein (Kabel und WLAN am selben Router geht).",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -172,7 +172,7 @@ fun NowPage() {
             if (!t?.album.isNullOrBlank()) Text(t?.album ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
             Text(
-                if (PhoneLink.outputIsPc) "Spielt auf diesem PC · Musik kommt vom Handy" else "Spielt auf: ${if (s.out == "phone") s.name else s.outName}",
+                if (PhoneLink.outputIsPc) "Spielt auf diesem PC · Musik kommt vom Smartphone" else "Spielt auf: ${if (s.out == "phone") s.name else s.outName}",
                 style = MaterialTheme.typography.bodySmall, color = ORANGE
             )
         }
@@ -218,21 +218,21 @@ fun SettingsPage(onPair: () -> Unit) {
         when (tab) {
             0 -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(name, { name = it }, label = { Text("Name, den das Handy anzeigt") }, singleLine = true, modifier = Modifier.width(360.dp))
+                    OutlinedTextField(name, { name = it }, label = { Text("Name, den das Smartphone anzeigt") }, singleLine = true, modifier = Modifier.width(360.dp))
                     TextButton(onClick = { Prefs.pcName = name.trim().ifBlank { Prefs.pcName }; Prefs.save() }, enabled = name.trim() != Prefs.pcName) { Text("Speichern") }
-                    InfoButton("Name", "Der neue Name erscheint auf dem Handy nach dem nächsten Koppeln.")
+                    InfoButton("Name", "Der neue Name erscheint auf dem Smartphone nach dem nächsten Koppeln.")
                 }
                 HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.Switch(Edit.on, { Edit.set(it) })
                     Text("Am PC bearbeiten")
-                    InfoButton("Bearbeiten am PC", "Ist der Schalter an, kannst du am PC Namen übernehmen, Interpret, Album, Genres und Cover ändern, Herz setzen und sperren – über ⋮ an jedem Lied oder durch Anklicken im großen Player. Das Handy muss dafür nicht verbunden sein.\n\nDateinamen ändert der PC direkt; alles andere steht in den gemeinsamen Daten im Sync-Ordner (.musikplayer). Das Handy übernimmt es von dort – und umgekehrt. Haben beide dasselbe Lied geändert, gilt die neuere Änderung; verschiedene Änderungen gelten beide.")
+                    InfoButton("Bearbeiten am PC", "Ist der Schalter an, kannst du am PC Namen übernehmen, Interpret, Album, Genres und Cover ändern, Herz setzen und sperren – über ⋮ an jedem Lied oder durch Anklicken im großen Player. Das Smartphone muss dafür nicht verbunden sein.\n\nDateinamen ändert der PC direkt; alles andere steht in den gemeinsamen Daten im Sync-Ordner (.musikplayer). Das Smartphone übernimmt es von dort – und umgekehrt. Haben beide dasselbe Lied geändert, gilt die neuere Änderung; verschiedene Änderungen gelten beide.")
                 }
                 BlockedSongs()
                 HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Gekoppelte Handys", style = MaterialTheme.typography.titleMedium, color = ORANGE, modifier = Modifier.weight(1f))
-                    InfoButton("Hinweise", "• Windows fragt beim ersten Koppeln, ob der Musikplayer ins Netz darf: „Zulassen“ (private Netzwerke) wählen.\n• Das Handy muss an sein und „Für meine Geräte erreichbar“ eingeschaltet haben. Die App muss dort nicht offen sein.\n• Die Musik bleibt auf dem Handy und wird zum PC gestreamt.")
+                    Text("Gekoppelte Smartphones", style = MaterialTheme.typography.titleMedium, color = ORANGE, modifier = Modifier.weight(1f))
+                    InfoButton("Hinweise", "• Windows fragt beim ersten Koppeln, ob der Musikplayer ins Netz darf: „Zulassen“ (private Netzwerke) wählen.\n• Das Smartphone muss an sein und „Für meine Geräte erreichbar“ eingeschaltet haben. Die App muss dort nicht offen sein.\n• Die Musik bleibt auf dem Smartphone und wird zum PC gestreamt.")
                 }
                 if (phones.isEmpty()) Text("Noch keins.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 for (p in phones) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -246,7 +246,7 @@ fun SettingsPage(onPair: () -> Unit) {
                     }
                     IconButton(onClick = { remove = p }) { Icon(Icons.Filled.Delete, "Entfernen") }
                 }
-                OutlinedButton(onClick = onPair) { Text("Handy koppeln") }
+                OutlinedButton(onClick = onPair) { Text("Smartphone koppeln") }
             }
             1 -> {
                 Text("Anzeige", style = MaterialTheme.typography.titleMedium, color = ORANGE)
@@ -293,7 +293,7 @@ fun SettingsPage(onPair: () -> Unit) {
         AlertDialog(
             onDismissRequest = { remove = null },
             title = { Text("${p.name} entfernen?") },
-            text = { Text("Der PC verbindet sich dann nicht mehr mit diesem Handy. Auf dem Handy kannst du den PC unter Meine Geräte ebenfalls entkoppeln.") },
+            text = { Text("Die Verbindung zu diesem Smartphone wird getrennt. Auf dem Smartphone kannst du sie unter „Meine Geräte“ ebenfalls entfernen.") },
             confirmButton = { TextButton(onClick = { Prefs.removePhone(p.id); phones = Prefs.phones; active = Prefs.activePhone; PhoneLink.reset(); remove = null }) { Text("Entfernen") } },
             dismissButton = { TextButton(onClick = { remove = null }) { Text("Abbrechen") } }
         )
@@ -312,15 +312,15 @@ fun PairDialog(onClose: () -> Unit) {
     val matrix = remember(text) { try { Pairing.qrMatrix(text) } catch (e: Exception) { null } }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(if (Pairing.paired != null) "Gekoppelt" else "Handy koppeln") },
+        title = { Text(if (Pairing.paired != null) "Gekoppelt" else "Smartphone koppeln") },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val done = Pairing.paired
                 if (done != null) {
-                    Text("Fertig: $done ist mit diesem PC gekoppelt. Unten siehst du gleich, was auf dem Handy läuft.")
+                    Text("Fertig: $done ist mit diesem PC gekoppelt. Unten siehst du gleich, was auf dem Smartphone läuft.")
                     return@Column
                 }
-                Text("Auf dem Handy: Musikplayer → Optionen → Meine Geräte → „PC koppeln“ und diesen Code scannen.")
+                Text("Auf dem Smartphone: Musikplayer → Optionen → Meine Geräte → „PC koppeln“ und diesen Code scannen.")
                 if (matrix != null) Canvas(Modifier.size(260.dp).background(Color.White).padding(8.dp)) {
                     val cell = size.width / matrix.width
                     for (y in 0 until matrix.height) for (x in 0 until matrix.width) {
@@ -337,7 +337,7 @@ fun PairDialog(onClose: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    "PC und Handy müssen im selben Netz sein. Fragt Windows nach dem Netzwerkzugriff: „Zulassen“.",
+                    "PC und Smartphone müssen im selben Netz sein. Fragt Windows nach dem Netzwerkzugriff: „Zulassen“.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Pairing.error?.let { Text(it, color = ORANGE) }
@@ -358,17 +358,17 @@ private fun TailscaleSection() {
     Text(
         when {
             PhoneLink.viaTailscale -> "Gerade über Tailscale verbunden ($mine). Musik wird über das Internet gestreamt."
-            mine != null && phoneHasTs -> "Tailscale ist auf diesem PC an ($mine) und das Handy kennt es auch. Unterwegs verbindet sich die App automatisch."
-            mine != null -> "Tailscale ist auf diesem PC an ($mine). Auf dem Handy fehlt es noch (oder es war dort noch nie an)."
+            mine != null && phoneHasTs -> "Tailscale ist auf diesem PC an ($mine) und das Smartphone kennt es auch. Unterwegs verbindet sich die App automatisch."
+            mine != null -> "Tailscale ist auf diesem PC an ($mine). Auf dem Smartphone fehlt es noch (oder es war dort noch nie an)."
             else -> "Tailscale ist auf diesem PC nicht an. Ohne Tailscale klappt es nur im selben Netz."
         }
     )
     Text(
         "So geht's (einmalig, kostenlos für private Nutzung):\n" +
-            "1. Tailscale auf dem PC und auf dem Handy installieren.\n" +
+            "1. Tailscale auf dem PC und auf dem Smartphone installieren.\n" +
             "2. Auf beiden mit demselben Konto anmelden und einschalten.\n" +
             "3. Einmal verbinden, während Tailscale an ist (z. B. noch zu Hause). Dann merkt sich der PC die Tailscale-Adresse – neu koppeln ist nicht nötig.\n" +
-            "Unterwegs nutzt das Handy mobile Daten: etwa 1 MB pro Minute Musik.",
+            "Unterwegs nutzt das Smartphone mobile Daten: etwa 1 MB pro Minute Musik.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     OutlinedButton(onClick = {
@@ -402,7 +402,7 @@ private class OptTab(val icon: androidx.compose.ui.graphics.vector.ImageVector, 
 @Composable
 private fun OptionTiles(selected: Int, onSelect: (Int) -> Unit) {
     val tabs = listOf(
-        OptTab(Icons.Filled.Computer, "Dieser PC", "Name, gekoppelte Handys, Bearbeiten, Gesperrte"),
+        OptTab(Icons.Filled.Computer, "Dieser PC", "Name, gekoppelte Smartphones, Bearbeiten, Gesperrte"),
         OptTab(Icons.Filled.Palette, "Design", "Größe, Farben, Songtexte"),
         OptTab(Icons.Filled.Sync, "Sync", "Schnell-Sync, Musikordner, Tailscale"),
         OptTab(Icons.Filled.GraphicEq, "Klang & Suche", "Klang-IDs, Genres, erweiterte Textsuche"),

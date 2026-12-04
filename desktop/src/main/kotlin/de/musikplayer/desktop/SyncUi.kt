@@ -116,7 +116,7 @@ fun MusicFolders() {
                 style = MaterialTheme.typography.bodySmall, color = ORANGE
             )
             if (list.isNotEmpty()) TextButton(onClick = { PcLibrary.rescan() }, enabled = !PcLibrary.scanning) { Text("Neu einlesen") }
-            InfoButton("Musikordner", "Du kannst mehrere Ordner wählen, auch auf anderen Laufwerken. Alle werden eingelesen und abgeglichen. Der Ordner mit ★ ist das Ziel: Dorthin kommen neue Lieder vom Handy (als Interpret\\Album\\Lied).")
+            InfoButton("Musikordner", "Du kannst mehrere Ordner wählen, auch auf anderen Laufwerken. Alle werden eingelesen und abgeglichen. Der Ordner mit ★ ist das Ziel: Dorthin kommen neue Lieder vom Smartphone (als Interpret\\Album\\Lied).")
         }
         if (list.isEmpty()) Text("Noch keiner gewählt", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         for ((i, p) in list.withIndex()) {
@@ -157,13 +157,13 @@ fun SyncPage() {
             Text("Synchronisation", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
             InfoButton(
                 "Abgleich",
-                "Lieder, die du in den Musikordner am PC legst (gern als Interpret\\Album\\Lied), kommen aufs Handy – und neue Lieder " +
-                    "vom Handy in den Musikordner. Gelöscht und überschrieben wird nie; deine Namen am Handy bleiben.\n\n" +
-                    "Ob ein Lied schon da ist, prüft das Handy in vier Stufen: 1. gleiche Datei (auch umbenannt/neu getaggt), " +
-                    "2. früherer Name (das Handy merkt sich Umbenennungen), 3. gleicher Klang (Klang-Fingerabdruck, auch andere Qualität/Format), " +
+                "Lieder, die du in den Musikordner am PC legst (gern als Interpret\\Album\\Lied), kommen aufs Smartphone – und neue Lieder " +
+                    "vom Smartphone in den Musikordner. Gelöscht und überschrieben wird nie; deine Namen am Smartphone bleiben.\n\n" +
+                    "Ob ein Lied schon da ist, prüft das Smartphone in vier Stufen: 1. gleiche Datei (auch umbenannt/neu getaggt), " +
+                    "2. früherer Name (das Smartphone merkt sich Umbenennungen), 3. gleicher Klang (Klang-Fingerabdruck, auch andere Qualität/Format), " +
                     "4. Name und Länge. Nur bei „Vielleicht schon da“ entscheidest du. Hat eine Seite deutlich bessere Angaben, wird das vorgeschlagen.\n\n" +
-                    "Auf dem Handy landen sie unter Music/<Interpret>/<Album>; Lieder ohne Interpret erscheinen unter „Neue Lieder“.\n\n" +
-                    "Starten kannst du hier oder auf dem Handy unter Optionen → Meine Geräte."
+                    "Auf dem Smartphone landen sie unter Music/<Interpret>/<Album>; Lieder ohne Interpret erscheinen unter „Neue Lieder“.\n\n" +
+                    "Starten kannst du hier oder auf dem Smartphone unter Optionen → Meine Geräte."
             )
         }
 
@@ -183,7 +183,7 @@ fun SyncPage() {
                 label = { Text("Syncthing – Ordner bleibt von selbst gleich") }, leadingIcon = { Icon(Icons.Filled.Sync, null) })
             InfoButton("Abgleich oder Syncthing", SYNC_MODE_INFO)
         }
-        PhoneLink.state?.sm?.let { sm -> if (sm != mode) Text(if (sm == 1) "Am Handy ist Syncthing eingestellt" else "Am Handy ist Abgleich eingestellt", color = ORANGE) }
+        PhoneLink.state?.sm?.let { sm -> if (sm != mode) Text(if (sm == 1) "Am Smartphone ist Syncthing eingestellt" else "Am Smartphone ist Abgleich eingestellt", color = ORANGE) }
 
         if (mode == 1) {
             Card(Modifier.fillMaxWidth()) { Box(Modifier.padding(16.dp)) { SyncthingPanel() } }
@@ -199,9 +199,9 @@ fun SyncPage() {
         // ---------- Prüfen ----------
         val busy = PcSync.checking || PcLibrary.scanning
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PrimaryButton("Mit Handy abgleichen", { PcSync.check() }, enabled = !busy && PhoneLink.connected && PcLibrary.dir != null)
+            PrimaryButton("Mit Smartphone abgleichen", { PcSync.check() }, enabled = !busy && PhoneLink.connected && PcLibrary.dir != null)
             if (PcSync.checking) CircularProgressIndicator(Modifier.width(24.dp))
-            if (!PhoneLink.connected) Text("Handy nicht verbunden", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!PhoneLink.connected) Text("Smartphone nicht verbunden", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         PcSync.error?.let { Text(it, color = ORANGE) }
         PcSync.orderInfo?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -212,7 +212,7 @@ fun SyncPage() {
         PcSync.plan?.let { plan -> SyncPlanView(plan) }
 
         // ---------- Fortschritt ----------
-        PcSync.toPhoneProgress?.let { ProgressRow("Aufs Handy", it) }
+        PcSync.toPhoneProgress?.let { ProgressRow("Aufs Smartphone", it) }
         PcSync.toPcProgress?.let { ProgressRow("Auf den PC", it) }
     }
 }
@@ -259,7 +259,7 @@ internal fun SoundIdStatus() {
             InfoButton(
                 "Klang-IDs",
                 "Jedes Lied im Musikordner bekommt einmal eine Klang-ID (Ton-Schlüssel und Klang-Fingerabdruck). Damit erkennt der Abgleich " +
-                    "dasselbe Lied auf Handy und PC, egal wie es heißt. Berechnet wird im Hintergrund, danach nur noch für neue Lieder.\n\n" +
+                    "dasselbe Lied auf Smartphone und PC, egal wie es heißt. Berechnet wird im Hintergrund, danach nur noch für neue Lieder.\n\n" +
                     "Ohne Klang-ID bleiben Dateien, die nicht gelesen werden können – sie werden nach Name und Länge verglichen."
             )
         }
@@ -298,7 +298,7 @@ private fun SyncPlanView(plan: SyncPlan) {
     val orderSel = remember(plan) { androidx.compose.runtime.mutableStateMapOf<OrderItem, Int>() }
     val orderCount = plan.order.sumOf { it.items.size }
     val tabs = listOf(
-        Triple("Aufs Handy", Icons.Filled.Smartphone, plan.toPhone.size), Triple("Auf den PC", Icons.Filled.Computer, plan.toPc.size),
+        Triple("Aufs Smartphone", Icons.Filled.Smartphone, plan.toPhone.size), Triple("Auf den PC", Icons.Filled.Computer, plan.toPc.size),
         Triple("Vielleicht", Icons.Filled.HelpOutline, plan.maybe.size), Triple("Bessere Angaben", Icons.Filled.AutoAwesome, plan.better.size),
         Triple("Ordnung", Icons.Filled.AccountTree, orderCount)
     )
@@ -314,7 +314,7 @@ private fun SyncPlanView(plan: SyncPlan) {
         2 -> plan.maybe.mapIndexed { i, m -> Line(i, m.src, m.other, m.why + if (m.srcBetter) " · ★ bessere Angaben" else "", m.ignoreKey, m.toPhone) }
         4 -> emptyList()
         else -> plan.better.mapIndexed { i, b ->
-            Line(i, if (b.onPhone) b.pc else b.phone, if (b.onPhone) b.phone else b.pc, if (b.onPhone) "PC-Angaben aufs Handy" else "Datei hier wie am Handy benennen", b.ignoreKey, b.onPhone)
+            Line(i, if (b.onPhone) b.pc else b.phone, if (b.onPhone) b.phone else b.pc, if (b.onPhone) "PC-Angaben aufs Smartphone" else "Dateiname vom Smartphone übernehmen", b.ignoreKey, b.onPhone)
         }
     }
     val sel = when (tab) { 0 -> selPhone; 1 -> selPc; 2 -> selMaybe; 3 -> selBetter; else -> androidx.compose.runtime.mutableStateListOf() }
@@ -395,7 +395,7 @@ private fun SyncPlanView(plan: SyncPlan) {
                 TextButton(onClick = { Preview.stop(); PcSync.clearPlan() }) { Text("Abbrechen") }
                 Text(
                     listOfNotNull(
-                        "${selPhone.size + selMaybe.count { plan.maybe[it].toPhone }} aufs Handy",
+                        "${selPhone.size + selMaybe.count { plan.maybe[it].toPhone }} aufs Smartphone",
                         "${selPc.size + selMaybe.count { !plan.maybe[it].toPhone }} auf den PC",
                         if (selBetter.isNotEmpty()) "${selBetter.size} Angaben" else null,
                         if (orderSel.isNotEmpty()) "${orderSel.size} neu geordnet" else null,
@@ -410,11 +410,11 @@ private fun SyncPlanView(plan: SyncPlan) {
 
 private const val SYNC_MODE_INFO =
     "Abgleich: Du startest ihn selbst und wählst, was kopiert, übernommen oder neu geordnet wird.\n\n" +
-        "Syncthing (kostenlos, kein Konto, keine Cloud, kein Speicherlimit; am Handy in der App eingebaut, am PC mitgeliefert oder installiert) " +
-        "hält einen Ordner auf PC und Handy von selbst gleich – direkt von Gerät zu Gerät, sobald beide an sind. Neue, umbenannte, " +
-        "verschobene Lieder und die Playlists (Ordner „Playlists“) kommen drüben an. Einrichten: Ordner wählen, „Mit Handy verbinden“.\n\n" +
+        "Syncthing (kostenlos, kein Konto, keine Cloud, kein Speicherlimit; am Smartphone in der App eingebaut, am PC mitgeliefert oder installiert) " +
+        "hält einen Ordner auf PC und Smartphone von selbst gleich – direkt von Gerät zu Gerät, sobald beide an sind. Neue, umbenannte, " +
+        "verschobene Lieder und die Playlists (Ordner „Playlists“) kommen drüben an. Einrichten: Ordner wählen, „Mit Smartphone verbinden“.\n\n" +
         "Gelöschtes wird auch drüben gelöscht, liegt aber immer 30 Tage im Papierkorb.\n\n" +
-        "Haken „eingerichtet“ heißt: Handy und PC kennen sich. Die Verbindung selbst besteht nur, solange synchronisiert wird (bei ausgeschalteter Automatik ruht sie).\n\n" +
+        "Haken „eingerichtet“ heißt: Smartphone und PC kennen sich. Die Verbindung selbst besteht nur, solange synchronisiert wird (bei ausgeschalteter Automatik ruht sie).\n\n" +
         "Klang-IDs gelten in beiden Arten."
 
 /**
@@ -462,16 +462,16 @@ private fun SyncthingPanel() {
         val f = st?.folder
         val trashOn = f != null && f.versioning == "trashcan"
         // Haken = Handy und PC sind füreinander eingerichtet; die laufende Verbindung steht darunter als Zustand
-        StepLine(prog != null, if (prog != null) "Mit dem Handy eingerichtet" else "Mit dem Handy verbinden") {
-            PrimaryButton(if (prog != null) "Neu verbinden" else "Mit Handy verbinden", {
-                busy = true; note = "Verbinde … (das Handy startet Syncthing, kann bis zu 30 s dauern)"
+        StepLine(prog != null, if (prog != null) "Mit dem Smartphone eingerichtet" else "Mit dem Smartphone verbinden") {
+            PrimaryButton(if (prog != null) "Neu verbinden" else "Mit Smartphone verbinden", {
+                busy = true; note = "Verbinde … (das Smartphone startet Syncthing, kann bis zu 30 s dauern)"
                 scope.launch {
                     val (ok, msg) = withContext(Dispatchers.IO) { Syncthing.setupWithPhone(dir) }
                     note = msg; busy = false; if (ok) tick++
                 }
             }, enabled = !busy && PhoneLink.connected && dir.isNotBlank())
         }
-        if (!PhoneLink.connected) Text("Handy nicht verbunden – erst unter „Handy koppeln“ verbinden", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!PhoneLink.connected) Text("Smartphone nicht verbunden – erst unter „Smartphone koppeln“ verbinden", color = MaterialTheme.colorScheme.onSurfaceVariant)
         // Papierkorb (30 Tage) ist immer an – ohne eigene Zeile
         LaunchedEffect(f?.id, trashOn) { if (f != null && !trashOn) withContext(Dispatchers.IO) { Syncthing.enableTrash(f) }.let { if (it) tick++ } }
         note?.let { Text(it, color = ORANGE) }
@@ -481,8 +481,8 @@ private fun SyncthingPanel() {
                 paused -> "Verbindung: pausiert"
                 conn && need > 0 -> "Überträgt … $pct % · ${"%.1f".format(need / 1e9)} GB offen"
                 conn -> "Verbindung: aktiv · alles gleich ✓"
-                !SyncAuto.auto -> "Verbindung: ruht – startet mit „Sync“"
-                else -> "Verbindung: wartet aufs Handy"
+                !SyncAuto.both -> "Verbindung: ruht – startet mit „Sync“"
+                else -> "Verbindung: wartet aufs Smartphone"
             }, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (conn && need > 0) LinearProgressIndicator(progress = { pct / 100f }, color = ORANGE, modifier = Modifier.fillMaxWidth())
         }
@@ -531,10 +531,10 @@ private fun StepLine(done: Boolean, text: String, action: @Composable () -> Unit
 private fun openUrl(u: String) { try { java.awt.Desktop.getDesktop().browse(java.net.URI(u)) } catch (e: Exception) { } }
 
 private const val SYNC_TABS_INFO =
-    "Aufs Handy / Auf den PC: neue Lieder – angehakt wird kopiert.\n" +
+    "Aufs Smartphone / Auf den PC: neue Lieder – angehakt wird kopiert.\n" +
         "Vielleicht: ähnlich, aber nicht sicher gleich – nicht angehakt; angehakt = trotzdem kopieren.\n" +
         "Bessere Angaben: dasselbe Lied, eine Seite ist sauberer benannt – angehakt = übernehmen.\n\n" +
-        "Ordnung: dieselben Lieder, aber anders abgelegt oder benannt. Je Interpret (oder je Lied) wählen: ◀ so wie am Handy oder so wie am PC ▶. " +
+        "Ordnung: dieselben Lieder, aber anders abgelegt oder benannt. Je Interpret (oder je Lied) wählen: ◀ Stand vom Smartphone oder Stand vom PC ▶. " +
         "Übernommen werden Ordner, Dateiname, Titel, Interpret und Album (in MP3-Dateien auch in der Datei). Nichts gewählt = bleibt, wie es ist.\n\n" +
         "▶ = reinhören (hier am PC). Auge = nicht mehr vorschlagen, auch bei späteren Abgleichen."
 
@@ -550,7 +550,7 @@ private fun OrderView(groups: List<OrderGroup>, sel: androidx.compose.runtime.sn
     val shown = groups.filter { q.isEmpty() || q in it.artist.lowercase() }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(filter, { filter = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Interpret filtern") })
-        TextButton(onClick = { shown.forEach { g -> g.items.forEach { sel[it] = 1 } } }) { Icon(Icons.Filled.Smartphone, null, Modifier.width(16.dp)); Text(" Alle wie Handy") }
+        TextButton(onClick = { shown.forEach { g -> g.items.forEach { sel[it] = 1 } } }) { Icon(Icons.Filled.Smartphone, null, Modifier.width(16.dp)); Text(" Alle wie Smartphone") }
         TextButton(onClick = { shown.forEach { g -> g.items.forEach { sel[it] = 2 } } }) { Icon(Icons.Filled.Computer, null, Modifier.width(16.dp)); Text(" Alle wie PC") }
         TextButton(onClick = { shown.forEach { g -> g.items.forEach { if (it.rec != 0) sel[it] = it.rec } } }) { Text("★ Empfehlung", color = ORANGE) }
         TextButton(onClick = { shown.forEach { g -> g.items.forEach { sel.remove(it) } } }) { Text("Keine") }
@@ -579,7 +579,7 @@ private fun OrderView(groups: List<OrderGroup>, sel: androidx.compose.runtime.sn
                         }
                     }
                     val recPh = g.items.count { it.rec == 1 }; val recPc = g.items.count { it.rec == 2 }
-                    if (recPh + recPc > 0) Text(if (recPh >= recPc) "★ Handy  " else "★ PC  ", color = ORANGE, style = MaterialTheme.typography.labelMedium)
+                    if (recPh + recPc > 0) Text(if (recPh >= recPc) "★ Smartphone  " else "★ PC  ", color = ORANGE, style = MaterialTheme.typography.labelMedium)
                     OrderChoice(all) { c -> g.items.forEach { if (c == 0) sel.remove(it) else sel[it] = c } }
                 }
                 if (isOpen) for (x in g.items) {
@@ -600,7 +600,7 @@ private fun OrderView(groups: List<OrderGroup>, sel: androidx.compose.runtime.sn
 @Composable
 private fun OrderChoice(value: Int, onPick: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        FilterChip(value == 1, { onPick(if (value == 1) 0 else 1) }, label = { Text("◀ Handy") }, leadingIcon = { Icon(Icons.Filled.Smartphone, null, Modifier.width(16.dp)) })
+        FilterChip(value == 1, { onPick(if (value == 1) 0 else 1) }, label = { Text("◀ Smartphone") }, leadingIcon = { Icon(Icons.Filled.Smartphone, null, Modifier.width(16.dp)) })
         Spacer(Modifier.width(6.dp))
         FilterChip(value == 2, { onPick(if (value == 2) 0 else 2) }, label = { Text("PC ▶") }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.width(16.dp)) })
     }
@@ -680,36 +680,38 @@ fun InfoButton(title: String, text: String) {
 internal fun GenreStatus() {
     val newCount = remember(PcLibrary.tracks, PcGenres.tick, PcGenres.running) { PcGenres.countNew() }
     val green = androidx.compose.ui.graphics.Color(0xFF66BB6A)
-    val never = PcGenres.lastScan == 0L
+    val total = PcLibrary.tracks.size
+    val checked = (total - newCount).coerceAtLeast(0)
+    val never = !PcGenres.started
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.AutoAwesome, null, tint = if (!never && newCount == 0) green else ORANGE)
             Text("  Genres", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Text(
-                when { PcGenres.running -> "${PcGenres.batchDone} von ${PcGenres.batchTotal}"; never -> "noch nie durchsucht"; newCount == 0 -> "alles geprüft ✓"; else -> "$newCount neue Lieder" },
+                when { PcGenres.running -> "${PcGenres.batchDone} von ${PcGenres.batchTotal}"; never -> "noch nicht durchsucht"; newCount == 0 -> "alles geprüft ✓"; else -> "$checked von $total geprüft" },
                 color = if (!PcGenres.running && !never && newCount == 0) green else ORANGE
             )
             InfoButton(
                 "Genres",
-                "Der PC sucht Genres wie das Handy: erst das Genre in der Datei, dann MusicBrainz (bis zu 3 je Lied), zuletzt das Hauptgenre des Interpreten (iTunes). " +
-                    "Gefundene Genres sind mit ✦ markiert. Selbst gesetzte Genres (am PC oder Handy) werden nie verändert oder gelöscht.\n\n" +
-                    "„Neue Lieder prüfen“ geht nur die Lieder durch, die noch nie geprüft wurden. „Alle neu durchsuchen“ prüft alles erneut und ersetzt nur automatische Genres – das dauert bei vielen Liedern lange (ca. 1–2 Sekunden je Lied), läuft aber im Hintergrund; Fortschritt steht in der Glocke."
+                "Der PC sucht Genres wie das Smartphone: erst das Genre in der Datei, dann MusicBrainz (bis zu 3 je Lied), zuletzt das Hauptgenre des Interpreten (iTunes). " +
+                    "Gefundene Genres sind mit ✦ markiert. Selbst gesetzte Genres (am PC oder Smartphone) werden nie verändert oder gelöscht.\n\n" +
+                    "„Fehlende prüfen“ geht nur die Lieder durch, die noch nicht geprüft wurden – bereits vorhandene Ergebnisse bleiben erhalten. „Alle neu durchsuchen“ prüft alles erneut und ersetzt nur automatische Genres – das dauert bei vielen Liedern lange (ca. 1–2 Sekunden je Lied), läuft aber im Hintergrund; Fortschritt steht in der Glocke."
             )
         }
         if (PcGenres.running) LinearProgressIndicator(progress = { if (PcGenres.batchTotal > 0) PcGenres.batchDone.toFloat() / PcGenres.batchTotal else 0f }, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (PcGenres.running) TextButton(onClick = { PcGenres.stop() }) { Text("Abbrechen") }
             else {
-                TextButton(onClick = { PcGenres.start(false) }, enabled = newCount > 0) { Text("Neue Lieder prüfen") }
+                TextButton(onClick = { PcGenres.start(false) }, enabled = newCount > 0) { Text("Fehlende prüfen") }
                 TextButton(onClick = { PcGenres.start(true) }) { Text(if (never) "Alle durchsuchen" else "Alle neu durchsuchen") }
             }
         }
-        if (PcGenres.lastScan > 0L) Text("Letzter Durchgang: " + java.text.SimpleDateFormat("dd.MM.yyyy HH:mm").format(java.util.Date(PcGenres.lastScan)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("${PcGenres.genreCount()} von $total Liedern mit Genre" + (if (PcGenres.lastScan > 0L) " · Letzter Durchgang: " + java.text.SimpleDateFormat("dd.MM.yyyy HH:mm").format(java.util.Date(PcGenres.lastScan)) else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             androidx.compose.material3.Switch(PcGenres.autoRun, { PcGenres.setAuto(it) })
             Text("Neue Lieder automatisch im Hintergrund prüfen")
         }
-        PcGenres.result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        (PcGenres.result ?: PcGenres.lastSummary.takeIf { it.isNotBlank() })?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -732,7 +734,7 @@ internal fun TagsStatus() {
                 "Erweiterte Textsuche",
                 "Der PC holt im Hintergrund Schlagwörter zu Interpreten und Alben (z. B. „Soundtrack“, Filmtitel, Stimmungen). Sie sind nirgends zu sehen, aber die Suche findet damit Lieder, " +
                     "in deren Namen das Wort nicht vorkommt – auch auf Deutsch (Weltraum = Space). Eigene Schlagwörter: Rechtsklick auf ein Lied › Bearbeiten › Schlagwörter. " +
-                    "Handy und PC teilen alles über den Sync-Ordner (mit Schnell-Sync sofort, sonst beim normalen Abgleich) und holen nur, was dem anderen fehlt."
+                    "Smartphone und PC teilen alles über den Sync-Ordner (mit Schnell-Sync sofort, sonst beim normalen Abgleich) und holen nur, was dem anderen fehlt."
             )
         }
         if (PcTags.masterOn) {
@@ -764,7 +766,7 @@ internal fun TagsStatus() {
             Text("1. „Seite öffnen“ klicken und bei Last.fm anmelden (oder kostenlos ein Konto anlegen).\n" +
                 "2. Auf der Seite „Application name“: Musikplayer, „Application description“: privater Musikplayer – der Rest bleibt leer – „Submit“.\n" +
                 "3. Den „API key“ (lange Zeichenfolge) kopieren.\n" +
-                "4. Hierher zurück, in das Feld einfügen, „Übernehmen“. Der Schlüssel wird mit dem Handy geteilt – dort musst du nichts eintragen.")
+                "4. Hierher zurück, in das Feld einfügen, „Übernehmen“. Der Schlüssel wird mit dem Smartphone geteilt – dort musst du nichts eintragen.")
         },
         confirmButton = { androidx.compose.material3.Button(onClick = { try { java.awt.Desktop.getDesktop().browse(java.net.URI("https://www.last.fm/api/account/create")) } catch (e: Exception) { } }) { Text("Seite öffnen") } },
         dismissButton = { TextButton(onClick = { guide = false }) { Text("Schließen") } }

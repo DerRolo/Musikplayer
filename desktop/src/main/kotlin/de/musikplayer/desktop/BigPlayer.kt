@@ -538,7 +538,7 @@ private fun SleepDialog(running: Boolean, onDismiss: () -> Unit) {
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Sleep-Timer", Modifier.weight(1f))
-                InfoButton("Sleep-Timer", "Die Musik stoppt nach der eingestellten Zeit. Die letzten 20 Sekunden wird sie leiser, damit sie nicht abrupt endet.\n\nDer Timer läuft am Handy und gilt auch, wenn die Musik hier am PC spielt.")
+                InfoButton("Sleep-Timer", "Die Musik stoppt nach der eingestellten Zeit. Die letzten 20 Sekunden wird sie leiser, damit sie nicht abrupt endet.\n\nDer Timer läuft am Smartphone und gilt auch, wenn die Musik hier am PC spielt.")
             }
         },
         text = {
@@ -565,7 +565,7 @@ private fun FadeDialog(running: Boolean, onDismiss: () -> Unit) {
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Sanft ausklingen", Modifier.weight(1f))
-                InfoButton("Sanft ausklingen", "Die Musik wird über die eingestellte Zeit ganz langsam leiser – über alle Lieder hinweg, nicht nur das aktuelle. Bei 0 % stoppt sie. Die Zeit läuft nur, solange Musik spielt.\n\nLäuft am Handy und gilt auch, wenn die Musik hier am PC spielt.")
+                InfoButton("Sanft ausklingen", "Die Musik wird über die eingestellte Zeit ganz langsam leiser – über alle Lieder hinweg, nicht nur das aktuelle. Bei 0 % stoppt sie. Die Zeit läuft nur, solange Musik spielt.\n\nLäuft am Smartphone und gilt auch, wenn die Musik hier am PC spielt.")
             }
         },
         text = {

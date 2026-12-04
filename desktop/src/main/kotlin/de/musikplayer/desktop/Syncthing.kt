@@ -118,8 +118,8 @@ object Syncthing {
     fun setupWithPhone(dir: String): Pair<Boolean, String> {
         if (dir.isBlank() || !File(dir).isDirectory) return false to "Erst einen Ordner wählen"
         if (!ensureRunning()) return false to "Syncthing läuft am PC nicht"
-        val info = PhoneLink.stInfo() ?: return false to "Handy nicht erreichbar (oder Handy-App zu alt)"
-        if (!info.optBoolean("available")) return false to "Syncthing ist für dieses Handy nicht in der App enthalten"
+        val info = PhoneLink.stInfo() ?: return false to "Smartphone nicht erreichbar (oder Smartphone-App zu alt)"
+        if (!info.optBoolean("available")) return false to "Syncthing ist für dieses Smartphone nicht in der App enthalten"
         val myId = call("GET", "/rest/system/status")?.let { JSONObject(it).optString("myID") } ?: return false to "Syncthing antwortet nicht"
         // Handy erst starten lassen (Kennung fehlt, solange es nicht läuft): Einrichten am Handy startet es und gibt die Kennung zurück
         var phoneId = info.optString("id")
@@ -133,18 +133,18 @@ object Syncthing {
         val myAddrs = java.net.NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
             .flatMap { it.inetAddresses.toList() }.filterIsInstance<java.net.Inet4Address>().map { "tcp://${it.hostAddress}:22000" }
         val res = PhoneLink.stSetup(JSONObject().put("pcId", myId).put("pcName", host).put("addrs", JSONArray(myAddrs))
-            .put("folderId", folderId).put("label", label)) ?: return false to "Handy hat nicht geantwortet"
-        if (!res.optBoolean("ok")) return false to "Am Handy hat das Einrichten nicht geklappt"
+            .put("folderId", folderId).put("label", label)) ?: return false to "Smartphone hat nicht geantwortet"
+        if (!res.optBoolean("ok")) return false to "Am Smartphone hat das Einrichten nicht geklappt"
         phoneId = res.optString("id").ifEmpty { phoneId }
-        if (phoneId.isBlank()) return false to "Keine Kennung vom Handy"
+        if (phoneId.isBlank()) return false to "Keine Kennung vom Smartphone"
         // Handy am PC eintragen
         val dev = JSONObject(call("GET", "/rest/config/devices/${enc(phoneId)}") ?: call("GET", "/rest/config/defaults/device") ?: "{}")
         val phoneAddr = PhoneLink.phoneHost()?.let { "tcp://$it:${info.optInt("port", 22001)}" }
-        dev.put("deviceID", phoneId).put("name", "Handy (Musikplayer)").put("addresses", JSONArray(listOfNotNull(phoneAddr, "dynamic")))
+        dev.put("deviceID", phoneId).put("name", "Smartphone (Musikplayer)").put("addresses", JSONArray(listOfNotNull(phoneAddr, "dynamic")))
         val had = call("GET", "/rest/config/devices/${enc(phoneId)}")?.let { JSONObject(it).optJSONArray("addresses")?.toString() }
         if (had != dev.optJSONArray("addresses").toString() &&
             call("PUT", "/rest/config/devices/${enc(phoneId)}", dev.toString()) == null && call("POST", "/rest/config/devices", dev.toString()) == null)
-            return false to "Handy konnte am PC nicht eingetragen werden"
+            return false to "Smartphone konnte am PC nicht eingetragen werden"
         // nur direkt im eigenen Netz (wie am Handy)
         call("GET", "/rest/config/options")?.let { JSONObject(it) }?.takeIf { it.optBoolean("relaysEnabled", true) || it.optBoolean("globalAnnounceEnabled", true) }
             ?.let { call("PUT", "/rest/config/options", it.put("relaysEnabled", false).put("globalAnnounceEnabled", false).toString()) }
@@ -157,7 +157,7 @@ object Syncthing {
             .put("versioning", JSONObject().put("type", "trashcan").put("params", JSONObject().put("cleanoutDays", DAYS.toString())))
         if (call("PUT", "/rest/config/folders/${enc(folderId)}", f.toString()) == null && call("POST", "/rest/config/folders", f.toString()) == null)
             return false to "Ordner konnte am PC nicht geteilt werden"
-        return true to "Verbunden ✓ – Handy und PC gleichen jetzt ab"
+        return true to "Verbunden ✓ – Smartphone und PC gleichen jetzt ab"
     }
 
     /** Fortschritt des Handys für den Ordner [dir]: (verbunden, Prozent, offene Bytes); null = unbekannt. */

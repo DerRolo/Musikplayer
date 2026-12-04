@@ -153,7 +153,7 @@ object DeviceSync {
         val phoneReady = phone.count { (it.fp?.size ?: 0) > 0 }
         val pcReady = pc.count { (it.fp?.size ?: 0) > 0 }
         val note = if (phoneReady < phone.size || pcReady < pc.size)
-            "Klang-IDs: Handy $phoneReady/${phone.size}, PC " + (if (pcPrints) "$pcReady/${pc.size}" else "– (PC-App aktualisieren)") +
+            "Klang-IDs: Smartphone $phoneReady/${phone.size}, PC " + (if (pcPrints) "$pcReady/${pc.size}" else "– (PC-App aktualisieren)") +
                 ". Ohne Klang-ID wird nach Name und Länge verglichen."
         else null
         // „nicht mehr vorschlagen“ herausnehmen (Anzahl steht im Plan)
@@ -178,7 +178,7 @@ object DeviceSync {
     /** Prüfen, was wo fehlt. Der PC muss dafür offen sein (er meldet sich dann regelmäßig, so kennt das Handy seine Adresse). */
     fun check(ctx: Context, dev: PairedDevice) {
         val addr = Devices.addressOf(dev.id) ?: run { error = "PC nicht erreichbar – ist die PC-App offen?"; return }
-        Devices.mismatch(ctx, dev.id)?.let { (me, pc) -> error = "Versionen unterschiedlich (Handy $me, PC ${pc.ifEmpty { "alt" }}) – bitte erst aktualisieren"; return }
+        Devices.mismatch(ctx, dev.id)?.let { (me, pc) -> error = "Versionen unterschiedlich (Smartphone $me, PC ${pc.ifEmpty { "alt" }}) – bitte erst aktualisieren"; return }
         val base = "http://$addr:$PC_PORT"
         val app = ctx.applicationContext
         checking = true; error = null; plan = null

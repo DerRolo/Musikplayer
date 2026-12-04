@@ -70,7 +70,7 @@ object Output {
     private fun describe(d: AudioDeviceInfo): Pair<String, String>? {
         val product = d.productName?.toString()?.trim().orEmpty()
         return when (d.type) {
-            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Dieses Handy" to "speaker"
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Dieses Smartphone" to "speaker"
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> product.ifBlank { "Bluetooth-Gerät" } to "bt"
             AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Kopfhörer (Kabel)" to "wired"
             AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_ACCESSORY -> product.ifBlank { "USB-Audio" } to "usb"

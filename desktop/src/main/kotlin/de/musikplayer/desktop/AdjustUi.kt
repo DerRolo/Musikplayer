@@ -102,20 +102,20 @@ fun AdjustPage(modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Switch(PcAdjust.skipSilence, { v -> if (!v) warnOff = "Stille überspringen" to { PcAdjust.skipSilence = false; PcAdjust.save(); AdjShared.cfgChanged() } else { PcAdjust.skipSilence = true; PcAdjust.save(); AdjShared.cfgChanged() } })
             Text("Stille am Anfang und Ende überspringen")
-            InfoButton("Stille überspringen", "Am PC wird beim Abspielen die Stille vor dem ersten und nach dem letzten Ton übergangen (wie am Handy). Die Dateien bleiben unverändert. Von Hand gesetzte Schnitte gelten immer.")
+            InfoButton("Stille überspringen", "Beim Abspielen wird die Stille vor dem ersten und nach dem letzten Ton übersprungen. Die Dateien bleiben unverändert. Von Hand gesetzte Schnitte gelten immer.")
             Switch(PcAdjust.normalize, { v -> if (!v) warnOff = "Lautstärke angleichen" to { PcAdjust.normalize = false; PcAdjust.save(); AdjShared.cfgChanged() } else { PcAdjust.normalize = true; PcAdjust.save(); AdjShared.cfgChanged() } }, Modifier.padding(start = 16.dp))
             Text("Lautstärke angleichen")
             InfoButton("Lautstärke angleichen", "Leise Lieder werden beim Abspielen angehoben, laute abgesenkt – auf die Ziel-Lautheit (Standard −14 LUFS wie Spotify). Von Hand eingestellte Lautstärke gilt immer. Die Dateien bleiben unverändert.")
             Switch(PcAdjust.ignoreBlocked, { PcAdjust.ignoreBlocked = it; PcAdjust.save(); PcAdjust.tick2(); AdjShared.cfgChanged() }, Modifier.padding(start = 16.dp))
             Text("Gesperrte ignorieren")
-            InfoButton("Gesperrte ignorieren", "Gesperrte Lieder werden nicht gemessen, nicht angepasst und stehen nicht in der Liste – am PC und am Handy.")
+            InfoButton("Gesperrte ignorieren", "Gesperrte Lieder werden nicht gemessen, nicht angepasst und stehen nicht in der Liste – am PC und am Smartphone.")
         }
         // --- Einstellung auf einem anderen Gerät geändert: übernehmen? ---
         AdjShared.pending?.let { c ->
             val mine = AdjShared.Cfg(PcAdjust.skipSilence, PcAdjust.normalize, PcAdjust.ignoreBlocked, AdjShared.accept, 0L)
             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Am Handy wurde eine Einstellung geändert – übernehmen?", color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.SemiBold)
+                    Text("Am Smartphone wurde eine Einstellung geändert – übernehmen?", color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.SemiBold)
                     for (l in mine.diffTo(c)) Text("• $l", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
                 }
                 TextButton(onClick = { AdjShared.takeCfg() }) { Text("Übernehmen", color = ORANGE) }
@@ -125,7 +125,7 @@ fun AdjustPage(modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Switch(AdjShared.accept, { AdjShared.accept = it; AdjShared.cfgChanged() })
             Text("Einstellungen vom anderen Gerät automatisch übernehmen", style = MaterialTheme.typography.bodyMedium)
-            InfoButton("Automatisch übernehmen", "Aus: Ändert du am Handy einen der Schalter oben, fragt der PC nach, ob er ihn übernehmen soll (und umgekehrt). An: Änderungen werden ohne Nachfrage übernommen. Diese Einstellung gilt auf beiden Geräten gleich.")
+            InfoButton("Automatisch übernehmen", "Aus: Ändert du am Smartphone einen der Schalter oben, fragt der PC nach, ob er ihn übernehmen soll (und umgekehrt). An: Änderungen werden ohne Nachfrage übernommen. Diese Einstellung gilt auf beiden Geräten gleich.")
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Gemessen: $analyzed von $total" + (if (stale > 0) " · $stale mit alter Empfindlichkeit" else ""), style = MaterialTheme.typography.bodyMedium)
@@ -151,7 +151,7 @@ fun AdjustPage(modifier: Modifier = Modifier) {
         val confs = AdjShared.conflicts
         if (confs.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).clickable { showConf = !showConf }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("⚠ ${confs.size} Lied${if (confs.size == 1) "" else "er"} wurde${if (confs.size == 1) "" else "n"} am PC und am Handy verschieden angepasst – bitte entscheiden", Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer)
+                Text("⚠ ${confs.size} Lied${if (confs.size == 1) "" else "er"} wurde${if (confs.size == 1) "" else "n"} am PC und am Smartphone verschieden angepasst – bitte entscheiden", Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer)
                 Icon(if (showConf) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null)
             }
             if (showConf) ConflictList(confs)
@@ -160,7 +160,7 @@ fun AdjustPage(modifier: Modifier = Modifier) {
             AlertDialog(
                 onDismissRequest = { warnOff = null },
                 title = { Text("„$name“ ausschalten?") },
-                text = { Text("Das gilt dann auf allen deinen Geräten (am Handy fragt die App nach oder übernimmt es, je nach Einstellung). Gespeicherte Schnitte und Lautstärken bleiben erhalten, wirken aber nicht mehr.") },
+                text = { Text("Das gilt dann auf allen deinen Geräten (am Smartphone fragt die App nach oder übernimmt es, je nach Einstellung). Gespeicherte Schnitte und Lautstärken bleiben erhalten, wirken aber nicht mehr.") },
                 confirmButton = { TextButton(onClick = { act(); warnOff = null }) { Text("Ausschalten", color = MaterialTheme.colorScheme.error) } },
                 dismissButton = { TextButton(onClick = { warnOff = null }) { Text("Abbrechen") } }
             )
@@ -216,7 +216,7 @@ fun AdjustPage(modifier: Modifier = Modifier) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "${shown.size} von ${base.size} Liedern" + (if (sub == 0) " · Häkchen = anwenden. „Übernehmen“ legt die Schnitte fest und gibt sie ans Handy weiter." else " · Häkchen = anwenden."),
+                "${shown.size} von ${base.size} Liedern" + (if (sub == 0) " · Häkchen = anwenden. „Übernehmen“ legt die Schnitte fest und gibt sie ans Smartphone weiter." else " · Häkchen = anwenden."),
                 Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             val autoRows = shown.filter { it.auto }
@@ -344,10 +344,10 @@ private fun ConflictList(confs: List<AdjShared.Conflict>) {
             Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)).padding(8.dp)) {
                 Text(t?.let { it.title.ifBlank { it.fileName } } ?: c.rel, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("Dieser PC: ${c.mine.describe()}", style = MaterialTheme.typography.bodySmall)
-                Text("Handy: ${c.theirs.describe()}", style = MaterialTheme.typography.bodySmall)
+                Text("Smartphone: ${c.theirs.describe()}", style = MaterialTheme.typography.bodySmall)
                 Row {
                     TextButton(onClick = { AdjShared.resolve(c, true) }) { Text("PC behalten", color = ORANGE) }
-                    TextButton(onClick = { AdjShared.resolve(c, false) }) { Text("Handy übernehmen", color = ORANGE) }
+                    TextButton(onClick = { AdjShared.resolve(c, false) }) { Text("Smartphone übernehmen", color = ORANGE) }
                 }
             }
         }

@@ -304,7 +304,7 @@ fun MusicApp(vm: MusicViewModel) {
     deleteList?.let { p ->
         ConfirmDialog(
             title = "Playlist löschen?",
-            text = "„${p.name}“ wird gelöscht. Die Lieder bleiben auf dem Handy.",
+            text = "„${p.name}“ wird gelöscht. Die Lieder bleiben auf dem Smartphone.",
             confirmText = "Löschen",
             onDismiss = { deleteList = null },
             onConfirm = { vm.deletePlaylist(p.id); deleteList = null }

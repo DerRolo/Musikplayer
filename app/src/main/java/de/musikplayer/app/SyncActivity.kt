@@ -161,7 +161,7 @@ object SyncActivity {
         val pv = Devices.pcVersion(d.id) ?: return null
         val me = Devices.myVersion(ctx)
         if (pv == me) return null
-        return "Version nicht aktuell (Handy $me, PC ${pv.ifEmpty { "alt" }}) – Synchronisation nicht möglich. Erst beide aktualisieren."
+        return "Version nicht aktuell (Smartphone $me, PC ${pv.ifEmpty { "alt" }}) – Synchronisation nicht möglich. Erst beide aktualisieren."
     }
 
     /** PC hat in den letzten Sekunden auf die App geantwortet (Ping im Hintergrund) – nur dann ist Synchronisation erlaubt und „verfügbar“ sichtbar. */
@@ -197,8 +197,8 @@ object SyncActivity {
         val s = st
         if (s == null || !s.connected) return null
         val parts = ArrayList<String>()
-        if (s.needFiles > 0) parts += "PC → Handy: noch ${s.needFiles} von ${maxOf(peakMe, s.needFiles)} Dateien" + (if (s.needBytes > 0) " (${"%.0f".format(s.needBytes / 1048576.0)} MB)" else "")
-        if (peerNeeds > 0) parts += "Handy → PC: noch $peerNeeds von ${maxOf(peakPeer, peerNeeds)} Dateien"
+        if (s.needFiles > 0) parts += "PC → Smartphone: noch ${s.needFiles} von ${maxOf(peakMe, s.needFiles)} Dateien" + (if (s.needBytes > 0) " (${"%.0f".format(s.needBytes / 1048576.0)} MB)" else "")
+        if (peerNeeds > 0) parts += "Smartphone → PC: noch $peerNeeds von ${maxOf(peakPeer, peerNeeds)} Dateien"
         return if (parts.isEmpty()) null else parts.joinToString("  ·  ")
     }
 
@@ -306,7 +306,7 @@ object SyncActivity {
             // Automatik aus: nachsehen, ob sich hier oder am PC etwas geändert hat (alle ~60 s)
             if (n % 12 == 5) withContext(Dispatchers.IO) { checkAvail() }
             // gemeinsame App-Daten (Zuordnungen, Genres, gesperrt …) mit dem PC abgleichen
-            if (n % 6 == 3) Library.appContext?.let { c -> if (withContext(Dispatchers.IO) { try { SharedData.sync(c) } catch (e: Exception) { false } }) onShared?.invoke() }
+            if (n % 12 == 3) Library.appContext?.let { c -> if (withContext(Dispatchers.IO) { try { SharedData.sync(c) } catch (e: Exception) { false } }) onShared?.invoke() }
             n++
             delay(if (transferring) 2000 else 5000)
         }
@@ -374,7 +374,7 @@ object SyncActivity {
         private set
     @Volatile var availKey = ""
     /** Hinweis zeigen: Automatik aus, es gibt Änderungen, und er wurde nicht weggewischt. */
-    val available: Boolean get() = linkUp && Store.syncMode == 1 && !Store.autoSync && syncBlock() == null && (availOwn || availPeer) && availKey != Store.availDismissed && step == null
+    val available: Boolean get() = linkUp && Store.syncMode == 1 && !Store.autoSyncBoth && syncBlock() == null && (availOwn || availPeer) && availKey != Store.availDismissed && step == null
 
     /** Stand des Musikordners: Anzahl, Größe, neueste Änderung (ohne Punkt-Ordner wie .musikplayer und ohne Eingang). Blockiert – nicht im Hauptthread. */
     fun folderSig(): String {
@@ -392,7 +392,7 @@ object SyncActivity {
 
     /** Blockierend aufrufen (Hintergrund). Setzt [availOwn]/[availPeer]; mit Automatik an gibt es nichts anzuzeigen. */
     fun checkAvail() {
-        if (Store.syncMode != 1 || Store.autoSync || !linkUp) { availOwn = false; availPeer = false; return }
+        if (Store.syncMode != 1 || Store.autoSyncBoth || !linkUp) { availOwn = false; availPeer = false; return }
         val sig = folderSig()
         if (!Store.lastSyncSig.startsWith("v2:")) Library.appContext?.let { Store.setLastSyncSig(it, sig) }   // neues Format: heutiger Stand gilt als gleich
         availOwn = sig != Store.lastSyncSig

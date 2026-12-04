@@ -228,7 +228,7 @@ private fun TopBar(onPair: () -> Unit) {
         // links: Handy-Status
         Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(if (PhoneLink.connected) Color(0xFF22C55E) else Color(0xFF9CA3AF)))
-            Text("  " + (PhoneLink.phone()?.name ?: "Kein Handy"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text("  " + (PhoneLink.phone()?.name ?: "Kein Smartphone"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         // Mitte: Suche – springt zur Bibliothek (Titel, Interpreten, Alben); in Playlists und Hörbüchern filtert sie dort
         OutlinedTextField(
@@ -280,7 +280,7 @@ private fun ProfileButton(onPair: () -> Unit) {
                 )
                 HorizontalDivider()
             }
-            DropdownMenuItem(text = { Text("Handy koppeln") }, leadingIcon = { Icon(Icons.Filled.QrCode, null) }, onClick = { open = false; onPair() })
+            DropdownMenuItem(text = { Text("Smartphone koppeln") }, leadingIcon = { Icon(Icons.Filled.QrCode, null) }, onClick = { open = false; onPair() })
             DropdownMenuItem(text = { Text("Synchronisation") }, leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) }, onClick = { open = false; Nav.page = Page.Sync; Nav.playerOpen = false })
             DropdownMenuItem(text = { Text("Update") }, leadingIcon = { Icon(Icons.Filled.SystemUpdate, null) }, onClick = { open = false; pscope.launch { PhoneLink.message = "Suche Update …"; Updater.check(manual = true); val r = Updater.available; if (r != null) { PhoneLink.message = "Installiere Version ${r.name} …"; Updater.install(r) } else PhoneLink.message = Updater.status } })
             DropdownMenuItem(text = { Text("Einstellungen") }, leadingIcon = { Icon(Icons.Filled.Settings, null) }, onClick = { open = false; Nav.page = Page.Settings; Nav.playerOpen = false })
@@ -377,7 +377,7 @@ internal fun OutputButton(enabled: Boolean) {
     var open by remember { mutableStateOf(false) }
     val s = PhoneLink.state
     val onPc = PhoneLink.outputIsPc
-    val phoneName = PhoneLink.phoneRaw?.name?.ifBlank { null } ?: PhoneLink.phone()?.name ?: "Handy"
+    val phoneName = PhoneLink.phoneRaw?.name?.ifBlank { null } ?: PhoneLink.phone()?.name ?: "Smartphone"
     Box {
         Surface(
             shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceVariant,
@@ -409,7 +409,7 @@ internal fun OutputButton(enabled: Boolean) {
                 onClick = { open = false; if (!(Local.remote && s?.out == "phone")) PhoneLink.outputToPhone() }
             )
             if (s?.jam == true) Text(
-                "Auf dem Handy läuft ein Jam – Ausgabe am PC geht dann nicht.",
+                "Auf dem Smartphone läuft ein Jam – Ausgabe am PC geht dann nicht.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).width(260.dp)
             )
         }
@@ -449,8 +449,8 @@ private fun VersionBanner(phone: String, pc: String) {
     ) {
         Icon(Icons.Filled.SystemUpdate, null, Modifier.size(20.dp), tint = ORANGE)
         Text(
-            "  Handy ${phone.ifEmpty { "älter" }} · PC $pc passen nicht zusammen – der PC spielt solange seine eigene Musik. " +
-                if (pcOlder) "" else "Handy aktualisieren: Optionen › Update.",
+            "  Smartphone ${phone.ifEmpty { "älter" }} · PC $pc passen nicht zusammen – der PC spielt solange seine eigene Musik. " +
+                if (pcOlder) "" else "Smartphone aktualisieren: Optionen › Update.",
             Modifier.weight(1f), color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.bodySmall
         )
         if (pcOlder) {
@@ -461,7 +461,7 @@ private fun VersionBanner(phone: String, pc: String) {
     }
     if (ask) androidx.compose.material3.AlertDialog(
         onDismissRequest = { ask = false },
-        title = { Text("Trotzdem mit dem Handy verbinden?") },
+        title = { Text("Trotzdem mit dem Smartphone verbinden?") },
         text = { Text("Mit unterschiedlichen Versionen kann Komisches passieren: falsche Anzeige, der Abgleich findet Lieder nicht, die Wiedergabe am PC hakt. Besser beide auf dieselbe Version bringen.") },
         confirmButton = { TextButton(onClick = { Prefs.versionOverride = "$phone|$pc"; Prefs.save(); ask = false }) { Text("Trotzdem nutzen", color = ORANGE) } },
         dismissButton = { TextButton(onClick = { ask = false }) { Text("Abbrechen") } }

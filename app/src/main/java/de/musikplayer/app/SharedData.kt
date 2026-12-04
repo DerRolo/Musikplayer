@@ -156,7 +156,7 @@ object SharedData {
                 .put("g", e.genres?.let { JSONArray(it) } ?: JSONObject.NULL).put("b", e.blocked).put("p", e.plays)
                 .put("cv", e.cover ?: JSONObject.NULL).put("t", t))
         }
-        val text = JSONObject().put("device", Store.deviceId).put("name", "Handy").put("tracks", tracks).put("moves", JSONArray(Store.sharedMoves)).toString()
+        val text = JSONObject().put("device", Store.deviceId).put("name", "Smartphone").put("tracks", tracks).put("moves", JSONArray(Store.sharedMoves)).toString()
         if (text == lastWritten) return
         try {
             val f = File(dir, Store.deviceId + ".json")

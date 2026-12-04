@@ -137,7 +137,7 @@ object Inbox {
         if (Activity.step != null) return
         PhoneLink.syncBlock()?.let { Activity.result = it; return }
         if (!fromPeer && !PhoneLink.connected) {
-            val txt = "Handy nicht verbunden – Synchronisation nicht möglich"
+            val txt = "Smartphone nicht verbunden – Synchronisation nicht möglich"
             Activity.result = txt
             scope.launch { delay(10_000); if (Activity.result == txt && Activity.step == null) Activity.result = null }
             return
@@ -145,7 +145,7 @@ object Inbox {
         // Wir lösen aus: erst das Handy fragen (es sagt bei eingeschalteter Automatik sofort zu)
         if (!fromPeer && Prefs.syncMode == 1 && PhoneLink.connected) {
             Activity.result = null
-            Activity.step = "Wartet auf Bestätigung am Handy …"
+            Activity.step = "Wartet auf Bestätigung am Smartphone …"
             SyncAuto.phoneAnswer = null
             PhoneLink.act("syncask")
             scope.launch {
@@ -155,7 +155,7 @@ object Inbox {
                 Activity.step = null
                 if (a == true) doSync(true)
                 else {
-                    val txt = if (a == false) "Handy hat abgelehnt – nicht synchronisiert" else "Handy antwortet nicht – nicht synchronisiert"
+                    val txt = if (a == false) "Smartphone hat abgelehnt – nicht synchronisiert" else "Smartphone antwortet nicht – nicht synchronisiert"
                     Activity.result = txt
                     delay(10_000); if (Activity.result == txt && Activity.step == null) Activity.result = null
                 }
@@ -187,7 +187,7 @@ object Inbox {
                 while (t < 60 && Activity.live?.state == "scanning") { delay(1000); t++ }
                 var syncOk = false
                 Activity.prep = false
-                if (Prefs.syncMode == 1) { Activity.step = "Gleicht mit dem Handy ab …"; syncOk = SyncAuto.waitIdle(); SyncAuto.finish(syncOk) } else SyncAuto.finish(false)
+                if (Prefs.syncMode == 1) { Activity.step = "Gleicht mit dem Smartphone ab …"; syncOk = SyncAuto.waitIdle(); SyncAuto.finish(syncOk) } else SyncAuto.finish(false)
                 val added = (PcLibrary.tracks.size - before).coerceAtLeast(0)
                 val l = Activity.live
                 val parts = listOfNotNull(
@@ -195,9 +195,9 @@ object Inbox {
                     if (lastMoved > 0 && lastMoved != movedBefore) "$lastMoved aus dem Eingang übernommen" else null,
                     if (Prefs.syncMode != 1) null else when {
                         l == null -> "Syncthing läuft nicht"
-                        !l.connected -> "Handy nicht verbunden – geht rüber, sobald es da ist"
-                        l.percent < 100 -> "überträgt noch ${l.phoneNeedItems} Dateien ans Handy"
-                        else -> "Handy ist auf dem gleichen Stand"
+                        !l.connected -> "Smartphone nicht verbunden – geht rüber, sobald es da ist"
+                        l.percent < 100 -> "überträgt noch ${l.phoneNeedItems} Dateien ans Smartphone"
+                        else -> "Smartphone ist auf dem gleichen Stand"
                     },
                     if (pending.isNotEmpty()) "${pending.size} im Eingang warten auf dich" else null
                 )
@@ -218,9 +218,11 @@ object Inbox {
             delay(5000)
             ensure()
             loadSaved()
+            var round = 0
             while (true) {
                 FastSync.push()
-                SyncAuto.tick()
+                // Synchronisations-Prüfung nur jede zweite Runde (≈ 1 Minute), der Eingang wird alle 30 s geprüft
+                if (round++ % 2 == 0) SyncAuto.tick()
                 if (!busy && files().any { f -> pending.none { it.new.file == f } }) check()
                 delay(30_000)
             }
@@ -239,14 +241,14 @@ object Inbox {
             if (allow == null && askText == null && files().isNotEmpty()) {
                 val st = PhoneLink.phoneRaw
                 if (PhoneLink.connected && st != null && st.ver != BuildInfo.VERSION) {
-                    info = "Eingang wartet: Version nicht aktuell (Handy ${st.ver.ifEmpty { "alt" }}, PC ${BuildInfo.VERSION}) – erst beide aktualisieren"
+                    info = "Eingang wartet: Version nicht aktuell (Smartphone ${st.ver.ifEmpty { "alt" }}, PC ${BuildInfo.VERSION}) – erst beide aktualisieren"
                     return
                 }
                 val n = files().size
                 askText = if (PhoneLink.connected && st != null)
-                    "Im Eingang liegen $n Dateien. Handy und PC haben die gleiche Version (${BuildInfo.VERSION}). Neue Lieder jetzt prüfen und in die Bibliothek übernehmen? Sie gehen danach ans Handy."
+                    "Im Eingang liegen $n Dateien. Smartphone und PC haben die gleiche Version (${BuildInfo.VERSION}). Neue Lieder jetzt prüfen und in die Bibliothek übernehmen? Sie gehen danach ans Smartphone."
                 else
-                    "Im Eingang liegen $n Dateien. Das Handy ist gerade nicht erreichbar, seine Version ist unbekannt. Trotzdem übernehmen? Die Lieder gehen ans Handy, sobald es wieder da ist."
+                    "Im Eingang liegen $n Dateien. Das Smartphone ist gerade nicht erreichbar, seine Version ist unbekannt. Trotzdem übernehmen? Die Lieder gehen ans Smartphone, sobald es wieder da ist."
             }
             return
         }
@@ -261,7 +263,7 @@ object Inbox {
             info = null
             lastMoved = moved
             if (moved > 0) {
-                PhoneLink.message = "$moved neue Lieder übernommen – gehen jetzt ans Handy"
+                PhoneLink.message = "$moved neue Lieder übernommen – gehen jetzt ans Smartphone"
                 PcLibrary.rescan()
                 if (Prefs.syncMode == 1) launch(Dispatchers.IO) { Syncthing.rescan(PcLibrary.dir?.path) }
             }
@@ -666,7 +668,7 @@ object FastSync {
     fun fromPhone(o: JSONObject) {
         val on = o.optBoolean("on")
         if (o.optBoolean("ack")) {
-            note = if (o.optBoolean("accepted")) "Handy: Schnell-Sync ${if (on) "an" else "aus"} ✓" else "Handy hat Schnell-Sync nicht umgestellt – am Handy ist es ${if (on) "aus" else "an"}"
+            note = if (o.optBoolean("accepted")) "Smartphone: Schnell-Sync ${if (on) "an" else "aus"} ✓" else "Smartphone hat Schnell-Sync nicht umgestellt – am Smartphone ist es ${if (on) "aus" else "an"}"
         } else if (on != Prefs.fastSync) ask = on
     }
 }
