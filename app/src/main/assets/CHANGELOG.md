@@ -17,6 +17,7 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 * PC: Stille & Lautstärke – der Kopfbereich klappt beim Scrollen ein; Griff darunter anklicken oder mit der Maus hoch-/runterschieben
 * Erweiterte Textsuche (Handy und PC): kurze Beschreibungen, Details im ⓘ; fehlt der Last.fm-Schlüssel, wird das Feld rot
 + Automatisch erkannte Genres werden zwischen Handy und PC geteilt (Sync-Ordner, mit Schnell-Sync sofort): was ein Gerät gefunden hat, übernimmt das andere und sucht es nicht noch einmal. Die Schlagwörter der Textsuche starten erst, wenn die Genre-Suche fertig ist; ihr Status steht sichtbar in den Optionen
++ Schneller: Genres werden zuerst pro Interpret geholt (eine Anfrage für alle seine Lieder), Schlagwörter holen MusicBrainz und die übrigen Quellen gleichzeitig; Handy arbeitet von hinten, PC von vorn – beide teilen sich die Arbeit und treffen sich in der Mitte
 ! Handy: App komplett schließen (aus der Übersicht wischen) beendet jetzt auch die Verbindung zum PC (außer das Handy steuert gerade den PC)
 
 ## Update 76 · 03.12.2026

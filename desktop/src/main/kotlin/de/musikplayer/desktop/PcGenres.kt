@@ -132,6 +132,7 @@ object PcGenres {
             for (t in todo) {
                 if (!isActive) break
                 val k = t.rel.lowercase()
+                if (!all && synchronized(this@PcGenres) { k in done }) { batchDone++; continue }  // inzwischen vom Handy geliefert
                 val f = PcLibrary.fileOf(t)
                 var g: List<String> = emptyList()
                 var lookupFailed = false
@@ -152,7 +153,7 @@ object PcGenres {
                     if (g.isNotEmpty() || (!lookupFailed && net)) done += k else unresolved++
                 }
                 batchDone++
-                if (++dirty >= 25) { save(); tick++; dirty = 0; if (batchDone % 100 < 25) syncShared() }
+                if (++dirty >= 25) { save(); tick++; dirty = 0; syncShared() }
             }
             if (isActive && net && unresolved <= todo.size / 10) lastScan = System.currentTimeMillis()
             save(); tick++; syncShared()
@@ -186,12 +187,31 @@ object PcGenres {
     private var lastCall = 0L
 
     /** Genres oder leer = nichts gefunden, null = Netzfehler. */
+    /** Erst pro Interpret (eine Anfrage für alle seine Lieder); ohne Interpret-Genres das Lied selbst, höchstens 2 je Interpret. */
     private fun fromWeb(t: PcTrack): List<String>? {
+        val want = fold(t.artist)
+        artistCache[t.artist]?.takeIf { it.isNotEmpty() }?.let { return it.split(';').filter { s -> s.isNotEmpty() } }
+        if (t.artist !in artistCache) {
+            val art = get("https://musicbrainz.org/ws/2/artist?fmt=json&limit=5&query=" + URLEncoder.encode("artist:\"${esc(t.artist)}\"", "UTF-8")) ?: return null
+            val av = HashMap<String, Int>()
+            art.optJSONArray("artists")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val a = arr.getJSONObject(i)
+                    if (fold(a.optString("name")) != want || a.optInt("score") < 90) continue
+                    addTags(a.optJSONArray("tags"), av); break
+                }
+            }
+            val res = pickTop(av)
+            artistCache[t.artist] = res.joinToString(";")
+            if (res.isNotEmpty()) return res
+        }
+        val missKey = "~" + t.artist
+        val miss = artistCache[missKey]?.toIntOrNull() ?: 0
+        if (miss >= 2) return emptyList()
         val title = cleanTitle(t.title)
         if (title.isBlank()) return emptyList()
         val q = "recording:\"${esc(title)}\" AND artist:\"${esc(t.artist)}\""
         val rec = get("https://musicbrainz.org/ws/2/recording?fmt=json&limit=8&query=" + URLEncoder.encode(q, "UTF-8")) ?: return null
-        val want = fold(t.artist)
         val votes = HashMap<String, Int>()
         rec.optJSONArray("recordings")?.let { arr ->
             for (i in 0 until arr.length()) {
@@ -203,19 +223,8 @@ object PcGenres {
         }
         val own = pickTop(votes)
         if (own.isNotEmpty()) return own
-        artistCache[t.artist]?.let { return it.split(';').filter { s -> s.isNotEmpty() } }
-        val art = get("https://musicbrainz.org/ws/2/artist?fmt=json&limit=5&query=" + URLEncoder.encode("artist:\"${esc(t.artist)}\"", "UTF-8")) ?: return null
-        val av = HashMap<String, Int>()
-        art.optJSONArray("artists")?.let { arr ->
-            for (i in 0 until arr.length()) {
-                val a = arr.getJSONObject(i)
-                if (fold(a.optString("name")) != want || a.optInt("score") < 90) continue
-                addTags(a.optJSONArray("tags"), av); break
-            }
-        }
-        val res = pickTop(av)
-        artistCache[t.artist] = res.joinToString(";")
-        return res
+        artistCache[missKey] = (miss + 1).toString()
+        return emptyList()
     }
 
     private fun artistMatches(credits: JSONArray?, want: String): Boolean {

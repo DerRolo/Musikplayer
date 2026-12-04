@@ -16,13 +16,36 @@ object MusicBrainzGenres {
     private const val UA = "Musikplayer/1 ( https://github.com/DerRolo/Musikplayer )"
     private var lastCall = 0L
 
-    /** "Rock;Folk;Pop", "" = nichts gefunden, null = Netzfehler (später nochmal). */
+    /**
+     * "Rock;Folk;Pop", "" = nichts gefunden, null = Netzfehler (später nochmal).
+     * Erst pro Interpret (eine Anfrage gilt für alle seine Lieder – viel schneller); hat der Interpret keine Genres,
+     * wird das Lied selbst nachgeschlagen, bei höchstens 2 Liedern je Interpret.
+     */
     fun forSong(t: Track, artistCache: MutableMap<String, String>): String? {
+        val want = Names.fold(t.artist)
+        artistCache[t.artist]?.takeIf { it.isNotEmpty() }?.let { return it }
+        if (t.artist !in artistCache) {
+            val art = get("https://musicbrainz.org/ws/2/artist?fmt=json&limit=5&query=" + URLEncoder.encode("artist:\"${esc(t.artist)}\"", "UTF-8")) ?: return null
+            val av = HashMap<String, Int>()
+            art.optJSONArray("artists")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val a = arr.getJSONObject(i)
+                    if (Names.fold(a.optString("name")) != want || a.optInt("score") < 90) continue
+                    addTags(a.optJSONArray("tags"), av); break
+                }
+            }
+            val res = pickTop(av).joinToString(";")
+            artistCache[t.artist] = res
+            if (res.isNotEmpty()) return res
+        }
+        // Interpret ohne Genres: das Lied selbst (höchstens 2 je Interpret)
+        val missKey = "~" + t.artist
+        val miss = artistCache[missKey]?.toIntOrNull() ?: 0
+        if (miss >= 2) return ""
         val title = cleanTitle(t.title)
         if (title.isBlank()) return ""
         val q = "recording:\"${esc(title)}\" AND artist:\"${esc(t.artist)}\""
         val rec = get("https://musicbrainz.org/ws/2/recording?fmt=json&limit=8&query=" + URLEncoder.encode(q, "UTF-8")) ?: return null
-        val want = Names.fold(t.artist)
         val votes = HashMap<String, Int>()
         rec.optJSONArray("recordings")?.let { arr ->
             for (i in 0 until arr.length()) {
@@ -34,20 +57,8 @@ object MusicBrainzGenres {
         }
         val own = pickTop(votes)
         if (own.isNotEmpty()) return own.joinToString(";")
-        // Lied ohne Genres: die des Interpreten
-        artistCache[t.artist]?.let { return it }
-        val art = get("https://musicbrainz.org/ws/2/artist?fmt=json&limit=5&query=" + URLEncoder.encode("artist:\"${esc(t.artist)}\"", "UTF-8")) ?: return null
-        val av = HashMap<String, Int>()
-        art.optJSONArray("artists")?.let { arr ->
-            for (i in 0 until arr.length()) {
-                val a = arr.getJSONObject(i)
-                if (Names.fold(a.optString("name")) != want || a.optInt("score") < 90) continue
-                addTags(a.optJSONArray("tags"), av); break
-            }
-        }
-        val res = pickTop(av).joinToString(";")
-        artistCache[t.artist] = res
-        return res
+        artistCache[missKey] = (miss + 1).toString()
+        return ""
     }
 
     private fun artistMatches(credits: JSONArray?, want: String): Boolean {

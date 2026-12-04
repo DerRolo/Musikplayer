@@ -192,7 +192,7 @@ object Tags {
      * Mit den anderen Geräten abgleichen: deren Dateien einlesen (was hier fehlt, wird übernommen), die eigene schreiben.
      * Nur wenn der Sync-Ordner aktiv ist. true = hier hat sich etwas geändert.
      */
-    fun syncShared(): Boolean {
+    @Synchronized fun syncShared(): Boolean {
         load()
         val dir = sharedDir() ?: return false
         if (!syncActive()) return false
@@ -214,6 +214,8 @@ object Tags {
     private fun albumSources() = listOf("mb", "deezer", "itunes", "lastfm", "wiki").filter { isOn(it) && (it != "lastfm" || lfm.isNotEmpty()) }
     private fun artistSources() = listOf("mb", "lastfm").filter { isOn(it) && (it != "lastfm" || lfm.isNotEmpty()) }
 
+    private val reverse = true
+
     fun start() {
         if (!masterOn || job?.isActive == true) return
         load()
@@ -223,56 +225,72 @@ object Tags {
             while (genresBusy()) { info = "Wartet auf die Genre-Suche …"; delay(5000) }
             syncShared()
             val tracks = trackList().filter { it.first.isNotBlank() }
-            val artists = tracks.map { it.first }.distinctBy { fold(it) }
-            val albums = tracks.filter { it.second.isNotBlank() && !it.second.equals(it.first, true) }.distinctBy { akey(it.first, it.second) }
-            val aSrc = artistSources(); val bSrc = albumSources()
-            val todoA = artists.filter { a -> aSrc.any { it !in ds["a:" + fold(a)].orEmpty() } }
-            val todoB = albums.filter { b -> bSrc.any { it !in ds["al:" + akey(b.first, b.second)].orEmpty() } }
-            val total = todoA.size + todoB.size
-            var n = 0; var fails = 0; var paused = false
-            for (a in todoA) {
-                if (!isActive || !masterOn) break
-                n++; info = "Schlagwörter … $n/$total"
-                var net = true
-                for (s in aSrc) {
-                    if (s in ds["a:" + fold(a)].orEmpty()) continue
-                    val r = withContext(Dispatchers.IO) { try { if (s == "mb") mbArtist(a) else lfmArtist(a) } catch (e: Exception) { null } }
-                    if (r == null) { net = false; break }
-                    synchronized(this@Tags) {
-                        art[fold(a)] = (art[fold(a)].orEmpty() + r).distinct()
-                        ds["a:" + fold(a)] = ds["a:" + fold(a)].orEmpty() + s
+            var artists = tracks.map { it.first }.distinctBy { fold(it) }
+            var albums = tracks.filter { it.second.isNotBlank() && !it.second.equals(it.first, true) }.distinctBy { akey(it.first, it.second) }
+            // Handy arbeitet von hinten, PC von vorn: so teilen sich die Geräte die Arbeit und treffen sich in der Mitte
+            if (reverse) { artists = artists.asReversed(); albums = albums.asReversed() }
+            val aAll = artistSources(); val bAll = albumSources()
+            val total = artists.sumOf { a -> aAll.count { it !in ds["a:" + fold(a)].orEmpty() } } + albums.sumOf { b -> bAll.count { it !in ds["al:" + akey(b.first, b.second)].orEmpty() } }
+            val n = java.util.concurrent.atomic.AtomicInteger()
+
+            /** Ein Durchgang über alle Interpreten und Alben mit den Quellen, die [sub] erlaubt. true = Verbindung weg. */
+            suspend fun pass(sub: (String) -> Boolean): Boolean {
+                val aS = artistSources().filter(sub); val bS = albumSources().filter(sub)
+                var fails = 0
+                for (a in artists) {
+                    if (!isActive || !masterOn) return false
+                    val fa = fold(a)
+                    // das andere Gerät kann inzwischen schon geholt haben (siehe syncShared)
+                    val need = aS.filter { it !in synchronized(this@Tags) { ds["a:$fa"].orEmpty() } }
+                    if (need.isEmpty()) continue
+                    var net = true
+                    for (s in need) {
+                        info = "Schlagwörter … ${n.incrementAndGet()}/$total"
+                        val r = withContext(Dispatchers.IO) { try { if (s == "mb") mbArtist(a) else lfmArtist(a) } catch (e: Exception) { null } }
+                        if (r == null) { net = false; break }
+                        synchronized(this@Tags) { art[fa] = (art[fa].orEmpty() + r).distinct(); ds["a:$fa"] = ds["a:$fa"].orEmpty() + s }
                     }
+                    if (!net) { fails++; if (fails >= 3) return true; delay(10_000) } else fails = 0
+                    if (n.get() % 25 == 0) { persist(); syncShared(); tick++ } else if (n.get() % 5 == 0) tick++
                 }
-                if (!net) { fails++; if (fails >= 3) { paused = true; break }; delay(10_000) } else fails = 0
-                if (n % 25 == 0) { persist(); syncShared(); tick++ } else if (n % 5 == 0) tick++
-            }
-            if (fails < 3) for (b in todoB) {
-                if (!isActive || !masterOn) break
-                n++; info = "Schlagwörter … $n/$total"
-                val k = akey(b.first, b.second)
-                var net = true
-                for (s in bSrc) {
-                    if (s in ds["al:$k"].orEmpty()) continue
-                    val r = withContext(Dispatchers.IO) {
-                        try {
-                            when (s) {
-                                "mb" -> mbAlbum(b.first, b.second)
-                                "deezer" -> deezer(b.first, b.second)
-                                "itunes" -> itunes(b.first, b.second)
-                                "lastfm" -> lfmAlbum(b.first, b.second)
-                                else -> wiki(b.first, b.second, synchronized(this@Tags) { alb[k].orEmpty() })
-                            }
-                        } catch (e: Exception) { null }
+                for (b in albums) {
+                    if (!isActive || !masterOn) return false
+                    val k = akey(b.first, b.second)
+                    val need = bS.filter { it !in synchronized(this@Tags) { ds["al:$k"].orEmpty() } }
+                    if (need.isEmpty()) continue
+                    var net = true
+                    for (s in need) {
+                        // Wikipedia erst, wenn die anderen Quellen schon gesagt haben, ob es ein Soundtrack ist
+                        if (s == "wiki" && "mb" !in synchronized(this@Tags) { ds["al:$k"].orEmpty() }) continue
+                        info = "Schlagwörter … ${n.incrementAndGet()}/$total"
+                        val r = withContext(Dispatchers.IO) {
+                            try {
+                                when (s) {
+                                    "mb" -> mbAlbum(b.first, b.second)
+                                    "deezer" -> deezer(b.first, b.second)
+                                    "itunes" -> itunes(b.first, b.second)
+                                    "lastfm" -> lfmAlbum(b.first, b.second)
+                                    else -> wiki(b.first, b.second, synchronized(this@Tags) { alb[k].orEmpty() })
+                                }
+                            } catch (e: Exception) { null }
+                        }
+                        if (r == null) { net = false; break }
+                        synchronized(this@Tags) { alb[k] = (alb[k].orEmpty() + r).distinct(); ds["al:$k"] = ds["al:$k"].orEmpty() + s }
                     }
-                    if (r == null) { net = false; break }
-                    synchronized(this@Tags) {
-                        alb[k] = (alb[k].orEmpty() + r).distinct()
-                        ds["al:$k"] = ds["al:$k"].orEmpty() + s
-                    }
+                    if (!net) { fails++; if (fails >= 3) return true; delay(10_000) } else fails = 0
+                    if (n.get() % 25 == 0) { persist(); syncShared(); tick++ } else if (n.get() % 5 == 0) tick++
                 }
-                if (!net) { fails++; if (fails >= 3) { paused = true; break }; delay(10_000) } else fails = 0
-                if (n % 25 == 0) { persist(); syncShared(); tick++ } else if (n % 5 == 0) tick++
+                return false
             }
+
+            // MusicBrainz (1 Anfrage/s) und die übrigen Quellen laufen gleichzeitig
+            var paused = false
+            kotlinx.coroutines.coroutineScope {
+                val x = kotlinx.coroutines.async { pass { it == "mb" } }
+                val y = kotlinx.coroutines.async { pass { it != "mb" && it != "wiki" } }
+                paused = x.await() or y.await()
+            }
+            if (!paused && isActive && masterOn) paused = pass { it == "wiki" }
             persist(); syncShared(); tick++
             info = if (paused) "Pausiert – keine Verbindung (läuft später weiter)" else null
         }

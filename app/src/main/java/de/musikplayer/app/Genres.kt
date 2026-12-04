@@ -174,7 +174,8 @@ object Genres {
             }
             // 2. Pro Lied mehrere Genres aus MusicBrainz (1 Anfrage pro Sekunde – so verlangt es MusicBrainz)
             val artistCache = HashMap<String, String>()
-            val songs = tracks.filter { it.path !in Store.webGenres && it.artist != UNKNOWN_ARTIST && it.artist.isNotBlank() }
+            // Handy arbeitet von hinten, der PC von vorn – so teilen sich beide die Arbeit und treffen sich in der Mitte
+            val songs = tracks.filter { it.path !in Store.webGenres && it.artist != UNKNOWN_ARTIST && it.artist.isNotBlank() }.asReversed()
             val found = HashMap<String, String>()
             var fails = 0
             total = songs.size; done = 0; result = null
@@ -188,7 +189,7 @@ object Genres {
                 if (g == null) { fails++; if (fails >= 3) { result = "Pausiert – keine Verbindung zu MusicBrainz. Startet beim nächsten App-Start neu."; break }; delay(10_000); continue }
                 fails = 0
                 found[t.path] = g
-                if (found.size >= 25) { Store.addWebGenres(app, found); found.clear(); changed() }
+                if (found.size >= 25) { Store.addWebGenres(app, found); found.clear(); changed(); withContext(Dispatchers.IO) { syncShared(app) } }
             }
             if (found.isNotEmpty()) { Store.addWebGenres(app, found); changed() }
             done = total
