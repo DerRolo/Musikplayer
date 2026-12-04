@@ -56,7 +56,7 @@ fun TagsSection() {
         androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 8.dp)) {
             TextButton(onClick = { guide = true }) { Text("So bekommst du ihn") }
             TextButton(onClick = { Tags.setLastfmKey(key); keyErr = false }, enabled = key.trim() != Tags.lastfmKey) { Text("Übernehmen") }
-            if (Tags.info != null) TextButton(onClick = { Tags.stop() }) { Text("Stopp") } else TextButton(onClick = { Tags.start() }) { Text("Jetzt holen") }
+            if (Tags.running) TextButton(onClick = { Tags.stop() }) { Text("Stopp") } else TextButton(onClick = { Tags.start() }) { Text("Jetzt holen") }
         }
     }
     if (guide) AlertDialog(

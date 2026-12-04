@@ -63,6 +63,7 @@ object Tags {
     private fun deviceId() = Store.deviceId
     private fun trackList(): List<Pair<String, String>> = Library.allTracks.filter { it.artist != UNKNOWN_ARTIST }.map { it.artist to it.albumName }
     private fun mbGet(url: String) = MusicBrainzGenres.get(url)
+    private fun genresBusy() = Genres.running
     private fun mbEsc(s: String) = MusicBrainzGenres.esc(s)
     /** Für die Suche. */
     fun has(t: Track, w: String) = hasTerm(t.artist, t.albumName, w)
@@ -218,6 +219,8 @@ object Tags {
         load()
         job = scope.launch {
             delay(3000)
+            // erst die Genre-Suche fertig laufen lassen (teilen sich dieselbe Abfragestelle)
+            while (genresBusy()) { info = "Wartet auf die Genre-Suche …"; delay(5000) }
             syncShared()
             val tracks = trackList().filter { it.first.isNotBlank() }
             val artists = tracks.map { it.first }.distinctBy { fold(it) }
@@ -226,7 +229,7 @@ object Tags {
             val todoA = artists.filter { a -> aSrc.any { it !in ds["a:" + fold(a)].orEmpty() } }
             val todoB = albums.filter { b -> bSrc.any { it !in ds["al:" + akey(b.first, b.second)].orEmpty() } }
             val total = todoA.size + todoB.size
-            var n = 0; var fails = 0
+            var n = 0; var fails = 0; var paused = false
             for (a in todoA) {
                 if (!isActive || !masterOn) break
                 n++; info = "Schlagwörter … $n/$total"
@@ -240,8 +243,8 @@ object Tags {
                         ds["a:" + fold(a)] = ds["a:" + fold(a)].orEmpty() + s
                     }
                 }
-                if (!net) { fails++; if (fails >= 3) { info = "Pausiert – keine Verbindung. Startet beim nächsten Mal neu."; break }; delay(10_000) } else fails = 0
-                if (n % 25 == 0) { persist(); syncShared(); tick++ }
+                if (!net) { fails++; if (fails >= 3) { paused = true; break }; delay(10_000) } else fails = 0
+                if (n % 25 == 0) { persist(); syncShared(); tick++ } else if (n % 5 == 0) tick++
             }
             if (fails < 3) for (b in todoB) {
                 if (!isActive || !masterOn) break
@@ -267,14 +270,15 @@ object Tags {
                         ds["al:$k"] = ds["al:$k"].orEmpty() + s
                     }
                 }
-                if (!net) { fails++; if (fails >= 3) { info = "Pausiert – keine Verbindung. Startet beim nächsten Mal neu."; break }; delay(10_000) } else fails = 0
-                if (n % 25 == 0) { persist(); syncShared(); tick++ }
+                if (!net) { fails++; if (fails >= 3) { paused = true; break }; delay(10_000) } else fails = 0
+                if (n % 25 == 0) { persist(); syncShared(); tick++ } else if (n % 5 == 0) tick++
             }
             persist(); syncShared(); tick++
-            info = null
+            info = if (paused) "Pausiert – keine Verbindung (läuft später weiter)" else null
         }
     }
 
+    val running: Boolean get() = job?.isActive == true
     fun stop() { job?.cancel(); job = null; info = null }
 
     // ---------- Quellen (null = Netzfehler, leer = nichts gefunden) ----------

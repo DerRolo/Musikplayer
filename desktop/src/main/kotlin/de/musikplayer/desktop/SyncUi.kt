@@ -753,7 +753,7 @@ internal fun TagsStatus() {
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { guide = true }) { Text("So bekommst du ihn") }
-                if (PcTags.info != null) TextButton(onClick = { PcTags.stop() }) { Text("Stopp") } else TextButton(onClick = { PcTags.start() }) { Text("Jetzt holen") }
+                if (PcTags.running) TextButton(onClick = { PcTags.stop() }) { Text("Stopp") } else TextButton(onClick = { PcTags.start() }) { Text("Jetzt holen") }
             }
         }
     }
