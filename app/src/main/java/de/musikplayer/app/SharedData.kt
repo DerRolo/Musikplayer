@@ -84,6 +84,7 @@ object SharedData {
         val mine = Store.deviceId + ".json"
         val now = current()
         var changed = false
+        var trackN = 0
         val artists = HashMap<String, String?>(); val albums = HashMap<String, String?>(); val genres = HashMap<String, List<String>?>()
         val block = ArrayList<String>(); val soft = ArrayList<String>(); val unblock = ArrayList<String>()
         val moves = HashMap<String, String>()
@@ -121,7 +122,7 @@ object SharedData {
                         val src = File(dir, "covers/$n"); val dst = File(File(ctx.filesDir, "trackcovers").apply { mkdirs() }, n)
                         try { if (!dst.isFile && src.isFile) src.copyTo(dst); if (dst.isFile) n else null } catch (ex: Exception) { null }
                     }
-                    changed = true
+                    changed = true; trackN++
                 }
                 stamps[r] = e.key() to t
             }
@@ -136,6 +137,8 @@ object SharedData {
         if (block.isNotEmpty()) Store.blockTracks(ctx, block)
         if (soft.isNotEmpty()) Store.softBlockTracks(ctx, soft)
         for ((p, n) in covers) Store.setTrackCover(ctx, listOf(p), n)
+        TransferLog.add("Lied-Angaben (Namen, Genres, Cover, Sperren)", trackN)
+        TransferLog.add("Umbenannte/verschobene Dateien", moves.size)
         if (covers.isNotEmpty()) try { Art.invalidate() } catch (e: Exception) { }
         return changed
     }

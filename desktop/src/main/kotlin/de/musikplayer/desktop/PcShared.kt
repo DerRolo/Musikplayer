@@ -80,6 +80,8 @@ object PcShared {
             writeOwn()
         }
         val coversBefore = others.values.map { it.cover }.hashCode()
+        if (others.isNotEmpty()) TransferLog.add("Lied-Angaben (Namen, Genres, Cover, Sperren)", fresh.count { (k, e) -> others[k]?.t != e.t })
+        TransferLog.add("Umbenannte/verschobene Dateien", remap.size)
         others.clear(); others.putAll(fresh)
         if (others.values.map { it.cover }.hashCode() != coversBefore) Local.coverGen++
         tick++

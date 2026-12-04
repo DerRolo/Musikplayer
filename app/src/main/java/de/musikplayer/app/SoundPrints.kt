@@ -176,6 +176,7 @@ object SoundPrints {
      */
     private fun adoptShared(todo: List<Track>) {
         if (todo.isEmpty()) return
+        var adoptedN = 0
         try {
             val rootFile = PlaylistFiles.root()
             val files = File(rootFile, ".musikplayer/ids").listFiles { f -> f.isFile && f.name.endsWith(".bin") } ?: return
@@ -190,11 +191,12 @@ object SoundPrints {
                         val rel = inp.readUTF(); val size = inp.readLong(); val key = inp.readUTF().ifEmpty { null }
                         val fp = IntArray(inp.readInt()) { inp.readInt() }
                         val t = want[rel.lowercase()]
-                        if (t != null && t.size == size && fp.isNotEmpty() && of(t) == null) { map[t.path] = Entry(size, File(t.path).lastModified(), key, fp); dirty++ }
+                        if (t != null && t.size == size && fp.isNotEmpty() && of(t) == null) { map[t.path] = Entry(size, File(t.path).lastModified(), key, fp); dirty++; adoptedN++ }
                     }
                 }
             } catch (e: Exception) { }
         } catch (e: Exception) { }
+        TransferLog.add("Klang-IDs vom PC", adoptedN)
     }
 
     /** Sofort berechnen (z. B. für ein einzelnes Lied beim Übernehmen im Jam). */

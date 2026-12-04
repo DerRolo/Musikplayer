@@ -820,7 +820,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             // erst Änderungen vom PC holen, dann eigene Playlists (auch neue) als Dateien schreiben
             val changed = withContext(Dispatchers.IO) { Library.ensureLoaded(app); val c = PlaylistFiles.importChanged(app); PlaylistFiles.exportAll(app); c }
-            if (changed) { playlists = Store.playlists; favoritePaths = Store.playlists.firstOrNull { it.id == FAV_ID }?.trackPaths?.toHashSet() ?: emptySet(); message = "Playlists vom PC übernommen" }
+            if (changed) { playlists = Store.playlists; favoritePaths = Store.playlists.firstOrNull { it.id == FAV_ID }?.trackPaths?.toHashSet() ?: emptySet(); message = "Playlists aktualisiert"; TransferLog.add("Playlist-Änderungen übernommen", 1) }
         }
     }
 

@@ -136,6 +136,7 @@ object AdjShared {
             } catch (e: Exception) { }
         }
         var changed = false
+        var takenN = 0
         var newestCfg: Cfg? = null
         val found = HashMap<String, Conflict>()
         for (f in d.listFiles { x -> x.isFile && x.name.endsWith(".cut") && x.name != Prefs.pcId + ".cut" && !x.name.contains("sync-conflict") }.orEmpty()) {
@@ -154,7 +155,7 @@ object AdjShared {
                     val cur = found[key]
                     if (cur == null || theirs.t > cur.theirs.t) found[key] = Conflict(key, mine, theirs)
                 } else {
-                    own[key] = theirs; base[key] = theirs.t; changed = true
+                    own[key] = theirs; base[key] = theirs.t; changed = true; takenN++
                 }
             }
         }
@@ -169,6 +170,7 @@ object AdjShared {
         // Konflikte: neu gefundene + noch offene (die inzwischen nicht gelöst wurden)
         val keep = conflicts.filter { c -> c.rel !in found && own[c.rel]?.let { it.t == c.mine.t } == true }
         conflicts = (found.values + keep).sortedBy { it.rel }
+        TransferLog.add("Stille/Lautstärke je Lied", takenN)
         if (changed) { write(); tick++ } else if (conflicts.isNotEmpty()) tick++
     }
 

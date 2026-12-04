@@ -14,6 +14,10 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 * Genres: Stand „x von y geprüft“, „Fehlende prüfen“, letzte Zusammenfassung bleibt sichtbar; Genres und Klang-IDs in gleicher Reihenfolge auf beiden Geräten
 * Erweiterte Textsuche: Fortschritt zählt über alle Schlagwörter, nach Pausen automatischer Neuversuch
 * Einheitliche Sprache: „Smartphone“, keine Vergleiche zwischen den Geräten
++ Übertragungsprotokoll (Glocke am Smartphone, Aktivität am PC): zeigt, wie viele Klang-IDs, Genres, Schlagwörter, Anpassungen, Lied-Angaben, Playlists und Dateien übernommen wurden
++ Erweiterte Textsuche: „Fehlende holen“ und „Alles neu holen …“ (mit Rückfrage); Stand „x von y geprüft“
+* Glocke: gleiche Meldungen werden nicht wiederholt, Routinemeldungen entfallen, Verlauf kürzer
+* PC: „Dateiabgleich“ in der Aktivität unterscheidet Geräteverbindung und Syncthing; Optionen-Kacheln größer, „Stille und Lautstärke“ vollständig lesbar
 
 ## Update 77 · 03.12.2026
 + Erweiterte Textsuche (Handy: Optionen › Genres, PC: Optionen › Abgleich › Genres): unsichtbare Schlagwörter zu Interpreten und Alben für die Suche („Soundtrack“, Filmtitel, Stimmungen; Deutsch = Englisch). Quellen einzeln zuschaltbar: MusicBrainz, Deezer, iTunes-Katalog (ohne iTunes-Programm), Wikipedia (Filmtitel bei Soundtracks), Last.fm (kostenloser Schlüssel, Anleitung in der App). Eigene Schlagwörter je Album: Menü › Bearbeiten › Schlagwörter. Alles wird zwischen Handy und PC geteilt (Sync-Ordner; mit Schnell-Sync sofort), jedes Gerät übernimmt, was dem anderen fehlt

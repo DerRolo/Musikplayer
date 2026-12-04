@@ -31,6 +31,7 @@ fun TagsSection() {
     LaunchedEffect(Unit) { Tags.init(ctx) }
     val uri = LocalUriHandler.current
     var guide by remember { mutableStateOf(false) }
+    var confirmAll by remember { mutableStateOf(false) }
     var key by remember(Tags.lastfmKey) { mutableStateOf(Tags.lastfmKey) }
     var keyErr by remember { mutableStateOf(false) }
     val (na, nb) = Tags.counts()
@@ -57,9 +58,20 @@ fun TagsSection() {
         androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 8.dp)) {
             TextButton(onClick = { guide = true }) { Text("So bekommst du ihn") }
             TextButton(onClick = { Tags.setLastfmKey(key); keyErr = false }, enabled = key.trim() != Tags.lastfmKey) { Text("Übernehmen") }
-            if (Tags.running) TextButton(onClick = { Tags.stop() }) { Text("Stopp") } else TextButton(onClick = { Tags.start() }) { Text("Jetzt holen") }
+            if (Tags.running) TextButton(onClick = { Tags.stop() }) { Text("Stopp") }
+        }
+        if (!Tags.running) androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 8.dp)) {
+            TextButton(onClick = { Tags.start() }) { Text("Fehlende holen") }
+            TextButton(onClick = { confirmAll = true }) { Text("Alles neu holen …") }
         }
     }
+    if (confirmAll) AlertDialog(
+        onDismissRequest = { confirmAll = false },
+        title = { Text("Alles neu holen?") },
+        text = { Text("Alle Interpreten und Alben werden erneut abgefragt. Das dauert bei großen Bibliotheken lange. Vorhandene Schlagwörter und eigene Einträge bleiben erhalten, neue kommen dazu. Bist du sicher?") },
+        confirmButton = { Button(onClick = { confirmAll = false; Tags.start(all = true) }) { Text("Ja, alles neu") } },
+        dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("Abbrechen") } }
+    )
     if (guide) AlertDialog(
         onDismissRequest = { guide = false },
         title = { Text("Last.fm-Schlüssel (kostenlos)") },

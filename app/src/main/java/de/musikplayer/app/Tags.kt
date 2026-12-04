@@ -48,6 +48,8 @@ object Tags {
     private var lfm = ""
     private var cfgT = 0L
     @Volatile private var loaded = false
+    /** Zählt übernommene Einträge anderer Geräte (für das Übertragungsprotokoll). */
+    private var mergedN = 0
     private var lastWritten = ""
     var info by mutableStateOf<String?>(null)
         private set
@@ -144,8 +146,8 @@ object Tags {
             val a = j.optJSONArray(k) ?: continue
             val l = List(a.length()) { a.optString(it) }
             val old = m[k]
-            if (old == null) { m[k] = l; ch = true }
-            else { val add = l.filter { it !in old }; if (add.isNotEmpty()) { m[k] = old + add; ch = true } }
+            if (old == null) { m[k] = l; ch = true; mergedN++ }
+            else { val add = l.filter { it !in old }; if (add.isNotEmpty()) { m[k] = old + add; ch = true; mergedN++ } }
         }
         return ch
     }
@@ -158,7 +160,7 @@ object Tags {
             for (k in j.keys()) {
                 val e = j.optJSONObject(k) ?: continue
                 val t = e.optLong("t"); val a = e.optJSONArray("g") ?: continue
-                if (t > (man[k]?.first ?: -1L)) { man[k] = t to List(a.length()) { a.optString(it) }; ch = true }
+                if (t > (man[k]?.first ?: -1L)) { man[k] = t to List(a.length()) { a.optString(it) }; ch = true; mergedN++ }
             }
         }
         o.optJSONObject("ds")?.let { j ->
@@ -199,6 +201,7 @@ object Tags {
         val dir = sharedDir() ?: return false
         if (!syncActive()) return false
         var ch = false
+        val before = mergedN
         try {
             if (!dir.isDirectory) dir.mkdirs()
             val me = "tags_" + deviceId() + ".json"
@@ -209,6 +212,7 @@ object Tags {
             if (text != lastWritten) { File(dir, me).writeText(text); lastWritten = text }
         } catch (e: Exception) { }
         if (ch) { persist(); tick++ }
+        TransferLog.add("Schlagwörter (Interpreten/Alben)", mergedN - before)
         return ch
     }
 
@@ -218,11 +222,13 @@ object Tags {
 
     private val reverse = true
 
-    fun start() {
+    /** all = false: nur noch Fehlendes holen (Standard). all = true: alle Interpreten und Alben erneut abfragen; Vorhandenes bleibt erhalten, Neues kommt dazu. */
+    fun start(all: Boolean = false) {
         if (!masterOn || job?.isActive == true) return
         load()
         job = scope.launch {
             delay(3000)
+            var full = all
             while (isActive && masterOn) {
             // erst die Genre-Suche fertig laufen lassen (teilen sich dieselbe Abfragestelle)
             while (genresBusy()) { info = "Wartet auf die Genre-Suche …"; delay(5000) }
@@ -233,9 +239,10 @@ object Tags {
             // Handy arbeitet von hinten, PC von vorn: so teilen sich die Geräte die Arbeit und treffen sich in der Mitte
             if (reverse) { artists = artists.asReversed(); albums = albums.asReversed() }
             val aAll = artistSources(); val bAll = albumSources()
-            val total = artists.sumOf { a -> aAll.count { it !in ds["a:" + fold(a)].orEmpty() } } + albums.sumOf { b -> bAll.count { it !in ds["al:" + akey(b.first, b.second)].orEmpty() } }
+            val missing = artists.sumOf { a -> aAll.count { it !in ds["a:" + fold(a)].orEmpty() } } + albums.sumOf { b -> bAll.count { it !in ds["al:" + akey(b.first, b.second)].orEmpty() } }
             // Zähler läuft über alle Schlagwörter: bereits Geholtes zählt mit, der Fortschritt beginnt nie von vorn
             val overall = artists.size * aAll.size + albums.size * bAll.size
+            val total = if (full) overall else missing
             val n = java.util.concurrent.atomic.AtomicInteger((overall - total).coerceAtLeast(0))
 
             /** Ein Durchgang über alle Interpreten und Alben mit den Quellen, die [sub] erlaubt. true = Verbindung weg. */
@@ -246,7 +253,7 @@ object Tags {
                     if (!isActive || !masterOn) return false
                     val fa = fold(a)
                     // das andere Gerät kann inzwischen schon geholt haben (siehe syncShared)
-                    val need = aS.filter { it !in synchronized(this@Tags) { ds["a:$fa"].orEmpty() } }
+                    val need = if (full) aS else aS.filter { it !in synchronized(this@Tags) { ds["a:$fa"].orEmpty() } }
                     if (need.isEmpty()) continue
                     var net = true
                     for (s in need) {
@@ -261,7 +268,7 @@ object Tags {
                 for (b in albums) {
                     if (!isActive || !masterOn) return false
                     val k = akey(b.first, b.second)
-                    val need = bS.filter { it !in synchronized(this@Tags) { ds["al:$k"].orEmpty() } }
+                    val need = if (full) bS else bS.filter { it !in synchronized(this@Tags) { ds["al:$k"].orEmpty() } }
                     if (need.isEmpty()) continue
                     var net = true
                     for (s in need) {
@@ -298,6 +305,7 @@ object Tags {
             if (!paused && isActive && masterOn) paused = pass { it == "wiki" }
             persist(); syncShared(); tick++
             if (!paused) { info = null; break }
+            full = false   // nach einer Pause dort weitermachen, wo es aufhörte (Stand steht in ds)
             // Nicht dauerhaft stehen bleiben: nach einer Pause automatisch erneut versuchen
             for (m in 5 downTo 1) { info = "Pausiert – Server nicht erreichbar, nächster Versuch in $m Min."; delay(60_000); if (!masterOn) break }
             }

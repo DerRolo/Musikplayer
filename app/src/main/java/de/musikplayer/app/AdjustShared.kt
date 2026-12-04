@@ -302,6 +302,7 @@ object AdjustShared {
         if (Store.syncMode != 1) return false
         val d = dir() ?: return false
         var changed = false
+        var takenN = 0
         var newestCfg: Cfg? = null
         val found = HashMap<String, Conflict>()
         for (f in d.listFiles { x -> x.isFile && x.name.endsWith(".cut") && x.name != Store.deviceId + ".cut" && !x.name.contains("sync-conflict") }.orEmpty()) {
@@ -319,7 +320,7 @@ object AdjustShared {
                 if (mine != null && mine.t > b && !mine.sameAs(theirs)) {
                     val cur = found[key]
                     if (cur == null || theirs.t > cur.theirs.t) found[key] = Conflict(key, mine, theirs)
-                } else { own[key] = theirs; base[key] = theirs.t; changed = true }
+                } else { own[key] = theirs; base[key] = theirs.t; changed = true; takenN++ }
             }
         }
         newestCfg?.let { c ->
@@ -332,6 +333,7 @@ object AdjustShared {
         }
         val keep = conflicts.filter { c -> c.key !in found && own[c.key]?.let { it.t == c.mine.t } == true }
         conflicts = (found.values + keep).sortedBy { it.key }
+        TransferLog.add("Stille/Lautstärke je Lied", takenN)
         if (changed) saveState(ctx)
         writeMine(ctx)
         if (changed || conflicts.isNotEmpty()) tick++

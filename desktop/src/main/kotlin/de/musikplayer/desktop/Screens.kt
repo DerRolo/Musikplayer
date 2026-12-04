@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -406,7 +407,7 @@ private fun OptionTiles(selected: Int, onSelect: (Int) -> Unit) {
         OptTab(Icons.Filled.Palette, "Design", "Größe, Farben, Songtexte"),
         OptTab(Icons.Filled.Sync, "Sync", "Schnell-Sync, Musikordner, Tailscale"),
         OptTab(Icons.Filled.GraphicEq, "Klang & Suche", "Klang-IDs, Genres, erweiterte Textsuche"),
-        OptTab(Icons.Filled.VolumeUp, "Stille & Lautstärke", "Stille überspringen, Lautstärke angleichen"),
+        OptTab(Icons.Filled.VolumeUp, "Stille und Lautstärke", "Stille überspringen, Lautstärke angleichen"),
         OptTab(Icons.Filled.ContentCopy, "Duplikate", "Doppelte Lieder finden und aufräumen"),
         OptTab(Icons.Filled.SystemUpdate, "Update", "Version prüfen und installieren")
     )
@@ -418,14 +419,14 @@ private fun OptionTiles(selected: Int, onSelect: (Int) -> Unit) {
                 delayMillis = 300
             ) {
                 Column(
-                    Modifier.width(112.dp).clip(RoundedCornerShape(14.dp))
+                    Modifier.width(136.dp).heightIn(min = 112.dp).clip(RoundedCornerShape(14.dp))
                         .background(if (on) ORANGE.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                         .then(if (on) Modifier.border(2.dp, ORANGE, RoundedCornerShape(14.dp)) else Modifier)
                         .clickable { onSelect(i) }.padding(vertical = 12.dp, horizontal = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(t.icon, t.label, Modifier.size(36.dp), tint = if (on) ORANGE else MaterialTheme.colorScheme.onSurface)
-                    Text(t.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, color = if (on) ORANGE else MaterialTheme.colorScheme.onSurface)
+                    Icon(t.icon, t.label, Modifier.size(48.dp), tint = if (on) ORANGE else MaterialTheme.colorScheme.onSurface)
+                    Text(t.label, style = MaterialTheme.typography.labelLarge, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (on) ORANGE else MaterialTheme.colorScheme.onSurface)
                 }
             }
         }

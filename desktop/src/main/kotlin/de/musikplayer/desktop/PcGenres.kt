@@ -82,6 +82,7 @@ object PcGenres {
         val dir = PcShared.dir() ?: return false
         if (Prefs.syncMode != 1) return false
         var ch = false
+        var takenN = 0
         try {
             if (!dir.isDirectory) dir.mkdirs()
             val me = "genres_" + Prefs.pcId + ".json"
@@ -92,7 +93,7 @@ object PcGenres {
                     for (k in g.keys()) {
                         if (k in done || k !in have) continue
                         val l = g.optString(k).split(',', ';').map { it.trim() }.filter { it.isNotBlank() }
-                        if (l.isNotEmpty()) { auto[k] = l; done += k; ch = true }
+                        if (l.isNotEmpty()) { auto[k] = l; done += k; ch = true; takenN++ }
                     }
                 }
             }
@@ -102,6 +103,7 @@ object PcGenres {
             if (text != lastShared) { File(dir, me).writeText(text); lastShared = text }
         } catch (e: Exception) { }
         if (ch) { save(); tick++ }
+        TransferLog.add("Genres", takenN)
         return ch
     }
 
