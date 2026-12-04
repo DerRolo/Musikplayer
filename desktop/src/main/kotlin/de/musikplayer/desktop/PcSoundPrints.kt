@@ -172,6 +172,7 @@ object PcSoundPrints {
             }
             if (!tmp.renameTo(f)) { tmp.delete(); return }
             for ((rel, e) in list) fresh.remove(rel, e)
+            TransferLog.add("Klang-IDs fürs Smartphone bereitgestellt", list.size)
             val old = System.currentTimeMillis() - 60L * 86_400_000L
             d.listFiles()?.filter { it.lastModified() < old }?.forEach { it.delete() }
         } catch (e: Exception) { }

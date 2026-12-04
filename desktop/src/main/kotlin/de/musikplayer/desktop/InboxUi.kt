@@ -354,6 +354,8 @@ object Activity {
             val l = if (Prefs.syncMode == 1) withContext(Dispatchers.IO) { Syncthing.live(PcLibrary.dir?.path) } else null
             live = l
             if (l != null) {
+                if (l.phoneNeedItems == 0 && peakTo > 0) TransferLog.add("Dateien ans Smartphone", peakTo)
+                if (l.needItems == 0 && peakFrom > 0) TransferLog.add("Dateien vom Smartphone", peakFrom)
                 peakTo = if (l.phoneNeedItems == 0) 0 else maxOf(peakTo, l.phoneNeedItems)
                 peakFrom = if (l.needItems == 0) 0 else maxOf(peakFrom, l.needItems)
             }
@@ -402,11 +404,13 @@ fun ActivityBell() {
                 // Abgleich mit dem Handy – nur „abgeglichen“, wenn das auch gerade stimmt
                 val l = Activity.live
                 if (Prefs.syncMode == 1) ActivityRow(
-                    "Abgleich mit dem Smartphone",
+                    "Dateiabgleich",
                     when {
                         l == null -> "Syncthing startet …"
                         l.state == "scanning" -> "Prüft den Musikordner auf Änderungen …"
-                        !l.connected -> "Smartphone nicht verbunden – " + (Activity.lastOk?.let { "zuletzt abgeglichen ${Activity.clock(it)}" } ?: "Stand unbekannt")
+                        // Zwei verschiedene Verbindungen: Geräteverbindung (grüner Punkt) und Dateiabgleich (Syncthing). Nicht vermischen.
+                        !l.connected && PhoneLink.connected -> "Ruht – startet mit „Jetzt synchronisieren“" + (Activity.lastOk?.let { " · zuletzt ${Activity.clock(it)}" } ?: "")
+                        !l.connected -> "Smartphone nicht verbunden" + (Activity.lastOk?.let { " · zuletzt abgeglichen ${Activity.clock(it)}" } ?: "")
                         l.percent < 100 -> "Überträgt ans Smartphone … ${l.percent} % · noch ${l.phoneNeedItems} Dateien, ${mb(l.phoneNeedBytes)}"
                         l.needItems > 0 || l.state.startsWith("sync") -> "Holt ${l.needItems} Dateien vom Smartphone …"
                         else -> "Alles abgeglichen ✓" + (Activity.lastOk?.let { " · ${Activity.clock(it)}" } ?: "")
@@ -432,6 +436,10 @@ fun ActivityBell() {
                         Text("${Inbox.pending.size} Lieder warten auf deine Entscheidung", style = MaterialTheme.typography.bodySmall, color = ORANGE)
                     }
                     TextButton(onClick = { open = false; Nav.page = Page.Inbox; Nav.playerOpen = false }) { Text("Prüfen", color = ORANGE) }
+                }
+                if (TransferLog.entries.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Zuletzt übertragen", style = MaterialTheme.typography.labelLarge)
+                    for (e in TransferLog.entries.take(8)) Text(TransferLog.line(e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Activity.phoneKlang.let { (r, t) -> if (r > 0) ActivityRow("Klang-IDs am Smartphone", "noch $r von $t", if (t > 0) (t - r).toFloat() / t else -1f) }
                 if (SyncAuto.available && Activity.step == null) Row(verticalAlignment = Alignment.CenterVertically) {

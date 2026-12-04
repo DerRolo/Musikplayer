@@ -723,6 +723,7 @@ internal fun TagsStatus() {
     var key by remember(PcTags.lastfmKey) { mutableStateOf(PcTags.lastfmKey) }
     var keyErr by remember { mutableStateOf(false) }
     var guide by remember { mutableStateOf(false) }
+    var confirmAll by remember { mutableStateOf(false) }
     val (na, nb) = PcTags.counts()
     val (pd, po) = remember(PcTags.tick, PcTags.masterOn) { PcTags.progress() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -756,10 +757,20 @@ internal fun TagsStatus() {
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { guide = true }) { Text("So bekommst du ihn") }
-                if (PcTags.running) TextButton(onClick = { PcTags.stop() }) { Text("Stopp") } else TextButton(onClick = { PcTags.start() }) { Text("Jetzt holen") }
+                if (PcTags.running) TextButton(onClick = { PcTags.stop() }) { Text("Stopp") } else {
+                    TextButton(onClick = { PcTags.start() }) { Text("Fehlende holen") }
+                    TextButton(onClick = { confirmAll = true }) { Text("Alles neu holen …") }
+                }
             }
         }
     }
+    if (confirmAll) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmAll = false },
+        title = { Text("Alles neu holen?") },
+        text = { Text("Alle Interpreten und Alben werden erneut abgefragt. Das dauert bei großen Bibliotheken lange. Vorhandene Schlagwörter und eigene Einträge bleiben erhalten, neue kommen dazu. Bist du sicher?") },
+        confirmButton = { androidx.compose.material3.Button(onClick = { confirmAll = false; PcTags.start(all = true) }) { Text("Ja, alles neu") } },
+        dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("Abbrechen") } }
+    )
     if (guide) androidx.compose.material3.AlertDialog(
         onDismissRequest = { guide = false },
         title = { Text("Last.fm-Schlüssel (kostenlos)") },

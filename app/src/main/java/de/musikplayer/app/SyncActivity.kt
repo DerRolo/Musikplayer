@@ -225,11 +225,16 @@ object SyncActivity {
     /** Verlauf: was in letzter Zeit passiert ist (verbunden/getrennt, prüft, überträgt, Lieder eingelesen …) – ausklappbar unter Abgleich & Sync. */
     class Ev(val time: Long, val text: String)
     val log = androidx.compose.runtime.mutableStateListOf<Ev>()
+    /** Routinemeldungen, die nichts Neues sagen: nicht im Verlauf. */
+    private val quiet = listOf("Syncthing läuft", "Ordner: fertig", "Neue Lieder im Ordner suchen")
     fun note(text: String) {
+        if (quiet.any { text.startsWith(it) }) return
         val l = log
-        if (l.firstOrNull()?.text == text) return
-        l.add(0, Ev(System.currentTimeMillis(), text))
-        while (l.size > 60) l.removeAt(l.lastIndex)
+        val now = System.currentTimeMillis()
+        // dieselbe Meldung in den letzten 10 Minuten nicht nochmal (verhindert „verbunden / nicht verbunden“-Ketten)
+        if (l.any { it.text == text && now - it.time < 600_000 }) return
+        l.add(0, Ev(now, text))
+        while (l.size > 40) l.removeAt(l.lastIndex)
     }
 
     private fun stateName(s: String) = when (s) {
@@ -301,7 +306,8 @@ object SyncActivity {
             if (n % 6 == 0) { refreshInbox(); Library.appContext?.let { pushFast(it) } }
             // offene Dateien in beide Richtungen merken („noch 12 von 40“); der PC meldet seinen Teil
             if (transferring || peerNeeds > 0 || n % 6 == 2) withContext(Dispatchers.IO) { refreshPeer() }
-            (st?.needFiles ?: 0).let { peakMe = if (it == 0) 0 else maxOf(peakMe, it) }
+            (st?.needFiles ?: 0).let { if (it == 0 && peakMe > 0) TransferLog.add("Dateien vom PC", peakMe); peakMe = if (it == 0) 0 else maxOf(peakMe, it) }
+            if (peerNeeds == 0 && peakPeer > 0) TransferLog.add("Dateien an den PC", peakPeer)
             peakPeer = if (peerNeeds == 0) 0 else maxOf(peakPeer, peerNeeds)
             // Automatik aus: nachsehen, ob sich hier oder am PC etwas geändert hat (alle ~60 s)
             if (n % 12 == 5) withContext(Dispatchers.IO) { checkAvail() }

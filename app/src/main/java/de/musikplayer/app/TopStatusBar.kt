@@ -112,10 +112,14 @@ private fun SyncBellDialog(onClose: () -> Unit, onSyncSettings: () -> Unit) {
                     }
                 }
                 if (SyncActivity.pending > 0) Section("Eingang am PC", "${SyncActivity.pending} Lieder warten auf deine Entscheidung (Synchronisations-Einstellungen).")
+                if (TransferLog.entries.isNotEmpty()) {
+                    Text("Zuletzt übertragen", style = MaterialTheme.typography.labelLarge)
+                    for (e in TransferLog.entries.take(8)) Text(TransferLog.line(e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (SyncActivity.log.isNotEmpty()) {
-                    Text("Verlauf (letzte 30)", style = MaterialTheme.typography.labelLarge)
+                    Text("Verlauf (letzte 12)", style = MaterialTheme.typography.labelLarge)
                     val f = remember { java.text.SimpleDateFormat("dd.MM. HH:mm", java.util.Locale.GERMANY) }
-                    for (e in SyncActivity.log.take(30)) Text("${f.format(java.util.Date(e.time))}  ${e.text}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    for (e in SyncActivity.log.take(12)) Text("${f.format(java.util.Date(e.time))}  ${e.text}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
