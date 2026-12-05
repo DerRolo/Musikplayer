@@ -169,9 +169,9 @@ object PhoneLink {
     var address by mutableStateOf<String?>(null)
         private set
     var status by mutableStateOf("Suche Smartphone …")
+        private set
     /** Name des verbundenen Smartphones (wie in „Meine Geräte“), null = noch keines. */
     var phoneName by mutableStateOf<String?>(null)
-        private set
         private set
     /** Bibliothek des Handys – nur noch als Zusatz (Namensvorschläge, erkannte Genres, Höranzahl, Playlist-Bilder). */
     var phoneLib by mutableStateOf<RLibrary?>(null)

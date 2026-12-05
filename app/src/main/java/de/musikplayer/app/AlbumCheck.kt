@@ -164,6 +164,7 @@ object AlbumCheck {
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun AlbumCheckPage(vm: MusicViewModel, onBack: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var dismissed by remember { mutableStateOf(setOf<String>()) }
