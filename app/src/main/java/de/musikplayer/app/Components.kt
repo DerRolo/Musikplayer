@@ -178,7 +178,7 @@ fun TrackActionMenu(expanded: Boolean, onDismiss: () -> Unit, track: Track, acti
                 HorizontalDivider()
                 actions.onRadio?.let { r -> MenuItem("Songradio", Icons.Filled.Radio) { close(); r(track) } }
                 actions.onRemoveFromPlaylist?.let { rm -> MenuItem(actions.removeLabel, Icons.Filled.RemoveCircleOutline) { close(); rm(track) } }
-                if (!locked) MenuGroup("Bearbeiten", Icons.Filled.Edit, warn = true) { section = 1 }
+                if (!locked && Store.editMode) MenuGroup("Bearbeiten", Icons.Filled.Edit, warn = true) { section = 1 }
                 MenuGroup("Dieses Lied", Icons.Filled.Tune) { section = 2 }
                 MenuItem("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { close(); actions.onShowFile(track) }
                 if (!locked) {

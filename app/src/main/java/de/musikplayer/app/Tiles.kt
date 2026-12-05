@@ -116,7 +116,7 @@ fun GroupMenu(expanded: Boolean, onDismiss: () -> Unit, a: GroupActions) {
             a.onAddToPlaylist?.let { add -> MenuItem("Zu Playlist hinzufügen", Icons.Filled.PlaylistAdd) { onDismiss(); add() } }
             a.onRadio?.let { r -> MenuItem("Interpreten-Radio", Icons.Filled.Radio) { onDismiss(); r() } }
             a.onStar?.let { st -> MenuItem(if (a.starred) "Aus Favoriten-Interpreten" else "Zu Favoriten-Interpreten", if (a.starred) Icons.Filled.Star else Icons.Filled.StarBorder, warn = true) { onDismiss(); st() } }
-            if (a.onEdit != null || a.onGenres != null || a.onJamHide != null || a.onDissolve != null) DropdownMenuItem(
+            if (Store.editMode && (a.onEdit != null || a.onGenres != null || a.onJamHide != null || a.onDissolve != null)) DropdownMenuItem(
                 text = { Text("Bearbeiten", color = ORANGE) },
                 leadingIcon = { Icon(Icons.Filled.Edit, null, tint = ORANGE) },
                 trailingIcon = { Icon(Icons.Filled.ChevronRight, null) },

@@ -1,5 +1,7 @@
 package de.musikplayer.app
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.foundation.background
@@ -172,10 +174,11 @@ fun AlbumCheckPage(vm: MusicViewModel, onBack: () -> Unit) {
     val similar = similarN ?: emptyList()
     val loadingA = albumsN == null || similarN == null
     var okSingles by remember { mutableStateOf(setOf<String>()) }
+    var single by rememberSaveable { mutableStateOf(false) }   // Einzelansicht: eine Karte nach der anderen, links/rechts wischen
     val singles = remember(albums) { albums.filter { it.tracks.size == 1 }.sortedWith(compareBy({ Names.fold(it.artist) }, { Names.fold(it.name) })) }
     Column(Modifier.fillMaxSize()) {
         PageHeader("Alben prüfen", onBack, info = "Identische Alben (gleicher Name, gemeinsamer Interpret) werden unter „Alben“ schon automatisch als eines gezeigt. " +
-            "Hier stehen die unsicheren Fälle: ähnlich geschriebene Namen und Alben mit nur einem Titel. Es ändert sich nichts ohne dein Tippen.")
+            "Hier stehen die unsicheren Fälle: ähnlich geschriebene Namen und Alben mit nur einem Titel. Es ändert sich nichts ohne dein Tippen.") { ViewToggle(listOf(VIEW_SINGLE, VIEW_LIST), if (single) 0 else 1) { single = it == 0 } }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LetterChip("Ähnlich · ${if (loadingA) "…" else similar.size.toString()}", tab == 0, true) { tab = 0 }
             LetterChip("Ein Titel · ${singles.size}", tab == 1, true) { tab = 1 }
@@ -187,6 +190,18 @@ fun AlbumCheckPage(vm: MusicViewModel, onBack: () -> Unit) {
         Text("${albums.size} Alben insgesamt", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         if (tab == 0) {
             if (similar.isEmpty()) { if (!loadingA) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Keine auffälligen Alben") } }
+            else if (single) {
+                val list = similar.filter { g -> g.joinToString("|") { it.artist + it.name } !in dismissed }
+                val pager = androidx.compose.foundation.pager.rememberPagerState { list.size }
+                if (list.isNotEmpty()) {
+                    Text("Gruppe ${(pager.currentPage + 1).coerceAtMost(list.size)} von ${list.size} – zum Weiterblättern wischen", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp))
+                    androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize(), key = { i -> list[i].joinToString("|") { it.artist + it.name } }) { i ->
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                            SimilarCard(vm, list[i], swipe = false) { dismissed = dismissed + list[i].joinToString("|") { it.artist + it.name } }
+                        }
+                    }
+                }
+            }
             else ScrollColumn(Modifier.fillMaxSize()) {
                 items(similar.filter { g -> g.joinToString("|") { it.artist + it.name } !in dismissed }, key = { g -> g.joinToString("|") { it.artist + it.name } }) { g ->
                     SimilarCard(vm, g) { dismissed = dismissed + g.joinToString("|") { it.artist + it.name } }
@@ -195,6 +210,34 @@ fun AlbumCheckPage(vm: MusicViewModel, onBack: () -> Unit) {
             }
         } else {
             if (singles.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Keine Alben mit nur einem Titel") }
+            else if (single) {
+                val list = singles.filter { it.artist + "\u0000" + it.name !in okSingles }
+                val pager = androidx.compose.foundation.pager.rememberPagerState { list.size }
+                if (list.isNotEmpty()) {
+                    Text("Album ${(pager.currentPage + 1).coerceAtMost(list.size)} von ${list.size} – zum Weiterblättern wischen", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp))
+                    androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize(), key = { i -> list[i].artist + "\u0000" + list[i].name }) { i ->
+                        val a = list[i]
+                        Column(
+                            Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Cover(a.tracks.take(1), a.name, Modifier.size(180.dp).clip(RoundedCornerShape(12.dp)), sizePx = 384)
+                            Text(a.name, style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text("${a.artist} · ${a.tracks[0].title}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text("Album mit nur 1 Titel · ${formatDuration(a.tracks[0].durationMs)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val lists = vm.playlists.filter { a.tracks[0].path in it.trackPaths }.map { it.name }
+                            if (lists.isNotEmpty()) Text("In: " + lists.take(3).joinToString(", ") + if (lists.size > 3) " +${lists.size - 3}" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val playing = vm.isPlaying && vm.playingTrackId == a.tracks[0].id
+                            OutlinedButton(onClick = { vm.previewToggle(a.tracks[0]) }) {
+                                Icon(if (playing) androidx.compose.material.icons.Icons.Filled.Pause else Icons.Filled.PlayArrow, null)
+                                Text(if (playing) "  Stopp" else "  Anhören")
+                            }
+                            androidx.compose.material3.Button(onClick = { vm.removeAlbum(a.tracks) }, Modifier.fillMaxWidth()) { Text("Album lösen") }
+                            TextButton(onClick = { okSingles = okSingles + (a.artist + "\u0000" + a.name) }, Modifier.fillMaxWidth()) { Text("Album behalten") }
+                        }
+                    }
+                }
+            }
             else ScrollColumn(Modifier.fillMaxSize()) {
                 items(singles.filter { it.artist + "\u0000" + it.name !in okSingles }, key = { it.artist + "\u0000" + it.name }) { a ->
                     SwipeChoice(rightLabel = "Album behalten", leftLabel = "Album lösen",
@@ -221,11 +264,11 @@ fun AlbumCheckPage(vm: MusicViewModel, onBack: () -> Unit) {
 
 /** Eine Gruppe ähnlicher Alben nebeneinander: Cover, Titelzahl, aufklappbare Titel, Übereinstimmung – du wählst, welcher Name bleibt. */
 @Composable
-private fun SimilarCard(vm: MusicViewModel, g: List<AlbumCheck.Alb>, onDismiss: () -> Unit) {
+private fun SimilarCard(vm: MusicViewModel, g: List<AlbumCheck.Alb>, swipe: Boolean = true, onDismiss: () -> Unit) {
     var keep by remember(g) { mutableIntStateOf(g.indices.maxByOrNull { g[it].tracks.size } ?: 0) }
     var open by remember(g) { mutableStateOf(setOf<Int>()) }
     val m = remember(g) { AlbumCheck.groupMatch(g) }
-    SwipeChoice(rightLabel = "Getrennt lassen", leftLabel = "Zusammenführen", onRight = onDismiss, onLeft = { vm.renameAlbum(g.flatMap { it.tracks }, g[keep].name) }) {
+    SwipeChoice(enabled = swipe, rightLabel = "Getrennt lassen", leftLabel = "Zusammenführen", onRight = onDismiss, onLeft = { vm.renameAlbum(g.flatMap { it.tracks }, g[keep].name) }) {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             "Übereinstimmung ${m.percent} % · Name ${m.name} % · gleiche Titel ${m.titles} %",
@@ -259,7 +302,8 @@ private fun SimilarCard(vm: MusicViewModel, g: List<AlbumCheck.Alb>, onDismiss: 
 /** Wisch-Karte: nach rechts = erste Auswahl, nach links = zweite Auswahl; der Hintergrund beschriftet die Aktion. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun SwipeChoice(rightLabel: String, leftLabel: String, onRight: () -> Unit, onLeft: () -> Unit, content: @Composable () -> Unit) {
+fun SwipeChoice(rightLabel: String, leftLabel: String, onRight: () -> Unit, onLeft: () -> Unit, enabled: Boolean = true, content: @Composable () -> Unit) {
+    if (!enabled) { content(); return }
     val state = androidx.compose.material3.rememberSwipeToDismissBoxState(positionalThreshold = { it * 0.35f }, confirmValueChange = { v ->
         when (v) {
             androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd -> onRight()

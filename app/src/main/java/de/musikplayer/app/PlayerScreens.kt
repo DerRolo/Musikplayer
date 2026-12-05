@@ -885,7 +885,7 @@ private fun QueueList(vm: MusicViewModel, modifier: Modifier) {
 private fun RenameOverlay(vm: MusicViewModel, track: Track, modifier: Modifier) {
     val base = track.fileName.substringBeforeLast('.')
     val proposed = Names.fileBaseName(track.title)
-    if (proposed == base || Jam.editLocked) return
+    if (proposed == base || Jam.editLocked || !Store.editMode) return
     val unsure = remember(track.path, proposed) { Library.proposalUnsure(track) }
     val taken = remember(track.path, proposed) { Library.nameTaken(track, proposed) }
     var unsureInfo by remember { mutableStateOf(false) }

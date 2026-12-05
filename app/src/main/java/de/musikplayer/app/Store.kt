@@ -168,6 +168,8 @@ object Store {
     var moveOnAssign: Boolean = true
     /** Schnell-Button „Dateinamen übernehmen“ im Player verschiebt auch in den Interpreten-Ordner. */
     var quickMove: Boolean = true
+    /** Bearbeiten an/aus: aus = keine Namensvorschläge, keine Bearbeiten-Einträge, kein Aufräumen. Sperren bleibt. */
+    var editMode: Boolean = true
     /** Songtext im großen Player: 0 aus, 1 Cover antippen, 2 Karte unter dem Player, 3 beides. */
     var lyricsMode: Int = 3
         private set
@@ -356,6 +358,7 @@ object Store {
             trimOff = o.optJSONArray("trimOff")?.let { a -> List(a.length()) { a.getString(it) }.toHashSet() } ?: emptySet()
             moveOnAssign = o.optBoolean("moveOnAssign", true)
             quickMove = o.optBoolean("quickMove", true)
+            editMode = o.optBoolean("editMode", true)
             lyricsMode = o.optInt("lyricsMode", 3).coerceIn(0, 3)
             syncMode = o.optInt("syncMode", 0).coerceIn(0, 1)
             syncFolder = o.optString("syncFolder")
@@ -473,6 +476,7 @@ object Store {
         o.put("silenceMinMs", silenceMinMs)
         o.put("moveOnAssign", moveOnAssign)
         o.put("quickMove", quickMove)
+        o.put("editMode", editMode)
         o.put("lyricsMode", lyricsMode)
         o.put("syncMode", syncMode).put("syncFolder", syncFolder).put("plStamps", JSONObject(plStamps))
         o.put("stKey", stKey).put("stWifiOnly", stWifiOnly).put("stChargingOnly", stChargingOnly).put("stUserPaused", stUserPaused)
@@ -624,6 +628,7 @@ object Store {
     }
 
     fun setQuickMove(ctx: Context, on: Boolean) { quickMove = on; save(ctx) }
+    fun setEditMode(ctx: Context, on: Boolean) { editMode = on; save(ctx) }
     @Synchronized
     fun stApiKey(ctx: Context): String {
         if (stKey.isEmpty()) { stKey = java.util.UUID.randomUUID().toString().replace("-", ""); save(ctx) }

@@ -153,7 +153,25 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
             MenuSection("Musik ordnen")
             val newCount = remember(vm.tracks, vm.seenTick) { vm.newTracks().size }
             MenuEntry(Icons.Filled.FiberNew, "Neue Lieder", "Zuordnen und einsortieren", badge = newCount) { page = Page.New }
-            MenuEntry(Icons.Filled.Build, "Aufräumen", "Interpreten, Einsortieren, Namen, Alben, Duplikate", enabled = !locked) { page = Page.CleanupHub }
+            val editCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+            var editOn by remember { mutableStateOf(Store.editMode) }
+            var editOffAsk by remember { mutableStateOf(false) }
+            SettingRow(
+                Icons.Filled.Edit, "Bearbeiten",
+                info = "An: Dateinamen, Interpret, Album, Genres und Cover lassen sich ändern, die App macht Namensvorschläge und Aufräumen ist verfügbar.\n\n" +
+                    "Aus: Keine Vorschläge und keine Bearbeiten-Einträge, Aufräumen ist ausgeblendet. Sperren bleibt jederzeit möglich.",
+                onClick = { if (editOn) editOffAsk = true else { editOn = true; Store.setEditMode(editCtx, true) } }
+            ) {
+                androidx.compose.material3.Switch(checked = editOn, onCheckedChange = { if (editOn) editOffAsk = true else { editOn = true; Store.setEditMode(editCtx, true) } })
+            }
+            if (editOffAsk) AlertDialog(
+                onDismissRequest = { editOffAsk = false },
+                title = { Text("Bearbeiten ausschalten?") },
+                text = { Text("Danach gibt es keine Namensvorschläge mehr, die Bearbeiten-Einträge in den Menüs und Aufräumen sind ausgeblendet. Sperren bleibt verfügbar. Du kannst Bearbeiten jederzeit wieder einschalten.") },
+                confirmButton = { Button(onClick = { editOffAsk = false; editOn = false; Store.setEditMode(editCtx, false) }) { Text("Ausschalten") } },
+                dismissButton = { TextButton(onClick = { editOffAsk = false }) { Text("Abbrechen") } }
+            )
+            MenuEntry(Icons.Filled.Build, "Aufräumen", if (Store.editMode) "Interpreten, Einsortieren, Namen, Alben, Duplikate" else "Bearbeiten ist aus", enabled = !locked && Store.editMode) { page = Page.CleanupHub }
             MenuEntry(Icons.Filled.ContentCut, "Stille & Lautstärke", "Lückenlos abspielen, Lautstärke angleichen, Feinschnitt, Hörprobe", enabled = !locked) { page = Page.Silence }
             MenuEntry(Icons.Filled.Category, "Genres", Genres.info ?: if (Store.autoGenres) "Automatisch erkennen: an" else "Automatisch erkennen: aus") { page = Page.Genres }
             MenuEntry(Icons.Filled.FilterAlt, "Namen-Filter", "z. B. „Official Video“ entfernen", enabled = !locked) { page = Page.Strip }
@@ -174,7 +192,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
         Page.Names -> NamesPage(vm) { page = Page.CleanupHub }
         Page.Dupes -> DupesPage(vm) { page = Page.CleanupHub }
         Page.Albums -> AlbumCheckPage(vm) { page = Page.CleanupHub }
-        Page.CleanupHub -> CleanupHubPage(vm, locked = Jam.editLocked, onOpen = { page = it }, onBack = { page = Page.Menu })
+        Page.CleanupHub -> CleanupHubPage(vm, locked = Jam.editLocked || !Store.editMode, onOpen = { page = it }, onBack = { page = Page.Menu })
         Page.Cleanup -> CleanupPage(vm) { page = Page.CleanupHub }
         Page.Silence -> AdjustPage(vm) { page = Page.Menu }
         Page.Strip -> StripPage(vm) { page = Page.Menu }

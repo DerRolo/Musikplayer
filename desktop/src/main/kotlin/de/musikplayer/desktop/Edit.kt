@@ -267,12 +267,12 @@ fun WebImage(url: String, modifier: Modifier) {
 }
 
 /**
- * Namensvorschlag am PC (wie am Handy über dem Equalizer): schwebt, Speichern → weg, nichts verschiebt sich.
+ * Namensvorschlag im großen Player: schwebt, Speichern → weg, nichts verschiebt sich. Nur sichtbar, wenn „Bearbeiten“ an ist.
  */
 @Composable
 fun RenameChip(t: RTrack, modifier: Modifier) {
+    if (!Edit.on) return   // Bearbeiten aus: keine Namensvorschläge
     val pr = t.proposal ?: return
-    // wie am Handy: Vorschlag immer zeigen (Speichern ist ein bewusster Klick) – umbenannt wird direkt am PC
     Row(
         modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
             .padding(start = 12.dp),
