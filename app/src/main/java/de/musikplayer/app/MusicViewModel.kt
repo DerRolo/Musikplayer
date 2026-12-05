@@ -1700,6 +1700,27 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** Liste ab [index] abspielen: [mode] 1 = nachher (angepasst), 2 = vorher (Original). Kein Zufall, kein Wiederholen, keine Vorschläge. */
+    /** Id des Liedes, das gerade läuft (für Hörprobe-Knöpfe). */
+    val playingTrackId: Long? get() = current?.mediaId?.substringAfterLast(':')?.toLongOrNull()
+
+    /** Hörprobe in Aufräum-Listen: ein Tipp startet das Lied, der nächste hält es an. */
+    fun previewToggle(t: Track) {
+        if (jamRemote || Jam.active) { message = "Im Jam nicht möglich"; return }
+        if (Devices.outIsRemote) { message = "Hörprobe geht nur, wenn das Smartphone spielt – erst die Ausgabe aufs Smartphone legen"; return }
+        val c = controller ?: return
+        val same = playingTrackId == t.id
+        if (same && isPlaying) { c.pause(); return }
+        if (same) { c.play(); return }
+        Normalize.previewPath = null; Normalize.previewDb = null
+        AdjustShared.previewMode = 0
+        val item = Library.mediaItem(t, "adj")
+        baseList = listOf(item)
+        c.shuffleModeEnabled = false
+        c.repeatMode = Player.REPEAT_MODE_OFF
+        c.setMediaItems(listOf(item), 0, 0L)
+        c.prepare(); c.play()
+    }
+
     fun adjustPlay(list: List<Track>, index: Int, mode: Int) {
         if (list.isEmpty()) return
         if (jamRemote || Jam.active) { message = "Im Jam nicht möglich"; return }

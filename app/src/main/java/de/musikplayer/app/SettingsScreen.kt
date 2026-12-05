@@ -2,6 +2,7 @@
 
 package de.musikplayer.app
 
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Tune
@@ -46,6 +47,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
@@ -192,29 +194,51 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
     }
 }
 
+/** Kopfzeile eines Liedes in den Aufräum-Listen: Cover, Titel, Interpret · Album, Playlists und Hörprobe (Start/Stopp). */
+@Composable
+fun CleanupTrackHead(vm: MusicViewModel, t: Track, modifier: Modifier = Modifier) {
+    val lists = remember(vm.playlists, t.path) { vm.playlists.filter { t.path in it.trackPaths }.map { it.name } }
+    val playing = vm.isPlaying && vm.playingTrackId == t.id
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Cover(listOf(t), t.title, Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)))
+        Column(Modifier.weight(1f)) {
+            Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOf(t.artist, t.albumName).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (lists.isNotEmpty()) Text("In: " + lists.take(2).joinToString(", ") + if (lists.size > 2) " +${lists.size - 2}" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = { vm.previewToggle(t) }) {
+            Icon(if (playing) androidx.compose.material.icons.Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Stopp" else "Hörprobe", tint = ORANGE, modifier = Modifier.size(32.dp))
+        }
+    }
+}
+
 /** Sammelmenü „Aufräumen“: alle Ordnungs-Werkzeuge an einer Stelle, mit Einschätzung, wie viel jeweils zu tun ist. */
 @Composable
 private fun CleanupHubPage(vm: MusicViewModel, locked: Boolean, onOpen: (Page) -> Unit, onBack: () -> Unit) {
     LaunchedEffect(Unit) { if (vm.dupes == null) vm.scanDupes() }
     val noArtist = remember(vm.tracks) { vm.tracks.count { it.artist == UNKNOWN_ARTIST } }
-    val sortN = remember(vm.tracks) { vm.sortCandidates().size }
-    val namesN = remember(vm.tracks) { vm.renameCandidates().size }
-    val albumsN = remember(vm.tracks) { AlbumCheck.similarGroups(AlbumCheck.mergedAlbums(vm.tracks)).size }
+    // Die Prüfungen laufen im Hintergrund und erscheinen einzeln, sobald sie fertig sind (kein Einfrieren der Seite)
+    val sortV by androidx.compose.runtime.produceState<Int?>(null, vm.tracks) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { vm.sortCandidates().size } }
+    val namesV by androidx.compose.runtime.produceState<Int?>(null, vm.tracks) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { vm.renameCandidates().size } }
+    val albumsV by androidx.compose.runtime.produceState<Int?>(null, vm.tracks) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { AlbumCheck.similarGroups(AlbumCheck.mergedAlbums(vm.tracks)).size } }
+    val sortN = sortV ?: 0; val namesN = namesV ?: 0; val albumsN = albumsV ?: 0
+    val loading = sortV == null || namesV == null || albumsV == null || vm.dupes == null
     val dupes = vm.visibleDupes()
     val sure = dupes?.count { it.level == 2 } ?: 0
     val maybe = dupes?.count { it.level < 2 } ?: 0
     val total = noArtist.coerceAtMost(1) + sortN.coerceAtMost(1) + namesN.coerceAtMost(1) + albumsN.coerceAtMost(1) + (if (sure + maybe > 0) 1 else 0)
     ScrollPage(Modifier.fillMaxSize()) {
-        PageHeader("Aufräumen", onBack, info = "Alle Werkzeuge zum Ordnen deiner Musik an einer Stelle. Die Zahl zeigt, wie viel dort laut Einschätzung zu prüfen ist. Es wird nichts ohne deine Bestätigung geändert; Gelöschtes landet im Papierkorb.")
+        PageHeader("Aufräumen", onBack, info = "Alle Werkzeuge zum Ordnen deiner Musik an einer Stelle. Die Zahl zeigt, wie viel dort zu prüfen ist. Die Prüfung läuft nur, solange diese Seite offen ist, und ändert nichts. Es wird nichts ohne deine Bestätigung geändert; Gelöschtes landet im Papierkorb.")
         Text(
-            if (dupes == null) "Einschätzung wird erstellt …" else if (total == 0) "Alles aufgeräumt – nichts zu tun." else "Einschätzung: In $total Bereichen gibt es etwas zu prüfen.",
+            if (loading) "Bibliothek wird geprüft – Ergebnisse erscheinen nach und nach …" else if (total == 0) "Alles aufgeräumt – nichts zu tun." else "Einschätzung: In $total Bereichen gibt es etwas zu prüfen.",
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = if (total == 0 && dupes != null) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = ORANGE)
         MenuEntry(Icons.Filled.Build, "Gesamtpaket", "Duplikate und Dateinamen in einem Durchgang", enabled = !locked, badge = (dupes?.size ?: 0) + namesN) { onOpen(Page.Cleanup) }
         MenuEntry(Icons.Filled.Person, "Interpreten & Ordner", if (noArtist == 0) "Alle Lieder haben einen Interpreten" else "$noArtist Lieder ohne Interpret – Ordner prüfen", enabled = !locked, badge = noArtist) { onOpen(Page.Folders) }
-        MenuEntry(Icons.Filled.DriveFileMove, "Nach Interpret einsortieren", if (sortN == 0) "Nichts einzusortieren" else "$sortN Lieder in Musik/<Interpret> verschieben", enabled = !locked, badge = sortN) { onOpen(Page.Sort) }
-        MenuEntry(Icons.Filled.Edit, "Dateinamen übernehmen", if (namesN == 0) "Alle Dateinamen passen" else "$namesN Dateien wie in der App benennen", enabled = !locked, badge = namesN) { onOpen(Page.Names) }
-        MenuEntry(Icons.Filled.Album, "Alben prüfen", if (albumsN == 0) "Keine auffälligen Alben" else "$albumsN ähnliche Alben zum Vergleichen", enabled = !locked, badge = albumsN) { onOpen(Page.Albums) }
+        MenuEntry(Icons.Filled.DriveFileMove, "Nach Interpret einsortieren", if (sortV == null) "Wird berechnet …" else if (sortN == 0) "Nichts einzusortieren" else "$sortN Lieder in Musik/<Interpret> verschieben", enabled = !locked, badge = sortN) { onOpen(Page.Sort) }
+        MenuEntry(Icons.Filled.Edit, "Dateinamen übernehmen", if (namesV == null) "Wird berechnet …" else if (namesN == 0) "Alle Dateinamen passen" else "$namesN Dateien wie in der App benennen", enabled = !locked, badge = namesN) { onOpen(Page.Names) }
+        MenuEntry(Icons.Filled.Album, "Alben prüfen", if (albumsV == null) "Wird berechnet …" else if (albumsN == 0) "Keine auffälligen Alben" else "$albumsN ähnliche Alben zum Vergleichen", enabled = !locked, badge = albumsN) { onOpen(Page.Albums) }
         MenuEntry(
             Icons.Filled.ContentCopy, "Duplikate",
             if (dupes == null) "Wird gesucht …" else if (dupes.isEmpty()) "Keine Duplikate" else "$sure eindeutig gleich · $maybe ähnlich (nach Klang-ID und Daten)",
@@ -665,7 +689,7 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
                                     .padding(16.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(t.artist, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+                                CleanupTrackHead(vm, t)
                                 Text("Jetzt", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
                                 Text(t.fileName.substringBeforeLast('.'), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                                 Text("Neu", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
@@ -704,6 +728,7 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
                         val proposed = Library.proposedFileName(t)
                         val clash = (t.folder + "/" + proposed) in existing
                         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp)) {
+                            CleanupTrackHead(vm, t)
                             Text("Jetzt:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(t.fileName.substringBeforeLast('.'), style = MaterialTheme.typography.bodyMedium)
                             Text("Neu:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))

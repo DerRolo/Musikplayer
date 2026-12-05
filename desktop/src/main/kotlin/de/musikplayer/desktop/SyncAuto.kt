@@ -51,7 +51,7 @@ object SyncAuto {
         if (PhoneLink.syncBlock() != null) { answer(false); return }
         if (Prefs.autoSync) { answer(true); return }
         askFromPhone = true; askAt = System.currentTimeMillis()
-        Inbox.scope.launch { delay(10_000); if (askFromPhone && System.currentTimeMillis() - askAt >= 9_000) askFromPhone = false }
+        Inbox.scope.launch { delay(55_000); if (askFromPhone && System.currentTimeMillis() - askAt >= 54_000) askFromPhone = false }
     }
 
     fun answer(accept: Boolean) {

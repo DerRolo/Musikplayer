@@ -18,6 +18,11 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 + Erweiterte Textsuche: „Fehlende holen“ und „Alles neu holen …“ (mit Rückfrage); Stand „x von y geprüft“
 * Glocke: gleiche Meldungen werden nicht wiederholt, Routinemeldungen entfallen, Verlauf kürzer
 * PC: „Dateiabgleich“ in der Aktivität unterscheidet Geräteverbindung und Syncthing; Optionen-Kacheln größer, „Stille und Lautstärke“ vollständig lesbar
++ Synchronisations-Anfrage vom anderen Gerät erscheint als großer Dialog in der Mitte (mit „Jetzt synchronisieren“ / „Nicht jetzt“), bleibt 55 Sekunden stehen
++ Aufräumen: Dateinamen und Alben mit Cover, Interpret, Album, Playlists und Hörprobe (Start/Stopp); Alben per Wischen entscheiden (rechts behalten, links zusammenführen bzw. lösen)
+* Aufräumen und Alben prüfen rechnen im Hintergrund, Ergebnisse erscheinen nach und nach mit Fortschrittsbalken
+* Stille und Lautstärke (Smartphone): Einstellungen einklappbar, die Liste ist wieder scrollbar
+* Glocke und Aktivität: farbige Statuskarte (Verbunden / Synchronisation verfügbar) ganz oben, verständlichere Texte
 
 ## Update 77 · 03.12.2026
 + Erweiterte Textsuche (Handy: Optionen › Genres, PC: Optionen › Abgleich › Genres): unsichtbare Schlagwörter zu Interpreten und Alben für die Suche („Soundtrack“, Filmtitel, Stimmungen; Deutsch = Englisch). Quellen einzeln zuschaltbar: MusicBrainz, Deezer, iTunes-Katalog (ohne iTunes-Programm), Wikipedia (Filmtitel bei Soundtracks), Last.fm (kostenloser Schlüssel, Anleitung in der App). Eigene Schlagwörter je Album: Menü › Bearbeiten › Schlagwörter. Alles wird zwischen Handy und PC geteilt (Sync-Ordner; mit Schnell-Sync sofort), jedes Gerät übernimmt, was dem anderen fehlt

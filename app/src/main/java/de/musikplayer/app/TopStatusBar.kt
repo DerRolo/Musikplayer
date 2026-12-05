@@ -88,20 +88,21 @@ private fun SyncBellDialog(onClose: () -> Unit, onSyncSettings: () -> Unit) {
         title = { Text("Benachrichtigungen") },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-                Section("Verbindung",
-                    if (up) "PC „${SyncActivity.pcName ?: "PC"}“ antwortet – Synchronisation möglich"
-                    else "Der PC antwortet nicht. Synchronisation ist gesperrt (auch die automatische), bis die Verbindung steht.")
+                StatusCard(
+                    if (up) androidx.compose.ui.graphics.Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
+                    if (up) "Verbunden" else "Nicht verbunden",
+                    if (up) "PC „${SyncActivity.pcName ?: "PC"}“ antwortet · Synchronisation möglich"
+                    else "Der PC antwortet nicht. Synchronisation ist gesperrt, bis die Verbindung steht."
+                )
                 SyncActivity.step?.let { Section("Läuft gerade", it + (SyncActivity.progressText()?.let { p -> "\n$p" } ?: "")) }
                     ?: SyncActivity.progressText()?.let { Section("Überträgt", it) }
-                if (SyncActivity.askFromPc) Section("Anfrage vom PC", "Der PC möchte synchronisieren – oben Annehmen oder Ablehnen.")
+                if (SyncActivity.askFromPc) StatusCard(ORANGE, "Anfrage vom PC", "Der PC möchte synchronisieren und wartet auf deine Antwort.")
                 if (SyncActivity.available) Column {
-                    Section("Synchronisation verfügbar",
-                        "Auslöser: " + listOfNotNull(
-                            if (SyncActivity.availOwn) "Lieder oder Playlist-Dateien am Smartphone geändert" else null,
-                            if (SyncActivity.availPeer) "Lieder oder Playlist-Dateien am PC geändert" else null
-                        ).joinToString(" · ") + "\nSynchronisiert werden Lieder (neu, gelöscht, umbenannt) und Playlist-Dateien.")
-                    Row { 
-                        TextButton(onClick = { onClose(); scope.launch { SyncActivity.syncNow() } }) { Text("Jetzt", color = ORANGE) }
+                    StatusCard(ORANGE, "Synchronisation verfügbar",
+                        "Änderungen auf " + (if (SyncActivity.availOwn && SyncActivity.availPeer) "Smartphone und PC" else if (SyncActivity.availOwn) "dem Smartphone" else "dem PC") +
+                            ". Abgeglichen werden Lieder und Playlists.")
+                    Row {
+                        TextButton(onClick = { onClose(); scope.launch { SyncActivity.syncNow() } }) { Text("Jetzt synchronisieren", color = ORANGE) }
                         TextButton(onClick = { SyncActivity.dismissAvail(ctx) }) { Text("Ausblenden") }
                     }
                 }
@@ -133,5 +134,21 @@ private fun Section(title: String, text: String) {
     Column {
         Text(title, style = MaterialTheme.typography.labelLarge)
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Farbige Statuskarte ganz oben in der Glocke: auf einen Blick, wie es um Verbindung und Synchronisation steht. */
+@Composable
+private fun StatusCard(color: androidx.compose.ui.graphics.Color, title: String, text: String) {
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.16f)).padding(12.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)
+    ) {
+        androidx.compose.foundation.layout.Box(Modifier.size(12.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
+        Column {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = color)
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }

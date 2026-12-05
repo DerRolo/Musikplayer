@@ -102,7 +102,7 @@ object SyncActivity {
         val sent = withContext(Dispatchers.IO) { http("$base/pc/sync/ask", dev, "{}") } != null
         if (!sent) return true
         var t = 0
-        while (t < 8 && pcAnswer == null) { delay(1000); t++ }
+        while (t < 55 && pcAnswer == null) { delay(1000); t++ }
         return when (pcAnswer) {
             true -> true
             false -> { result = "Der PC hat abgelehnt – nicht synchronisiert"; note("PC hat die Synchronisation abgelehnt"); false }
@@ -260,7 +260,7 @@ object SyncActivity {
         while (true) {
             st = withContext(Dispatchers.IO) { if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null }
             // Versionen unterschiedlich: einmal kurz Bescheid sagen, Syncthing ruht (SyncEngine.applyConditions)
-            if (askFromPc && System.currentTimeMillis() - askSince > 10_000) askFromPc = false
+            if (askFromPc && System.currentTimeMillis() - askSince > 55_000) askFromPc = false
             val blk = syncBlock()
             if (blk != prevBlock) {
                 prevBlock = blk

@@ -398,6 +398,17 @@ fun ActivityBell() {
         DropdownMenu(open, { open = false }) {
             Column(Modifier.width(400.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Aktivität", style = MaterialTheme.typography.titleMedium)
+                // Auf einen Blick: Geräteverbindung und Synchronisation (farbig), Protokoll darunter
+                StatusCard(
+                    if (PhoneLink.connected) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
+                    if (PhoneLink.connected) "Verbunden" else "Nicht verbunden",
+                    if (PhoneLink.connected) "Smartphone „${PhoneLink.phoneName ?: "Smartphone"}“ antwortet" + (if (PhoneLink.syncBlock() == null) " · Synchronisation möglich" else " · Synchronisation gesperrt")
+                    else "Das Smartphone antwortet nicht. Synchronisation ist gesperrt, bis die Verbindung steht."
+                )
+                if (SyncAuto.available && Activity.step == null) StatusCard(
+                    ORANGE, "Synchronisation verfügbar",
+                    "Änderungen auf " + (if (SyncAuto.availOwn && SyncAuto.availPeer) "PC und Smartphone" else if (SyncAuto.availOwn) "dem PC" else "dem Smartphone") + ". Abgeglichen werden Lieder und Playlists."
+                )
                 // „Jetzt abgleichen“: Schritt bzw. Ergebnis
                 Activity.step?.let { ActivityRow("Jetzt synchronisieren", it, -1f) }
                 if (Activity.step == null) Activity.result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF66BB6A)) }
@@ -442,10 +453,7 @@ fun ActivityBell() {
                     for (e in TransferLog.entries.take(8)) Text(TransferLog.line(e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Activity.phoneKlang.let { (r, t) -> if (r > 0) ActivityRow("Klang-IDs am Smartphone", "noch $r von $t", if (t > 0) (t - r).toFloat() / t else -1f) }
-                if (SyncAuto.available && Activity.step == null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Synchronisation verfügbar", Modifier.weight(1f), color = ORANGE, style = MaterialTheme.typography.labelLarge)
-                    TextButton(onClick = { SyncAuto.dismiss() }) { Text("Ausblenden") }
-                }
+                if (SyncAuto.available && Activity.step == null) TextButton(onClick = { SyncAuto.dismiss() }) { Text("Hinweis ausblenden") }
                 HorizontalDivider()
                 TextButton(onClick = { Inbox.sync() }, enabled = Activity.step == null && PhoneLink.syncBlock() == null) {
                     Icon(Icons.Filled.Sync, null, Modifier.size(18.dp)); Text(if (Activity.step != null) "  Läuft …" else "  Jetzt synchronisieren")
@@ -531,12 +539,15 @@ fun FastSyncRow() {
 fun ActivityStrip() {
     // nur was eine Antwort braucht bleibt hier; Status (läuft, verfügbar, Ergebnis) steht in der Glocke
     if (SyncAuto.askFromPhone) {
-        Row(Modifier.fillMaxWidth().background(ORANGE.copy(alpha = 0.18f)).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Filled.Sync, null, Modifier.size(18.dp), tint = ORANGE)
-            Text("Das Smartphone möchte synchronisieren", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = ORANGE)
-            Button(onClick = { SyncAuto.answer(true) }) { Text("Annehmen") }
-            TextButton(onClick = { SyncAuto.answer(false) }) { Text("Ablehnen") }
-        }
+        // Große, mittige Frage statt schmaler Leiste – die Anfrage soll nicht übersehen werden
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { },
+            icon = { Icon(Icons.Filled.Sync, null, Modifier.size(40.dp), tint = ORANGE) },
+            title = { Text("Jetzt synchronisieren?") },
+            text = { Text("Das Smartphone möchte Lieder, Playlists und Einstellungen abgleichen und wartet auf deine Antwort.") },
+            confirmButton = { Button(onClick = { SyncAuto.answer(true) }) { Text("Jetzt synchronisieren") } },
+            dismissButton = { TextButton(onClick = { SyncAuto.answer(false) }) { Text("Nicht jetzt") } }
+        )
     }
 }
 
@@ -551,5 +562,20 @@ fun AutoSyncRow() {
             "Automatisch wird nur synchronisiert, wenn der Schalter auf beiden verbundenen Geräten an ist. Ist er auf einem Gerät aus, ruht die Synchronisation und läuft nur auf Knopfdruck.\n\n" +
                 "Mit „Sync“ (unten links) wird einmal abgeglichen und danach wieder pausiert. Gibt es Änderungen, erscheint oben „Synchronisation verfügbar“; du kannst den Hinweis ausblenden."
         )
+    }
+}
+
+/** Farbige Statuskarte oben in der Aktivität. */
+@Composable
+private fun StatusCard(color: Color, title: String, text: String) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.16f)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(Modifier.size(12.dp).clip(CircleShape).background(color))
+        Column {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = color)
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }

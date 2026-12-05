@@ -83,13 +83,15 @@ object SyncConflicts {
 @Composable
 fun SyncAvailBanner() {
     if (SyncActivity.askFromPc) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(ORANGE.copy(alpha = 0.18f)).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Sync, null, Modifier.size(20.dp), tint = ORANGE)
-            Text("Der PC möchte synchronisieren", Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = { SyncActivity.answerPc(false) }) { Text("Ablehnen") }
-            TextButton(onClick = { SyncActivity.answerPc(true) }) { Text("Annehmen", color = ORANGE) }
-        }
+        // Große, mittige Frage statt kleiner Zeile am Rand – die Anfrage soll nicht übersehen werden
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { },
+            icon = { Icon(Icons.Filled.Sync, null, Modifier.size(40.dp), tint = ORANGE) },
+            title = { Text("Jetzt synchronisieren?") },
+            text = { Text("Der PC möchte Lieder, Playlists und Einstellungen abgleichen. Dein Gerät wartet auf deine Antwort.") },
+            confirmButton = { androidx.compose.material3.Button(onClick = { SyncActivity.answerPc(true) }) { Text("Jetzt synchronisieren") } },
+            dismissButton = { TextButton(onClick = { SyncActivity.answerPc(false) }) { Text("Nicht jetzt") } }
+        )
         return
     }
     // Status (läuft, verfügbar, Ergebnis) steht in der Glocke oben – hier nur noch Anfragen vom PC, die eine Antwort brauchen

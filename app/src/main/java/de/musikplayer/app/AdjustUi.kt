@@ -97,6 +97,8 @@ fun AdjustPage(vm: MusicViewModel, onBack: () -> Unit) {
     var fSrc by rememberSaveable { mutableStateOf(0) }
     var mode by rememberSaveable { mutableStateOf(1) }
     var showConf by remember { mutableStateOf(false) }
+    // Einstellungen standardmäßig eingeklappt, damit die Liste Platz hat und scrollbar bleibt
+    var showHead by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Track?>(null) }
     var showFine by remember { mutableStateOf(false) }
     var warnOff by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
@@ -162,7 +164,7 @@ fun AdjustPage(vm: MusicViewModel, onBack: () -> Unit) {
             }
         }
         // --- Schalter und Messstand immer sichtbar (wie am PC), Feineinstellung einklappbar ---
-        Column(Modifier.padding(horizontal = 16.dp)) {
+        if (showHead) Column(Modifier.padding(horizontal = 16.dp)) {
             AdjSwitch("Stille am Anfang und Ende überspringen", Store.skipSilence) { v ->
                 if (v) { vm.setSkipSilence(true); AdjustShared.cfgChanged(ctx) }
                 else warnOff = "Stille überspringen" to { vm.setSkipSilence(false); AdjustShared.cfgChanged(ctx) }
@@ -185,11 +187,15 @@ fun AdjustPage(vm: MusicViewModel, onBack: () -> Unit) {
                 TextButton(onClick = { vm.adjustMeasure(true) }) { Text("Alle neu") }
             }
         }
-        Row(Modifier.fillMaxWidth().clickable { showSet = !showSet }.padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clickable { showHead = !showHead }.padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Einstellungen", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Icon(if (showHead) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null)
+        }
+        if (showHead) Row(Modifier.fillMaxWidth().clickable { showSet = !showSet }.padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Feineinstellung", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Icon(if (showSet) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null)
         }
-        if (showSet) Column(Modifier.padding(horizontal = 16.dp)) {
+        if (showHead && showSet) Column(Modifier.padding(horizontal = 16.dp)) {
             TextButton(onClick = { showFine = true }) { Text("Empfindlichkeit, Vorlauf, Nachlauf der Stille") }
             Text("Ziel-Lautheit: ${String.format(Locale.GERMANY, "%.0f", AdjustShared.target)} LUFS", style = MaterialTheme.typography.bodySmall)
             Slider(AdjustShared.target.toFloat(), { AdjustShared.target = it.roundToInt().toDouble() }, valueRange = -23f..-8f, onValueChangeFinished = { AdjustShared.saveSettings(ctx) })
