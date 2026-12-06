@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
@@ -163,6 +164,7 @@ fun App() {
             },
         color = MaterialTheme.colorScheme.background
     ) {
+      Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopBar(onPair = { pairOpen = true })
             ActivityStrip()
@@ -207,12 +209,6 @@ fun App() {
             // Schnell-Sync: Frage vom Handy
             FastSyncHost()
             InboxAskHost()
-            PhoneLink.message?.let {
-                Text(
-                    it, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 16.dp, vertical = 6.dp),
-                    color = ORANGE
-                )
-            }
             // Untere Leiste nur bei zugeklapptem Player – sonst stünden Steuerung und Lautstärke doppelt da
             androidx.compose.animation.AnimatedVisibility(!Nav.playerOpen) {
                 Column {
@@ -221,8 +217,34 @@ fun App() {
                 }
             }
         }
+        // Meldungen schweben über allem (verschieben nichts), knapp über der Player-Leiste – mit Knöpfen wie „Rückgängig“
+        MessageToast(Modifier.align(Alignment.BottomCenter).padding(bottom = if (Nav.playerOpen) 150.dp else 104.dp))
+      }
     }
     if (pairOpen) PairDialog(onClose = { pairOpen = false })
+}
+
+/** Kurze Meldung als schwebende Einblendung (statt eigener Zeile); optional mit Knöpfen (z. B. „Öffnen“, „Rückgängig“). */
+@Composable
+private fun MessageToast(modifier: Modifier) {
+    val msg = PhoneLink.message
+    androidx.compose.animation.AnimatedVisibility(
+        msg != null, modifier,
+        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
+        exit = androidx.compose.animation.fadeOut()
+    ) {
+        val text = msg ?: return@AnimatedVisibility
+        Surface(
+            shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.inverseSurface, shadowElevation = 8.dp,
+            modifier = Modifier.widthIn(max = 640.dp)
+        ) {
+            Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(text, Modifier.weight(1f, fill = false).padding(vertical = 6.dp), color = MaterialTheme.colorScheme.inverseOnSurface,
+                    style = MaterialTheme.typography.bodyMedium)
+                for ((label, act) in PhoneLink.messageActions) TextButton(onClick = { PhoneLink.message = null; act() }) { Text(label, color = ORANGE) }
+            }
+        }
+    }
 }
 
 @Composable

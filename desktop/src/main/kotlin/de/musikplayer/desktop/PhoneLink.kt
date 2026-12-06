@@ -165,7 +165,8 @@ object PhoneLink {
         val lib = Local.library
         if (s === mappedFrom && lib === mappedLib) mappedRes?.let { return it }
         fun m(r: RTrack): RTrack = Local.pcIdOf(r.id)?.let { lib?.byId?.get(it) } ?: r
-        val res = s.copy(track = s.track?.let { m(it) }, queue = s.queue.map { m(it) })
+        // Herz des laufenden Liedes: wie am Smartphone (es führt die Lieblingssongs)
+        val res = s.copy(track = s.track?.let { m(it).copy(fav = s.fav) }, queue = s.queue.map { m(it) })
         mappedFrom = s; mappedLib = lib; mappedRes = res
         return res
     }
@@ -194,10 +195,24 @@ object PhoneLink {
     var libraryLoading by mutableStateOf(false)
         private set
     private var messageState by mutableStateOf<String?>(null)
-    /** Kurze Meldung unten (steht auch im Protokoll). */
+    /** Kurze Meldung (schwebende Einblendung; steht auch im Protokoll). Eine neue Meldung ohne Knöpfe nimmt die alten Knöpfe weg. */
     var message: String?
         get() = messageState
-        set(v) { if (v != null && v != messageState) AppLog.i("Meldung", v); messageState = v }
+        set(v) { if (v != null && v != messageState) AppLog.i("Meldung", v); messageState = v; messageActions = emptyList() }
+    /** Knöpfe zur aktuellen Meldung (Beschriftung → Aktion). */
+    var messageActions by mutableStateOf<List<Pair<String, () -> Unit>>>(emptyList())
+        private set
+    /** „Zu Lieblingssongs hinzugefügt“ / „… entfernt“ mit „Öffnen“ (Lieblingssongs zeigen) und „Rückgängig“. */
+    fun favToast(added: Boolean, undo: () -> Unit) {
+        toast(
+            if (added) "Zu Lieblingssongs hinzugefügt" else "Aus Lieblingssongs entfernt",
+            "Öffnen" to { library?.playlists?.firstOrNull { it.favorites }?.let { p -> Nav.page = Page.Playlists; Nav.playerOpen = false; Nav.playlist = p.id }; Unit },
+            "Rückgängig" to undo
+        )
+    }
+
+    /** Meldung mit Knöpfen, z. B. „Zu Lieblingssongs hinzugefügt“ · Öffnen · Rückgängig. */
+    fun toast(text: String, vararg actions: Pair<String, () -> Unit>) { message = text; messageActions = actions.toList() }
 
     /** Für die Anzeige: Position, die die Oberfläche gerade zeigen soll. */
     fun displayPos(): Long {
@@ -229,7 +244,7 @@ object PhoneLink {
 
     /** Handy gewechselt oder neu gekoppelt: von vorn suchen. */
     fun reset() {
-        address = null; phoneState = null; connected = false; phoneLib = null; failures = 0; lastContact = 0L; Local.controlPhone = false; contactDone = false; prevPhonePlaying = null; prevPcPlaying = null
+        address = null; phoneState = null; connected = false; phoneLib = null; failures = 0; lastContact = 0L; Local.controlPhone = false; contactDone = false; contactTries = 0; prevPhonePlaying = null; prevPcPlaying = null
         engine.stop(); loadedSeq = -1; loadedTrack = -1
         status = "Suche Smartphone …"
     }
@@ -270,7 +285,7 @@ object PhoneLink {
                     val ps = phoneState
                     val pos = engine.positionMs; val wasActive = engine.active
                     connected = false
-                    prevPhonePlaying = null; prevPcPlaying = null; contactDone = false
+                    prevPhonePlaying = null; prevPcPlaying = null; contactDone = false; contactTries = 0
                     Local.controlPhone = false
                     if (wasConnected && wasRemote) Local.adopt(ps, pos, wasActive)
                     status = "${p.name} nicht erreichbar – ist „Für meine Geräte erreichbar“ an und das Gerät im selben Netz" +
@@ -448,8 +463,14 @@ object PhoneLink {
     /** Befehl an die Wiedergabe: der PC selbst ([Local]) oder – wenn gerade das Handy gilt – ans Handy (Nummern umgerechnet). */
     fun cmd(o: JSONObject) {
         if (Local.on) { Local.cmd(o); return }
-        // Herz: immer die Lieblingssongs-Datei (wie alle Playlists)
-        if (o.optString("cmd") == "fav") { state?.track?.let { Local.toggleFav(listOf(it.id)) }; return }
+        // Herz beim laufenden Lied: das Smartphone entscheidet (es führt die Lieblingssongs und zeigt das Herz) –
+        // seine Playlist-Datei kommt danach per Syncthing auch hierher
+        if (o.optString("cmd") == "fav") {
+            val was = phoneState?.fav == true
+            phoneCmd(toPhone(o))
+            favToast(!was) { phoneCmd(JSONObject().put("cmd", "fav")) }
+            return
+        }
         val x = toPhone(o)
         // Lieder, die es nur am PC gibt (Handy hat sie nicht): hier am PC spielen – wer zuletzt drückt, gilt
         val wanted = o.optJSONArray("ids")?.length() ?: 0
@@ -737,6 +758,7 @@ object PhoneLink {
 
     /** Erster Abgleich nach dem Verbinden schon gemacht? (Beim Verlust der Verbindung zurückgesetzt.) */
     private var contactDone = false
+    private var contactTries = 0
     /** Wie oft hintereinander lief hier Ton, den niemand erwartet (verwaiste Wiedergabe)? */
     private var ghost = 0
     private var lastPhoneStart = 0L
@@ -753,12 +775,16 @@ object PhoneLink {
         val phonePl = s.playing && s.out == "phone"
         val pcPl = Local.owns && Local.isPlaying
         if (!contactDone) {
-            contactDone = true
-            when {
-                s.out == Prefs.pcId -> { }                      // Handy gibt hier aus: der Rest läuft über follow()
-                phonePl -> { if (pcPl) Local.yieldToPhone(); Local.controlPhone = true }
-                pcPl -> Local.shareWithPhone()
+            contactTries++
+            contactDone = when {
+                s.out == Prefs.pcId -> true                       // Handy gibt hier aus: der Rest läuft über follow()
+                phonePl -> { if (pcPl) Local.yieldToPhone(); Local.controlPhone = true; true }
+                // Nur der PC spielt: das Handy übernimmt still seinen Stand. Dafür muss die Handy-Bibliothek da sein
+                // (sonst lassen sich die Lieder nicht zuordnen) – bis dahin bei den nächsten Abfragen erneut versuchen.
+                pcPl -> (phoneLib != null && Local.shareWithPhone()) || contactTries > 40
+                else -> true
             }
+            if (contactDone) AppLog.i("Verbindung", "Erster Abgleich der Wiedergabe: " + when { s.out == Prefs.pcId -> "Smartphone gibt hier aus"; phonePl -> "Smartphone spielt – PC zeigt es"; pcPl -> "PC spielt – Smartphone übernimmt den Stand"; else -> "niemand spielt" })
         } else {
             if (phonePl && prevPhonePlaying == false) lastPhoneStart = System.currentTimeMillis()
             if (pcPl && prevPcPlaying == false) lastPcStart = System.currentTimeMillis()
@@ -769,6 +795,9 @@ object PhoneLink {
             } else if (pcPl && prevPcPlaying == false && phonePl) {
                 // PC hat gestartet, das Handy spielte noch: Handy anhalten
                 phoneCmd(JSONObject().put("cmd", "pause")); Local.controlPhone = false
+            } else if (pcPl && prevPcPlaying == false && Local.on && phoneLib != null) {
+                // PC hat selbst gestartet, das Handy ist still: es übernimmt den Stand (Ausgabe bleibt hier) – so zeigen beide dasselbe
+                Local.shareWithPhone()
             } else if (pcPl && phonePl) {
                 // beide laufen (z. B. Reste einer Umschaltung): der zuletzt gestartete gewinnt
                 if (lastPhoneStart >= lastPcStart) { Local.yieldToPhone(); if (s.out == "phone") Local.controlPhone = true }

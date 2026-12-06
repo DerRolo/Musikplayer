@@ -392,7 +392,7 @@ object Local {
         val allIn = pcIds.all { it in cur }
         try {
             PcPlaylists.writeIds(f, if (allIn) cur.filter { it !in pcIds } else (cur + pcIds).distinct())
-            PhoneLink.message = if (allIn) "Aus Lieblingssongs entfernt" else "Zu Lieblingssongs hinzugefügt"
+            PhoneLink.favToast(!allIn) { toggleFav(pcIds) }
         } catch (e: Exception) { PhoneLink.message = "Ging nicht: ${e.message}" }
         plTick++
         publish()
@@ -559,17 +559,19 @@ object Local {
      * Beim Verbinden spielt nur der PC: Das Handy übernimmt still Warteschlange und Stelle, die Ausgabe bleibt der PC.
      * Am Handy erscheint so sofort der Mini-Player; der PC spielt (über den Stand des Handys) nahtlos weiter.
      */
-    fun shareWithPhone() {
-        if (!owns || !playing) return
+    /** true = ans Handy gegeben; false = (noch) nicht möglich (z. B. Lieder dort noch nicht zuzuordnen). */
+    fun shareWithPhone(): Boolean {
+        if (!owns || !playing) return true
         val ids = queue.mapNotNull { phoneIdOf(it) }
-        val now = queue.getOrNull(index)?.let { phoneIdOf(it) } ?: return
-        if (ids.isEmpty()) return
+        val now = queue.getOrNull(index)?.let { phoneIdOf(it) } ?: return false
+        if (ids.isEmpty()) return false
         val plPhone = if (ctx.startsWith("p:")) library?.playlists?.firstOrNull { it.id == ctx.substring(2) }?.phoneId.orEmpty() else ""
         val pos = if (PhoneLink.engine.active) PhoneLink.engine.positionMs else pausedAt
         PhoneLink.phoneCmds(listOf(
             JSONObject().put("cmd", "playList").put("ids", JSONArray(ids)).put("index", ids.indexOf(now).coerceAtLeast(0))
                 .put("ctx", if (plPhone.isNotEmpty()) "p:$plPhone" else "pc").put("toPc", true).put("pos", pos).put("play", true)
         ))
+        return true
     }
 
     /** Das Handy hat übernommen (dort wurde gestartet): hier anhalten, Stelle bleibt. */

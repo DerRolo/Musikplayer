@@ -6,6 +6,11 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 84 · 06.12.2026
+! PC und Smartphone zeigen nach dem Verbinden dasselbe Lied: Spielt beim Verbinden nur der PC, übernimmt das Smartphone jetzt zuverlässig seinen Stand – bisher scheiterte das, wenn die Liederliste des Smartphones noch nicht geladen war, und wurde nie nachgeholt. Startet der PC später selbst, während das Smartphone still ist, übernimmt es ebenfalls
+! PC: Herz beim laufenden Lied zeigt den richtigen Stand, wenn das Smartphone die Wiedergabe führt – das Smartphone entscheidet (es führt die Lieblingssongs); bisher zeigte das Herz das Smartphone, geändert wurde aber die Datei am PC
+* PC: Meldungen schweben als Einblendung über der Player-Leiste (keine eigene Zeile mehr, nichts verrutscht); „Zu Lieblingssongs hinzugefügt“ mit „Öffnen“ und „Rückgängig“
+
 ## Update 83 · 06.12.2026
 ! Playlist-Sortierung: Lieblingssongs ganz oben, dann die fixierten, dann der Rest – fixierte und Rest jeweils nach der gewählten Sortierung (z. B. „Zuletzt gehört“); nie gehörte nach „zuletzt hinzugefügt“ statt alphabetisch (PC, auch Hörbücher)
 ! PC „Zu Playlist hinzufügen“: wieder wie am Smartphone – fixierte zuerst, dann zuletzt hinzugefügt (statt alphabetisch)
