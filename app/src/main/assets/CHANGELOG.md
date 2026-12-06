@@ -6,6 +6,17 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 85 · 06.12.2026
++ Hörbücher: weiterhören, wo du aufgehört hast – Kapitel und Stelle werden beim Pausieren, beim Kapitelwechsel und alle paar Sekunden gemerkt (auch wenn die App plötzlich geschlossen wird). „Weiterhören · Kapitel 3/12 · 1:23:45“ in der Hörbuch-Liste und auf der Hörbuch-Seite, „Von vorne“ daneben und im Menü. Gilt beim Abspielen über den Play-Knopf, beim Antippen des Kapitels, über die Kopfhörertaste, in Android Auto und am PC; Smartphone und PC gleichen den Stand über den Sync-Ordner ab (das Neuere gilt)
++ Android Auto: Reiter Bibliothek, Playlists und Hörbücher (Interpreten entfallen); Playlists und Hörbücher als Kacheln mit Bild, Hörbücher mit Fortschritt und „Weiterhören“ ganz oben
++ Android Auto: eigene Tasten im Player – Herz, Zufall, Wiederholen (Aus / Liste / Lied / Nur dieses Lied), Songradio; bei Vorschlägen „Nicht mehr vorschlagen“ statt Zufall/Wiederholen. Funktioniert auch, wenn die App nicht geöffnet ist
++ Sprachbefehle: „Hörbuch weiterhören“ startet das zuletzt gehörte Hörbuch an der gemerkten Stelle; ein Hörbuch beim Namen genannt beginnt ebenfalls dort
++ Gleicher Liedname im selben Ordner (z. B. gleicher Titel von zwei Interpreten): die Datei heißt dann „Titel ~2“ – der Zusatz ist in der App überall unsichtbar (Anzeige, Suche, Songtexte, Vorschläge, PC). Statt „Name schon vergeben“ wird jetzt umbenannt; wird der Name später frei, schlägt Aufräumen vor, den Zusatz wieder zu entfernen
++ Namen übernehmen (viele auf einmal): Fortschritt mit Zähler und Schritt („Dateien werden umbenannt … 812 / 1800“), die Bedienung ist so lange gesperrt; gilt für jedes Umbenennen ab 30 Liedern
+! Namen übernehmen bei sehr vielen Liedern: Interpreten werden in einem Schritt gespeichert und der Medienspeicher in Blöcken aktualisiert – vorher wirkte die App minutenlang hängend
+! Am Smartphone gelöschte Playlists kommen am PC nicht mehr zurück (und umgekehrt): Löschungen werden mit Zeitpunkt im Sync-Ordner vermerkt; eine Playlist-Datei, die älter ist als die Löschung, wird entfernt. Wurde sie nach der Löschung noch geändert, bleibt sie (das Neuere gilt)
+* Namen & Interpreten: Filter als kompakte Leiste mit Symbolen und Anzahl (Sicher / Prüfen / Alle) und Sortier-Knopf „%“ – passt auch auf schmale Smartphones
+
 ## Update 84 · 06.12.2026
 ! PC und Smartphone zeigen nach dem Verbinden dasselbe Lied: Spielt beim Verbinden nur der PC, übernimmt das Smartphone jetzt zuverlässig seinen Stand – bisher scheiterte das, wenn die Liederliste des Smartphones noch nicht geladen war, und wurde nie nachgeholt. Startet der PC später selbst, während das Smartphone still ist, übernimmt es ebenfalls
 ! PC: Herz beim laufenden Lied zeigt den richtigen Stand, wenn das Smartphone die Wiedergabe führt – das Smartphone entscheidet (es führt die Lieblingssongs); bisher zeigte das Herz das Smartphone, geändert wurde aber die Datei am PC

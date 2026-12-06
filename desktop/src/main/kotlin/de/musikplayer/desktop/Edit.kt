@@ -289,9 +289,8 @@ fun RenameChip(t: RTrack, modifier: Modifier) {
             Text((if (t.proposalUnsure) "⚠ " else "") + pr, color = if (t.proposalUnsure) MaterialTheme.colorScheme.error else ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(t.fileName.substringBeforeLast('.'), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        TextButton(onClick = { if (t.proposalTaken) PhoneLink.message = "Name schon vergeben" else PhoneLink.edit("rename", listOf(t.id), pr) }) {
-            Icon(Icons.Filled.Save, if (t.proposalTaken) "Name schon vergeben" else "Dateinamen übernehmen",
-                tint = if (t.proposalTaken) MaterialTheme.colorScheme.onSurfaceVariant else ORANGE)
+        TextButton(onClick = { PhoneLink.edit("rename", listOf(t.id), pr) }) {
+            Icon(Icons.Filled.Save, "Dateinamen übernehmen", tint = ORANGE)
         }
     }
 }
@@ -355,10 +354,10 @@ private fun TrackEditDialog(t: RTrack) {
                             Text("Vorschlag der App", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text((if (t.proposalUnsure) "⚠ " else "") + pr, style = MaterialTheme.typography.bodySmall, color = ORANGE)
                         }
-                        TextButton(onClick = { name = pr }, enabled = !t.proposalTaken) { Text(if (t.proposalTaken) "Schon vergeben" else "Übernehmen") }
+                        TextButton(onClick = { name = pr }) { Text("Übernehmen") }
                     }
                     OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Neuer Dateiname (ohne Endung)") },
-                        isError = taken, supportingText = if (taken) ({ Text("Name schon vergeben") }) else null)
+                        supportingText = if (taken) ({ Text("Name gibt es schon – wird intern unterschieden") }) else null)
                     OutlinedTextField(artist, { artist = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Interpret") })
                     for (s in artistSugg) Text(s, Modifier.fillMaxWidth().clickable { artist = s }.padding(4.dp), color = ORANGE)
                     for (i in albums.indices) {
@@ -398,7 +397,7 @@ private fun TrackEditDialog(t: RTrack) {
                 if (newAlbums != oldAlbums) PhoneLink.edit("albums", ids, "", newAlbums)
                 if (name.trim() != current || move) PhoneLink.edit("renamemove", ids, name.trim().ifBlank { current }, listOf(if (move) artist.trim().ifBlank { t.artist } else ""))
             }) { Text("Ja, übernehmen", color = ORANGE) }
-            else TextButton(onClick = { confirm = true }, enabled = name.isNotBlank() && !taken && changed) { Text("Weiter", color = ORANGE) }
+            else TextButton(onClick = { confirm = true }, enabled = name.isNotBlank() && changed) { Text("Weiter", color = ORANGE) }
         },
         dismissButton = { TextButton(onClick = { if (confirm) confirm = false else Edit.dialog = null }) { Text(if (confirm) "Zurück" else "Abbrechen") } }
     )

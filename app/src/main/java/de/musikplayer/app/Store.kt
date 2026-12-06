@@ -188,6 +188,22 @@ object Store {
     /** Playlist-Dateien (Syncthing): je Playlist der Zeitstempel der zuletzt geschriebenen/gelesenen Datei. */
     var plStamps: Map<String, Long> = emptyMap()
         private set
+    /**
+     * Löschmarken: in der App gelöschte Playlists (Kennung → Name, Zeitpunkt). Über den Sync-Ordner an die anderen Geräte;
+     * eine Datei, die älter ist als die Löschung, kommt so nicht zurück. Nach 180 Tagen vergessen.
+     */
+    var plDeleted: Map<String, Pair<String, Long>> = emptyMap()
+        private set
+    fun markPlaylistDeleted(ctx: Context, id: String, name: String, t: Long = System.currentTimeMillis()) {
+        val keep = System.currentTimeMillis() - 180L * 24 * 3600 * 1000
+        plDeleted = (plDeleted + (id to (name to t))).filterValues { it.second > keep }
+        save(ctx)
+    }
+    fun clearPlaylistDeleted(ctx: Context, id: String) {
+        if (id !in plDeleted) return
+        plDeleted = plDeleted - id
+        save(ctx)
+    }
     /** Eingebautes Syncthing: Schlüssel für seine Schnittstelle, Bedingungen (nur WLAN, nur beim Laden), selbst pausiert. */
     private var stKey: String = ""
     var stWifiOnly: Boolean = true
@@ -375,6 +391,7 @@ object Store {
             fastSync = o.optBoolean("fastSync", false); fastSyncUnsent = o.optBoolean("fastSyncUnsent", false)
             autoSync = o.optBoolean("autoSyncOn", true); peerAutoSync = o.optBoolean("peerAutoSync", true); lastSyncSig = o.optString("lastSyncSig"); availDismissed = o.optString("availDismissed")
             plStamps = o.optJSONObject("plStamps")?.let { j -> j.keys().asSequence().associateWith { j.optLong(it) } }.orEmpty()
+            plDeleted = o.optJSONObject("plDeleted")?.let { j -> j.keys().asSequence().mapNotNull { k -> j.optJSONObject(k)?.let { x -> k to (x.optString("n") to x.optLong("t")) } }.toMap() }.orEmpty()
             lyricsOffsets = o.optJSONObject("lyricsOffsets")?.let { j -> j.keys().asSequence().associateWith { j.optLong(it) } }.orEmpty()
             silenceKeepMs = o.optInt("silenceKeepMs", 300)
             silenceTailMs = o.optInt("silenceTailMs", 1000)
@@ -526,6 +543,7 @@ object Store {
         o.put("editMode", editMode)
         o.put("lyricsMode", lyricsMode)
         o.put("syncMode", syncMode).put("syncFolder", syncFolder).put("plStamps", JSONObject(plStamps))
+        o.put("plDeleted", JSONObject().also { j -> for ((k, v) in plDeleted) j.put(k, JSONObject().put("n", v.first).put("t", v.second)) })
         o.put("stKey", stKey).put("stWifiOnly", stWifiOnly).put("stChargingOnly", stChargingOnly).put("stUserPaused", stUserPaused)
         o.put("fastSync", fastSync).put("fastSyncUnsent", fastSyncUnsent)
         o.put("autoSyncOn", autoSync).put("peerAutoSync", peerAutoSync).put("lastSyncSig", lastSyncSig).put("availDismissed", availDismissed)
@@ -935,6 +953,13 @@ object Store {
 
     fun setTrackArtist(ctx: Context, path: String, artist: String?) {
         trackArtists = if (artist.isNullOrBlank()) trackArtists - path else trackArtists + (path to artist.trim())
+        save(ctx)
+    }
+
+    /** Viele Zuordnungen auf einmal (Pfad → Interpret), ein einziges Speichern. */
+    fun setTrackArtistsMany(ctx: Context, map: Map<String, String>) {
+        if (map.isEmpty()) return
+        trackArtists = trackArtists + map.mapValues { it.value.trim() }.filterValues { it.isNotEmpty() }
         save(ctx)
     }
 

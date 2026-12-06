@@ -15,6 +15,43 @@ object PlaylistFiles {
     const val MARK_TYPE = "#MUSIKPLAYER-TYPE:"
     const val MARK_PIN = "#MUSIKPLAYER-PIN:"
 
+    /** Löschmarken der anderen Geräte (aus „.musikplayer/<Gerät>.json“): Kennung → Name, Zeitpunkt. */
+    @Volatile var remoteDeleted: Map<String, Pair<String, Long>> = emptyMap()
+
+    /**
+     * Wann wurde diese Playlist gelöscht (hier oder auf einem anderen Gerät)? Mit Kennung genau, ohne Kennung (ältere/fremde Datei)
+     * über den Namen. null = nie.
+     */
+    fun deletedAt(markId: String?, name: String): Long? {
+        val all = Store.plDeleted.entries + remoteDeleted.entries
+        return if (markId != null) all.filter { it.key == markId }.maxOfOrNull { it.value.second }
+        else all.filter { it.value.first.equals(name, ignoreCase = true) }.maxOfOrNull { it.value.second }
+    }
+
+    /** Zuletzt hier geändert/angelegt (Kennung = Zeitpunkt der Erstellung). */
+    private fun lastLocalChange(p: Playlist): Long =
+        maxOf(Store.plStamps[p.id] ?: 0L, p.lastAdded, p.id.toLongOrNull() ?: 0L)
+
+    /**
+     * Auf einem anderen Gerät gelöscht und hier seitdem nicht mehr geändert → hier auch löschen.
+     * Wurde sie hier nach der Löschung noch geändert, bleibt sie (neuer gewinnt). true = etwas gelöscht.
+     */
+    fun applyRemoteDeletions(ctx: Context): Boolean {
+        var changed = false
+        for (p in Store.playlists.toList()) {
+            if (p.id == FAV_ID) continue
+            val t = remoteDeleted[p.id]?.second ?: continue
+            if (t <= lastLocalChange(p)) continue
+            AppLog.i("Playlists", "„${p.name}“ auf einem anderen Gerät gelöscht – hier auch entfernt")
+            File(File(ctx.filesDir, "covers"), "${p.id}.jpg").delete()
+            remove(p)
+            Store.markPlaylistDeleted(ctx, p.id, p.name, t)
+            Store.deletePlaylist(ctx, p.id)
+            changed = true
+        }
+        return changed
+    }
+
     /** Inhalt, der zuletzt geschrieben/gelesen wurde (je Playlist) – nur bei Änderung neu schreiben. */
     private val written = HashMap<String, String>()
 
@@ -89,12 +126,20 @@ object PlaylistFiles {
         val files = d.listFiles { f -> f.isFile && f.extension.lowercase() in setOf("m3u8", "m3u") } ?: return false
         val byPath = Library.allTracks.associateBy { it.path.lowercase() }
         val byName = Library.allTracks.groupBy { it.fileName.lowercase() }
-        var changed = false
+        var changed = applyRemoteDeletions(ctx)
         for (f in files) {
             val name = f.nameWithoutExtension
             val head = try { f.useLines { l -> l.take(6).toList() } } catch (e: Exception) { emptyList() }
             val markId = head.firstOrNull { it.startsWith(MARK_ID) }?.removePrefix(MARK_ID)?.trim()
             val markType = head.firstOrNull { it.startsWith(MARK_TYPE) }?.removePrefix(MARK_TYPE)?.trim()
+            // Gelöscht (hier oder anderswo) und die Datei ist nicht neuer als die Löschung: Datei weg, nicht wieder anlegen.
+            // Ist die Datei neuer (danach noch geändert/neu angelegt), gilt sie – die Löschmarke fällt dann weg.
+            val del = if (markId == FAV_ID) null else deletedAt(markId, name)
+            if (del != null) {
+                if (f.lastModified() <= del + 2000) {
+                    if (Store.playlists.none { it.id == markId }) { try { f.delete() } catch (e: Exception) { }; continue }
+                } else markId?.let { Store.clearPlaylistDeleted(ctx, it) }
+            }
             // erst nach Kennung (gleiche Playlist, auch umbenannt), dann nach Name
             val pl = markId?.let { id -> Store.playlists.firstOrNull { it.id == id } } ?: Store.playlists.firstOrNull { it.name.equals(name, ignoreCase = true) }
             val stamp = pl?.let { Store.plStamps[it.id] } ?: 0L

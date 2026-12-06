@@ -111,6 +111,8 @@ fun MusicApp(vm: MusicViewModel) {
     }
     LaunchedEffect(tab) { sel.clear() }
     BackHandler(enabled = showPlayer) { showPlayer = false }
+    // lange Arbeit (z. B. viele Namen übernehmen): Fortschritt zeigen, Bedienung gesperrt
+    vm.busy?.let { BusyDialog(it) }
     // Lied über „Öffnen mit“ gestartet: Vollbild-Player zeigen, Zurück führt in den bisherigen Reiter
     LaunchedEffect(vm.openPlayerRequest) {
         if (vm.openPlayerRequest) { vm.openPlayerRequest = false; showPlayer = true }

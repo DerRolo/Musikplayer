@@ -544,11 +544,18 @@ object Library {
     }
 
     /** Medien-Datenbank für die Pfade aktualisieren (auch gelöschte/verschobene) und kurz warten. */
-    fun rescan(ctx: Context, paths: List<String>) {
+    fun rescan(ctx: Context, paths: List<String>, progress: ((String, Int, Int) -> Unit)? = null) {
         if (paths.isEmpty()) return
-        val latch = CountDownLatch(paths.size)
-        MediaScannerConnection.scanFile(ctx, paths.toTypedArray(), null) { _, _ -> latch.countDown() }
-        latch.await(20, TimeUnit.SECONDS)
+        // in Blöcken, damit große Mengen (z. B. 1800 Umbenennungen) nicht an einer festen Wartezeit hängen
+        val chunks = paths.chunked(200)
+        var done = 0
+        for (c in chunks) {
+            val latch = CountDownLatch(c.size)
+            MediaScannerConnection.scanFile(ctx, c.toTypedArray(), null) { _, _ -> latch.countDown() }
+            latch.await(20, TimeUnit.SECONDS)
+            done += c.size
+            progress?.invoke("Medienspeicher wird aktualisiert …", done, paths.size)
+        }
     }
 
     /** Titel, die per Zuordnung einen Interpreten haben, aber noch nicht in „<Speicher>/Music/<Interpret>“ liegen. */
@@ -651,13 +658,18 @@ object Library {
     fun proposalUnsure(t: Track): Boolean =
         Names.unsure(t.fileName.substringBeforeLast('.'), proposedFileName(t).substringBeforeLast('.'))
 
-    fun renameCandidates(): List<Track> = tracks.filter { File(it.path).name != proposedFileName(it) }
+    fun renameCandidates(): List<Track> = tracks.filter {
+        val f = File(it.path)
+        val plain = Names.unstamp(f.name)
+        // Hausstempel „~2“ zählt nicht als Unterschied – außer der Name ohne Stempel ist inzwischen frei
+        plain != proposedFileName(it) || (plain != f.name && !File(f.parentFile, plain).exists())
+    }
 
     data class RenameResult(val renamed: Int, val failed: Int, val skipped: Int, val map: Map<String, String> = emptyMap(), val taken: Int = 0)
 
     /**
-     * Gibt es im Ordner des Liedes schon eine andere Datei mit diesem Namen? Dann wird nicht umbenannt
-     * (keine „Titel (1)“-Namen mehr) – die Oberfläche meldet „Name schon vergeben“.
+     * Gibt es im Ordner des Liedes schon eine andere Datei mit diesem Namen? Dann bekommt die Datei den Hausstempel
+     * („Titel ~2“), der in der App überall ausgeblendet ist. Die Oberfläche zeigt das nur als Hinweis.
      */
     fun nameTaken(t: Track, base: String): Boolean {
         val src = File(t.path)
@@ -669,18 +681,31 @@ object Library {
     }
 
     /** Benennt Dateien um (Titel, neuer Name ohne Endung). Playlists und Zuordnungen ziehen mit. */
-    fun renameFiles(ctx: Context, items: List<Pair<Track, String>>): RenameResult {
+    fun renameFiles(ctx: Context, items: List<Pair<Track, String>>, progress: ((String, Int, Int) -> Unit)? = null): RenameResult {
         val map = LinkedHashMap<String, String>()
         var failed = 0
         var skipped = 0
-        var taken = 0
-        for ((t, base) in items) {
+        val taken = 0
+        for ((i, pair) in items.withIndex()) {
+            val (t, base) = pair
+            if (progress != null && (i % 10 == 0 || i == items.size - 1)) progress("Dateien werden umbenannt …", i + 1, items.size)
             val src = File(t.path)
             val dir = src.parentFile
             if (!src.isFile || dir == null) { failed++; continue }
             val ext = src.extension
-            val name = Names.fileBaseName(base) + if (ext.isEmpty()) "" else ".$ext"
+            var name = Names.fileBaseName(base) + if (ext.isEmpty()) "" else ".$ext"
             if (name == src.name) { skipped++; continue }
+            // Name schon vergeben (z. B. „Interstellar“ von einem anderen Interpreten): Hausstempel „~2“, „~3“ …
+            if (!name.equals(src.name, ignoreCase = true) && File(dir, name).exists()) {
+                val plainBase = name.substringBeforeLast('.').takeIf { ext.isNotEmpty() } ?: name
+                var n = 2
+                while (n < 1000) {
+                    val c = Names.stamped(plainBase, ext, n)
+                    if (c.equals(src.name, ignoreCase = true) || !File(dir, c).exists()) { name = c; break }
+                    n++
+                }
+                if (name == src.name) { skipped++; continue }
+            }
             var target: File
             val ok: Boolean
             if (name.equals(src.name, ignoreCase = true)) {
@@ -690,14 +715,14 @@ object Library {
                 ok = src.renameTo(tmp) && (tmp.renameTo(target) || run { tmp.renameTo(src); false })
             } else {
                 target = File(dir, name)
-                // Name schon vergeben (z. B. „Interstellar“ von einem anderen Interpreten): nicht umbenennen
-                if (target.exists()) { taken++; continue }
+                if (target.exists()) { failed++; continue }
                 ok = src.renameTo(target)
             }
             if (ok) map[t.path] = target.path else failed++
         }
+        progress?.invoke("Playlists und Zuordnungen werden angepasst …", items.size, items.size)
         Store.remapPaths(ctx, map)
-        rescan(ctx, map.keys.toList() + map.values.toList())
+        rescan(ctx, map.keys.toList() + map.values.toList(), progress)
         return RenameResult(map.size, failed, skipped, map, taken)
     }
 

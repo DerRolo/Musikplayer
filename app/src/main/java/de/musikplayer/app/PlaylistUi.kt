@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -143,6 +145,7 @@ fun PlaylistMenu(expanded: Boolean, onDismiss: () -> Unit, vm: MusicViewModel, p
     val thisPlaying = vm.playingContext == "p:${p.id}"
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         MenuItem(if (thisPlaying && vm.isPlaying) "Pause" else "Abspielen", if (thisPlaying && vm.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow) { onDismiss(); vm.togglePlaylistPlay(p) }
+        if (p.audio && BookMarks.resumable(p.id) != null) MenuItem("Von vorne hören", Icons.Filled.Replay) { onDismiss(); vm.restartBook(p) }
         MenuItem("Zufällig abspielen", Icons.Filled.Shuffle) { onDismiss(); vm.playShuffled(vm.playlistTracks(p.id), "p:${p.id}") }
         MenuItem("Als Nächstes spielen", Icons.Filled.PlaylistPlay) { onDismiss(); vm.playNext(vm.playlistTracks(p.id)) }
         MenuItem("Zur Warteschlange", Icons.Filled.QueueMusic) { onDismiss(); vm.addToQueue(vm.playlistTracks(p.id)) }
@@ -162,6 +165,18 @@ fun PlaylistMenu(expanded: Boolean, onDismiss: () -> Unit, vm: MusicViewModel, p
             MenuItem("Beschreibung bearbeiten", Icons.Filled.Edit) { onDismiss(); onEdit() }
         }
     }
+}
+
+/** Hörbuch: „Weiterhören · Kapitel 3/12 · 1:23:45“ – null, wenn es keinen Stand gibt (oder es kein Hörbuch ist). */
+@Composable
+fun bookLine(p: Playlist, tracks: List<Track>): String? {
+    if (!p.audio) return null
+    @Suppress("UNUSED_VARIABLE") val tick = BookMarks.tick
+    val m = BookMarks.resumable(p.id) ?: return null
+    val path = Store.resolve(m.path)
+    val i = tracks.indexOfFirst { it.path == path }
+    if (i < 0) return null
+    return "Weiterhören · Kapitel ${i + 1}/${tracks.size} · ${formatDuration(m.posMs)}"
 }
 
 private fun subtitle(p: Playlist) =
@@ -187,7 +202,8 @@ fun PlaylistRow(vm: MusicViewModel, p: Playlist, onOpen: () -> Unit, onEdit: () 
                     modifier = Modifier.basicMarquee(iterations = 1, initialDelayMillis = 1000, velocity = 40.dp),
                     color = if (thisPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
-                Text(subtitle(p), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val book = bookLine(p, tracks)
+                Text(book ?: subtitle(p), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (book != null) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (p.pinned) Icon(Icons.Filled.PushPin, "Fixiert", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Menü") }
@@ -212,7 +228,9 @@ fun PlaylistTile(vm: MusicViewModel, p: Playlist, onOpen: () -> Unit, onEdit: ()
                 p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp).basicMarquee(iterations = 1, initialDelayMillis = 1000, velocity = 40.dp),
                 color = if (thisPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
             )
-            Text("${p.trackPaths.size} ${if (p.audio) "Kapitel" else "Songs"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val book = bookLine(p, tracks)
+            Text(book ?: "${p.trackPaths.size} ${if (p.audio) "Kapitel" else "Songs"}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (book != null) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         PlaylistMenu(menu, { menu = false }, vm, p, onEdit, onDelete)
     }
@@ -291,6 +309,17 @@ fun PlaylistHeader(
             IconButton(onClick = { vm.cycleRepeat("p:${p.id}") }, Modifier.size(44.dp)) {
                 RepeatIcon(vm.repeatFor("p:${p.id}"))
             }
+        }
+        // Hörbuch: dort weiter, wo man aufgehört hat – oder von vorne
+        val book = bookLine(p, tracks)
+        if (book != null && !thisPlaying) Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp))
+                .background(ORANGE.copy(alpha = 0.14f)).clickable { onStart() }.padding(start = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.Bookmark, null, Modifier.size(20.dp), tint = ORANGE)
+            Text(book, Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge, color = ORANGE, maxLines = 2)
+            TextButton(onClick = { vm.restartBook(p) }) { Text("Von vorne") }
         }
     }
 }

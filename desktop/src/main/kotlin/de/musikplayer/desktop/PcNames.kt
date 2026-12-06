@@ -62,7 +62,7 @@ object PcProposals {
                 val title = titleFromAlbumPattern(base, artist)?.let { Names.clean(it, artist, false) }
                     ?: Names.clean(base, artist, numbered[p.rel.substringBeforeLast('/', "")] == true).ifBlank { Names.clean(p.title, artist, false) }
                 val pr = Names.fileBaseName(title)
-                if (pr.isBlank() || pr == base) continue
+                if (pr.isBlank() || pr == base || pr == Names.unstamp(base)) continue
                 val f = PcLibrary.fileOf(p)
                 val ext = p.fileName.substringAfterLast('.', "")
                 val name = pr + if (ext.isEmpty()) "" else ".$ext"

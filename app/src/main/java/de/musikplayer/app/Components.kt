@@ -580,7 +580,7 @@ fun EditTrackDialog(
     var move by remember { mutableStateOf(Store.moveOnAssign) }
     val appCtx = LocalContext.current.applicationContext
     val guess = remember(track.path) { if (track.artist == UNKNOWN_ARTIST) Library.guessArtistFromName(track) else null }
-    // Gleicher Name im selben Ordner (z. B. Cover-Version eines anderen Interpreten): nicht überschreiben, nicht „(1)“ anhängen
+    // Gleicher Name im selben Ordner (z. B. Cover-Version eines anderen Interpreten): Hausstempel „~2“, in der App unsichtbar
     val taken = remember(track.path, name) { name.isNotBlank() && name.trim() != current && Library.nameTaken(track, name.trim()) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -607,7 +607,7 @@ fun EditTrackDialog(
                 }
                 OutlinedTextField(
                     name, { name = it }, label = { Text("Neuer Dateiname (ohne Endung)") }, modifier = Modifier.fillMaxWidth(),
-                    isError = taken, supportingText = if (taken) ({ Text("Name schon vergeben") }) else null
+                    supportingText = if (taken) ({ Text("Name gibt es schon – wird intern unterschieden") }) else null
                 )
                 if (guess != null && guess != artist) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -632,7 +632,7 @@ fun EditTrackDialog(
             // Album zuerst (gehört zum jetzigen Pfad), danach Name/Interpret/Verschieben
             if (onAlbum != null && album.trim() != track.albumName) onAlbum(album.trim())
             onConfirm(name.trim(), artist.trim(), move)
-        }, enabled = name.isNotBlank() && !taken) { Text("Speichern", color = ORANGE) } },
+        }, enabled = name.isNotBlank()) { Text("Speichern", color = ORANGE) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
     )
 }

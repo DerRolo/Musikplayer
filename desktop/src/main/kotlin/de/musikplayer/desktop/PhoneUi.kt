@@ -1,5 +1,7 @@
 package de.musikplayer.desktop
 
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -612,9 +614,30 @@ private fun PlaylistTile(lib: RLibrary, p: RPlaylist, onOpen: () -> Unit) {
                 }
             }
             Text(p.name, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (now) ORANGE else Color.Unspecified)
-            Text("${p.trackIds.size} ${if (p.audio) "Kapitel" else "Songs"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val book = bookLine(lib, p)
+            Text(book ?: "${p.trackIds.size} ${if (p.audio) "Kapitel" else "Songs"}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (book != null) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+/** Hörbuch: „Weiterhören · Kapitel 3/12 · 1:23:45“ – null ohne Stand. */
+@Composable
+internal fun bookLine(lib: RLibrary, p: RPlaylist): String? {
+    if (!p.audio) return null
+    @Suppress("UNUSED_VARIABLE") val tick = PcBooks.tick
+    val m = PcBooks.resumable(PcBooks.keyOf(p)) ?: return null
+    val ids = p.trackIds
+    // Kapitel über den Pfad (eigene Bibliothek) oder – bei Steuerung des Smartphones – über den Dateinamen
+    val i = ids.indexOfFirst { id -> lib.byId[id]?.let { t -> m.rel.endsWith("/" + t.fileName) || m.rel == t.fileName } == true }
+    if (i < 0) return null
+    return "Weiterhören · Kapitel ${i + 1}/${ids.size} · ${lengthText(m.posMs)}"
+}
+
+/** Hörbuch von vorne hören (Stand vergessen). */
+internal fun restartBook(lib: RLibrary, p: RPlaylist) {
+    PcBooks.clear(PcBooks.keyOf(p))
+    if (Local.on) Local.restartBook(p) else PhoneLink.act("bookRestart") { put("pl", p.id) }
 }
 
 @Composable
@@ -629,7 +652,9 @@ private fun PlaylistRow(lib: RLibrary, p: RPlaylist, onOpen: () -> Unit) {
         }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (now) ORANGE else Color.Unspecified)
-            Text("${p.trackIds.size} ${if (p.audio) "Kapitel" else "Lieder"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val book = bookLine(lib, p)
+            Text(book ?: "${p.trackIds.size} ${if (p.audio) "Kapitel" else "Lieder"}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (book != null) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (p.pinned) Icon(Icons.Filled.PushPin, "Fixiert", Modifier.size(18.dp), tint = ORANGE)
         Box {
@@ -658,6 +683,7 @@ private fun PlaylistMenu(expanded: Boolean, onDismiss: () -> Unit, lib: RLibrary
     )
     DropdownMenu(expanded, onDismiss) {
         Item("Abspielen", Icons.Filled.PlayArrow) { onDismiss(); play(tracks, 0, "p:" + p.id) }
+        if (p.audio && PcBooks.resumable(PcBooks.keyOf(p)) != null) Item("Von vorne hören", Icons.Filled.Replay) { onDismiss(); restartBook(lib, p) }
         Item("Zufällig abspielen", Icons.Filled.Shuffle) { onDismiss(); play(tracks.shuffled(), 0, "p:" + p.id) }
         Item("Als Nächstes spielen", Icons.Filled.PlaylistPlay) { onDismiss(); PhoneLink.act("next", tracks.map { it.id }) }
         Item("Zur Warteschlange", Icons.Filled.QueueMusic) { onDismiss(); PhoneLink.act("queue", tracks.map { it.id }) }
@@ -694,6 +720,17 @@ private fun PlaylistDetail(lib: RLibrary, p: RPlaylist, onBack: () -> Unit) {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Menü") }
                 PlaylistMenu(menu, { menu = false }, lib, p)
             }
+        }
+        // Hörbuch: dort weiter, wo man aufgehört hat – oder von vorne
+        val book = bookLine(lib, p)
+        if (book != null && PhoneLink.state?.ctx != "p:" + p.id) Row(
+            Modifier.padding(horizontal = 24.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp)).background(ORANGE.copy(alpha = 0.14f))
+                .clickable { play(tracks, 0, "p:" + p.id) }.padding(start = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.Bookmark, null, Modifier.size(20.dp), tint = ORANGE)
+            Text(book, Modifier.padding(horizontal = 10.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge, color = ORANGE)
+            TextButton(onClick = { restartBook(lib, p) }) { Text("Von vorne") }
         }
         if (tracks.isEmpty()) Text("Noch leer – über ⋮ an einem Lied › Playlist hinzufügen.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         TrackTable(tracks, cur, Modifier.fillMaxSize()) { l, i -> play(l, i, "p:" + p.id) }

@@ -43,6 +43,11 @@ object Voice {
         val f = Names.fold(q)
         if (f.isEmpty()) return Result(tracks.shuffled(), 0, "all", true, "Alle Lieder")
         fun ofPaths(paths: List<String>): List<Track> { val by = tracks.associateBy { it.path }; return paths.mapNotNull { by[it] } }
+        // Hörbuch weiterhören („Hörbuch weiterhören“, „weiterhören“, „Hörbuch“): das zuletzt gehörte mit Stand
+        if (f.contains("weiterhor") || f == "horbuch" || f == "horbucher" || f.startsWith("horbuch weiter")) {
+            val book = Store.playlists.filter { it.audio }.mapNotNull { p -> BookMarks.resumable(p.id)?.let { p to it.t } }.maxByOrNull { it.second }?.first
+            if (book != null) ofPaths(book.trackPaths).takeIf { it.isNotEmpty() }?.let { l -> return Result(l, BookMarks.startIndex("p:${book.id}", l), "p:${book.id}", false, book.name) }
+        }
         // Lieblingssongs
         if (f.contains("lieblings") || f.contains("favorit")) {
             val l = ofPaths(Store.playlists.firstOrNull { it.id == FAV_ID }?.trackPaths.orEmpty())
@@ -50,7 +55,10 @@ object Voice {
         }
         // Playlist (genau oder enthalten)
         val pl = Store.playlists.firstOrNull { Names.fold(it.name) == f } ?: Store.playlists.firstOrNull { f.length >= 4 && Names.fold(it.name).contains(f) }
-        if (pl != null) ofPaths(pl.trackPaths).takeIf { it.isNotEmpty() }?.let { return Result(it, 0, "p:${pl.id}", shuffle, pl.name) }
+        // Hörbuch: beim gemerkten Kapitel weiter (nie gemischt)
+        if (pl != null) ofPaths(pl.trackPaths).takeIf { it.isNotEmpty() }?.let {
+            return if (pl.audio) Result(it, BookMarks.startIndex("p:${pl.id}", it), "p:${pl.id}", false, pl.name) else Result(it, 0, "p:${pl.id}", shuffle, pl.name)
+        }
         // Genre
         Genres.all(tracks).firstOrNull { Names.fold(it.first) == f }?.let { (g, l) -> return Result(l, 0, "g:$g", true, g) }
         // Interpret

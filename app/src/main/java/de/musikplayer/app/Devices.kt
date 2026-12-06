@@ -651,7 +651,7 @@ object Devices {
     private fun editInfo(t: Track, x: JSONObject): JSONObject {
         val base = t.fileName.substringBeforeLast('.')
         val pr = Names.fileBaseName(t.title)
-        if (pr != base) x.put("pr", pr).put("pu", Library.proposalUnsure(t)).put("pt", Library.nameTaken(t, pr))
+        if (pr != base && pr != Names.unstamp(base)) x.put("pr", pr).put("pu", Library.proposalUnsure(t)).put("pt", Library.nameTaken(t, pr))
         x.put("fav", Store.playlists.firstOrNull { it.id == FAV_ID }?.trackPaths?.contains(Store.resolve(t.path)) == true)
         x.put("gl", JSONArray(Genres.of(t))).put("gm", Genres.isManual(t))
         return x
@@ -789,8 +789,9 @@ object Devices {
                 val byId = Library.tracks.associateBy { it.id }
                 val tracks = List(ids.length()) { ids.optLong(it) }.mapNotNull { byId[it] }
                 if (tracks.isEmpty()) return "Lieder nicht gefunden"
-                val index = o.optInt("index").coerceIn(0, tracks.lastIndex)
                 val ctxName = o.optString("ctx").ifBlank { "pc" }
+                // Hörbuch vom Anfang gestartet: beim gemerkten Kapitel weiter (die Stelle setzt die Wiedergabe)
+                val index = (if (o.optInt("index") == 0 && !o.has("pos")) BookMarks.startIndex(ctxName, tracks) else o.optInt("index")).coerceIn(0, tracks.lastIndex)
                 val items = tracks.map { Library.mediaItem(it, ctxName) }
                 // gemerkten Wiederholen-Modus dieser Liste übernehmen (wie beim Starten in der App)
                 val (_, rep) = Store.modeOf(modeKeyOf(ctxName))

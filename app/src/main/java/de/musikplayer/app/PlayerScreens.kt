@@ -886,9 +886,8 @@ private fun QueueList(vm: MusicViewModel, modifier: Modifier) {
 private fun RenameOverlay(vm: MusicViewModel, track: Track, modifier: Modifier) {
     val base = track.fileName.substringBeforeLast('.')
     val proposed = Names.fileBaseName(track.title)
-    if (proposed == base || Jam.editLocked || !Store.editMode) return
+    if (proposed == base || proposed == Names.unstamp(base) || Jam.editLocked || !Store.editMode) return
     val unsure = remember(track.path, proposed) { Library.proposalUnsure(track) }
-    val taken = remember(track.path, proposed) { Library.nameTaken(track, proposed) }
     var unsureInfo by remember { mutableStateOf(false) }
     if (unsureInfo) UnsureDialog { unsureInfo = false }
     Row(
@@ -900,9 +899,9 @@ private fun RenameOverlay(vm: MusicViewModel, track: Track, modifier: Modifier) 
             MarqueeText(if (unsure) "⚠ $proposed" else proposed, MaterialTheme.typography.labelLarge, Modifier.fillMaxWidth().then(if (unsure) Modifier.clickable { unsureInfo = true } else Modifier), color = if (unsure) MaterialTheme.colorScheme.error else ORANGE, align = TextAlign.Start)
             MarqueeText(base, MaterialTheme.typography.labelSmall, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, align = TextAlign.Start)
         }
-        // Name schon vergeben: Knopf grau, Tippen sagt warum (statt „Titel (1)“)
-        IconButton(onClick = { if (taken) vm.message = "Name schon vergeben" else vm.quickRename(track, proposed) }) {
-            Icon(Icons.Filled.Save, if (taken) "Name schon vergeben" else "Dateinamen übernehmen", tint = if (taken) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else ORANGE)
+        // Name schon vergeben? Dann bekommt die Datei den Hausstempel „~2“ – in der App unsichtbar
+        IconButton(onClick = { vm.quickRename(track, proposed) }) {
+            Icon(Icons.Filled.Save, "Dateinamen übernehmen", tint = ORANGE)
         }
     }
 }

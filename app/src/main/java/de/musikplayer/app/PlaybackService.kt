@@ -19,10 +19,19 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import android.os.Bundle
+
+// Android Auto: Darstellung und Hörbuch-Fortschritt (Schlüssel aus androidx.media.utils.MediaConstants)
+private const val STYLE_SUPPORTED = "android.media.browse.CONTENT_STYLE_SUPPORTED"
+private const val STYLE_BROWSABLE = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT"
+private const val STYLE_PLAYABLE = "android.media.browse.CONTENT_STYLE_PLAYABLE_HINT"
+private const val SEARCH_SUPPORTED = "android.media.browse.SEARCH_SUPPORTED"
+private const val COMPLETION_STATUS = "android.media.extra.PLAYBACK_STATUS"
+private const val COMPLETION_PCT = "androidx.media.MediaItem.Extras.COMPLETION_PERCENTAGE"
 
 /**
  * Wiedergabe-Dienst: Hintergrundwiedergabe, Benachrichtigung, Sperrbildschirm
- * und Browsing für Android Auto (Alle Titel / Interpreten / Playlists).
+ * und Android Auto (Reiter Bibliothek / Playlists / Hörbücher, eigene Tasten, Suche und Sprachbefehle).
  */
 class PlaybackService : MediaLibraryService() {
 
@@ -46,6 +55,9 @@ class PlaybackService : MediaLibraryService() {
             .build()
         SleepTimer.player = player
         player.addListener(resumeSaver)
+        // Hörbücher: Stand merken und beim nächsten Start dort weitermachen
+        BookMarks.load(this)
+        attachBooks(player)
         Jam.player = player
         PlayOnce.player = player
         player.pauseAtEndOfMediaItems = PlayOnce.on
@@ -90,6 +102,13 @@ class PlaybackService : MediaLibraryService() {
         session = MediaLibrarySession.Builder(this, RemoteVolumePlayer(this, player), LibraryCallback())
             .setSessionActivity(open)
             .build()
+        // Android Auto: Tasten (Herz, Zufall, Wiederholen …) bei jedem Wechsel auf den neuen Stand bringen
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = refreshAuto()
+            override fun onRepeatModeChanged(repeatMode: Int) = refreshAuto()
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = refreshAuto()
+            override fun onIsPlayingChanged(isPlaying: Boolean) = refreshAuto()
+        })
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
@@ -105,6 +124,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         silenceTick?.let { handler.removeCallbacks(it) }
+        bookTick?.let { handler.removeCallbacks(it) }
         session?.player?.removeListener(resumeSaver)
         session?.player?.removeListener(Jam.errorSkipper)
         if (Jam.player === session?.player) Jam.player = null
@@ -125,7 +145,7 @@ class PlaybackService : MediaLibraryService() {
 
     // ---------- Hilfen ----------
 
-    private fun folderItem(id: String, title: String): MediaItem = MediaItem.Builder()
+    private fun folderItem(id: String, title: String, extras: Bundle? = null): MediaItem = MediaItem.Builder()
         .setMediaId(id)
         .setMediaMetadata(
             MediaMetadata.Builder()
@@ -133,9 +153,110 @@ class PlaybackService : MediaLibraryService() {
                 .setIsBrowsable(true)
                 .setIsPlayable(false)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+                .apply { if (extras != null) setExtras(extras) }
                 .build()
         )
         .build()
+
+    // ---------- Android Auto: Darstellung ----------
+
+    /** Darstellung im Auto: 1 = Liste, 2 = Kacheln (für die Einträge darunter). */
+    private fun style(browsable: Int, playable: Int = 1) = Bundle().apply {
+        putInt(STYLE_BROWSABLE, browsable); putInt(STYLE_PLAYABLE, playable)
+    }
+
+    /** Playlist bzw. Hörbuch als Kachel mit Bild; Hörbücher mit Fortschritt und „Weiterhören“. */
+    private fun playlistItem(p: Playlist): MediaItem {
+        val ex = Bundle()
+        var sub: String? = null
+        if (p.audio) {
+            val m = BookMarks.of(p.id)
+            val tracks = Library.tracksFor("p:${p.id}")
+            val i = m?.let { mk -> tracks.indexOfFirst { it.path == Store.resolve(mk.path) } } ?: -1
+            when {
+                m != null && m.done -> ex.putInt(COMPLETION_STATUS, 2)
+                m != null && i >= 0 -> {
+                    val total = tracks.sumOf { it.durationMs }.coerceAtLeast(1L)
+                    val heard = tracks.take(i).sumOf { it.durationMs } + m.posMs
+                    ex.putInt(COMPLETION_STATUS, 1)
+                    ex.putDouble(COMPLETION_PCT, (heard.toDouble() / total).coerceIn(0.0, 1.0))
+                    sub = "Weiterhören · Kapitel ${i + 1}/${tracks.size} · ${formatDuration(m.posMs)}"
+                }
+                else -> ex.putInt(COMPLETION_STATUS, 0)
+            }
+        }
+        return MediaItem.Builder()
+            .setMediaId("p:${p.id}")
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(p.name)
+                    .setSubtitle(sub ?: "${p.trackPaths.size} ${if (p.audio) "Kapitel" else "Lieder"}")
+                    .setArtworkUri(android.net.Uri.parse("content://de.musikplayer.app.art/pl/${p.id}?c=${p.coverStamp}"))
+                    .setIsBrowsable(true)
+                    .setIsPlayable(false)
+                    .setMediaType(if (p.audio) MediaMetadata.MEDIA_TYPE_FOLDER_AUDIO_BOOKS else MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS)
+                    .setExtras(ex)
+                    .build()
+            )
+            .build()
+    }
+
+    /** Playlists (oder Hörbücher) wie in der App: Lieblingssongs, fixierte, dann zuletzt gehört. */
+    private fun sortedPlaylists(audio: Boolean): List<Playlist> = Store.playlists.filter { it.audio == audio }
+        .sortedWith(compareByDescending<Playlist> { it.id == FAV_ID }.thenByDescending { it.pinned }
+            .thenByDescending { maxOf(History.lastOfPlaylist(it.id), if (audio) BookMarks.of(it.id)?.t ?: 0L else 0L) }
+            .thenBy { it.name.lowercase() })
+
+    /** Hörbuch mit Stand: oben ein Eintrag „Weiterhören“, der genau dort weitermacht. */
+    private fun resumeItem(context: String): MediaItem? {
+        val id = BookMarks.bookOf(context) ?: return null
+        val m = BookMarks.resumable(id) ?: return null
+        val tracks = Library.tracksFor(context)
+        val i = tracks.indexOfFirst { it.path == Store.resolve(m.path) }
+        if (i < 0) return null
+        return MediaItem.Builder()
+            .setMediaId("resume:$id")
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle("Weiterhören")
+                    .setSubtitle("Kapitel ${i + 1}/${tracks.size} · ${tracks[i].title} · ${formatDuration(m.posMs)}")
+                    .setArtworkUri(android.net.Uri.parse("content://de.musikplayer.app.art/pl/$id?c=0"))
+                    .setIsBrowsable(false)
+                    .setIsPlayable(true)
+                    .build()
+            )
+            .build()
+    }
+
+    /** „Weiterhören“ angetippt: ganzes Hörbuch ab dem gemerkten Kapitel (die Stelle setzt die Wiedergabe). */
+    private fun resumeList(mediaId: String): MediaSession.MediaItemsWithStartPosition? {
+        if (!mediaId.startsWith("resume:")) return null
+        val ctx = "p:" + mediaId.removePrefix("resume:")
+        val list = Library.tracksFor(ctx)
+        if (list.isEmpty()) return null
+        History.started(ctx, list)
+        return MediaSession.MediaItemsWithStartPosition(list.map { Library.mediaItem(it, ctx) }, BookMarks.startIndex(ctx, list), 0L)
+    }
+
+    /** Tasten im Auto auf den jetzigen Stand bringen (nur für Android Auto, nicht für die Benachrichtigung). */
+    private fun refreshAuto() {
+        val s = session ?: return
+        try {
+            val auto = s.connectedControllers.filter { AutoControls.isAuto(it) }
+            if (auto.isEmpty()) return
+            val layout = AutoControls.layout(s.player)
+            for (c in auto) s.setCustomLayout(c, layout)
+        } catch (e: Exception) { }
+    }
+
+    /** Fertige Liste abspielen (Songradio aus dem Auto, wenn die App zu ist). */
+    private fun startList(list: List<Track>, ctx: String) {
+        val p = session?.player ?: return
+        if (list.isEmpty()) return
+        History.started(ctx, list)
+        p.setMediaItems(list.map { Library.mediaItem(it, ctx) }, 0, 0L)
+        p.prepare(); p.play()
+    }
 
     /** "t:<Kontext>:<Titel-ID>" -> (Kontext, Titel-ID). Der Kontext darf selbst Doppelpunkte enthalten. */
     private fun parseId(id: String): Pair<String, Long>? {
@@ -156,6 +277,58 @@ class PlaybackService : MediaLibraryService() {
         val (ctx, tid) = parseId(item.mediaId) ?: return item
         val t = Library.tracks.firstOrNull { it.id == tid } ?: return item
         return Library.mediaItem(t, ctx)
+    }
+
+    // ---------- Hörbücher: weiterhören, wo man aufgehört hat ----------
+
+    private var bookTick: Runnable? = null
+
+    private fun attachBooks(player: ExoPlayer) {
+        fun bookNow(): Triple<String, Track, Long>? {
+            val item = player.currentMediaItem ?: return null
+            val (ctx, tid) = parseId(item.mediaId) ?: return null
+            val id = BookMarks.bookOf(ctx) ?: return null
+            val t = Library.tracks.firstOrNull { it.id == tid } ?: Library.allTracks.firstOrNull { it.id == tid } ?: return null
+            return Triple(id, t, player.currentPosition.coerceAtLeast(0L))
+        }
+        fun save() { bookNow()?.let { (id, t, pos) -> BookMarks.save(this, id, t.path, pos) } }
+        val tick = object : Runnable {
+            override fun run() {
+                save()
+                if (player.isPlaying) handler.postDelayed(this, 10_000)
+            }
+        }
+        bookTick = tick
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val now = bookNow() ?: return
+                val (id, t, pos) = now
+                // neu gestartet oder Kapitel angetippt: ist das das Kapitel, bei dem man aufgehört hat? Dann an die Stelle springen
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
+                    val m = BookMarks.resumable(id)
+                    if (m != null && Store.resolve(m.path) == t.path && m.posMs > 3000 && pos < 3000 &&
+                        (t.durationMs <= 0 || m.posMs < t.durationMs - 3000)) {
+                        player.seekTo(m.posMs)
+                        AppLog.i("Hörbücher", "Weiter bei ${m.posMs / 1000} s")
+                        return
+                    }
+                }
+                BookMarks.save(this@PlaybackService, id, t.path, pos)
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                handler.removeCallbacks(tick)
+                save()
+                if (isPlaying) handler.postDelayed(tick, 10_000)
+            }
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                // Vor-/Zurückspulen gleich merken
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) save()
+            }
+            override fun onPlaybackStateChanged(state: Int) {
+                // letztes Kapitel zu Ende gehört: nächstes Mal von vorne
+                if (state == Player.STATE_ENDED) bookNow()?.let { (id, _, _) -> BookMarks.finish(this@PlaybackService, id) }
+            }
+        })
     }
 
     // ---------- Wiedergabe fortsetzen (Kopfhörer-/Bluetooth-Taste, System-Mediensteuerung) ----------
@@ -195,6 +368,39 @@ class PlaybackService : MediaLibraryService() {
 
     private inner class LibraryCallback : MediaLibrarySession.Callback {
 
+        /** Eigene Tasten (Android Auto) erlauben. */
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            val base = super.onConnect(session, controller)
+            if (!base.isAccepted) return base
+            val cmds = base.availableSessionCommands.buildUpon().apply {
+                for (a in AutoControls.ALL) add(androidx.media3.session.SessionCommand(a, Bundle.EMPTY))
+            }.build()
+            return MediaSession.ConnectionResult.accept(cmds, base.availablePlayerCommands)
+        }
+
+        override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
+            if (AutoControls.isAuto(controller)) {
+                AppLog.i("Android Auto", "verbunden")
+                session.setCustomLayout(controller, AutoControls.layout(session.player))
+            }
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: androidx.media3.session.SessionCommand,
+            args: Bundle
+        ): ListenableFuture<androidx.media3.session.SessionResult> {
+            val ok = try {
+                AutoControls.handle(this@PlaybackService, session.player, customCommand.customAction) { l, c -> startList(l, c) }
+            } catch (e: Exception) { AppLog.e("Android Auto", "Taste ${customCommand.customAction}", e); false }
+            refreshAuto()
+            // Änderungen über die App (Zufall, Wiederholen) kommen einen Moment später an
+            handler.postDelayed({ refreshAuto() }, 400)
+            return Futures.immediateFuture(androidx.media3.session.SessionResult(
+                if (ok) androidx.media3.session.SessionResult.RESULT_SUCCESS else androidx.media3.session.SessionResult.RESULT_ERROR_BAD_VALUE))
+        }
+
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,
             browser: MediaSession.ControllerInfo,
@@ -202,7 +408,12 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<MediaItem>> =
             // System-Mediensteuerung fragt beim Fortsetzen nach dem „zuletzt gespielt“-Stamm
             if (params?.isRecent == true) Futures.immediateFuture(LibraryResult.ofItem(folderItem("recent", "Zuletzt gespielt"), params))
-            else Futures.immediateFuture(LibraryResult.ofItem(folderItem("root", "Musik"), params))
+            else Futures.immediateFuture(LibraryResult.ofItem(folderItem("root", "Musik"), LibraryParams.Builder().setExtras(Bundle().apply {
+                // Suche erlaubt; Standard: Ordner als Kacheln, Lieder als Liste
+                putBoolean(SEARCH_SUPPORTED, true)
+                putBoolean(STYLE_SUPPORTED, true)
+                putInt(STYLE_BROWSABLE, 2); putInt(STYLE_PLAYABLE, 1)
+            }).build()))
 
         /** Play-Taste am Kopfhörer/Auto oder in der System-Mediensteuerung, obwohl nichts geladen ist. */
         override fun onPlaybackResumption(
@@ -225,17 +436,19 @@ class PlaybackService : MediaLibraryService() {
                 val items: List<MediaItem> = try {
                 Library.ensureLoaded(applicationContext)
                 when {
+                    // Reiter oben im Auto (höchstens 4): Bibliothek, Playlists, Hörbücher
                     parentId == "root" -> listOf(
-                        folderItem("songs", "Alle Titel"),
-                        folderItem("artists", "Interpreten"),
-                        folderItem("playlists", "Playlists")
+                        folderItem("songs", "Bibliothek", style(1, 1)),
+                        folderItem("playlists", "Playlists", style(2, 1)),
+                        folderItem("books", "Hörbücher", style(2, 1))
                     )
                     parentId == "songs" -> Library.tracksFor("all").map { Library.mediaItem(it, "all") }
+                    parentId == "books" -> sortedPlaylists(true).map { playlistItem(it) }
                     parentId == "recent" -> resumeItems()?.let { r -> listOfNotNull(r.mediaItems.getOrNull(r.startIndex)) }.orEmpty()
                     parentId == "artists" -> Library.byArtist().keys.map { folderItem("a:$it", it) }
-                    parentId == "playlists" -> Store.playlists.map { folderItem("p:${it.id}", it.name) }
+                    parentId == "playlists" -> sortedPlaylists(false).map { playlistItem(it) }
                     parentId.startsWith("a:") || parentId.startsWith("p:") ->
-                        Library.tracksFor(parentId).map { Library.mediaItem(it, parentId) }
+                        resumeItem(parentId).let { r -> listOfNotNull(r) + Library.tracksFor(parentId).map { Library.mediaItem(it, parentId) } }
                     else -> emptyList()
                 }
                 } catch (e: Exception) { emptyList() }
@@ -256,12 +469,13 @@ class PlaybackService : MediaLibraryService() {
                     parsed != null && track != null -> LibraryResult.ofItem(Library.mediaItem(track, parsed.first), null)
                     mediaId == "root" -> LibraryResult.ofItem(folderItem("root", "Musik"), null)
                     mediaId == "recent" -> LibraryResult.ofItem(folderItem("recent", "Zuletzt gespielt"), null)
-                    mediaId == "songs" -> LibraryResult.ofItem(folderItem("songs", "Alle Titel"), null)
+                    mediaId == "songs" -> LibraryResult.ofItem(folderItem("songs", "Bibliothek"), null)
+                    mediaId == "books" -> LibraryResult.ofItem(folderItem("books", "Hörbücher"), null)
                     mediaId == "artists" -> LibraryResult.ofItem(folderItem("artists", "Interpreten"), null)
                     mediaId == "playlists" -> LibraryResult.ofItem(folderItem("playlists", "Playlists"), null)
                     mediaId.startsWith("a:") -> LibraryResult.ofItem(folderItem(mediaId, mediaId.substring(2)), null)
                     mediaId.startsWith("p:") -> LibraryResult.ofItem(
-                        folderItem(mediaId, Store.playlists.firstOrNull { it.id == mediaId.substring(2) }?.name ?: "Playlist"),
+                        Store.playlists.firstOrNull { it.id == mediaId.substring(2) }?.let { playlistItem(it) } ?: folderItem(mediaId, "Playlist"),
                         null
                     )
                     else -> LibraryResult.ofError<MediaItem>(LibraryResult.RESULT_ERROR_BAD_VALUE)
@@ -277,7 +491,8 @@ class PlaybackService : MediaLibraryService() {
                 Library.ensureLoaded(applicationContext)
                 mediaItems.flatMap { m ->
                     val q = m.requestMetadata.searchQuery
-                    if (q != null) Voice.resolve(q)?.tracks?.map { Library.mediaItem(it, "s") }.orEmpty() else listOf(resolve(m))
+                    if (q != null) Voice.resolve(q)?.tracks?.map { Library.mediaItem(it, "s") }.orEmpty()
+                    else resumeList(m.mediaId)?.let { r -> r.mediaItems.drop(r.startIndex) } ?: listOf(resolve(m))
                 }.toMutableList()
             })
 
@@ -326,14 +541,18 @@ class PlaybackService : MediaLibraryService() {
                 if (spoken != null) {
                     val r = Voice.resolve(spoken) ?: Voice.resolve(null)
                     if (r != null) {
+                        AppLog.i("Sprachbefehl", "„$spoken“ → ${r.label}")
                         val list = if (r.shuffle) r.tracks.shuffled() else r.tracks
                         return@Callable MediaSession.MediaItemsWithStartPosition(list.map { Library.mediaItem(it, r.context) }, if (r.shuffle) 0 else r.start, 0L)
                     }
                 }
                 if (mediaItems.size == 1) {
+                    val resumed = resumeList(mediaItems[0].mediaId)
+                    if (resumed != null) return@Callable resumed
                     val parsed = parseId(mediaItems[0].mediaId)
                     if (parsed != null) {
                         val list = Library.tracksFor(parsed.first)
+                        History.started(parsed.first, list)
                         val idx = list.indexOfFirst { it.id == parsed.second }
                         if (idx >= 0) {
                             return@Callable MediaSession.MediaItemsWithStartPosition(

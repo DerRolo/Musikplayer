@@ -51,6 +51,46 @@ object PcShared {
     @Synchronized fun artistsKey(): Int = own.entries.sumOf { (k, e) -> (k + e.artist).hashCode() } + others.entries.sumOf { (k, e) -> (k + e.artist).hashCode() }
     private val moves = ArrayList<JSONObject>()
     private var movesApplied = 0L
+
+    /** Löschmarken für Playlists: hier gelöscht (own) und auf anderen Geräten (others) – Kennung → Name, Zeitpunkt. */
+    private val ownDel = HashMap<String, Pair<String, Long>>()
+    @Volatile private var othersDel: Map<String, Pair<String, Long>> = emptyMap()
+
+    /** Playlist hier gelöscht: Marke setzen, damit sie auf dem Smartphone auch verschwindet und nicht zurückkommt. */
+    @Synchronized
+    fun markPlaylistDeleted(id: String, name: String) {
+        val now = System.currentTimeMillis()
+        ownDel[id] = name to now
+        val keep = now - 180L * 24 * 3600 * 1000
+        ownDel.entries.removeIf { it.value.second < keep }
+        writeOwn()
+    }
+
+    /** Wann wurde diese Playlist gelöscht (hier oder anderswo)? Mit Kennung genau, sonst über den Namen. null = nie. */
+    @Synchronized
+    fun playlistDeletedAt(markId: String?, name: String): Long? {
+        val all = ownDel.entries + othersDel.entries
+        return if (markId != null) all.filter { it.key == markId }.maxOfOrNull { it.value.second }
+        else all.filter { it.value.first.equals(name, ignoreCase = true) }.maxOfOrNull { it.value.second }
+    }
+
+    @Synchronized
+    fun clearPlaylistDeleted(id: String) { if (ownDel.remove(id) != null) writeOwn() }
+
+    /** Hörbuch-Stand hat sich geändert: eigene Datei neu schreiben (höchstens alle 20 s, damit Syncthing nicht ständig überträgt). */
+    @Volatile private var booksWritten = 0L
+    fun booksChanged() {
+        val now = System.currentTimeMillis()
+        if (now - booksWritten < 20_000) return
+        booksWritten = now
+        synchronized(this) { writeOwn() }
+    }
+
+    private fun readDel(o: JSONObject, into: MutableMap<String, Pair<String, Long>>) {
+        o.optJSONObject("plDel")?.let { j ->
+            for (k in j.keys()) j.optJSONObject(k)?.let { x -> val t = x.optLong("t"); if (t > (into[k]?.second ?: 0L)) into[k] = x.optString("n") to t }
+        }
+    }
     private var loadedFor: String? = null
 
     fun dir(): File? = PcLibrary.dir?.let { File(it, ".musikplayer") }
@@ -65,13 +105,14 @@ object PcShared {
         try { PcGenres.syncShared() } catch (e: Exception) { }
         val d = dir() ?: return
         if (loadedFor != d.path) {
-            own.clear(); moves.clear(); loadedFor = d.path
+            own.clear(); moves.clear(); ownDel.clear(); loadedFor = d.path
             try {
                 ownFile()?.takeIf { it.isFile }?.let { f ->
                     val o = JSONObject(f.readText())
                     o.optJSONObject("tracks")?.let { tr -> for (k in tr.keys()) own[k] = E.from(tr.getJSONObject(k)) }
                     o.optJSONArray("moves")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { moves += it } }
                     movesApplied = o.optLong("movesApplied")
+                    readDel(o, ownDel)
                 }
             } catch (e: Exception) { }
         }
@@ -81,8 +122,12 @@ object PcShared {
         var newStrip: List<String>? = null
         val newNamed = HashSet<String>()
         val newChecked = HashMap<String, Pair<String, Int>>()
+        val newDel = HashMap<String, Pair<String, Long>>()
+        val books = ArrayList<JSONObject>()
         for (f in d.listFiles { x -> x.isFile && x.name.endsWith(".json") && x.name != Prefs.pcId + ".json" && !x.name.contains("sync-conflict") }.orEmpty()) {
             val o = try { JSONObject(f.readText()) } catch (e: Exception) { continue }
+            readDel(o, newDel)
+            o.optJSONObject("books")?.let { books += it }
             o.optJSONArray("strip")?.let { a -> newStrip = (newStrip.orEmpty() + List(a.length()) { a.optString(it) }).distinct() }
             o.optJSONArray("named")?.let { a -> for (i in 0 until a.length()) newNamed += a.optString(i).lowercase() }
             o.optJSONObject("ids")?.let { m -> for (k in m.keys()) m.optJSONObject(k)?.let { x -> newChecked[k.lowercase()] = x.optString("a") to x.optInt("s") } }
@@ -107,6 +152,8 @@ object PcShared {
         newStrip?.let { strip = it }
         named = newNamed
         checked = newChecked
+        othersDel = newDel
+        PcBooks.importOthers(books)
         if (others.values.map { it.cover }.hashCode() != coversBefore) Local.coverGen++
         tick++
     }
@@ -144,7 +191,8 @@ object PcShared {
             f.parentFile.mkdirs()
             val tr = JSONObject(); for ((k, v) in own) tr.put(k, v.toJson())
             f.writeText(JSONObject().put("device", Prefs.pcId).put("name", Prefs.pcName).put("tracks", tr).put("moves", JSONArray(moves))
-                .put("movesApplied", movesApplied).toString())
+                .put("movesApplied", movesApplied).put("books", PcBooks.export())
+                .put("plDel", JSONObject().also { j -> for ((k, v) in ownDel) j.put(k, JSONObject().put("n", v.first).put("t", v.second)) }).toString())
         } catch (e: Exception) { }
     }
 }

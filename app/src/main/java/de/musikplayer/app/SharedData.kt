@@ -90,8 +90,18 @@ object SharedData {
         val moves = HashMap<String, String>()
         val covers = HashMap<String, String?>()
         var newestMove = movesApplied
+        val plDel = HashMap<String, Pair<String, Long>>()
+        val books = ArrayList<JSONObject>()
         for (f in dir.listFiles { x -> x.isFile && x.name.endsWith(".json") && x.name != mine && !x.name.contains("sync-conflict") }.orEmpty()) {
             val o = try { JSONObject(f.readText()) } catch (e: Exception) { continue }
+            // Hörbücher: wo man am anderen Gerät aufgehört hat
+            o.optJSONObject("books")?.let { books += it }
+            // Löschmarken für Playlists (am anderen Gerät gelöscht)
+            o.optJSONObject("plDel")?.let { j ->
+                for (k in j.keys()) j.optJSONObject(k)?.let { x ->
+                    val t = x.optLong("t"); if (t > (plDel[k]?.second ?: 0L)) plDel[k] = x.optString("n") to t
+                }
+            }
             // Umbenennungen/Verschiebungen am anderen Gerät: Pfade hier nachziehen (Playlists, Höranzahl …)
             o.optJSONArray("moves")?.let { a ->
                 for (i in 0 until a.length()) {
@@ -127,6 +137,9 @@ object SharedData {
                 stamps[r] = e.key() to t
             }
         }
+        PlaylistFiles.remoteDeleted = plDel
+        BookMarks.load(ctx); BookMarks.importOthers(root, books)
+        if (plDel.isNotEmpty() && PlaylistFiles.applyRemoteDeletions(ctx)) changed = true
         // übernommene Verschiebungen nicht selbst wieder melden (sonst hin und her)
         if (moves.isNotEmpty()) { Store.remapPaths(ctx, moves, record = false); changed = true }
         movesApplied = newestMove
@@ -163,7 +176,9 @@ object SharedData {
         val root = PlaylistFiles.root()
         val named = JSONArray(Store.userNamed.mapNotNull { rel(root, it) }.sorted())
         val text = JSONObject().put("device", Store.deviceId).put("name", "Smartphone").put("tracks", tracks).put("moves", JSONArray(Store.sharedMoves))
-            .put("strip", JSONArray(Store.stripStrings)).put("named", named).put("ids", checkedIds(root)).toString()
+            .put("strip", JSONArray(Store.stripStrings)).put("named", named).put("ids", checkedIds(root))
+            .put("books", BookMarks.export(root))
+            .put("plDel", JSONObject().also { j -> for ((k, v) in Store.plDeleted) j.put(k, JSONObject().put("n", v.first).put("t", v.second)) }).toString()
         if (text == lastWritten) return
         try {
             val f = File(dir, Store.deviceId + ".json")

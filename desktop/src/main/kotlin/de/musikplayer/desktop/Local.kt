@@ -141,6 +141,8 @@ object Local {
      * Playlists aus „<Musikordner>/Playlists“ (.m3u8, wie am Handy, Pfade relativ) – Syncthing hält sie mit dem Handy gleich.
      * Gibt es dort (noch) keine Dateien, die des Handys (soweit die Lieder hier liegen).
      */
+    private val recycledPl = HashSet<String>()
+
     private fun playlists(src: List<PcTrack>, phone: RLibrary?): List<RPlaylist> {
         val dir = PcLibrary.dir?.let { File(it, "Playlists") }?.takeIf { it.isDirectory }
         val files = dir?.listFiles { f -> f.extension.lowercase() in setOf("m3u8", "m3u") }?.sortedBy { it.name.lowercase() }.orEmpty()
@@ -148,11 +150,20 @@ object Local {
             return phone?.playlists?.map { pl -> pl.copy(trackIds = pl.trackIds.mapNotNull { pcIdOf(it) }, phoneId = pl.id) }.orEmpty()
         }
         val byRel = src.associateBy { it.rel.lowercase() }
-        return files.mapIndexed { i, f ->
+        return files.mapIndexedNotNull { i, f ->
             // Kennzeichen vom Handy: Kennung, Hörbuch / Lieblingssongs / fixiert (ältere Dateien ohne: normale Playlist)
             val head = try { f.useLines { l -> l.take(6).toList() } } catch (e: Exception) { emptyList() }
             val markId = head.firstOrNull { it.startsWith(PcPlaylists.MARK_ID) }?.removePrefix(PcPlaylists.MARK_ID)?.trim()
             val type = head.firstOrNull { it.startsWith(PcPlaylists.MARK_TYPE) }?.removePrefix(PcPlaylists.MARK_TYPE)?.trim()
+            // Gelöscht (am Smartphone oder hier) und die Datei ist nicht neuer als die Löschung: in den Papierkorb, nicht anzeigen.
+            // Wurde sie danach noch geändert, gilt sie weiter (neuer gewinnt).
+            val del = if (type == "fav") null else PcShared.playlistDeletedAt(markId, f.nameWithoutExtension)
+            if (del != null) {
+                if (f.lastModified() <= del + 2000) {
+                    if (f.path !in recycledPl) { recycledPl += f.path; Recycle.sendOne(f); AppLog.i("Playlists", "„${f.nameWithoutExtension}“ wurde gelöscht – Datei entfernt") }
+                    return@mapIndexedNotNull null
+                } else markId?.let { PcShared.clearPlaylistDeleted(it) }
+            }
             val pinned = head.any { it.startsWith(PcPlaylists.MARK_PIN) }
             val ids = try {
                 f.readLines(Charsets.UTF_8).map { it.trim().removePrefix("﻿") }.filter { it.isNotEmpty() && !it.startsWith("#") }.mapNotNull { line ->
@@ -165,7 +176,7 @@ object Local {
                 ph?.coverStamp ?: 0L, ph?.useRank ?: i, ph?.id.orEmpty(),
                 maxOf(ph?.lastPlayed ?: 0L, PhoneExtras.lastPlayed(ph?.id)),
                 // zuletzt hinzugefügt: Angabe vom Smartphone, sonst wann die Datei zuletzt geändert wurde (Syncthing behält die Zeit bei)
-                maxOf(ph?.lastAdded ?: 0L, PhoneExtras.lastAdded(ph?.id)).takeIf { it > 0 } ?: f.lastModified())
+                maxOf(ph?.lastAdded ?: 0L, PhoneExtras.lastAdded(ph?.id)).takeIf { it > 0 } ?: f.lastModified(), markId.orEmpty())
         }
     }
 
@@ -221,6 +232,7 @@ object Local {
     private fun load(play: Boolean, startMs: Long = 0L) {
         if (owns && PhoneLink.engine.positionMs >= 30_000) countCurrent()
         val t = cur() ?: run { stop(); return }
+        ensureBookSaver()
         val f = PcLibrary.fileOf(t)
         if (f == null || !f.isFile) { PhoneLink.message = "Datei fehlt: ${t.fileName}"; playing = false; publish(); return }
         seq++
@@ -327,10 +339,52 @@ object Local {
 
     fun volumeChanged() = publish()
 
+    // ---------- Hörbücher: Stand merken, dort weiterhören ----------
+
+    private fun bookKey(): String? = srcPlaylist()?.takeIf { it.audio }?.let { PcBooks.keyOf(it) }
+    private var bookJob: kotlinx.coroutines.Job? = null
+
+    /** Startstelle für ein Hörbuch: springt ggf. zum gemerkten Kapitel ([fromStart]) und liefert die Stelle darin (sonst 0). */
+    private fun bookResume(ids: List<Long>, fromStart: Boolean): Long {
+        val key = bookKey() ?: return 0L
+        val m = PcBooks.resumable(key) ?: return 0L
+        val at = ids.indexOfFirst { PcLibrary.byId(it)?.rel.equals(m.rel, ignoreCase = true) }
+        if (at < 0) return 0L
+        if (fromStart && !shuffle) index = at
+        val t = cur() ?: return 0L
+        if (!t.rel.equals(m.rel, ignoreCase = true)) return 0L
+        if (m.posMs < 3000 || (t.durationMs > 0 && m.posMs > t.durationMs - 3000)) return 0L
+        AppLog.i("Hörbücher", "Weiter bei ${m.posMs / 1000} s")
+        return m.posMs
+    }
+
+    /** Alle paar Sekunden den Stand des laufenden Hörbuchs merken (auch wenn die App plötzlich beendet wird). */
+    private fun ensureBookSaver() {
+        if (bookJob?.isActive == true) return
+        bookJob = scope.launch {
+            while (true) {
+                delay(5000)
+                val key = bookKey() ?: continue
+                val t = cur() ?: continue
+                if (!owns) continue
+                val pos = if (PhoneLink.engine.active) PhoneLink.engine.positionMs else pausedAt
+                withContext(Dispatchers.IO) { PcBooks.save(key, t.rel, pos) }
+            }
+        }
+    }
+
+    /** „Von vorne hören“ (Hörbuch-Menü). */
+    fun restartBook(p: RPlaylist) {
+        PcBooks.clear(PcBooks.keyOf(p))
+        cmd(JSONObject().put("cmd", "playList").put("ids", JSONArray(p.trackIds)).put("index", 0).put("ctx", "p:${p.id}").put("fresh", true))
+    }
+
     /** Lied zu Ende (vom Abspieler). */
     fun onEnded(tok: Long) {
         if (tok != seq) return
         countCurrent()
+        // letztes Kapitel eines Hörbuchs zu Ende: nächstes Mal von vorne
+        if (index + 1 >= queue.size && repeat == 0) bookKey()?.let { PcBooks.clear(it) }
         when {
             repeat == 1 -> load(true)
             // „Nur dieses Lied“: danach Stopp
@@ -370,7 +424,10 @@ object Local {
                 }
                 "plDelete" -> {
                     val f = plFile(o.optString("pl")) ?: return
+                    val markId = try { f.useLines { l -> l.take(6).firstOrNull { it.startsWith(PcPlaylists.MARK_ID) } }?.removePrefix(PcPlaylists.MARK_ID)?.trim() } catch (e: Exception) { null }
                     if (!Recycle.sendOne(f)) PhoneLink.message = "Playlist ließ sich nicht löschen"
+                    // Löschmarke: das Smartphone löscht sie dann auch, und eine ältere Kopie kommt nicht zurück
+                    else PcShared.markPlaylistDeleted(markId ?: ("file:" + f.name), f.nameWithoutExtension)
                 }
                 "plPin" -> plFile(o.optString("pl"))?.let { PcPlaylists.setMarks(it, pin = o.optBoolean("on")) }
                 "plAudio" -> plFile(o.optString("pl"))?.let { PcPlaylists.setMarks(it, type = if (o.optBoolean("on")) "audio" else "music") }
@@ -465,10 +522,20 @@ object Local {
             val folder = moveToArtist.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.').trim()
             if (folder.isEmpty()) f.parentFile else File(PcLibrary.rootOf(t) ?: f.parentFile, folder).also { it.mkdirs() }
         } else f.parentFile
-        val to = File(targetDir, base + if (f.extension.isEmpty()) "" else "." + f.extension)
+        var to = File(targetDir, base + if (f.extension.isEmpty()) "" else "." + f.extension)
         if (to.path == f.path) return
         val caseOnly = to.path.equals(f.path, true)
-        if (to.exists() && !caseOnly) { PhoneLink.message = "Name schon vergeben"; return }
+        // Name schon vergeben (anderer Interpret, gleicher Titel): Hausstempel „~2“, in der App unsichtbar
+        if (to.exists() && !caseOnly) {
+            var n = 2
+            while (n < 1000) {
+                val c = File(targetDir, Names.stamped(Names.fileBaseName(base), f.extension, n))
+                if (c.path.equals(f.path, true)) return
+                if (!c.exists()) { to = c; break }
+                n++
+            }
+            if (to.exists()) { PhoneLink.message = "Umbenennen ging nicht"; return }
+        }
         // läuft das Lied gerade hier: kurz loslassen (Windows sperrt offene Dateien), danach an derselben Stelle weiter
         val isCur = owns && cur()?.id == t.id
         val pos = if (isCur) PhoneLink.engine.positionMs else 0L
@@ -484,7 +551,7 @@ object Local {
             return
         }
         // Songtext daneben mitnehmen
-        File(f.parentFile, f.nameWithoutExtension + ".lrc").takeIf { it.isFile }?.renameTo(File(targetDir, base + ".lrc"))
+        File(f.parentFile, f.nameWithoutExtension + ".lrc").takeIf { it.isFile }?.renameTo(File(targetDir, to.nameWithoutExtension + ".lrc"))
         val newRel = PcLibrary.relOf(to) ?: return
         PcShared.recordMove(t.rel, newRel)
         LocalPlays.rekey(t.rel, newRel)
@@ -653,7 +720,9 @@ object Local {
                 order = ids; queue = ids; shuffle = false; ctx = o.optString("ctx"); ctxLabel = ""; autoFrom = -1
                 index = o.optInt("index").coerceIn(0, ids.lastIndex)
                 if (ctx.startsWith("p:")) srcPlaylist()?.let { p -> PcHistory.started(ctx, p.name, emptyList()) }
-                load(true)
+                // Hörbuch: dort weiter, wo man aufgehört hat (beim Start von vorn oder beim Antippen dieses Kapitels)
+                val resumeAt = bookResume(ids, o.optInt("index") == 0)
+                load(true, resumeAt)
             }
             // Songradio: dieses Lied, danach ähnliche Musik aus dem eigenen Ordner
             // Songradio: dieses Lied und ~50 passende (zwei Schritte, damit es sich stimmig weiterentwickelt);

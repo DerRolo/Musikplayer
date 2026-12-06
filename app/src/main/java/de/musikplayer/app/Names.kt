@@ -26,6 +26,19 @@ object Names {
     private val SPACES = Regex("\\s+")
     private val MARKS = Regex("\\p{Mn}+")
 
+    /**
+     * Hausstempel der App: Gibt es im selben Ordner schon ein Lied mit demselben Namen (anderer Interpret),
+     * heißt die Datei „Titel ~2.mp3“. Der Stempel wird überall (Anzeige, Suche, Vorschläge, Abgleich) ausgeblendet.
+     */
+    private val STAMP = Regex("""\s~\d{1,3}(?=(\.[A-Za-z0-9]{1,5})?$)""")
+
+    /** Entfernt den Hausstempel („Titel ~2“ → „Titel“, auch mit Endung). */
+    fun unstamp(s: String): String = s.replace(STAMP, "")
+
+    /** Dateiname (mit Endung) mit Hausstempel [n] (n ≥ 2), z. B. „Titel ~2.mp3“. */
+    fun stamped(base: String, ext: String, n: Int): String =
+        unstamp(base) + (if (n >= 2) " ~$n" else "") + if (ext.isEmpty()) "" else ".$ext"
+
     /** Beginnt der Dateiname mit „<Zahl> <Text>“? Dient der Ordner-Mehrheitsprüfung. */
     fun looksNumbered(fileNameNoExt: String): Boolean = PLAIN.containsMatchIn(fileNameNoExt)
 
@@ -218,7 +231,7 @@ object Names {
     private val BAD_FILE_CHARS = Regex("[\\\\/:*?\"<>|]")
 
     /** Unsichtbare Zeichen entfernen, geschützte/Sonderleerzeichen zu normalen Leerzeichen machen (sonst greifen die Regeln nicht). */
-    fun tidy(s: String): String = s.replace(INVISIBLE, "").replace(UNI_SPACE, " ")
+    fun tidy(s: String): String = s.replace(INVISIBLE, "").replace(UNI_SPACE, " ").replace(STAMP, "")
 
     /** Anfangsbuchstabe für die Buchstabenleiste: A–Z, alles andere (Zahlen, Zeichen) unter „#“. */
     fun letterOf(name: String): String {

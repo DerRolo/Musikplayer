@@ -2,6 +2,13 @@
 
 package de.musikplayer.app
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material.icons.filled.Check
@@ -653,7 +660,7 @@ private fun RenameConfirmDialog(entries: List<Pair<Track, String>>, onDismiss: (
 }
 
 /** Sicherheit eines Namens-Vorschlags (0–100): Erkennung des Interpreten und wie ungewöhnlich der neue Dateiname aussieht. */
-private fun nameScore(t: Track): Int = minOf(t.idScore, if (java.io.File(t.path).name != Library.proposedFileName(t) && Library.proposalUnsure(t)) 50 else 97)
+private fun nameScore(t: Track): Int = minOf(t.idScore, if (Names.unstamp(java.io.File(t.path).name) != Library.proposedFileName(t) && Library.proposalUnsure(t)) 50 else 97)
 
 /** Interpret, der beim Übernehmen fest zugeordnet wird (null = bleibt). */
 private fun newArtistOf(t: Track): String? =
@@ -689,7 +696,7 @@ private fun NameChange(t: Track, score: Int, clash: Boolean, centered: Boolean) 
         Text("Interpret", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
         Text((t.tagArtist.ifBlank { "unbekannt" }) + "  →  " + a, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, textAlign = align)
     }
-    if (clash) Text("Name schon vergeben", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+    if (clash) Text("Name gibt es schon – wird intern unterschieden", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /**
@@ -738,13 +745,39 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
             return@Column
         }
         // Filter nach Sicherheit und Sortierung
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf("Sicher ($sureCount)", "Prüfen (${cands.size - sureCount})", "Alle (${cands.size})").forEachIndexed { i, l ->
-                FilterChip(selected = filter == i, onClick = { filter = i; letter = null }, label = { Text(l) })
+        // kompakt: passt auch auf schmale Smartphones in eine Zeile (Icon + Anzahl, Name als Beschreibung)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
+            ) {
+                listOf(
+                    Triple(Icons.Filled.Verified, "Sicher", sureCount),
+                    Triple(Icons.Filled.Visibility, "Prüfen", cands.size - sureCount),
+                    Triple(Icons.Filled.DoneAll, "Alle", cands.size)
+                ).forEachIndexed { i, (icon, label, n) ->
+                    val sel = filter == i
+                    Row(
+                        Modifier.weight(1f).fillMaxHeight()
+                            .background(if (sel) ORANGE.copy(alpha = 0.22f) else androidx.compose.ui.graphics.Color.Transparent)
+                            .clickable { filter = i; letter = null }
+                            .semantics { contentDescription = "$label: $n" },
+                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(icon, null, Modifier.size(18.dp), tint = if (sel) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(4.dp))
+                        Text("$n", style = MaterialTheme.typography.labelLarge, maxLines = 1, color = if (sel) ORANGE else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
             }
-            Spacer(Modifier.weight(1f))
-            FilterChip(selected = byScore, onClick = { byScore = !byScore }, label = { Text("Nach %") })
+            IconButton(onClick = { byScore = !byScore }) {
+                Icon(Icons.Filled.Percent, if (byScore) "Nach Buchstaben" else "Nach Sicherheit sortieren", tint = if (byScore) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
+        Text(
+            when (filter) { 0 -> "Sicher"; 1 -> "Prüfen"; else -> "Alle" } + (if (byScore) " · nach Sicherheit" else ""),
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp)
+        )
         if (!byScore) LetterBar(active, available) { letter = it }
         Button(
             onClick = { confirm = proposals(sure(flatShown)) },

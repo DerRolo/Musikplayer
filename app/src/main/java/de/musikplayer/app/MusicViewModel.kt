@@ -30,6 +30,16 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     val searchableTracks: List<Track> get() = Library.allTracks.filter { !Store.isBlocked(it) }
     var loading by mutableStateOf(false)
         private set
+
+    /** Lange Arbeit, bei der die Bedienung gesperrt ist (z. B. 1800 Namen übernehmen): Titel, Schritt, Fortschritt. */
+    data class Busy(val title: String, val step: String, val done: Int = 0, val total: Int = 0)
+    var busy by mutableStateOf<Busy?>(null)
+        private set
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    /** Fortschritt aus einem Hintergrund-Thread melden (landet im Haupt-Thread). */
+    private fun busyStep(title: String, step: String, done: Int = 0, total: Int = 0) {
+        mainHandler.post { if (busy != null) busy = Busy(title, step, done, total) }
+    }
     var playlists by mutableStateOf<List<Playlist>>(emptyList())
         private set
     var folders by mutableStateOf<List<FolderInfo>>(emptyList())
@@ -447,6 +457,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             "plPin" -> setPinned(o.optString("pl"), o.optBoolean("on"))
             "plRename" -> { val n = o.optString("name").trim(); if (n.isEmpty()) return "Name fehlt"; renamePlaylist(o.optString("pl"), n) }
             "plDelete" -> deletePlaylist(o.optString("pl"))
+            "bookRestart" -> Store.playlists.firstOrNull { it.id == o.optString("pl") }?.let { restartBook(it) }
             "plAudio" -> setAudio(o.optString("pl"), o.optBoolean("on"))
             // Eingang am PC: Lied ersetzt mit anderer Endung → Playlists, Höranzahl usw. auf den neuen Pfad
             "remap" -> {
@@ -497,7 +508,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         if (list.isEmpty() && o.optString("op") != "artistCover") return "Lied nicht gefunden"
         val v = o.optString("value").trim()
         when (o.optString("op")) {
-            "rename" -> { if (v.isEmpty()) return "Name fehlt"; if (Library.nameTaken(list[0], v)) return "Name schon vergeben"; quickRename(list[0], v) }
+            "rename" -> { if (v.isEmpty()) return "Name fehlt"; quickRename(list[0], v) }
             "artist" -> { if (v.isEmpty()) return "Interpret fehlt"; assignTracks(list, v, move = o.optBoolean("move", true)) }
             "album" -> if (v.isEmpty()) dissolveAlbum(list) else renameAlbum(list, v)
             "genres" -> {
@@ -553,7 +564,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Liste starten mit dem gespeicherten Modus ihres Kontexts (Bibliothek bzw. Playlist). */
     fun playContext(list: List<Track>, context: String) {
         applyMode(keyOf(context))
-        if (shuffle) playShuffled(list, context) else play(list, 0, context)
+        // Hörbuch: beim Kapitel weiter, wo man aufgehört hat (die Stelle darin setzt die Wiedergabe)
+        if (shuffle) playShuffled(list, context) else play(list, BookMarks.startIndex(context, list), context)
     }
 
     private fun isQueued(m: MediaItem) = m.mediaMetadata.extras?.getBoolean("queued", false) == true
@@ -1039,26 +1051,61 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
      * (dann hängt er nicht mehr an der Erkennung). [items]: Lied, neuer Dateiname (ohne Endung), Interpret (null = unverändert).
      */
     fun acceptNames(items: List<Triple<Track, String, String?>>) { if (editLocked()) return
+        if (items.isEmpty() || busy != null) return
         val withArtist = items.filter { it.third != null }
-        withArtist.groupBy { it.third!! }.forEach { (a, l) -> Store.setTrackArtists(app, l.map { it.first.path }, a) }
-        if (withArtist.isNotEmpty()) AppLog.i("Aufräumen", "${withArtist.size} Interpreten übernommen")
         val renames = items.filter { it.first.fileName.substringBeforeLast('.') != it.second }.map { it.first to it.second }
-        if (renames.isEmpty()) { reindex(); message = if (withArtist.size == 1) "Interpret übernommen" else "${withArtist.size} Interpreten übernommen"; return }
-        renameFiles(renames)
+        // Bei vielen Liedern dauert das: Fortschritt zeigen und die Bedienung sperren, bis alles fertig ist
+        val title = if (renames.isEmpty()) "Interpreten übernehmen" else "Namen übernehmen"
+        busy = Busy(title, "Wird vorbereitet …", 0, items.size)
+        undo = null
+        val t0 = System.currentTimeMillis()
+        viewModelScope.launch {
+            val r = try {
+                withContext(Dispatchers.IO) {
+                    if (withArtist.isNotEmpty()) {
+                        busyStep(title, "Interpreten werden gespeichert …", 0, withArtist.size)
+                        Store.setTrackArtistsMany(app, withArtist.associate { it.first.path to it.third!! })
+                        AppLog.i("Aufräumen", "${withArtist.size} Interpreten übernommen")
+                    }
+                    val res = if (renames.isEmpty()) null else Library.renameFiles(app, renames) { step, d, n -> busyStep(title, step, d, n) }
+                    busyStep(title, "Bibliothek wird neu eingelesen …")
+                    Library.load(app)
+                    Store.flush(app)
+                    res
+                }
+            } catch (e: Exception) {
+                AppLog.e("Aufräumen", "Namen übernehmen fehlgeschlagen", e); null
+            }
+            busyStep(title, "Ansicht wird aktualisiert …")
+            refreshFromLibrary()
+            if (dupes != null) dupes = withContext(Dispatchers.Default) { Dupes.find(Library.tracks) }
+            busy = null
+            AppLog.i("Aufräumen", "${items.size} übernommen in ${(System.currentTimeMillis() - t0) / 1000} s")
+            message = when {
+                r == null -> if (withArtist.size == 1) "Interpret übernommen" else "${withArtist.size} Interpreten übernommen"
+                else -> (if (r.renamed == 1 && r.failed == 0) "Dateiname geändert" else "${r.renamed} Dateien umbenannt") +
+                    (if (withArtist.isNotEmpty()) ", ${withArtist.size} Interpreten" else "") + (if (r.failed > 0) ", ${r.failed} fehlgeschlagen" else "")
+            }
+        }
     }
 
     fun renameFiles(items: List<Pair<Track, String>>) { if (editLocked()) return;
         undo = null
         if (items.isEmpty()) return
         loading = true
+        // viele auf einmal: Fortschritt zeigen und Bedienung sperren
+        val big = items.size >= 30 && busy == null
+        if (big) busy = Busy("Dateien umbenennen", "Wird vorbereitet …", 0, items.size)
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) {
-                val res = Library.renameFiles(app, items)
+                val res = Library.renameFiles(app, items, if (big) ({ s, d, n -> busyStep("Dateien umbenennen", s, d, n) }) else null)
+                if (big) busyStep("Dateien umbenennen", "Bibliothek wird neu eingelesen …")
                 Library.load(app)
                 res
             }
             refreshFromLibrary()
             if (dupes != null) dupes = withContext(Dispatchers.Default) { Dupes.find(Library.tracks) }
+            if (big) busy = null
             loading = false
             message = when {
                 r.renamed == 0 && r.taken > 0 && r.failed == 0 -> "Name schon vergeben"
@@ -1240,6 +1287,14 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Kontext der laufenden Wiedergabe, z. B. „p:<Playlist-ID>“ (für die Markierung „diese Playlist läuft“). */
     val playingContext: String? get() = contextOf(current)
 
+    /** Hörbuch von vorne (Stand vergessen). */
+    fun restartBook(p: Playlist) {
+        BookMarks.clear(app, p.id)
+        val list = playlistTracks(p.id)
+        if (list.isEmpty()) return
+        play(list, 0, "p:${p.id}")
+    }
+
     fun playPlaylist(p: Playlist) {
         val list = playlistTracks(p.id)
         if (list.isEmpty()) { message = "Die Playlist ist leer"; return }
@@ -1310,7 +1365,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun deletePlaylist(id: String) {
         java.io.File(java.io.File(app.filesDir, "covers"), "$id.jpg").delete()
         // Datei mit entfernen – sonst kommt die Playlist beim nächsten Einlesen als „vom PC übernommen“ zurück
-        Store.playlists.firstOrNull { it.id == id }?.let { PlaylistFiles.remove(it) }
+        Store.playlists.firstOrNull { it.id == id }?.let { PlaylistFiles.remove(it); if (id != FAV_ID) Store.markPlaylistDeleted(app, id, it.name) }
         Store.deletePlaylist(app, id)
         syncPlaylists()
     }

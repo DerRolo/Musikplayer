@@ -53,7 +53,9 @@ data class RPlaylist(
     /** Zuletzt gehört (ms, 0 = nie) – am PC oder am Smartphone, das Neuere zählt. */
     val lastPlayed: Long = 0L,
     /** Zuletzt Lieder hinzugefügt (ms) – Reihenfolge im „Hinzufügen“-Dialog wie am Smartphone. */
-    val lastAdded: Long = 0L
+    val lastAdded: Long = 0L,
+    /** Kennung aus der Playlist-Datei (#MUSIKPLAYER-ID), leer ohne Datei/Kennung. */
+    val markId: String = ""
 )
 
 data class RLibrary(val tracks: List<RTrack>, val playlists: List<RPlaylist>) {
@@ -579,7 +581,7 @@ object PhoneLink {
         val o = JSONObject().put("cmd", "act").put("a", a).put("ids", JSONArray(ids)).apply(extra)
         val local = a == "fav" || a.startsWith("pl")
         // „remap“ und „fastsync“ gehen immer ans Handy
-        val toPhoneOnly = a == "remap" || a == "fastsync" || a == "syncnow" || a == "syncask" || a == "syncyes" || a == "syncno"
+        val toPhoneOnly = a == "remap" || a == "bookRestart" || a == "fastsync" || a == "syncnow" || a == "syncask" || a == "syncyes" || a == "syncno"
         if (!toPhoneOnly && (Local.on || local)) { Local.cmd(o); return }
         val p = phone() ?: return
         val addr = address ?: run { if (!toPhoneOnly) message = "Smartphone nicht verbunden"; return }

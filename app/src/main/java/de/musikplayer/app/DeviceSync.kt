@@ -235,7 +235,7 @@ object DeviceSync {
             if (b.pc.artist.isNotBlank() && b.pc.artist != t.artist) { Store.setTrackArtist(ctx, t.path, b.pc.artist); changed = true }
             if (b.pc.album.isNotBlank() && t.albumName.isBlank()) { Store.setAlbum(ctx, listOf(t.path), b.pc.album); changed = true }
             val want = Names.fileBaseName(b.pc.title)
-            if (want.isNotBlank() && want != t.fileName.substringBeforeLast('.') && !Library.nameTaken(t, want)) { renames += t to want; changed = true }
+            if (want.isNotBlank() && want != t.fileName.substringBeforeLast('.')) { renames += t to want; changed = true }
             if (changed) n++
         }
         if (renames.isNotEmpty()) Library.renameFiles(ctx, renames)
