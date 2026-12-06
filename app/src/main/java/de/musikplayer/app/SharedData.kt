@@ -159,7 +159,11 @@ object SharedData {
                 .put("g", e.genres?.let { JSONArray(it) } ?: JSONObject.NULL).put("b", e.blocked).put("p", e.plays)
                 .put("cv", e.cover ?: JSONObject.NULL).put("t", t))
         }
-        val text = JSONObject().put("device", Store.deviceId).put("name", "Smartphone").put("tracks", tracks).put("moves", JSONArray(Store.sharedMoves)).toString()
+        // Für die Namensvorschläge am PC: eigene Streichwörter und selbst benannte Lieder (dort dann kein Vorschlag)
+        val root = PlaylistFiles.root()
+        val named = JSONArray(Store.userNamed.mapNotNull { rel(root, it) }.sorted())
+        val text = JSONObject().put("device", Store.deviceId).put("name", "Smartphone").put("tracks", tracks).put("moves", JSONArray(Store.sharedMoves))
+            .put("strip", JSONArray(Store.stripStrings)).put("named", named).toString()
         if (text == lastWritten) return
         try {
             val f = File(dir, Store.deviceId + ".json")

@@ -28,6 +28,29 @@ object ProtocolExport {
         return sb.toString()
     }
 
+    /**
+     * Text als Datei in „Downloads“ (Android 10+; darunter in den App-Ordner unter „Download“). Gibt den Namen zurück, null = ging nicht.
+     */
+    fun saveText(ctx: Context, name: String, mime: String, text: String): String? {
+        val app = ctx.applicationContext
+        return try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val v = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(MediaStore.Downloads.MIME_TYPE, mime)
+                    put(MediaStore.Downloads.RELATIVE_PATH, "Download")
+                }
+                val uri = app.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: return null
+                app.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } ?: return null
+            } else {
+                @Suppress("DEPRECATION")
+                val d = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                File(d, name).apply { parentFile?.mkdirs(); writeText(text) }
+            }
+            name
+        } catch (e: Exception) { AppLog.w("Protokoll", "Speichern ging nicht: $name", e); null }
+    }
+
     /** Speichert in „Downloads“ (Android 10+) oder öffnet sonst die Teilen-Auswahl. Gibt eine kurze Meldung zurück. */
     fun save(ctx: Context): String {
         val app = ctx.applicationContext

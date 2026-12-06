@@ -26,6 +26,7 @@ class DeviceService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        AppLog.init(this, "Geräte-Dienst")
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(

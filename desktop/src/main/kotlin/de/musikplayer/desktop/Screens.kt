@@ -287,6 +287,8 @@ fun SettingsPage(onPair: () -> Unit) {
                 }
                 if (Updater.progress >= 0f) LinearProgressIndicator(progress = { Updater.progress }, modifier = Modifier.width(360.dp))
                 Updater.status?.let { Text(it, color = ORANGE) }
+                HorizontalDivider()
+                LogSection()
             }
         }
     }
@@ -431,4 +433,24 @@ private fun OptionTiles(selected: Int, onSelect: (Int) -> Unit) {
             }
         }
     }
+}
+
+/** Protokoll (Log) von PC und Smartphone herunterladen – zwei Dateien in „Downloads“. */
+@Composable
+private fun LogSection() {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Protokoll", style = MaterialTheme.typography.titleMedium, color = ORANGE)
+        InfoButton("Protokoll", "Die App schreibt intern mit, was passiert (Start, Verbindung, Synchronisation, Fehler, Abstürze). Ältere Einträge werden nach und nach überschrieben.\n\n„Herunterladen“ legt das Protokoll des PCs und – wenn verbunden – das des Smartphones als zwei Dateien in „Downloads“ ab.")
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = {
+            busy = true
+            scope.launch { note = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppLog.saveBoth() }; busy = false }
+        }, enabled = !busy) { Text(if (PhoneLink.connected) "Herunterladen (PC + Smartphone)" else "Herunterladen (PC)") }
+        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+    }
+    note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 }

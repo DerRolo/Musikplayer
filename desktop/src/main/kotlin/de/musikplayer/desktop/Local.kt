@@ -101,15 +101,18 @@ object Local {
         val favIds = pls.filter { it.favorites }.flatMap { it.trackIds }.toHashSet()
         val out = ArrayList<RTrack>(src.size)
         val bl = ArrayList<RTrack>()
+        // Namensvorschläge: vom Smartphone, wenn verbunden; sonst am PC selbst berechnet (gleiche Logik)
+        PcProposals.update(src)
         for (p in src) {
             val sh = PcShared.of(p.rel)
             val ph = byRel[p.rel.lowercase()]
+            val own = if (ph == null) PcProposals.of(p.rel) else null
             val genres = sh?.genres ?: ph?.genres?.takeIf { it.isNotEmpty() } ?: PcGenres.genres(p.rel).takeIf { it.isNotEmpty() } ?: PhoneExtras.genres(p.rel)
             val plays = maxOf(ph?.plays ?: 0, PcShared.phonePlays(p.rel), LocalPlays.baseOf(p.rel)) + LocalPlays.pendingOf(p.rel)
             val t = RTrack(
                 p.id, p.title, sh?.artist?.ifBlank { null } ?: p.artist, sh?.album ?: p.album, p.durationMs, plays, p.modified,
                 genres.joinToString(" · "), p.fileName, p.size,
-                ph?.proposal, ph?.proposalUnsure == true, ph?.proposalTaken == true, p.id in favIds, genres,
+                ph?.proposal ?: own?.name, ph?.proposalUnsure ?: own?.unsure ?: false, ph?.proposalTaken ?: own?.taken ?: false, p.id in favIds, genres,
                 sh?.genres != null || ph?.genresManual == true, p.rel, sh?.more.orEmpty()
             )
             if ((sh?.blocked ?: 0) != 0) bl += t else out += t

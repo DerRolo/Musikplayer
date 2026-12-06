@@ -137,7 +137,9 @@ object Library {
     fun load(ctx: Context): List<Track> {
         appContext = ctx.applicationContext
         Store.load(ctx)
+        val t0 = System.currentTimeMillis()
         val all = unifyArtistCase(scan(ctx))
+        AppLog.i("Bibliothek", "Eingelesen: ${all.size} Lieder in ${System.currentTimeMillis() - t0} ms")
         saveCache(ctx, all)
         allTracks = all
         version++

@@ -6,6 +6,14 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 79 · 06.12.2026
++ PC: Namensvorschläge entstehen jetzt am PC selbst – gleiche Logik wie am Smartphone (Tracknummern, Interpret vorne, „Interpret - Album - 01 - Titel“, eigene Streichwörter des Smartphones); ist das Smartphone verbunden, gilt dessen Vorschlag. Am Smartphone selbst benannte Lieder bekommen auch am PC keinen Vorschlag
+! PC: Bearbeiten im ⋮-Menü und Herz/Sperren in den Listen gehen ohne Smartphone – es reicht, dass das Lied auf dem PC liegt
++ Protokoll (Log) auf beiden Geräten: schreibt Start, Verbindung, Synchronisation, Meldungen, Fehler und Abstürze mit; ältere Einträge werden überschrieben (höchstens ~2 MB). Herunterladen unter Update – legt das eigene und das Protokoll des anderen Geräts als zwei Dateien in „Downloads“ ab
+! Smartphone: Viele Lieder auf einmal aus einer Playlist entfernen hängt nicht mehr – einmal speichern statt je Lied
+* Glocke am Smartphone: blinkt nur noch bei Arbeit mit verbundenem PC, nicht beim bloßen Durchsehen des eigenen Ordners; das Sync-Symbol dreht sich nur mit Verbindung
+* Glocke am PC: roter Punkt blinkt nur bei Arbeit mit dem Smartphone; eigene Hintergrundarbeit (Einlesen, Klang-IDs, Genres, Anpassungen) zeigt nur ein kleines Drehsymbol
+
 ## Update 78 · 04.12.2026
 ! Player: Beim Umschalten auf den PC wird die Wiedergabe am Smartphone jetzt wirklich angehalten; übernimmt der PC nicht, spielt das Smartphone selbst weiter
 ! Verbindung: Ein unvollständiger Stand oder ein einzelner Fehlversuch gilt nicht mehr als Trennung oder Versionskonflikt
@@ -24,9 +32,6 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 ! Nach dem Abgleich meldet die Aktivität kein falsches „Smartphone nicht verbunden“ mehr; die Rückfall-Kontrolle beim Umschalten auf den PC greift nur noch direkt nach der Übergabe
 + PC: „Datei bearbeiten …“ ist jetzt der große Dialog: Cover (zum Ändern antippen), Dateiname mit Vorschlag zum Übernehmen, Interpret, ein oder mehrere Alben („Weiteres Album“), „In Interpreten-Ordner verschieben“ und eine Bestätigung vor dem Speichern
 + PC: Ein Lied kann in mehreren Alben stehen; die Albumansicht zeigt es in jedem davon
-! Viele Lieder auf einmal aus einer Playlist entfernen (z. B. 100): ein Speichern statt je Lied – die App hängt dabei nicht mehr
-! PC: Bearbeiten funktioniert ohne verbundenes Smartphone (der PC hat die Datei selbst)
-! Rotes Blinken an der Glocke nur noch bei echter Arbeit mit verbundenem Gerät, nicht mehr beim bloßen Prüfen des Ordners oder bei Hintergrundanalysen
 * PC: Beim Überfahren des Verbindungspunkts oben links stehen Verbindung, Wiedergabe und Synchronisation getrennt
 * Aufräumen und Alben prüfen rechnen im Hintergrund, Ergebnisse erscheinen nach und nach mit Fortschrittsbalken
 * Stille und Lautstärke (Smartphone): Einstellungen einklappbar, die Liste ist wieder scrollbar

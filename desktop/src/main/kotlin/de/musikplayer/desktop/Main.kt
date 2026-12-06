@@ -107,6 +107,7 @@ enum class Page { Library, Playlists, Audio, New, Sync, Settings, Inbox, Import 
 
 fun main() {
     Prefs.load()
+    AppLog.start()
     // Windows fährt herunter, ohne das Fenster zu schließen: Ausgabe trotzdem ans Handy zurückgeben
     Runtime.getRuntime().addShutdownHook(Thread { try { PhoneLink.goodbye() } catch (e: Throwable) { } })
     application {

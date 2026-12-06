@@ -810,15 +810,10 @@ object Store {
     }
 
     /** Entfernt den Eintrag an Position [index] (ein Lied kann mehrfach vorkommen). */
-    fun removeFromPlaylistAt(ctx: Context, id: String, index: Int) {
-        playlists = playlists.map { p ->
-            if (p.id == id && index in p.trackPaths.indices) p.copy(trackPaths = p.trackPaths.filterIndexed { i, _ -> i != index }) else p
-        }
-        save(ctx)
-    }
+    fun removeFromPlaylistAt(ctx: Context, id: String, index: Int) = removeFromPlaylistAt(ctx, id, listOf(index))
 
-    /** Entfernt viele Einträge auf einmal: eine Änderung, ein Speichern (statt je Lied alles neu zu schreiben). */
-    fun removeFromPlaylistIndices(ctx: Context, id: String, indices: Collection<Int>) {
+    /** Mehrere Einträge auf einmal entfernen – einmal speichern statt je Lied (100 Lieder = 1× statt 100×). */
+    fun removeFromPlaylistAt(ctx: Context, id: String, indices: Collection<Int>) {
         if (indices.isEmpty()) return
         val drop = indices.toHashSet()
         playlists = playlists.map { p ->

@@ -1009,7 +1009,7 @@ fun PlaylistsTab(
             ReorderEffects(rs)
             BackHandler(enabled = selecting) { psel.clear(); pick = false }
             if (selecting) TrackSelectionBar(vm, list, actions, psel, rmLabel, onRemove = {
-                vm.removeFromPlaylistIndices(open.id, shown.filter { it.second.id in psel.ids }.map { it.first })
+                vm.removeFromPlaylistAt(open.id, shown.filter { it.second.id in psel.ids }.map { it.first })
             }, onDone = { pick = false })
             val swipeOkPl = rememberSwipeAllowed(listState)
             Box(Modifier.fillMaxSize()) {

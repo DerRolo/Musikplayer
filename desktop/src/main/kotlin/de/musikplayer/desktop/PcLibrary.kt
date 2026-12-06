@@ -121,7 +121,9 @@ object PcLibrary {
         if (scanning) return
         scanning = true
         scope.launch {
-            val list = withContext(Dispatchers.IO) { scan(rs) }
+            val t0 = System.currentTimeMillis()
+            val list = withContext(Dispatchers.IO) { try { scan(rs) } catch (e: Exception) { AppLog.e("Bibliothek", "Einlesen fehlgeschlagen", e); tracks } }
+            AppLog.i("Bibliothek", "Musikordner eingelesen: ${list.size} Lieder in ${System.currentTimeMillis() - t0} ms")
             tracks = list
             scanning = false
             scanInfo = null

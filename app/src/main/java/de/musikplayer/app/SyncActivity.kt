@@ -117,15 +117,21 @@ object SyncActivity {
     var openSync by mutableStateOf(false)
 
     /** Was gerade passiert (z. B. „Neue Lieder einlesen …“) und das Ergebnis danach – damit man sieht, dass etwas läuft. */
-    var step by mutableStateOf<String?>(null)
-    var result by mutableStateOf<String?>(null)
+    private var stepState by mutableStateOf<String?>(null)
+    private var resultState by mutableStateOf<String?>(null)
+    var step: String?
+        get() = stepState
+        set(v) { if (v != null && v != stepState) AppLog.i("Sync", v); stepState = v }
+    var result: String?
+        get() = resultState
+        set(v) { if (v != null && v != resultState) AppLog.i("Sync", "Ergebnis: $v"); resultState = v }
     /** Zuletzt vollständig mit dem PC abgeglichen (Uhrzeit), null = in dieser Sitzung noch nicht. */
     var lastOk by mutableStateOf<String?>(null)
         private set
 
     val transferring: Boolean get() = st?.let { it.connected && it.percent < 100 } == true
     /** Nur „arbeitet“, wenn wirklich etwas passiert: Ordner prüfen, übertragen (PC da) – nicht, wenn Syncthing nur auf den ausgeschalteten PC wartet. */
-    val working: Boolean get() = transferring || step != null || st?.let { (linkUp && it.folderState == "scanning") || (it.connected && it.folderState.startsWith("sync")) } == true
+    val working: Boolean get() = transferring || step != null || st?.let { it.connected && (it.folderState == "scanning" || it.folderState.startsWith("sync")) } == true
 
     /** Zwei getrennte Verbindungen: die App-Verbindung (Kopplung, „Handy verbunden“ am PC) und Syncthing (überträgt die Dateien). */
     enum class Link { NOT_PAIRED, PC_OFFLINE, NEED_SETUP, READY, CONNECTED }
@@ -316,6 +322,12 @@ object SyncActivity {
             n++
             delay(if (transferring) 2000 else 5000)
         }
+    }
+
+    /** Protokoll des PCs (für „Protokoll herunterladen“), null = kein PC erreichbar. Nicht auf dem Haupt-Thread. */
+    fun pcLog(): String? {
+        val (dev, base) = pc() ?: return null
+        return http("$base/pc/log", dev)?.let { try { JSONObject(it).optString("log") } catch (e: Exception) { null } }
     }
 
     private fun pc(): Pair<PairedDevice, String>? {

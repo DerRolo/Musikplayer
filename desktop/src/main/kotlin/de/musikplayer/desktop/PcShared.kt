@@ -35,6 +35,16 @@ object PcShared {
 
     private val own = HashMap<String, E>()
     private val others = HashMap<String, E>()
+
+    /** Eigene Streichwörter des Smartphones (für die Namensvorschläge am PC). */
+    @Volatile var strip: List<String> = emptyList()
+        private set
+    /** Am Smartphone selbst benannte Lieder (Pfade, klein geschrieben) – dafür gibt es keinen Namensvorschlag. */
+    @Volatile private var named: Set<String> = emptySet()
+    fun userNamed(rel: String): Boolean = rel.lowercase() in named
+
+    /** Ändert sich, sobald irgendwo ein Interpret anders gesetzt ist (Namensvorschläge neu berechnen). */
+    @Synchronized fun artistsKey(): Int = own.entries.sumOf { (k, e) -> (k + e.artist).hashCode() } + others.entries.sumOf { (k, e) -> (k + e.artist).hashCode() }
     private val moves = ArrayList<JSONObject>()
     private var movesApplied = 0L
     private var loadedFor: String? = null
@@ -64,8 +74,12 @@ object PcShared {
         val fresh = HashMap<String, E>()
         var newestMove = movesApplied
         val remap = HashMap<String, String>()
+        var newStrip: List<String>? = null
+        val newNamed = HashSet<String>()
         for (f in d.listFiles { x -> x.isFile && x.name.endsWith(".json") && x.name != Prefs.pcId + ".json" && !x.name.contains("sync-conflict") }.orEmpty()) {
             val o = try { JSONObject(f.readText()) } catch (e: Exception) { continue }
+            o.optJSONArray("strip")?.let { a -> newStrip = (newStrip.orEmpty() + List(a.length()) { a.optString(it) }).distinct() }
+            o.optJSONArray("named")?.let { a -> for (i in 0 until a.length()) newNamed += a.optString(i).lowercase() }
             o.optJSONObject("tracks")?.let { tr ->
                 for (k in tr.keys()) { val e = E.from(tr.getJSONObject(k)); val cur = fresh[k.lowercase()]; if (cur == null || e.t > cur.t) fresh[k.lowercase()] = e }
             }
@@ -84,6 +98,8 @@ object PcShared {
         if (others.isNotEmpty()) TransferLog.add("Lied-Angaben (Namen, Genres, Cover, Sperren)", fresh.count { (k, e) -> others[k]?.t != e.t })
         TransferLog.add("Umbenannte/verschobene Dateien", remap.size)
         others.clear(); others.putAll(fresh)
+        newStrip?.let { strip = it }
+        named = newNamed
         if (others.values.map { it.cover }.hashCode() != coversBefore) Local.coverGen++
         tick++
     }

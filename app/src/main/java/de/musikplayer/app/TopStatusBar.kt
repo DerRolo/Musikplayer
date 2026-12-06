@@ -51,7 +51,8 @@ fun TopStatusBar(onSyncSettings: () -> Unit, onProfile: () -> Unit) {
     val scope = rememberCoroutineScope()
     val up = SyncActivity.linkUp
     val green = Color(0xFF66BB6A)
-    val busy = SyncActivity.step != null || SyncActivity.transferring || SyncActivity.working
+    // Blinken nur bei echter Arbeit mit verbundenem PC – ein reines Durchsehen des eigenen Ordners zählt nicht
+    val busy = up && (SyncActivity.step != null || SyncActivity.transferring || SyncActivity.working)
     val dot = busy || SyncActivity.available || SyncActivity.pending > 0 || SyncActivity.askFromPc
     val name = SyncActivity.pcName
     val rot by rememberInfiniteTransition(label = "rot").animateFloat(0f, -360f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "r")
@@ -70,8 +71,8 @@ fun TopStatusBar(onSyncSettings: () -> Unit, onProfile: () -> Unit) {
             }
         }
         IconButton(onClick = { scope.launch { SyncActivity.syncNow() } }, enabled = up && SyncActivity.syncBlock() == null) {
-            Icon(Icons.Filled.Sync, "Synchronisation", Modifier.rotate(if (SyncActivity.step != null) rot else 0f),
-                tint = if (SyncActivity.step != null || SyncActivity.available) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (up) 1f else 0.4f))
+            Icon(Icons.Filled.Sync, "Synchronisation", Modifier.rotate(if (up && SyncActivity.step != null) rot else 0f),
+                tint = if ((up && SyncActivity.step != null) || SyncActivity.available) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (up) 1f else 0.4f))
         }
         IconButton(onClick = onProfile) { ProfileIcon(28.dp) }
     }

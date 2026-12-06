@@ -227,6 +227,8 @@ object PcSync {
             path == "/pc/sync/state" -> send(ex, 200, JSONObject().put("toPc", toPcProgress?.toJson() ?: JSONObject.NULL).toString())
             // Eingang am Handy prüfen: Liste, Entscheidungen, Dateien zum Probehören, „Sync“ vom Handy aus
             path == "/pc/inbox" -> send(ex, 200, Inbox.listJson().toString())
+            // Protokoll des PCs fürs Smartphone (Optionen › Update › Protokoll)
+            path == "/pc/log" -> send(ex, 200, JSONObject().put("log", AppLog.text()).toString())
             path == "/pc/inbox/act" -> {
                 val o = JSONObject(String(ex.requestBody.readBytes(), Charsets.UTF_8))
                 val keys = o.optJSONArray("keys")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()

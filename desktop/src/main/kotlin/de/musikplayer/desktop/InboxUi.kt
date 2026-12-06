@@ -325,8 +325,14 @@ object Activity {
     var lastOk by mutableStateOf<Long?>(null)
         private set
     /** Schritt von „Jetzt abgleichen“ (null = nichts läuft) und das Ergebnis danach. */
-    var step by mutableStateOf<String?>(null)
-    var result by mutableStateOf<String?>(null)
+    private var stepState by mutableStateOf<String?>(null)
+    private var resultState by mutableStateOf<String?>(null)
+    var step: String?
+        get() = stepState
+        set(v) { if (v != null && v != stepState) AppLog.i("Sync", v); stepState = v }
+    var result: String?
+        get() = resultState
+        set(v) { if (v != null && v != resultState) AppLog.i("Sync", "Ergebnis: $v"); resultState = v }
     /** Sync wird noch vorbereitet (Ordner prüfen) – das Handy wartet damit. */
     @Volatile var prep = false
     /** Klang-IDs, die das Handy gerade noch berechnet: (offen, gesamt). */
@@ -377,9 +383,11 @@ object Activity {
 fun ActivityBell() {
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { Activity.poll() }
-    val busy = Activity.working || PcSoundPrints.running || PcGenres.running || Activity.phoneKlang.first > 0 || PcLibrary.scanning || Inbox.busy || Inbox.working > 0
-    // Roter Punkt nur, wenn mit dem Smartphone etwas läuft oder verfügbar ist – Hintergrundanalysen drehen nur das Symbol
-    val dot = (PhoneLink.connected && (Activity.working || Activity.phoneKlang.first > 0)) || SyncAuto.available
+    // Roter Punkt blinkt nur bei echter Arbeit mit dem Smartphone (Synchronisation, Übertragung, Eingang);
+    // eigene Hintergrundarbeit (Einlesen, Klang-IDs, Genres, Anpassungen) zeigt nur ein kleines Drehsymbol
+    val busy = PhoneLink.connected && (Activity.step != null || Activity.syncthingBusy || Activity.phoneKlang.first > 0 || Inbox.busy)
+    val background = PcSoundPrints.running || PcGenres.running || PcAdjust.running || PcLibrary.scanning || Inbox.working > 0
+    val dot = busy || SyncAuto.available
     val blink by androidx.compose.animation.core.rememberInfiniteTransition().animateFloat(
         1f, 0.15f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(650), androidx.compose.animation.core.RepeatMode.Reverse)
     )
@@ -391,8 +399,9 @@ fun ActivityBell() {
             IconButton(onClick = { open = true }) {
                 Box {
                     Icon(Icons.Filled.Notifications, "Benachrichtigungen", tint = if (Inbox.pending.isNotEmpty()) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
-                    // roter Punkt: blinkt, solange etwas läuft (Sync, Klang-IDs, Eingang …); fest bei „Synchronisation verfügbar“
+                    // roter Punkt: blinkt bei Arbeit mit dem Smartphone, fest bei „Synchronisation verfügbar“; sonst ggf. kleines Drehsymbol
                     if (dot) Box(Modifier.align(Alignment.TopEnd).size(9.dp).clip(CircleShape).background(Color(0xFFE53935).copy(alpha = if (busy) blink else 1f)))
+                    else if (background) CircularProgressIndicator(Modifier.align(Alignment.BottomEnd).size(9.dp), strokeWidth = 1.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

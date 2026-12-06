@@ -2,6 +2,7 @@ package de.musikplayer.app
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -100,6 +101,18 @@ fun UpdatePage(onBack: () -> Unit) {
         }
         if (Updater.progress >= 0f) LinearProgressIndicator(progress = { Updater.progress }, modifier = Modifier.fillMaxWidth().padding(16.dp))
         Updater.status?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ORANGE, modifier = Modifier.padding(16.dp)) }
+        // Protokoll (Log) von Smartphone und PC herunterladen – zwei Dateien in „Downloads“
+        var logBusy by remember { mutableStateOf(false) }
+        var logNote by remember { mutableStateOf<String?>(null) }
+        SettingRow(
+            Icons.Filled.Download, "Protokoll herunterladen",
+            sub = logNote ?: (if (Store.pairedDevices.any { Devices.isOnline(it.id) }) "Smartphone + PC" else "Smartphone"),
+            info = "Die App schreibt intern mit, was passiert (Start, Verbindung, Synchronisation, Fehler, Abstürze). Ältere Einträge werden nach und nach überschrieben.\n\n" +
+                "Herunterladen legt das Protokoll des Smartphones und – wenn der PC erreichbar ist – das des PCs als zwei Dateien in „Downloads“ ab.",
+            onClick = {
+                if (!logBusy) { logBusy = true; scope.launch { logNote = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppLog.saveBoth(ctx) }; logBusy = false } }
+            }
+        ) { if (logBusy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
         if (rel != null && rel.notes.isNotBlank()) {
             Text("Neu in Version ${rel.label(inst)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
             ReleaseNotes(rel.notes, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))

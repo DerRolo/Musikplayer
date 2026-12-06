@@ -169,10 +169,10 @@ fun TrackRow(t: RTrack, active: Boolean, highlight: Boolean = false, onClick: ()
             }
             Text(fmt(t.durationMs), Modifier.width(W_LEN), style = MaterialTheme.typography.bodySmall, color = dim, maxLines = 1)
             Row(Modifier.width(W_ACT), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { PhoneLink.act("fav", listOf(t.id)) }, Modifier.size(36.dp), enabled = PhoneLink.connected) {
+                IconButton(onClick = { PhoneLink.act("fav", listOf(t.id)) }, Modifier.size(36.dp)) {
                     Icon(if (live.fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Favorit", Modifier.size(20.dp), tint = if (live.fav) HEART else dim)
                 }
-                IconButton(onClick = { PhoneLink.edit("block", listOf(t.id)) }, Modifier.size(36.dp), enabled = Edit.usable && PhoneLink.connected) {
+                IconButton(onClick = { PhoneLink.edit("block", listOf(t.id)) }, Modifier.size(36.dp), enabled = Edit.usable) {
                     Icon(Icons.Filled.Block, "Sperren", Modifier.size(20.dp), tint = dim)
                 }
                 IconButton(onClick = { addTo = true }, Modifier.size(36.dp)) { Icon(Icons.Filled.PlaylistAdd, "Zur Playlist", Modifier.size(22.dp), tint = dim) }

@@ -46,7 +46,11 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         private set
     var sortBy by mutableStateOf(SortBy.Title)
         private set
-    var message by mutableStateOf<String?>(null)
+    private var messageState by mutableStateOf<String?>(null)
+    /** Kurze Meldung unten (steht auch im Protokoll). */
+    var message: String?
+        get() = messageState
+        set(v) { if (v != null && v != messageState) AppLog.i("Meldung", v); messageState = v }
     /** Wenn gesetzt, zeigt die Meldung einen „Rückgängig“-Knopf. */
     var undo by mutableStateOf<(() -> Unit)?>(null)
     /** Zählt hoch, wenn sich Sperrliste/Filter/Verlauf ändern (damit Seiten neu lesen). */
@@ -1237,7 +1241,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         for (id in removeIds) {
             val p = Store.playlists.firstOrNull { it.id == id } ?: continue
             val idx = p.trackPaths.withIndex().filter { it.value in pathSet }.map { it.index }
-            Store.removeFromPlaylistIndices(app, id, idx); removed += idx.size
+            Store.removeFromPlaylistAt(app, id, idx); removed += idx.size
         }
         var added = 0
         for (id in ids) {
@@ -1286,16 +1290,14 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         message = if (added == 1) "1 Lied hinzugefügt" else "$added Lieder hinzugefügt"
     }
 
-    fun removeFromPlaylistAt(id: String, index: Int) {
-        Store.removeFromPlaylistAt(app, id, index)
-        syncPlaylists()
-    }
+    fun removeFromPlaylistAt(id: String, index: Int) = removeFromPlaylistAt(id, listOf(index))
 
-    /** Viele Einträge auf einmal entfernen – ein Speichern und ein Abgleich der Playlist-Dateien, egal wie viele. */
-    fun removeFromPlaylistIndices(id: String, indices: Collection<Int>) {
-        if (indices.isEmpty()) return
-        Store.removeFromPlaylistIndices(app, id, indices)
+    /** Mehrere Lieder aus einer Playlist: einmal speichern, einmal Playlist-Dateien schreiben. */
+    fun removeFromPlaylistAt(id: String, indices: List<Int>) {
+        val t0 = System.currentTimeMillis()
+        Store.removeFromPlaylistAt(app, id, indices)
         syncPlaylists()
+        if (indices.size > 1) AppLog.i("Playlist", "${indices.size} Lieder entfernt (${System.currentTimeMillis() - t0} ms)")
     }
 
     fun playlistEntries(id: String): List<Pair<Int, Track>> = Library.playlistEntries(id)

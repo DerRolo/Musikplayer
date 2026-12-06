@@ -477,6 +477,8 @@ object Devices {
         val key = r.headers["x-key"] ?: r.query["k"] ?: return null
         val dev = Store.pairedDevices.firstOrNull { it.id == id && it.key == key } ?: return null
         val now = System.currentTimeMillis()
+        // Protokoll: PC meldet sich (wieder) – nur beim ersten Kontakt nach einer Pause, nicht bei jeder Anfrage
+        if ((lastSeen[id] ?: 0L) < now - 30_000) AppLog.i("Verbindung", "PC meldet sich: ${dev.name} ${r.remote} · Version ${r.headers["x-ver"].orEmpty()}")
         if (r.remote.isNotBlank()) lastAddr[id] = r.remote
         val v = r.headers["x-ver"].orEmpty()
         if (versions.put(id, v) != v) main.post { seenTick++ }
@@ -505,6 +507,8 @@ object Devices {
                     .put("addrs", JSONArray(myAddresses())).put("app", "musikplayer").put("v", 1).put("ver", myVer).toString()
             )
             p == "/c/state" -> JamServer.Response.json(stateJson(dev).toString())
+            // Protokoll des Smartphones für den PC (dort Optionen › Update › Protokoll)
+            p == "/c/log" -> JamServer.Response.json(JSONObject().put("log", AppLog.text()).toString())
             p == "/c/cmd" -> {
                 val o = try { JSONObject(r.bodyText()) } catch (e: Exception) { JSONObject() }
                 val err = onMain(5000) { command(dev, o) } ?: "Zeitüberschreitung"

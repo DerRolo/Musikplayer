@@ -34,6 +34,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        AppLog.init(this, "Wiedergabe-Dienst")
         Store.load(this)
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(

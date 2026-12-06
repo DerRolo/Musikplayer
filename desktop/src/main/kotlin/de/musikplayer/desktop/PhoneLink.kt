@@ -165,8 +165,13 @@ object PhoneLink {
         mappedFrom = s; mappedLib = lib; mappedRes = res
         return res
     }
-    var connected by mutableStateOf(false)
-        private set
+    private var connectedState by mutableStateOf(false)
+    var connected: Boolean
+        get() = connectedState
+        private set(v) {
+            if (v != connectedState) AppLog.i("Verbindung", if (v) "Smartphone verbunden: ${phone()?.name.orEmpty()} ${address.orEmpty()}" else "Smartphone getrennt")
+            connectedState = v
+        }
     /** Adresse, unter der das Handy zuletzt antwortete (z. B. „192.168.178.31:47820“). */
     var address by mutableStateOf<String?>(null)
         private set
@@ -184,7 +189,11 @@ object PhoneLink {
     val ready: Boolean get() = true
     var libraryLoading by mutableStateOf(false)
         private set
-    var message by mutableStateOf<String?>(null)
+    private var messageState by mutableStateOf<String?>(null)
+    /** Kurze Meldung unten (steht auch im Protokoll). */
+    var message: String?
+        get() = messageState
+        set(v) { if (v != null && v != messageState) AppLog.i("Meldung", v); messageState = v }
 
     /** Für die Anzeige: Position, die die Oberfläche gerade zeigen soll. */
     fun displayPos(): Long {
@@ -321,6 +330,13 @@ object PhoneLink {
         return try { get(a, "/c/lyrics/$id" + (if (retry) "?retry=1" else ""), p, 20000) }
         catch (e: RuntimeException) { if (e.message == "HTTP 404") "OLD" else null }
         catch (e: Exception) { null }
+    }
+
+    /** Protokoll des Smartphones (für „Protokoll speichern“ am PC). */
+    fun phoneLog(): String? {
+        val p = phone() ?: return null
+        val a = address ?: return null
+        return try { JSONObject(get(a, "/c/log", p, 15000)).optString("log") } catch (e: Exception) { AppLog.w("Verbindung", "Smartphone-Protokoll nicht abrufbar", e); null }
     }
 
     private fun get(base: String, path: String, p: Phone, timeout: Int = 3000): String {
