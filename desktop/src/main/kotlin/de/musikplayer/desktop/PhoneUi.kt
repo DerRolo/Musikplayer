@@ -56,6 +56,8 @@ import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
@@ -888,7 +890,7 @@ private fun HistoryCover(lib: RLibrary, c: PcHistory.Ctx, tracks: List<RTrack>, 
             val img = rememberCover(tracks.firstOrNull()?.id, 320)
             if (img != null) Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(24.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
-                Icon(androidx.compose.material.icons.Icons.Filled.Radio, null, Modifier.size(15.dp), tint = Color.White)
+                Icon(Icons.Filled.Radio, null, Modifier.size(15.dp), tint = Color.White)
             }
         }
     }
@@ -936,7 +938,7 @@ private fun HistoryListPage(lib: RLibrary, ctx: String, onBack: () -> Unit) {
         ) {
             if (c.kind == "radio") IconButton(onClick = {
                 c.ctx.removePrefix("radio:").toLongOrNull()?.let { id -> PhoneLink.cmd(org.json.JSONObject().put("cmd", "radio").put("id", id).put("show", false)) }
-            }) { Icon(androidx.compose.material.icons.Icons.Filled.Refresh, "Neu erzeugen", Modifier.size(26.dp)) }
+            }) { Icon(Icons.Filled.Refresh, "Neu erzeugen", Modifier.size(26.dp)) }
             TextButton(onClick = { save = true }) { Icon(Icons.Filled.PlaylistAdd, null); Text("  Als Playlist speichern") }
         }
         if (c.kind == "radio") Text("Erzeugt aus Genres, Schlagwörtern, deinen Playlists und deinem Hörverhalten.", Modifier.padding(horizontal = 20.dp),
