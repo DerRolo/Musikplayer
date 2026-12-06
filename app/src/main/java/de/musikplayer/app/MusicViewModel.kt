@@ -147,6 +147,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     init {
         Store.load(app)
+        History.load(app)
         sortBy = Store.sortBy
         sortLevel = Store.sortLevel
         artistGrid = Store.artistGrid
@@ -171,7 +172,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         SyncActivity.onIndex = { indexSyncFolder() }
         SyncActivity.onShared = { playlists = Store.playlists; refresh() }
         Devices.onAction = { o -> remoteAction(o) }
-        Devices.onRadio = { id -> Library.tracks.firstOrNull { it.id == id }?.let { startSongRadio(it) } }
+        Devices.onRadio = { id -> Library.tracks.firstOrNull { it.id == id }?.let { startSongRadio(it, show = false) } }
         Devices.onAutoAdd = { current?.let { Library.trackOf(it) }?.let { toggleInAutoSource(it) } ?: false }
         // Genres: Tags lesen und fehlende nach Interpret erkennen – kurz nach dem Start, im Hintergrund
         // Klang-IDs (sichere Erkennung beim Abgleich und im Jam), Genres und Schlagwörter: kurz nach dem Start, im Hintergrund –
@@ -382,10 +383,26 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
      * Songradio (wie bei Spotify): erst dieses Lied, dann ähnliche aus deiner Bibliothek (Genres, Interpret, Lieblingssongs).
      * Nur vorübergehend – danach geht es mit Vorschlägen weiter.
      */
-    fun startSongRadio(t: Track) {
-        val more = Autoplay.pick(listOf(t), setOf(t.id), n = 40, source = "radio:${t.id}")
-        play(listOf(t) + more, 0, "radio:${t.id}")
-        message = "Songradio · ${t.title}"
+    /** Songradio-Seite öffnen (Playlists-Reiter), gesetzt beim Start eines Songradios. */
+    var openHistory by mutableStateOf<String?>(null)
+
+    /**
+     * Songradio: dieses Lied, dann ~50 passende (siehe [Suggest]). In zwei Schritten, damit es sich vom Start aus
+     * stimmig weiterentwickelt. Die Liste steht danach im Verlauf („Zuletzt gehört“) und lässt sich als Seite öffnen.
+     */
+    fun startSongRadio(t: Track, show: Boolean = true) {
+        val ctx = "radio:${t.id}"
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.Default) {
+                val first = Autoplay.pick(listOf(t), setOf(t.id), n = 15, source = ctx)
+                // zweiter Schritt: Startlied doppelt gewichtet plus die ersten Treffer
+                val more = Autoplay.pick(listOf(t, t) + first, setOf(t.id) + first.map { it.id }, n = 35, source = ctx)
+                listOf(t) + first + more
+            }
+            play(list, 0, ctx)
+            message = "Songradio · ${t.title}"
+            if (show) openHistory = ctx
+        }
     }
 
     /** Interpreten-Radio: nur Lieder dieses Interpreten, gemischt – oft gehörte etwas häufiger vorn. */
@@ -552,6 +569,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun play(list: List<Track>, index: Int, context: String) {
         if (list.isEmpty()) return
         if (jamRemote) { Jam.playOwn(list, index.coerceIn(0, list.lastIndex)); return }
+        History.started(context, list)
         applyMode(keyOf(context))
         startItems(list.map { Library.mediaItem(it, context) }, index.coerceIn(0, list.lastIndex))
     }
@@ -620,6 +638,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         val c = controller ?: return
         if (list.isEmpty()) return
         if (jamRemote) { Jam.playOwn(list.shuffled(), 0); return }
+        History.started(context, list)
         shuffle = true
         Store.setMode(app, keyOf(context), true, Store.modeOf(keyOf(context)).second); modeVersion++
         c.shuffleModeEnabled = false

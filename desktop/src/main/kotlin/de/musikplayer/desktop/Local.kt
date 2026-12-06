@@ -146,7 +146,8 @@ object Local {
             } catch (e: Exception) { emptyList() }
             val ph = phone?.playlists?.let { l -> markId?.let { m -> l.firstOrNull { it.id == m } } ?: l.firstOrNull { it.name.equals(f.nameWithoutExtension, true) } }
             RPlaylist("file:" + f.name, f.nameWithoutExtension, type == "audio", type == "fav", ids, pinned,
-                ph?.coverStamp ?: 0L, ph?.useRank ?: i, ph?.id.orEmpty())
+                ph?.coverStamp ?: 0L, ph?.useRank ?: i, ph?.id.orEmpty(),
+                maxOf(ph?.lastPlayed ?: 0L, PhoneExtras.lastPlayed(ph?.id)))
         }
     }
 
@@ -166,6 +167,8 @@ object Local {
     private var pausedAt = 0L
     private var ctx = ""
     private var ctxLabel = ""
+    /** Das nächste Lied kommt per Hand (Weiter, Antippen) – für „übersprungen“ im Verlauf. */
+    private var userSkip = false
 
     // Sleep-Timer und Ausklingen (wie am Handy)
     private var sleepAt = 0L
@@ -212,6 +215,8 @@ object Local {
         PhoneLink.engine.gain = PcAdjust.gainOf(t)
         val from = if (clip != null && startMs < clip.first) clip.first else startMs
         PhoneLink.engine.load(f.absolutePath, from, clip?.second ?: 0L, play, seq)
+        // Verlauf: ein Lied beginnt (nicht beim Fortsetzen mitten im Lied)
+        if (play && startMs < 1000) { PcHistory.played(t.rel, ctx, userSkip); userSkip = false }
         publish()
     }
 
@@ -465,6 +470,7 @@ object Local {
         val newRel = PcLibrary.relOf(to) ?: return
         PcShared.recordMove(t.rel, newRel)
         LocalPlays.rekey(t.rel, newRel)
+        PcHistory.remap(t.rel, newRel)
         Inbox.remapPlaylists(t.rel, newRel)
         val newId = PcLibrary.idFor(newRel)
         queue = queue.map { if (it == t.id) newId else it }
@@ -486,18 +492,12 @@ object Local {
     private fun addSuggestions(): Boolean {
         if (repeat != 0) return false
         val lib = library ?: return false
-        val all = lib.tracks
-        if (all.isEmpty()) return false
-        val seeds = (if (autoFrom >= 0) queue.take(autoFrom) else queue).takeLast(30).mapNotNull { lib.byId[it] }
-        val have = queue.toHashSet() + disliked
-        val artists = seeds.map { it.artist.lowercase() }.filter { it.isNotBlank() }.toSet()
-        val genres = seeds.flatMap { it.genres }.map { it.lowercase() }.toSet()
-        val folders = seeds.map { it.rel.substringBeforeLast('/', "").substringBefore('/') }.filter { it.isNotEmpty() }.toSet()
-        val pool = all.filter { it.id !in have }
-        val byArtist = pool.filter { it.artist.lowercase() in artists }.shuffled()
-        val byGenre = if (genres.isEmpty()) emptyList() else pool.filter { it.artist.lowercase() !in artists && it.genres.any { g -> g.lowercase() in genres } }.shuffled()
-        val byFolder = pool.filter { it.rel.substringBefore('/') in folders && it.artist.lowercase() !in artists }.shuffled()
-        val pick = (byArtist.take(4) + byGenre.take(4) + byFolder.take(2) + pool.shuffled().take(10)).distinctBy { it.id }.take(10).map { it.id }
+        if (lib.tracks.isEmpty()) return false
+        // Startlieder: die letzten 5 plus bis zu 20 aus der Liste davor (die ganze Liste prägt den Geschmack mit)
+        val base = (if (autoFrom >= 0) queue.take(autoFrom) else queue)
+        val last = base.takeLast(5)
+        val seeds = (base.dropLast(5).shuffled().take(20) + last).distinct().mapNotNull { lib.byId[it] }
+        val pick = PcSuggest.pick(lib, seeds, queue.toHashSet() + disliked, 10)
         if (pick.isEmpty()) return false
         if (autoFrom < 0) autoFrom = queue.size
         queue = queue + pick
@@ -575,12 +575,15 @@ object Local {
             "play" -> if (!e.active || !owns) load(true, pausedAt) else { playing = true; e.setPaused(false) }
             "pause" -> { playing = false; if (owns) { e.setPaused(true); pausedAt = e.positionMs } }
             // wie am Handy: bei „Lied wiederholen“ spielen Weiter und Zurück dasselbe Lied von vorn
-            "next" -> when {
-                repeat == 1 -> load(true)
-                index + 1 < queue.size -> { index++; load(true) }
-                repeat == 2 && queue.isNotEmpty() -> { index = 0; load(true) }
-                repeat == 0 && addSuggestions() -> { index++; load(true) }
-                else -> PhoneLink.message = "Ende der Warteschlange"
+            "next" -> {
+                userSkip = true
+                when {
+                    repeat == 1 -> load(true)
+                    index + 1 < queue.size -> { index++; load(true) }
+                    repeat == 2 && queue.isNotEmpty() -> { index = 0; load(true) }
+                    repeat == 0 && addSuggestions() -> { index++; load(true) }
+                    else -> { userSkip = false; PhoneLink.message = "Ende der Warteschlange" }
+                }
             }
             "prev" -> {
                 // zweimal kurz hintereinander = wirklich ein Lied zurück
@@ -593,6 +596,7 @@ object Local {
                 }
             }
             "dislike" -> {
+                userSkip = true
                 queue.getOrNull(index)?.let { disliked += it }
                 if (index + 1 < queue.size || addSuggestions()) { index++; load(true) }
             }
@@ -609,7 +613,7 @@ object Local {
             }
             "fav" -> queue.getOrNull(index)?.let { toggleFav(listOf(it)) }
             "seek" -> { val ms = o.optLong("ms"); if (e.active && owns) e.seek(ms) else { pausedAt = ms; load(false, ms) } }
-            "jump" -> { val i = (index + o.optInt("i")).coerceIn(0, (queue.size - 1).coerceAtLeast(0)); index = i; load(true) }
+            "jump" -> { userSkip = true; val i = (index + o.optInt("i")).coerceIn(0, (queue.size - 1).coerceAtLeast(0)); index = i; load(true) }
             "shuffle" -> {
                 shuffle = !shuffle
                 val now = queue.getOrNull(index)
@@ -628,16 +632,24 @@ object Local {
                 if (ids.isEmpty()) { PhoneLink.message = "Diese Lieder liegen nicht auf diesem PC"; return }
                 order = ids; queue = ids; shuffle = false; ctx = o.optString("ctx"); ctxLabel = ""; autoFrom = -1
                 index = o.optInt("index").coerceIn(0, ids.lastIndex)
+                if (ctx.startsWith("p:")) srcPlaylist()?.let { p -> PcHistory.started(ctx, p.name, emptyList()) }
                 load(true)
             }
             // Songradio: dieses Lied, danach ähnliche Musik aus dem eigenen Ordner
+            // Songradio: dieses Lied und ~50 passende (zwei Schritte, damit es sich stimmig weiterentwickelt);
+            // die Liste steht im Verlauf und öffnet sich als eigene Seite („appinterne Playlist“)
             "radio" -> {
                 val id = o.optLong("id")
-                val t = library?.byId?.get(id) ?: run { PhoneLink.message = "Lied liegt nicht auf diesem PC"; return }
-                order = listOf(id); queue = listOf(id); index = 0; shuffle = false; repeat = 0
-                ctx = "radio:$id"; ctxLabel = "Songradio · ${t.title}"; autoFrom = 1
-                addSuggestions()
+                val lib = library ?: return
+                val t = lib.byId[id] ?: run { PhoneLink.message = "Lied liegt nicht auf diesem PC"; return }
+                val first = PcSuggest.pick(lib, listOf(t), disliked + id, 15)
+                val more = PcSuggest.pick(lib, listOf(t, t) + first.mapNotNull { lib.byId[it] }, disliked + id + first, 35)
+                val ids = listOf(id) + first + more
+                order = ids; queue = ids; index = 0; shuffle = false; repeat = 0
+                ctx = "radio:$id"; ctxLabel = "Songradio · ${t.title}"; autoFrom = ids.size
+                PcHistory.started(ctx, ctxLabel, ids.mapNotNull { lib.byId[it]?.rel })
                 load(true)
+                if (o.optBoolean("show", true)) { Nav.history = ctx; Nav.page = Page.Playlists; Nav.playerOpen = false }
                 PhoneLink.message = "Songradio · ${t.title}"
             }
             "act" -> when (o.optString("a")) {
@@ -663,6 +675,7 @@ object Local {
                     if (ids.isEmpty()) return
                     order = ids; queue = ids; index = 0; shuffle = false; autoFrom = -1
                     ctx = "aradio:$artist"; ctxLabel = "Interpreten-Radio · $artist"
+                    library?.let { lib -> PcHistory.started(ctx, ctxLabel, ids.mapNotNull { lib.byId[it]?.rel }) }
                     load(true)
                     PhoneLink.message = "Interpreten-Radio · $artist"
                 }
@@ -903,6 +916,10 @@ object PhoneExtras {
 
     @Synchronized fun genres(rel: String): List<String> = genres[rel.lowercase()].orEmpty()
 
+    /** Wann das Smartphone eine Playlist zuletzt gespielt hat (gemerkt, auch ohne Verbindung). */
+    private val lastPl = HashMap<String, Long>()
+    @Synchronized fun lastPlayed(phoneId: String?): Long = phoneId?.let { lastPl[it] } ?: 0L
+
     fun learn(lib: RLibrary) {
         synchronized(this) {
             var changed = false
@@ -911,6 +928,7 @@ object PhoneExtras {
                 val k = t.rel.lowercase()
                 if (genres[k] != t.genres) { genres[k] = t.genres; changed = true }
             }
+            for (p in lib.playlists) if (p.lastPlayed > (lastPl[p.id] ?: 0L)) lastPl[p.id] = p.lastPlayed
             if (!changed) return
             try { file.writeText(JSONObject().also { o -> for ((k, v) in genres) o.put(k, JSONArray(v)) }.toString()) } catch (e: Exception) { }
         }

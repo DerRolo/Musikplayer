@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -859,10 +860,31 @@ fun PlaylistsTab(
     reset: Int,
     /** true = Reiter „Hörbücher & Podcasts“ (eigene Listen, getrennt von den Musik-Playlists). */
     audio: Boolean = false,
-    originBack: (() -> Unit)? = null
+    originBack: (() -> Unit)? = null,
+    /** Songradio gestartet o. Ä.: diese Liste aus dem Verlauf öffnen. */
+    historyRequest: String? = null,
+    onHistoryConsumed: () -> Unit = {}
 ) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var externalOpen by rememberSaveable { mutableStateOf(false) }
+    // Verlauf: "__all__" = ganzer Verlauf, sonst eine Liste daraus (z. B. Songradio); historyFromAll = Zurück führt in den Verlauf
+    var historyOpen by rememberSaveable { mutableStateOf<String?>(null) }
+    var historyFromAll by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(historyRequest) { if (historyRequest != null) { historyOpen = historyRequest; historyFromAll = false; openId = null; onHistoryConsumed() } }
+    val openHistoryCtx: (History.Ctx, Boolean) -> Unit = { c, fromAll ->
+        if (c.kind == "playlist") { openId = c.ctx.substring(2); historyOpen = null } else { historyOpen = c.ctx; historyFromAll = fromAll }
+    }
+    val histSel = remember { Selection() }
+    OnReset(reset) { historyOpen = null; historyFromAll = false }
+    if (historyOpen == "__all__") {
+        RecentPage(vm, actions, histSel, audio, onOpen = { openHistoryCtx(it, true) }, onBack = { historyOpen = null })
+        return
+    }
+    val histCtx = historyOpen
+    if (histCtx != null) {
+        HistoryListPage(vm, actions, histSel, histCtx, onBack = { historyOpen = if (historyFromAll) "__all__" else null; historyFromAll = false })
+        return
+    }
     val plListState = rememberLazyListState()
     val plGridState = rememberLazyGridState()
     val plScope = rememberCoroutineScope()
@@ -881,27 +903,32 @@ fun PlaylistsTab(
         var query by rememberSaveable { mutableStateOf("") }
         var letter by rememberSaveable { mutableStateOf("") }
         val sortKey = if (audio) "audiobooks" else "playlists"
-        // Meistgehört (Standard) · Name · Hinzugefügt · Anzahl Lieder – jeweils mit Richtung
-        val sort = rememberSortChoice(vm, sortKey + "2", listOf(true, false, true, true))
+        // Zuletzt gehört (Standard) · Meistgehört · Name · Hinzugefügt · Anzahl Lieder – jeweils mit Richtung; Fixierte bleiben oben
+        val sort = rememberSortChoice(vm, sortKey + "3", listOf(true, true, false, true, true))
         val sorts = listOf(
-            SortOpt("Meistgehört", Icons.Filled.Headphones), SortOpt("Name", Icons.Filled.SortByAlpha),
+            SortOpt("Zuletzt gehört", Icons.Filled.Restore), SortOpt("Meistgehört", Icons.Filled.Headphones), SortOpt("Name", Icons.Filled.SortByAlpha),
             SortOpt("Hinzugefügt", Icons.Filled.CalendarMonth), SortOpt("Anzahl Lieder", Icons.Filled.FormatListNumbered)
         )
+        val histTick = History.tick
         val sortIdx = sort.index * 2 + (if (sort.desc) 1 else 0)
         val available = remember(base) { base.map { Names.letterOf(it.name) }.toSet() }
         val fq = Names.fold(query.trim())
-        val fresh = remember(base, query, letter, sortIdx) {
+        val fresh = remember(base, query, letter, sortIdx, if (sort.index == 0) histTick else 0) {
             var l = base
             if (fq.isNotEmpty()) l = l.filter { fq in Names.fold(it.name) }
             if (letter.isNotEmpty()) l = l.filter { Names.letterOf(it.name) == letter }
             // aufsteigend; „Meistgehört“ kommt absteigend aus playlistsByUse()
             val asc = when (sort.index) {
-                1 -> l.sortedBy { Names.fold(it.name) }
-                2 -> l.sortedBy { it.lastAdded }
-                3 -> l.sortedBy { it.trackPaths.size }
+                // nie gehörte zuletzt, darunter nach „zuletzt hinzugefügt“
+                0 -> l.sortedWith(compareBy<Playlist>({ History.lastOfPlaylist(it.id) }, { it.lastAdded }))
+                2 -> l.sortedBy { Names.fold(it.name) }
+                3 -> l.sortedBy { it.lastAdded }
+                4 -> l.sortedBy { it.trackPaths.size }
                 else -> l.asReversed()
             }
-            sort.apply(asc)
+            // Lieblingssongs und fixierte bleiben oben (wie bei „Meistgehört“)
+            val sorted = sort.apply(asc)
+            if (sort.index == 1) sorted else sorted.filter { it.id == FAV_ID } + sorted.filter { it.id != FAV_ID && it.pinned } + sorted.filter { it.id != FAV_ID && !it.pinned }
         }
         // Reihenfolge einfrieren: Abspielen ändert „Meistgehört“, die Liste springt aber nicht unter dem Finger weg –
         // neu sortiert wird erst beim nächsten Öffnen des Reiters (oder bei anderer Sortierung/Suche/Fixierung)
@@ -913,6 +940,8 @@ fun PlaylistsTab(
                 // Gleicher Aufbau wie Bibliothek/Interpreten/Alben: Suche (nur in diesem Reiter), oranger Knopf, Buchstaben, Ansicht + Sortierung
                 SearchField(query, { query = it }, if (audio) "Hörbücher & Podcasts suchen" else "Playlists suchen")
                 NewListButton(if (audio) "Neues Hörbuch / Podcast" else "Neue Playlist", onNew)
+                // Zuletzt gehört: Playlists, Songradios, Alben … – Antippen öffnet, „Alle“ zeigt den ganzen Verlauf
+                if (query.isBlank()) RecentStrip(vm, audio, onOpen = { openHistoryCtx(it, false) }, onAll = { historyOpen = "__all__" })
                 LetterBar(letter.ifEmpty { null }, available) { letter = it ?: "" }
             }
         }) {

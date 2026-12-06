@@ -6,6 +6,13 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 82 · 06.12.2026
+* Vorschläge neu (Smartphone und PC, „Danach ähnliche Musik“ und Songradio): Punkte aus Genres und Schlagwörtern (seltene zählen mehr als „Pop“), deinen Playlists (Lieder und Interpreten, die du zusammen sammelst) und deinem Hörverhalten (was du in derselben Sitzung hörst, oft gehört, Favoriten); oft übersprungene, abgelehnte und gerade erst gehörte Lieder seltener; unter den Besten wird gelost, höchstens 2 je Interpret. Die ganze Liste prägt den Geschmack mit, nicht nur die letzten 5 Lieder
+* Vorschläge rechnen im Hintergrund – die Wiedergabe stockt beim Anhängen nicht
++ Songradio als eigene Seite (appinterne Playlist): ~50 Lieder, durchscrollen, antippen, abspielen, mischen, „Neu erzeugen“ und „Als Playlist speichern“; öffnet sich beim Start des Songradios
++ Zuletzt gehört: oben im Playlist- und Hörbücher-Reiter die letzten Listen (Playlists, Songradios, Interpreten-Radios; am Smartphone auch Alben, Interpreten, Genres), „Alle“ zeigt den ganzen Verlauf mit den zuletzt gehörten Liedern; bleibt nach einem Neustart erhalten
++ Playlists und Hörbücher: Sortierung „Zuletzt gehört“ (neuer Standard), fixierte und Lieblingssongs bleiben oben; am PC zählt auch, was am Smartphone gehört wurde
+
 ## Update 81 · 06.12.2026
 * Bearbeiten vereinfacht (Smartphone und PC): Im Liedmenü gibt es nur noch „Bearbeiten …“ – eine Ansicht mit Cover, Dateiname (mit Vorschlag), Interpret, Album, Genres und Schlagwörtern. Die Einzelpunkte (Interpret zuordnen, Album, Genres, Schlagwörter, Cover ändern, Name übernehmen) sind aus dem Menü raus
 * Großer Player: Der orange Knopf am Cover und das Tippen aufs Genre öffnen dieselbe Bearbeiten-Ansicht

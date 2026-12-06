@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
@@ -532,15 +535,30 @@ fun PlaylistsScreen(audio: Boolean) {
     val lib = PhoneLink.library ?: run { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
     var openId by remember(audio) { mutableStateOf<String?>(null) }
     LaunchedEffect(Nav.playlist) { Nav.playlist?.let { id -> if (lib.playlists.any { it.id == id && it.audio == audio }) { openId = id; Nav.playlist = null } } }
+    // Verlauf: "__all__" = ganzer Verlauf, sonst eine Liste daraus (z. B. gerade gestartetes Songradio)
+    var history by remember(audio) { mutableStateOf<String?>(null) }
+    var historyFromAll by remember(audio) { mutableStateOf(false) }
+    LaunchedEffect(Nav.history) { Nav.history?.let { h -> if (!audio) { history = h; historyFromAll = false; openId = null; Nav.history = null } } }
+    val openHistory: (PcHistory.Ctx, Boolean) -> Unit = { c, fromAll ->
+        if (c.kind == "playlist") { openId = c.ctx.substring(2); history = null } else { history = c.ctx; historyFromAll = fromAll }
+    }
+    if (history == "__all__") { RecentPage(lib, audio, { openHistory(it, true) }) { history = null }; return }
+    val histCtx = history
+    if (histCtx != null) { HistoryListPage(lib, histCtx) { history = if (historyFromAll) "__all__" else null; historyFromAll = false }; return }
     val open = lib.playlists.firstOrNull { it.id == openId }
     if (open != null) { PlaylistDetail(lib, open) { openId = null }; return }
 
     var query by Nav::search
     val key = if (audio) "audiobooks" else "playlists"
-    val sort = rememberSort(key, listOf(true, false, true))
-    val opts = listOf(SortOpt("Meistgehört", Icons.Filled.Headphones), SortOpt("Name", Icons.Filled.SortByAlpha), SortOpt("Anzahl Lieder", Icons.Filled.FormatListNumbered))
+    // Zuletzt gehört (Standard) · Meistgehört · Name · Anzahl Lieder – wie am Smartphone; Fixierte bleiben oben
+    val sort = rememberSort(key + "2", listOf(true, true, false, true))
+    val opts = listOf(
+        SortOpt("Zuletzt gehört", Icons.Filled.Restore), SortOpt("Meistgehört", Icons.Filled.Headphones),
+        SortOpt("Name", Icons.Filled.SortByAlpha), SortOpt("Anzahl Lieder", Icons.Filled.FormatListNumbered)
+    )
+    val histTick = PcHistory.tick
     var grid by remember(audio) { mutableStateOf(Prefs.ui("$key.grid", 1) == 1) }
-    val ordered = remember(lib, query, sort.index, sort.desc, audio) {
+    val ordered = remember(lib, query, sort.index, sort.desc, audio, if (sort.index == 0) histTick else 0) {
         val base = lib.playlists.filter { it.audio == audio }
         val fq = query.trim().lowercase()
         val l = if (fq.isEmpty()) base else base.filter { fq in it.name.lowercase() }
@@ -548,8 +566,10 @@ fun PlaylistsScreen(audio: Boolean) {
         val top = l.filter { it.favorites || it.pinned }.sortedBy { if (it.favorites) 0 else 1 }
         val rest = l.filter { !it.favorites && !it.pinned }
         val asc = when (sort.index) {
-            1 -> rest.sortedBy { it.name.lowercase() }
-            2 -> rest.sortedBy { it.trackIds.size }
+            // zuletzt gehört – am PC oder am Smartphone, das Neuere zählt; nie gehörte ans Ende
+            0 -> rest.sortedBy { maxOf(it.lastPlayed, PcHistory.lastOf("p:" + it.id)) }
+            2 -> rest.sortedBy { it.name.lowercase() }
+            3 -> rest.sortedBy { it.trackIds.size }
             else -> rest.sortedByDescending { it.useRank }
         }
         top + sort.apply(asc)
@@ -559,6 +579,7 @@ fun PlaylistsScreen(audio: Boolean) {
     val frozen = remember(query, sort.index, sort.desc, audio, pins) { ordered.map { it.id } }
     val shown = run { val byId = ordered.associateBy { it.id }; ordered.filter { it.id !in frozen } + frozen.mapNotNull { byId[it] } }
     Column(Modifier.fillMaxSize()) {
+        if (query.isBlank()) RecentStrip(lib, audio, { openHistory(it, false) }) { history = "__all__" }
         ListToolbar("${shown.size} " + if (audio) "Listen" else "Playlists", sort = { SortMenu(opts, sort) }) {
             IconButton(onClick = { grid = !grid; Prefs.setUi("$key.grid", if (grid) 1 else 0) }) {
                 Icon(if (grid) Icons.Filled.ViewList else Icons.Filled.GridView, if (grid) "Listenansicht" else "Kachelansicht")
@@ -829,5 +850,130 @@ fun RealEq(color: Color, modifier: Modifier = Modifier.size(width = 18.dp, heigh
     }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
         for (h in bars) Box(Modifier.weight(1f).fillMaxHeight(h.coerceIn(0.08f, 1f)).clip(RoundedCornerShape(1.dp)).background(color))
+    }
+}
+
+// ---------------------------------------------------------------- Verlauf („Zuletzt gehört“) und Songradio
+
+private fun historyTracks(lib: RLibrary, c: PcHistory.Ctx): List<RTrack> = when (c.kind) {
+    "playlist" -> lib.playlists.firstOrNull { it.id == c.ctx.substring(2) }?.let { tracksOf(lib, it) }.orEmpty()
+    else -> { val byRel = lib.tracks.associateBy { it.rel }; c.rels.mapNotNull { byRel[it] } }
+}
+
+private fun historyKind(kind: String) = when (kind) { "radio" -> "Songradio"; "aradio" -> "Interpreten-Radio"; else -> "Playlist" }
+
+private fun historyAgo(t: Long): String {
+    val d = System.currentTimeMillis() - t
+    val day = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0) }.timeInMillis
+    return when {
+        d < 60_000 -> "gerade eben"
+        d < 3600_000 -> "vor ${d / 60_000} Min."
+        t >= day -> "heute " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date(t))
+        t >= day - 86_400_000 -> "gestern"
+        else -> java.text.SimpleDateFormat("d. MMM", java.util.Locale.GERMANY).format(java.util.Date(t))
+    }
+}
+
+/** Zuletzt gehörte Listen dieses Reiters (Playlists bzw. Hörbücher; Radios nur bei den Playlists). */
+private fun historyFor(lib: RLibrary, audio: Boolean): List<PcHistory.Ctx> = PcHistory.recent().filter { c ->
+    if (c.kind == "playlist") lib.playlists.any { it.id == c.ctx.substring(2) && it.audio == audio } else !audio
+}
+
+@Composable
+private fun HistoryCover(lib: RLibrary, c: PcHistory.Ctx, tracks: List<RTrack>, modifier: Modifier) {
+    val p = if (c.kind == "playlist") lib.playlists.firstOrNull { it.id == c.ctx.substring(2) } else null
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
+        if (p != null) PlaylistCover(p, Modifier.fillMaxSize(), 320)
+        else {
+            val img = rememberCover(tracks.firstOrNull()?.id, 320)
+            if (img != null) Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(24.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
+                Icon(androidx.compose.material.icons.Icons.Filled.Radio, null, Modifier.size(15.dp), tint = Color.White)
+            }
+        }
+    }
+}
+
+/** „Zuletzt gehört“ oben auf der Playlist- bzw. Hörbücher-Seite: Kacheln, „Alle“ öffnet den ganzen Verlauf. */
+@Composable
+private fun RecentStrip(lib: RLibrary, audio: Boolean, onOpen: (PcHistory.Ctx) -> Unit, onAll: () -> Unit) {
+    val tick = PcHistory.tick
+    val list = remember(tick, lib, audio) { historyFor(lib, audio).take(14) }
+    if (list.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Zuletzt gehört", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = ORANGE)
+            TextButton(onClick = onAll) { Text("Alle") }
+        }
+        androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(list, key = { it.ctx }) { c ->
+                val tracks = remember(c.ctx, c.last, lib) { historyTracks(lib, c).take(1) }
+                Column(Modifier.width(128.dp).clip(RoundedCornerShape(10.dp)).clickable { onOpen(c) }) {
+                    HistoryCover(lib, c, tracks, Modifier.size(128.dp).clip(RoundedCornerShape(10.dp)))
+                    Text(c.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+    }
+}
+
+/** Ein Songradio (oder Interpreten-Radio) als eigene Seite: durchscrollen, abspielen, neu erzeugen, als Playlist speichern. */
+@Composable
+private fun HistoryListPage(lib: RLibrary, ctx: String, onBack: () -> Unit) {
+    val tick = PcHistory.tick
+    val c = remember(tick, ctx) { PcHistory.ctx(ctx) }
+    // aus dem Verlauf entfernt: zurück (nicht mitten im Zeichnen umschalten)
+    if (c == null) { LaunchedEffect(ctx) { onBack() }; return }
+    val tracks = remember(c.ctx, c.rels, lib) { historyTracks(lib, c) }
+    val cur = PhoneLink.state?.track?.id
+    var save by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        TextButton(onClick = onBack, Modifier.padding(start = 8.dp, top = 4.dp)) { Text("‹ Zurück") }
+        BigHeader(
+            c.label.substringAfter(" · "),
+            historyKind(c.kind) + " · ${tracks.size} Songs · " + lengthText(tracks.sumOf { it.durationMs }) + " · " + historyAgo(c.last),
+            { HistoryCover(lib, c, tracks.take(1), it) }, tracks, ctx
+        ) {
+            if (c.kind == "radio") IconButton(onClick = {
+                c.ctx.removePrefix("radio:").toLongOrNull()?.let { id -> PhoneLink.cmd(org.json.JSONObject().put("cmd", "radio").put("id", id).put("show", false)) }
+            }) { Icon(androidx.compose.material.icons.Icons.Filled.Refresh, "Neu erzeugen", Modifier.size(26.dp)) }
+            TextButton(onClick = { save = true }) { Icon(Icons.Filled.PlaylistAdd, null); Text("  Als Playlist speichern") }
+        }
+        if (c.kind == "radio") Text("Erzeugt aus Genres, Schlagwörtern, deinen Playlists und deinem Hörverhalten.", Modifier.padding(horizontal = 20.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TrackTable(tracks, cur, Modifier.fillMaxSize()) { l, i -> play(l, i, ctx) }
+    }
+    if (save) NameDialog("Als Playlist speichern", if (c.kind == "radio") "Radio: " + c.label.substringAfter(" · ") else c.label, "Speichern", { save = false }) { n ->
+        save = false
+        PhoneLink.addToPlaylists(tracks.map { it.id }, emptyList(), n)
+    }
+}
+
+/** Der ganze Verlauf: Listen und zuletzt gehörte Lieder. */
+@Composable
+private fun RecentPage(lib: RLibrary, audio: Boolean, onOpen: (PcHistory.Ctx) -> Unit, onBack: () -> Unit) {
+    val tick = PcHistory.tick
+    val lists = remember(tick, lib, audio) { historyFor(lib, audio) }
+    val songs = remember(tick, lib) { val byRel = lib.tracks.associateBy { it.rel }; PcHistory.recentRels(150).mapNotNull { byRel[it] } }
+    val cur = PhoneLink.state?.track?.id
+    Column(Modifier.fillMaxSize()) {
+        TextButton(onClick = onBack, Modifier.padding(start = 8.dp, top = 4.dp)) { Text("‹ Zurück") }
+        Text("Zuletzt gehört", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.headlineMedium)
+        Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+            for (c in lists) Row(Modifier.fillMaxWidth().clickable { onOpen(c) }.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                val tracks = remember(c.ctx, lib) { historyTracks(lib, c).take(1) }
+                HistoryCover(lib, c, tracks, Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)))
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(c.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(historyKind(c.kind) + " · " + historyAgo(c.last), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { PcHistory.remove(c.ctx) }) { Icon(Icons.Filled.Close, "Aus dem Verlauf entfernen") }
+            }
+        }
+        if (!audio && songs.isNotEmpty()) {
+            Text("Lieder", Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = ORANGE)
+            TrackTable(songs, cur, Modifier.fillMaxSize()) { l, i -> play(l, i, "recent") }
+        }
+        if (lists.isEmpty() && songs.isEmpty()) Text("Noch nichts gehört", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

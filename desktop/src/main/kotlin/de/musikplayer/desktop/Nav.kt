@@ -25,6 +25,8 @@ object Nav {
     var locate by mutableStateOf<Long?>(null)
     /** Playlist, die die Playlist-Seite öffnen soll. */
     var playlist by mutableStateOf<String?>(null)
+    /** Liste aus dem Verlauf öffnen (z. B. gerade gestartetes Songradio), „__all__“ = ganzer Verlauf. */
+    var history by mutableStateOf<String?>(null)
     /** Profilmenü → Update: Optionen öffnen, Update-Reiter wählen und sofort suchen. */
     var updateRequest by mutableStateOf(false)
 

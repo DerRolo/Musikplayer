@@ -916,6 +916,7 @@ object Store {
             }
         }
         SoundPrints.remap(map)
+        History.remap(map)
         tagGenres = tagGenres.mapKeys { map[it.key] ?: it.key }
         webGenres = webGenres.mapKeys { map[it.key] ?: it.key }
         normInfo = normInfo.mapKeys { map[it.key] ?: it.key }

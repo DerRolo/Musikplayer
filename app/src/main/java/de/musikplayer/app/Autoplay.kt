@@ -87,61 +87,41 @@ object Autoplay {
         val key = cur.mediaId + "#" + p.currentMediaItemIndex + "#" + p.mediaItemCount
         if (key == lastKey) return
         lastKey = key
-        val seeds = (maxOf(0, p.currentMediaItemIndex - 4)..p.currentMediaItemIndex).mapNotNull { Library.trackOf(p.getMediaItemAt(it)) }
-        if (seeds.isEmpty()) return
+        val last = (maxOf(0, p.currentMediaItemIndex - 4)..p.currentMediaItemIndex).mapNotNull { Library.trackOf(p.getMediaItemAt(it)) }
+        if (last.isEmpty()) return
         // Herkunft der Vorschläge (die Playlist/Liste, die gerade zu Ende geht); nach Hörbüchern keine Vorschläge
         val source = contextOf(cur) ?: "all"
         if (source.startsWith("p:") && Store.playlists.any { it.id == source.substring(2) && it.audio }) return
+        // Die ganze Liste prägt den Geschmack mit (nicht nur die letzten 5 Lieder): bis zu 20 weitere aus der Warteschlange davor
+        val earlier = (0 until maxOf(0, p.currentMediaItemIndex - 4)).map { p.getMediaItemAt(it) }.filter { !isAuto(it) }
+            .shuffled().take(20).mapNotNull { Library.trackOf(it) }
+        val seeds = (earlier + last).distinctBy { it.path }
         val inQueue = HashSet<Long>()
         for (i in 0 until p.mediaItemCount) p.getMediaItemAt(i).mediaId.substringAfterLast(':').toLongOrNull()?.let { inQueue += it }
-        val picks = pick(seeds, inQueue, source = source)
-        if (picks.isEmpty()) return
-        picks.forEach { recent.addLast(it.path); if (recent.size > 300) recent.removeFirst() }
-        p.addMediaItems(picks.map { t ->
-            val m = Library.mediaItem(t, CTX)
-            val b = Bundle(m.mediaMetadata.extras ?: Bundle()).apply { putBoolean("auto", true); putString("from", source) }
-            m.buildUpon().setMediaMetadata(m.mediaMetadata.buildUpon().setExtras(b).build()).build()
-        })
+        // Auswählen im Hintergrund (bei 5.000 Liedern ein Moment Rechnen) – die Wiedergabe soll dabei nicht stocken
+        val keyNow = key
+        Thread {
+            val picks = try { pick(seeds, inQueue, source = source) } catch (e: Exception) { AppLog.w("Vorschläge", "Auswahl fehlgeschlagen", e); emptyList() }
+            if (picks.isEmpty()) return@Thread
+            main.post {
+                // inzwischen Wiederholen an, Liste gewechselt o. Ä.: nichts anhängen
+                if (lastKey != keyNow || p.repeatMode != Player.REPEAT_MODE_OFF || !Store.autoplay) return@post
+                picks.forEach { recent.addLast(it.path); if (recent.size > 300) recent.removeFirst() }
+                p.addMediaItems(picks.map { t ->
+                    val m = Library.mediaItem(t, CTX)
+                    val b = Bundle(m.mediaMetadata.extras ?: Bundle()).apply { putBoolean("auto", true); putString("from", source) }
+                    m.buildUpon().setMediaMetadata(m.mediaMetadata.buildUpon().setExtras(b).build()).build()
+                })
+            }
+        }.apply { name = "Vorschlaege"; isDaemon = true; start() }
     }
 
-    /** Auswahl: Punkte für gemeinsame Genres, Interpret, Favorit, Beliebtheit; dann gewichteter Zufall, höchstens 2 je Interpret. */
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Auswahl der Vorschläge – siehe [Suggest] (Genres, Schlagwörter, deine Playlists, dein Hörverhalten). Kürzlich angehängte nicht gleich wieder. */
     fun pick(seeds: List<Track>, exclude: Set<Long>, n: Int = BATCH, source: String = "all"): List<Track> {
-        // „Gefällt mir nicht“ nach dieser Liste: deutlich seltener, aber nicht nie
-        val disliked = Store.autoDislike[source].orEmpty()
-        val seedGenres = HashMap<String, Int>()
-        seeds.forEach { s -> Genres.of(s).forEach { g -> seedGenres.merge(g.lowercase(), 1, Int::plus) } }
-        val seedArtists = seeds.map { it.artist }.toSet()
-        val audiobook = Store.playlists.filter { it.audio }.flatMap { it.trackPaths }.toHashSet()
-        val fav = Store.playlists.firstOrNull { it.id == FAV_ID }?.trackPaths?.toHashSet() ?: emptySet()
         val recentSet = recent.toHashSet()
-        val rnd = java.util.Random()
-        val scored = Library.tracks.asSequence()
-            .filter { it.id !in exclude && it.path !in audiobook && it.path !in recentSet && it.durationMs in 30_000L..1_200_000L }
-            .map { t ->
-                val g = Genres.of(t).sumOf { seedGenres[it.lowercase()] ?: 0 }
-                var score = g * 3.0
-                if (t.artist in seedArtists && t.artist != UNKNOWN_ARTIST) score += 1.5
-                if (t.path in fav) score += 1.0
-                score += 0.3 * ln(1.0 + (Store.playCounts[t.path] ?: 0))
-                if (t.path in disliked) score *= 0.15
-                t to score
-            }
-            // ohne passendes Genre nur, wenn sonst zu wenig da ist
-            .toList()
-        val good = scored.filter { it.second >= 3.0 }.ifEmpty { scored }
-        val out = ArrayList<Track>()
-        val perArtist = HashMap<String, Int>()
-        val pool = good.toMutableList()
-        while (out.size < n && pool.isNotEmpty()) {
-            // gewichteter Zufall: bessere Treffer öfter, aber nicht immer dieselben
-            val weights = pool.map { (it.second + 0.5) * (0.5 + rnd.nextDouble()) }
-            val idx = weights.indices.maxByOrNull { weights[it] } ?: break
-            val t = pool.removeAt(idx).first
-            val c = perArtist[t.artist] ?: 0
-            if (c >= 2) continue
-            perArtist[t.artist] = c + 1
-            out += t
-        }
-        return out
+        val ex = exclude + Library.tracks.filter { it.path in recentSet }.map { it.id }
+        return Suggest.pick(seeds, ex, n, source)
     }
 }

@@ -47,6 +47,8 @@ private val TAB_TITLES = listOf("Bibliothek", "Playlists", "Hörbücher", "Jam",
 fun MusicApp(vm: MusicViewModel) {
     var tab by remember { mutableIntStateOf(0) }
     var showPlayer by remember { mutableStateOf(false) }
+    // Songradio gestartet: dessen Liste im Playlists-Reiter zeigen
+    androidx.compose.runtime.LaunchedEffect(vm.openHistory) { if (vm.openHistory != null) { tab = 1; showPlayer = false } }
     androidx.compose.runtime.LaunchedEffect(vm.wantTab) { vm.wantTab?.let { tab = it; showPlayer = false; vm.wantTab = null } }
     val sel = remember { Selection() }
     // Reiter gewechselt: Listen dürfen sich jetzt neu sortieren (innerhalb eines Reiters bleibt die Reihenfolge, auch nach Öffnen und Zurück)
@@ -260,7 +262,9 @@ fun MusicApp(vm: MusicViewModel) {
                     openRequest = playlistToOpen,
                     onConsumed = { playlistToOpen = null },
                     reset = resets[1],
-                    originBack = backTo?.let { b -> { backTo = null; tab = b.first; showPlayer = b.second } }
+                    originBack = backTo?.let { b -> { backTo = null; tab = b.first; showPlayer = b.second } },
+                    historyRequest = vm.openHistory,
+                    onHistoryConsumed = { vm.openHistory = null }
                 )
                 2 -> PlaylistsTab(
                     vm, actions,

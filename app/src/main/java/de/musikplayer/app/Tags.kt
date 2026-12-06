@@ -102,6 +102,9 @@ object Tags {
         art[fold(artist)].orEmpty() + alb[k].orEmpty() + man[k]?.second.orEmpty() + man[fold(artist) + "|"]?.second.orEmpty()
     }
 
+    /** Schlagwörter eines Liedes (ohne Akzente, klein, ohne Allerweltswörter) – für die Vorschläge. */
+    fun termsOf(artist: String, album: String): Set<String> = terms(artist, album).map { fold(it) }.filter { it.length >= 2 && it !in NOISE }.toHashSet()
+
     /** Passt das Suchwort (ohne Akzente, klein) zu einem Schlagwort dieses Liedes? */
     fun hasTerm(artist: String, album: String, w: String): Boolean {
         if (w.length < 3 || (art.isEmpty() && alb.isEmpty() && man.isEmpty())) return false

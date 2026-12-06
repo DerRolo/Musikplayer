@@ -537,6 +537,8 @@ object Devices {
                         JSONObject().put("id", pl.id).put("n", pl.name).put("au", pl.audio).put("fav", pl.id == FAV_ID)
                             .put("t", JSONArray(pl.trackPaths.mapNotNull { byPath[Store.resolve(it)]?.id }))
                             .put("pin", pl.pinned).put("cs", pl.coverStamp).put("use", use.indexOf(pl.id))
+                            // zuletzt gehört (für die Sortierung „Zuletzt gehört“ am PC)
+                            .put("lp", History.lastOfPlaylist(pl.id))
                     )
                 })
                 JamServer.Response.json(o.toString())

@@ -52,6 +52,17 @@ class PlaybackService : MediaLibraryService() {
         player.addListener(Jam.errorSkipper)
         // Am Ende der Liste ähnliche Musik anhängen (Optionen › „Danach ähnliche Musik“)
         Autoplay.attach(this, player)
+        // Verlauf: jedes Lied, das zu spielen beginnt (auch bei geschlossener App) – für „Zuletzt gehört“ und die Vorschläge
+        History.load(this)
+        val appCtx = applicationContext
+        Thread { try { Tags.init(appCtx) } catch (e: Exception) { } }.apply { isDaemon = true; start() }
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                if (mediaItem == null || !mediaItem.mediaId.startsWith("t:") || mediaItem.mediaId.startsWith("t:adj:")) return
+                val t = Library.trackOf(mediaItem) ?: return
+                History.played(t.path, contextOf(mediaItem) ?: "", reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK)
+            }
+        })
         Output.start(this)
         // Lautstärke-Angleichung beim Abspielen (für Formate, die nicht in der Datei geändert werden können)
         // „Meine Geräte“: Liegt die Ausgabe auf dem PC, spielt dieses Handy nicht selbst. „Abspielen“ (Benachrichtigung,
