@@ -562,17 +562,15 @@ fun PlaylistsScreen(audio: Boolean) {
         val base = lib.playlists.filter { it.audio == audio }
         val fq = query.trim().lowercase()
         val l = if (fq.isEmpty()) base else base.filter { fq in it.name.lowercase() }
-        // Lieblingssongs und fixierte bleiben oben (wie am Handy)
-        val top = l.filter { it.favorites || it.pinned }.sortedBy { if (it.favorites) 0 else 1 }
-        val rest = l.filter { !it.favorites && !it.pinned }
-        val asc = when (sort.index) {
-            // zuletzt gehört – am PC oder am Smartphone, das Neuere zählt; nie gehörte ans Ende
-            0 -> rest.sortedBy { maxOf(it.lastPlayed, PcHistory.lastOf("p:" + it.id)) }
-            2 -> rest.sortedBy { it.name.lowercase() }
-            3 -> rest.sortedBy { it.trackIds.size }
-            else -> rest.sortedByDescending { it.useRank }
-        }
-        top + sort.apply(asc)
+        // Lieblingssongs ganz oben, dann die fixierten, dann der Rest – fixierte und Rest jeweils nach der gewählten Sortierung
+        fun sorted(part: List<RPlaylist>): List<RPlaylist> = sort.apply(when (sort.index) {
+            // zuletzt gehört (am PC oder am Smartphone, das Neuere zählt); nie gehörte nach „zuletzt hinzugefügt“ ans Ende
+            0 -> part.sortedWith(compareBy<RPlaylist>({ maxOf(it.lastPlayed, PcHistory.lastOf("p:" + it.id)) }, { it.lastAdded }))
+            2 -> part.sortedBy { it.name.lowercase() }
+            3 -> part.sortedBy { it.trackIds.size }
+            else -> part.sortedByDescending { it.useRank }
+        })
+        l.filter { it.favorites } + sorted(l.filter { !it.favorites && it.pinned }) + sorted(l.filter { !it.favorites && !it.pinned })
     }
     // Reihenfolge einfrieren (wie am Handy): Abspielen ändert „Meistgehört“, die Liste springt aber erst beim nächsten Öffnen
     val pins = lib.playlists.filter { it.pinned }.map { it.id }
@@ -729,7 +727,9 @@ fun AddToPlaylistDialog(tracks: List<RTrack>, onDismiss: () -> Unit) {
     // Wie viele der Lieder schon drin sind (Stand beim Öffnen, damit beim Anklicken nichts springt)
     val already = remember(tracks) { lib.playlists.associate { p -> val have = p.trackIds.toHashSet(); p.id to ids.count { it in have } } }
     val fq = q.trim().lowercase()
+    // wie am Smartphone: fixierte zuerst, dann nach „zuletzt hinzugefügt“; Listen, in denen die Lieder schon stecken, nach oben
     val ordered = lib.playlists.filter { it.audio == showAudio && !it.favorites && (fq.isEmpty() || fq in it.name.lowercase()) }
+        .sortedWith(compareByDescending<RPlaylist> { it.pinned }.thenByDescending { it.lastAdded })
         .sortedByDescending { p -> val n = already[p.id] ?: 0; if (n == 0) 0 else if (n >= ids.size) 2 else 1 }
     val toAdd = checked.filter { it !in initial }
     val toRemove = initial.filter { it !in checked }

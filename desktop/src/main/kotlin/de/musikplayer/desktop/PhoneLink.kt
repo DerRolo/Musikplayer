@@ -51,7 +51,9 @@ data class RPlaylist(
     /** Gleiche Playlist am Handy (über die Kennung in der Datei) – für ihr eigenes Bild. */
     val phoneId: String = "",
     /** Zuletzt gehört (ms, 0 = nie) – am PC oder am Smartphone, das Neuere zählt. */
-    val lastPlayed: Long = 0L
+    val lastPlayed: Long = 0L,
+    /** Zuletzt Lieder hinzugefügt (ms) – Reihenfolge im „Hinzufügen“-Dialog wie am Smartphone. */
+    val lastAdded: Long = 0L
 )
 
 data class RLibrary(val tracks: List<RTrack>, val playlists: List<RPlaylist>) {
@@ -686,7 +688,7 @@ object PhoneLink {
                         List(pl.length()) { i ->
                             val x = pl.getJSONObject(i); val ids = x.optJSONArray("t") ?: JSONArray()
                             RPlaylist(x.optString("id"), x.optString("n"), x.optBoolean("au"), x.optBoolean("fav"), List(ids.length()) { ids.optLong(it) },
-                                x.optBoolean("pin"), x.optLong("cs"), x.optInt("use", i), lastPlayed = x.optLong("lp"))
+                                x.optBoolean("pin"), x.optLong("cs"), x.optInt("use", i), lastPlayed = x.optLong("lp"), lastAdded = x.optLong("la"))
                         }
                     )
                 } catch (e: Exception) { null }

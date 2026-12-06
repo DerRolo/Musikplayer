@@ -195,11 +195,16 @@ object Library {
         // Zweiter Durchgang: Namen bereinigen (Tracknummern, Unterstriche); Ordner-Mehrheit für „1 Song“-Muster
         val numbered = raws.groupBy { File(it.path).parent.orEmpty() }
             .mapValues { (_, l) -> Names.folderIsNumbered(l.map { File(it.path).nameWithoutExtension }) }
+        // Interpret sicherer bestimmen (siehe Identity / IdentityCheck): Kanal-Namen, „Interpret - Titel“, Schreibweisen,
+        // Gegenprüfung bei MusicBrainz. Gilt nur in der App – die Datei bleibt, bis du in Aufräumen übernimmst.
+        val fixes = identityFixes(ctx, raws)
+        fun tagOf(r: Raw): String? = fixes[r.path]?.tag ?: r.tag
         val artistsPerFolder = HashMap<String, MutableSet<String>>()
-        for (r in raws) artistsPerFolder.getOrPut(File(r.path).parent.orEmpty()) { HashSet() }.add(effectiveArtist(r.path, r.tag).first)
+        for (r in raws) artistsPerFolder.getOrPut(File(r.path).parent.orEmpty()) { HashSet() }.add(effectiveArtist(r.path, tagOf(r)).first)
         for (r in raws) {
-            val (artist, manual) = effectiveArtist(r.path, r.tag)
-            val artistForCheck = r.tag ?: artist.takeIf { it != UNKNOWN_ARTIST }
+            val fx = fixes[r.path]
+            val (artist, manual) = effectiveArtist(r.path, tagOf(r))
+            val artistForCheck = tagOf(r) ?: artist.takeIf { it != UNKNOWN_ARTIST }
             val fromName = albumPattern(r.path, artist)
             val title = if (r.path in Store.userNamed) Names.light(File(r.path).nameWithoutExtension).ifEmpty { r.title }
             else if (fromName != null) Names.clean(fromName.second, artistForCheck, false)
@@ -209,8 +214,47 @@ object Library {
             out += Track(
                 r.id, r.path, title, artist, r.tag ?: "", r.album,
                 r.albumId, r.durationMs, r.size, r.modified, manual,
-                albumName = Store.trackAlbums[r.path] ?: albumOf(r.path, r.album, artist, (artistsPerFolder[folder]?.size ?: 1))
+                albumName = Store.trackAlbums[r.path] ?: albumOf(r.path, r.album, artist, (artistsPerFolder[folder]?.size ?: 1)),
+                idScore = fx?.score ?: 100, idNote = fx?.note.orEmpty(), artistProposal = fx?.proposal
             )
+        }
+        return out
+    }
+
+    /** Verbesserter Interpret je Lied: [tag] = Interpret, wie er in der App gelten soll (null = keiner), mit Sicherheit und Grund. */
+    private class Fix(val tag: String?, val score: Int, val note: String, val proposal: String?)
+
+    private fun identityFixes(ctx: Context, raws: List<Raw>): Map<String, Fix> {
+        IdentityCheck.load(ctx)
+        val known = Identity.Known(
+            raws.mapNotNull { r -> r.tag?.takeIf { Identity.stripChannel(it) == null } } + Store.trackArtists.values + Store.folderArtists.values
+        )
+        val out = HashMap<String, Fix>()
+        for (r in raws) {
+            if (Store.trackArtists[r.path] != null) continue   // von dir gesetzt: bleibt
+            val folderSet = Store.folderArtists[File(r.path).parent.orEmpty()] != null
+            if (r.tag == null && folderSet) continue          // Ordner-Zuordnung: bleibt
+            val res = Identity.resolve(r.tag, r.title, File(r.path).nameWithoutExtension, known)
+            var tag = if (res != null && res.score >= Identity.SURE) res.artist else r.tag
+            var score = res?.score ?: 100
+            var note = res?.reason.orEmpty()
+            var proposal: String? = if (res != null && res.score < Identity.SURE) res.artist else null
+            val weak = tag == null || (res != null && res.score < Identity.SURE)
+            val mb = IdentityCheck.of(r.path)?.takeIf { it.artist.isNotEmpty() }
+            if (mb != null) {
+                val same = Identity.compact(mb.artist).let { m -> val c = Identity.compact(tag.orEmpty()); m == c || (c.length >= 4 && (m.contains(c) || c.contains(m))) }
+                when {
+                    same -> { score = maxOf(score, 99); note = listOf(note, "MusicBrainz bestätigt").filter { it.isNotEmpty() }.joinToString(" · "); proposal = null }
+                    weak && mb.score >= Identity.SURE -> {
+                        tag = known[Identity.compact(mb.artist)] ?: mb.artist
+                        score = mb.score; note = "MusicBrainz: ${mb.artist} (Titel und Länge passen)"; proposal = null
+                    }
+                    // anderer Interpret gefunden, aber der bisherige ist nicht schwach: nur Vorschlag zum Prüfen
+                    mb.score >= 80 -> { proposal = mb.artist; score = minOf(score, 100 - mb.score / 2); note = "MusicBrainz meint: ${mb.artist}" }
+                }
+            }
+            if (res == null && mb == null) continue
+            out[r.path] = Fix(tag, score, note, proposal)
         }
         return out
     }

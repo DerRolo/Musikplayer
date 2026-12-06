@@ -6,6 +6,15 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 83 · 06.12.2026
+! Playlist-Sortierung: Lieblingssongs ganz oben, dann die fixierten, dann der Rest – fixierte und Rest jeweils nach der gewählten Sortierung (z. B. „Zuletzt gehört“); nie gehörte nach „zuletzt hinzugefügt“ statt alphabetisch (PC, auch Hörbücher)
+! PC „Zu Playlist hinzufügen“: wieder wie am Smartphone – fixierte zuerst, dann zuletzt hinzugefügt (statt alphabetisch)
++ Interpret sicherer erkennen (Smartphone und PC, gilt in der App sofort, die Datei bleibt bis „Übernehmen“): YouTube-Kanal-Namen („johnlegendVEVO“, „… - Topic“, „…Official“) werden zum echten Interpreten, „Interpret - Titel“ im Namen wird aufgelöst, gleiche Interpreten in anderer Schreibweise zusammengeführt – abgeglichen mit den Interpreten deiner Bibliothek
++ Interpret gegenprüfen (Hintergrund-Analyse): je Lied bei MusicBrainz nach Titel und Länge – bestätigt den Interpreten oder schlägt einen anderen vor; Lieder ohne bzw. mit unsicherem Interpreten bekommen bei eindeutigem Treffer gleich den richtigen. Unsichere zuerst; der PC übernimmt die Ergebnisse über den Sync-Ordner
++ Aufräumen › „Namen & Interpreten übernehmen“: jeder Vorschlag mit Sicherheit in % und Grund; Filter „Sicher“ (ab 90 %) / „Prüfen“ / „Alle“, Sortierung nach %, „Alle sicheren übernehmen“; Übernehmen benennt die Datei um und ordnet den erkannten Interpreten fest zu
+* Songtexte: findet die Suche mit Interpret nichts, sucht sie nur nach dem Titel – Treffer nur bei gleichem Titel und Länge auf 3 s genau (hilft bei falschem Interpreten)
+* Ändert sich der Interpret eines Liedes, werden nur dessen Genres (wenn bisher nichts gefunden), Schlagwörter und Songtext neu gesucht – nicht die ganze Bibliothek
+
 ## Update 82 · 06.12.2026
 * Vorschläge neu (Smartphone und PC, „Danach ähnliche Musik“ und Songradio): Punkte aus Genres und Schlagwörtern (seltene zählen mehr als „Pop“), deinen Playlists (Lieder und Interpreten, die du zusammen sammelst) und deinem Hörverhalten (was du in derselben Sitzung hörst, oft gehört, Favoriten); oft übersprungene, abgelehnte und gerade erst gehörte Lieder seltener; unter den Besten wird gelost, höchstens 2 je Interpret. Die ganze Liste prägt den Geschmack mit, nicht nur die letzten 5 Lieder
 * Vorschläge rechnen im Hintergrund – die Wiedergabe stockt beim Anhängen nicht

@@ -161,7 +161,34 @@ object Lyrics {
             if (synced != null) return synced
             if (plain == null) plain = pl
         } catch (e: Exception) { }
+        // Interpret falsch oder unbekannt (z. B. Kanal-Name): nur nach dem Titel suchen – Treffer nur bei gleichem Titel
+        // und Länge auf 3 s genau (das ist bei Liedern sehr eindeutig)
+        if (sec > 0) for (title in titleVariants(MusicBrainzGenres.cleanTitle(t.title))) {
+            val list = get("https://lrclib.net/api/search?track_name=" + enc(title)) ?: run { netError = true; null } ?: continue
+            val arr = try { JSONArray(list) } catch (e: Exception) { continue }
+            val (synced, pl) = chooseStrict(arr, sec, title)
+            if (synced != null) return synced
+            if (plain == null) plain = pl
+        }
         return plain ?: if (netError) null else ""
+    }
+
+    /** Nur Titel gesucht: Treffer mit gleichem Titel (ohne Zusätze, Groß/Klein egal) und Länge ±3 s. */
+    private fun chooseStrict(arr: JSONArray, sec: Long, title: String): Pair<String?, String?> {
+        val want = Identity.compact(title)
+        var synced: String? = null; var plain: String? = null; var best = Double.MAX_VALUE
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optBoolean("instrumental")) continue
+            val names = titleVariants(MusicBrainzGenres.cleanTitle(o.optString("trackName"))).map { Identity.compact(it) }
+            if (want !in names) continue
+            val diff = kotlin.math.abs(o.optDouble("duration", -100.0) - sec)
+            if (diff > 3 || diff >= best) continue
+            best = diff
+            o.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }?.let { synced = it }
+            o.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }?.let { plain = it }
+        }
+        return synced to plain
     }
 
 

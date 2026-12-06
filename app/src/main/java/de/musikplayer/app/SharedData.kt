@@ -163,12 +163,24 @@ object SharedData {
         val root = PlaylistFiles.root()
         val named = JSONArray(Store.userNamed.mapNotNull { rel(root, it) }.sorted())
         val text = JSONObject().put("device", Store.deviceId).put("name", "Smartphone").put("tracks", tracks).put("moves", JSONArray(Store.sharedMoves))
-            .put("strip", JSONArray(Store.stripStrings)).put("named", named).toString()
+            .put("strip", JSONArray(Store.stripStrings)).put("named", named).put("ids", checkedIds(root)).toString()
         if (text == lastWritten) return
         try {
             val f = File(dir, Store.deviceId + ".json")
             if (!f.isFile || f.readText() != text) f.writeText(text)
             lastWritten = text
         } catch (e: Exception) { }
+    }
+
+    /** Gegenprüfung des Interpreten (MusicBrainz) für den PC: Pfad → {a: Interpret, s: Sicherheit}. */
+    private fun checkedIds(root: File): JSONObject {
+        val o = JSONObject()
+        for (t in Library.allTracks) {
+            val r = IdentityCheck.of(t.path) ?: continue
+            if (r.artist.isEmpty() || r.score < 60) continue
+            val rp = rel(root, t.path) ?: continue
+            o.put(rp, JSONObject().put("a", r.artist).put("s", r.score))
+        }
+        return o
     }
 }

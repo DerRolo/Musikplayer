@@ -43,6 +43,10 @@ object PcShared {
     @Volatile private var named: Set<String> = emptySet()
     fun userNamed(rel: String): Boolean = rel.lowercase() in named
 
+    /** Gegenprüfung des Interpreten vom Smartphone (MusicBrainz): Pfad (klein) → (Interpret, Sicherheit). */
+    @Volatile private var checked: Map<String, Pair<String, Int>> = emptyMap()
+    fun checkedArtist(rel: String): Pair<String, Int>? = checked[rel.lowercase()]
+
     /** Ändert sich, sobald irgendwo ein Interpret anders gesetzt ist (Namensvorschläge neu berechnen). */
     @Synchronized fun artistsKey(): Int = own.entries.sumOf { (k, e) -> (k + e.artist).hashCode() } + others.entries.sumOf { (k, e) -> (k + e.artist).hashCode() }
     private val moves = ArrayList<JSONObject>()
@@ -76,10 +80,12 @@ object PcShared {
         val remap = HashMap<String, String>()
         var newStrip: List<String>? = null
         val newNamed = HashSet<String>()
+        val newChecked = HashMap<String, Pair<String, Int>>()
         for (f in d.listFiles { x -> x.isFile && x.name.endsWith(".json") && x.name != Prefs.pcId + ".json" && !x.name.contains("sync-conflict") }.orEmpty()) {
             val o = try { JSONObject(f.readText()) } catch (e: Exception) { continue }
             o.optJSONArray("strip")?.let { a -> newStrip = (newStrip.orEmpty() + List(a.length()) { a.optString(it) }).distinct() }
             o.optJSONArray("named")?.let { a -> for (i in 0 until a.length()) newNamed += a.optString(i).lowercase() }
+            o.optJSONObject("ids")?.let { m -> for (k in m.keys()) m.optJSONObject(k)?.let { x -> newChecked[k.lowercase()] = x.optString("a") to x.optInt("s") } }
             o.optJSONObject("tracks")?.let { tr ->
                 for (k in tr.keys()) { val e = E.from(tr.getJSONObject(k)); val cur = fresh[k.lowercase()]; if (cur == null || e.t > cur.t) fresh[k.lowercase()] = e }
             }
@@ -100,6 +106,7 @@ object PcShared {
         others.clear(); others.putAll(fresh)
         newStrip?.let { strip = it }
         named = newNamed
+        checked = newChecked
         if (others.values.map { it.cover }.hashCode() != coversBefore) Local.coverGen++
         tick++
     }

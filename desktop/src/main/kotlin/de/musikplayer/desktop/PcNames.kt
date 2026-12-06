@@ -49,12 +49,16 @@ object PcProposals {
         val numbered = src.groupBy { it.rel.substringBeforeLast('/', "") }
             .mapValues { (_, l) -> Names.folderIsNumbered(l.map { it.fileName.substringBeforeLast('.') }) }
         val out = HashMap<String, P>()
+        // gleiche Interpreten-Erkennung wie in der Bibliothek (Kanal-Namen, „Interpret - Titel“), damit der Vorschlag den Interpreten vorn weglässt
+        val known = Identity.Known(src.map { it.artist }.filter { it.isNotBlank() && Identity.stripChannel(it) == null })
         for (p in src) {
             try {
                 // am Smartphone selbst benannt (dort kein Vorschlag): hier auch keiner
                 if (PcShared.userNamed(p.rel)) continue
                 val base = p.fileName.substringBeforeLast('.')
-                val artist = knownArtist(PcShared.of(p.rel)?.artist?.ifBlank { null } ?: p.artist)
+                val shArtist = PcShared.of(p.rel)?.artist?.ifBlank { null }
+                val res = if (shArtist == null) Identity.resolve(p.artist.ifBlank { null }, p.title, base, known)?.takeIf { it.score >= Identity.SURE } else null
+                val artist = knownArtist(shArtist ?: res?.artist ?: p.artist)
                 val title = titleFromAlbumPattern(base, artist)?.let { Names.clean(it, artist, false) }
                     ?: Names.clean(base, artist, numbered[p.rel.substringBeforeLast('/', "")] == true).ifBlank { Names.clean(p.title, artist, false) }
                 val pr = Names.fileBaseName(title)

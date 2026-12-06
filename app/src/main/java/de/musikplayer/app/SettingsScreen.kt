@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,6 +48,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -258,7 +260,7 @@ private fun CleanupHubPage(vm: MusicViewModel, locked: Boolean, onOpen: (Page) -
         MenuEntry(Icons.Filled.Build, "Gesamtpaket", "Duplikate und Dateinamen in einem Durchgang", enabled = !locked, badge = (dupes?.size ?: 0) + namesN) { onOpen(Page.Cleanup) }
         MenuEntry(Icons.Filled.Person, "Interpreten & Ordner", if (noArtist == 0) "Alle Lieder haben einen Interpreten" else "$noArtist Lieder ohne Interpret – Ordner prüfen", enabled = !locked, badge = noArtist) { onOpen(Page.Folders) }
         MenuEntry(Icons.Filled.DriveFileMove, "Nach Interpret einsortieren", if (sortV == null) "Wird berechnet …" else if (sortN == 0) "Nichts einzusortieren" else "$sortN Lieder in Musik/<Interpret> verschieben", enabled = !locked, badge = sortN) { onOpen(Page.Sort) }
-        MenuEntry(Icons.Filled.Edit, "Dateinamen übernehmen", if (namesV == null) "Wird berechnet …" else if (namesN == 0) "Alle Dateinamen passen" else "$namesN Dateien wie in der App benennen", enabled = !locked, badge = namesN) { onOpen(Page.Names) }
+        MenuEntry(Icons.Filled.Edit, "Namen & Interpreten übernehmen", if (namesV == null) "Wird berechnet …" else if (namesN == 0) "Alle Namen passen" else "$namesN Lieder – mit Sicherheit in %", enabled = !locked, badge = namesN) { onOpen(Page.Names) }
         MenuEntry(Icons.Filled.Album, "Alben prüfen", if (albumsV == null) "Wird berechnet …" else if (albumsN == 0) "Keine auffälligen Alben" else "$albumsN ähnliche Alben zum Vergleichen", enabled = !locked, badge = albumsN) { onOpen(Page.Albums) }
         MenuEntry(
             Icons.Filled.ContentCopy, "Duplikate",
@@ -621,15 +623,17 @@ private fun DupesPage(vm: MusicViewModel, onBack: () -> Unit) {
 
 /** Zeigt vor dem Umbenennen alt → neu (die ersten Einträge) und verlangt eine Bestätigung. */
 @Composable
-private fun RenameConfirmDialog(entries: List<Pair<Track, String>>, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+private fun RenameConfirmDialog(entries: List<Pair<Track, String>>, onDismiss: () -> Unit, onConfirm: () -> Unit, artists: Int = 0) {
+    val renames = entries.filter { it.first.fileName.substringBeforeLast('.') != it.second }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (entries.size == 1) "Datei umbenennen?" else "${entries.size} Dateien umbenennen?") },
+        title = { Text(if (entries.size == 1) "Übernehmen?" else "${entries.size} Lieder übernehmen?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Die Dateien werden umbenannt. Playlists und Favoriten bleiben erhalten.", style = MaterialTheme.typography.bodySmall)
+                if (renames.isNotEmpty()) Text("${renames.size} Dateien werden umbenannt. Playlists und Favoriten bleiben erhalten.", style = MaterialTheme.typography.bodySmall)
+                if (artists > 0) Text("$artists× wird der erkannte Interpret fest zugeordnet.", style = MaterialTheme.typography.bodySmall)
                 LazyColumn(Modifier.padding(vertical = 4.dp)) {
-                    items(entries.take(6)) { (t, base) ->
+                    items(renames.take(6)) { (t, base) ->
                         Column(Modifier.padding(vertical = 3.dp)) {
                             Text(t.fileName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
@@ -639,127 +643,165 @@ private fun RenameConfirmDialog(entries: List<Pair<Track, String>>, onDismiss: (
                             )
                         }
                     }
-                    if (entries.size > 6) item { Text("… und ${entries.size - 6} weitere", style = MaterialTheme.typography.bodySmall) }
+                    if (renames.size > 6) item { Text("… und ${renames.size - 6} weitere", style = MaterialTheme.typography.bodySmall) }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Umbenennen", color = ORANGE) } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Übernehmen", color = ORANGE) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
     )
 }
 
+/** Sicherheit eines Namens-Vorschlags (0–100): Erkennung des Interpreten und wie ungewöhnlich der neue Dateiname aussieht. */
+private fun nameScore(t: Track): Int = minOf(t.idScore, if (java.io.File(t.path).name != Library.proposedFileName(t) && Library.proposalUnsure(t)) 50 else 97)
+
+/** Interpret, der beim Übernehmen fest zugeordnet wird (null = bleibt). */
+private fun newArtistOf(t: Track): String? =
+    t.artistProposal ?: t.artist.takeIf { !t.manual && t.idNote.isNotEmpty() && it != t.tagArtist && it != UNKNOWN_ARTIST }
+
+/** Kleines Etikett „97 %“: grün ab 90 (sicher), orange ab 70, sonst rot. */
+@Composable
+private fun ScoreChip(score: Int) {
+    val c = when { score >= Identity.SURE -> androidx.compose.ui.graphics.Color(0xFF43A047); score >= 70 -> ORANGE; else -> MaterialTheme.colorScheme.error }
+    Text(
+        "$score %", Modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.labelMedium, color = c
+    )
+}
+
+/** Was sich bei einem Lied ändert: Dateiname und ggf. Interpret, mit Sicherheit und Grund. */
+@Composable
+private fun NameChange(t: Track, score: Int, clash: Boolean, centered: Boolean) {
+    val align = if (centered) TextAlign.Center else TextAlign.Start
+    val proposed = Library.proposedFileName(t).substringBeforeLast('.')
+    val cur = t.fileName.substringBeforeLast('.')
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ScoreChip(score)
+        if (t.idNote.isNotEmpty()) Text(t.idNote, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+    if (proposed != cur) {
+        Text("Dateiname jetzt", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+        Text(cur, style = MaterialTheme.typography.bodyMedium, textAlign = align)
+        Text("Neu", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
+        Text(proposed, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, textAlign = align)
+    }
+    newArtistOf(t)?.let { a ->
+        Text("Interpret", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+        Text((t.tagArtist.ifBlank { "unbekannt" }) + "  →  " + a, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, textAlign = align)
+    }
+    if (clash) Text("Name schon vergeben", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+}
+
+/**
+ * Aufräumen › Namen übernehmen: Dateiname (wie in der App) und erkannter Interpret, jeweils mit Sicherheit.
+ * Filter „Sicher“ (ab 90 %) / „Prüfen“ / „Alle“, sortierbar nach Interpret oder Sicherheit; „Alle sicheren übernehmen“.
+ */
 @Composable
 private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
     var letter by remember { mutableStateOf<String?>(null) }
-    var confirm by remember { mutableStateOf<List<Pair<Track, String>>?>(null) }
+    var confirm by remember { mutableStateOf<List<Triple<Track, String, String?>>?>(null) }
     var manual by remember { mutableStateOf<Track?>(null) }
     var single by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf(0) }       // 0 sicher, 1 prüfen, 2 alle
+    var byScore by remember { mutableStateOf(false) }
 
     val cands = remember(vm.tracks) { vm.renameCandidates() }
-    val groups = remember(cands) { cands.groupBy { it.artist }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
+    val scores = remember(cands) { cands.associate { it.path to nameScore(it) } }
+    val sureCount = remember(scores) { scores.values.count { it >= Identity.SURE } }
+    val filtered = remember(cands, filter) {
+        cands.filter { val s = scores[it.path] ?: 0; when (filter) { 0 -> s >= Identity.SURE; 1 -> s < Identity.SURE; else -> true } }
+    }
+    val groups = remember(filtered) { filtered.groupBy { it.artist }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
     val available = remember(groups) { groups.keys.map { Names.letterOf(it) }.toSet() }
     val active = letter?.takeIf { it in available }
     val shownGroups = remember(groups, active) { groups.filterKeys { active == null || Names.letterOf(it) == active } }
-    val shownCount = shownGroups.values.sumOf { it.size }
+    val flatShown = remember(shownGroups, byScore) {
+        val l = shownGroups.values.flatten()
+        if (byScore) l.sortedByDescending { scores[it.path] ?: 0 } else l
+    }
     val existing = remember(vm.tracks) { vm.tracks.map { it.folder + "/" + it.fileName }.toHashSet() }
 
-    fun proposals(list: List<Track>) = list.map { it to Library.proposedFileName(it).substringBeforeLast('.') }
-    // Unsichere Vorschläge (offene Klammern, viel Text weg, Strich am Anfang) gehen bei „Alle übernehmen“ nicht mit
-    val unsure = remember(cands) { cands.filter { Library.proposalUnsure(it) }.map { it.path }.toHashSet() }
-    fun sure(list: List<Track>) = list.filter { it.path !in unsure }
-    val shownSure = shownGroups.values.sumOf { l -> l.count { it.path !in unsure } }
+    fun proposals(list: List<Track>) = list.map { Triple(it, Library.proposedFileName(it).substringBeforeLast('.'), newArtistOf(it)) }
+    fun sure(list: List<Track>) = list.filter { (scores[it.path] ?: 0) >= Identity.SURE }
+    val shownSure = flatShown.count { (scores[it.path] ?: 0) >= Identity.SURE }
 
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Dateinamen übernehmen", onBack, info = "Oben der aktuelle Dateiname, darunter der Name, wie er in der App steht (ohne Nummern, Unterstriche usw.). " +
-                "Geändert wird erst nach deiner Bestätigung.\n\n⚠ Prüfen: Der Vorschlag sieht ungewöhnlich aus (z. B. offene Klammer, viel Text weggefallen). " +
-                "Solche Lieder nimmt „Alle übernehmen“ nicht mit – sieh sie dir einzeln an.") { ViewToggle(listOf(VIEW_SINGLE, VIEW_LIST), if (single) 0 else 1) { single = it == 0 } }
+        PageHeader("Namen & Interpreten", onBack, info = "Wie die App Lieder nennt – Dateiname ohne Nummern, Unterstriche usw. und der erkannte Interpret " +
+                "(Kanal-Namen wie „…VEVO“, „Interpret - Titel“, Schreibweisen, Gegenprüfung bei MusicBrainz). In der App gilt das schon; " +
+                "die Datei ändert sich erst, wenn du übernimmst.\n\nDie Prozentzahl sagt, wie sicher das ist. Ab 90 % gilt ein Vorschlag als sicher – " +
+                "„Alle sicheren übernehmen“ nimmt nur diese. Darunter lieber kurz ansehen.") { ViewToggle(listOf(VIEW_SINGLE, VIEW_LIST), if (single) 0 else 1) { single = it == 0 } }
         if (vm.loading) {
             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         }
         if (cands.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Alle Dateinamen passen schon") }
-        } else {
-            LetterBar(active, available) { letter = it }
-            Button(
-                onClick = { confirm = proposals(sure(shownGroups.values.flatten())) },
-                enabled = shownSure > 0 && !vm.loading,
-                colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = androidx.compose.ui.graphics.Color.Black),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            ) { Text(if (active == null) "Alle $shownSure übernehmen …" else "Alle mit $active ($shownSure) übernehmen …") }
-            if (shownSure < shownCount) Text(
-                "⚠ ${shownCount - shownSure} zum Prüfen", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error,
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Alle Namen passen schon") }
+            return@Column
+        }
+        // Filter nach Sicherheit und Sortierung
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf("Sicher ($sureCount)", "Prüfen (${cands.size - sureCount})", "Alle (${cands.size})").forEachIndexed { i, l ->
+                FilterChip(selected = filter == i, onClick = { filter = i; letter = null }, label = { Text(l) })
+            }
+            Spacer(Modifier.weight(1f))
+            FilterChip(selected = byScore, onClick = { byScore = !byScore }, label = { Text("Nach %") })
+        }
+        if (!byScore) LetterBar(active, available) { letter = it }
+        Button(
+            onClick = { confirm = proposals(sure(flatShown)) },
+            enabled = shownSure > 0 && !vm.loading,
+            colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = androidx.compose.ui.graphics.Color.Black),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        ) { Text(if (active == null) "Alle $shownSure sicheren übernehmen …" else "Sichere mit $active ($shownSure) übernehmen …") }
+        if (filtered.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (filter == 0) "Keine sicheren Vorschläge" else "Nichts zu prüfen") }
+        } else if (single) {
+            val pager = rememberPagerState { flatShown.size }
+            Text(
+                "Lied ${(pager.currentPage + 1).coerceAtMost(flatShown.size)} von ${flatShown.size}",
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
-            if (single) {
-                val flat = shownGroups.values.flatten()
-                val pager = rememberPagerState { flat.size }
-                if (flat.isNotEmpty()) {
-                    Text(
-                        "Lied ${(pager.currentPage + 1).coerceAtMost(flat.size)} von ${flat.size}",
-                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    HorizontalPager(pager, Modifier.fillMaxSize(), key = { flat[it].path }) { page ->
-                        val t = flat[page]
-                        val proposed = Library.proposedFileName(t)
-                        val clash = (t.folder + "/" + proposed) in existing
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Column(
-                                Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(16.dp)
-                                    .clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                                    .padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                CleanupTrackHead(vm, t)
-                                Text("Jetzt", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-                                Text(t.fileName.substringBeforeLast('.'), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-                                Text("Neu", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
-                                Text(proposed.substringBeforeLast('.'), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
-                                if (t.path in unsure) {
-                                    var unsureInfo by remember { mutableStateOf(false) }
-                                    if (unsureInfo) UnsureDialog { unsureInfo = false }
-                                    Text("⚠ Prüfen", Modifier.clickable { unsureInfo = true }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
-                                }
-                                if (clash) Text("Name schon vergeben", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                                Button(
-                                    onClick = { confirm = proposals(listOf(t)) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = androidx.compose.ui.graphics.Color.Black),
-                                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
-                                ) { Text("Übernehmen") }
-                                OutlinedButton(onClick = { manual = t }, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = ORANGE)) { Text("Ändern …") }
-                            }
-                        }
+            HorizontalPager(pager, Modifier.fillMaxSize(), key = { flatShown[it].path }) { page ->
+                val t = flatShown[page]
+                val clash = (t.folder + "/" + Library.proposedFileName(t)) in existing
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(
+                        Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(16.dp)
+                            .clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        CleanupTrackHead(vm, t)
+                        NameChange(t, scores[t.path] ?: 0, clash, centered = true)
+                        Button(
+                            onClick = { confirm = proposals(listOf(t)) },
+                            colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = androidx.compose.ui.graphics.Color.Black),
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                        ) { Text("Übernehmen") }
+                        OutlinedButton(onClick = { manual = t }, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = ORANGE)) { Text("Ändern …") }
                     }
                 }
-            } else
-            ScrollColumn(Modifier.fillMaxSize()) {
-                shownGroups.forEach { (artist, list) ->
-                    item(key = "h$artist") {
-                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "$artist  (${list.size})", Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis
-                            )
-                            val ok = list.count { it.path !in unsure }
-                            if (ok > 0) TextButton(onClick = { confirm = proposals(sure(list)) }) { Text(if (ok < list.size) "$ok übernehmen" else "Alle übernehmen", color = ORANGE) }
-                        }
+            }
+        } else ScrollColumn(Modifier.fillMaxSize()) {
+            // nach Sicherheit: eine Liste; sonst nach Interpret gruppiert
+            val sections: List<Pair<String?, List<Track>>> = if (byScore) listOf(null to flatShown) else shownGroups.map { it.key to it.value }
+            for ((artist, list) in sections) {
+                if (artist != null) item(key = "h$artist") {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("$artist  (${list.size})", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val ok = list.count { (scores[it.path] ?: 0) >= Identity.SURE }
+                        if (ok > 0) TextButton(onClick = { confirm = proposals(sure(list)) }) { Text(if (ok < list.size) "$ok sichere übernehmen" else "Alle übernehmen", color = ORANGE) }
                     }
-                    items(list, key = { "n${it.path}" }) { t ->
-                        val proposed = Library.proposedFileName(t)
-                        val clash = (t.folder + "/" + proposed) in existing
-                        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp)) {
-                            CleanupTrackHead(vm, t)
-                            Text("Jetzt:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(t.fileName.substringBeforeLast('.'), style = MaterialTheme.typography.bodyMedium)
-                            Text("Neu:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
-                            Text(proposed.substringBeforeLast('.'), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                            if (t.path in unsure) Text("⚠ Prüfen", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
-                            if (clash) Text("Name schon vergeben", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { manual = t }) { Text("Ändern …", color = ORANGE) }
-                                TextButton(onClick = { confirm = proposals(listOf(t)) }) { Text("Übernehmen", color = ORANGE) }
-                            }
+                }
+                items(list, key = { "n${it.path}" }) { t ->
+                    val clash = (t.folder + "/" + Library.proposedFileName(t)) in existing
+                    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp)) {
+                        CleanupTrackHead(vm, t)
+                        NameChange(t, scores[t.path] ?: 0, clash, centered = false)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { manual = t }) { Text("Ändern …", color = ORANGE) }
+                            TextButton(onClick = { confirm = proposals(listOf(t)) }) { Text("Übernehmen", color = ORANGE) }
                         }
                     }
                 }
@@ -767,7 +809,8 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
         }
     }
     confirm?.let { list ->
-        RenameConfirmDialog(list, onDismiss = { confirm = null }, onConfirm = { confirm = null; vm.renameFiles(list) })
+        RenameConfirmDialog(list.map { it.first to it.second }, artists = list.count { it.third != null },
+            onDismiss = { confirm = null }, onConfirm = { confirm = null; vm.acceptNames(list) })
     }
     manual?.let { t ->
         TextInputDialog(

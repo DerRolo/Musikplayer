@@ -96,6 +96,10 @@ fun AnalysisPage(onBack: () -> Unit) {
             when { !Store.autoGenres -> "Automatisch erkennen ist aus (Optionen › Genres)"; Genres.running -> Genres.info; else -> Genres.result ?: "Fertig" }
         )
         AnalysisRow("Schlagwörter", tags.first, tags.second, Tags.info)
+        AnalysisRow(
+            "Interpret prüfen (MusicBrainz)", IdentityCheck.done, IdentityCheck.total,
+            IdentityCheck.info ?: if (IdentityCheck.running) null else "Fertig – Vorschläge unter Aufräumen › Namen & Interpreten übernehmen"
+        )
     }
 }
 

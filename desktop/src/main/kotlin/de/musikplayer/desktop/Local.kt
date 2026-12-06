@@ -103,14 +103,30 @@ object Local {
         val bl = ArrayList<RTrack>()
         // Namensvorschläge: vom Smartphone, wenn verbunden; sonst am PC selbst berechnet (gleiche Logik)
         PcProposals.update(src)
+        // Interpret sicherer bestimmen (wie am Smartphone, siehe Identity): Kanal-Namen („johnlegendVEVO“), „Interpret - Titel“,
+        // Schreibweisen; dazu die Gegenprüfung des Smartphones (MusicBrainz) aus den gemeinsamen Daten. Nur angezeigt – die Datei bleibt.
+        val known = Identity.Known(src.map { it.artist }.filter { it.isNotBlank() && Identity.stripChannel(it) == null } +
+            src.mapNotNull { PcShared.of(it.rel)?.artist })
         for (p in src) {
             val sh = PcShared.of(p.rel)
             val ph = byRel[p.rel.lowercase()]
             val own = if (ph == null) PcProposals.of(p.rel) else null
+            var artist = sh?.artist?.ifBlank { null } ?: p.artist
+            var title = p.title
+            if (sh?.artist.isNullOrBlank()) {
+                val res = Identity.resolve(p.artist.ifBlank { null }, p.title, p.fileName.substringBeforeLast('.'), known)
+                val weak = p.artist.isBlank() || (res != null && res.score < Identity.SURE)
+                if (res != null && res.score >= Identity.SURE) {
+                    artist = res.artist
+                    res.title?.let { tt -> title = Names.clean(tt, artist, false).ifBlank { tt } }
+                }
+                // Gegenprüfung vom Smartphone: ersetzt nur einen unsicheren Interpreten
+                PcShared.checkedArtist(p.rel)?.let { (a, s) -> if (weak && s >= Identity.SURE) artist = known[Identity.compact(a)] ?: a }
+            }
             val genres = sh?.genres ?: ph?.genres?.takeIf { it.isNotEmpty() } ?: PcGenres.genres(p.rel).takeIf { it.isNotEmpty() } ?: PhoneExtras.genres(p.rel)
             val plays = maxOf(ph?.plays ?: 0, PcShared.phonePlays(p.rel), LocalPlays.baseOf(p.rel)) + LocalPlays.pendingOf(p.rel)
             val t = RTrack(
-                p.id, p.title, sh?.artist?.ifBlank { null } ?: p.artist, sh?.album ?: p.album, p.durationMs, plays, p.modified,
+                p.id, title, artist, sh?.album ?: p.album, p.durationMs, plays, p.modified,
                 genres.joinToString(" · "), p.fileName, p.size,
                 ph?.proposal ?: own?.name, ph?.proposalUnsure ?: own?.unsure ?: false, ph?.proposalTaken ?: own?.taken ?: false, p.id in favIds, genres,
                 sh?.genres != null || ph?.genresManual == true, p.rel, sh?.more.orEmpty()
@@ -147,7 +163,9 @@ object Local {
             val ph = phone?.playlists?.let { l -> markId?.let { m -> l.firstOrNull { it.id == m } } ?: l.firstOrNull { it.name.equals(f.nameWithoutExtension, true) } }
             RPlaylist("file:" + f.name, f.nameWithoutExtension, type == "audio", type == "fav", ids, pinned,
                 ph?.coverStamp ?: 0L, ph?.useRank ?: i, ph?.id.orEmpty(),
-                maxOf(ph?.lastPlayed ?: 0L, PhoneExtras.lastPlayed(ph?.id)))
+                maxOf(ph?.lastPlayed ?: 0L, PhoneExtras.lastPlayed(ph?.id)),
+                // zuletzt hinzugefügt: Angabe vom Smartphone, sonst wann die Datei zuletzt geändert wurde (Syncthing behält die Zeit bei)
+                maxOf(ph?.lastAdded ?: 0L, PhoneExtras.lastAdded(ph?.id)).takeIf { it > 0 } ?: f.lastModified())
         }
     }
 
@@ -919,6 +937,8 @@ object PhoneExtras {
     /** Wann das Smartphone eine Playlist zuletzt gespielt hat (gemerkt, auch ohne Verbindung). */
     private val lastPl = HashMap<String, Long>()
     @Synchronized fun lastPlayed(phoneId: String?): Long = phoneId?.let { lastPl[it] } ?: 0L
+    private val lastAd = HashMap<String, Long>()
+    @Synchronized fun lastAdded(phoneId: String?): Long = phoneId?.let { lastAd[it] } ?: 0L
 
     fun learn(lib: RLibrary) {
         synchronized(this) {
@@ -928,7 +948,10 @@ object PhoneExtras {
                 val k = t.rel.lowercase()
                 if (genres[k] != t.genres) { genres[k] = t.genres; changed = true }
             }
-            for (p in lib.playlists) if (p.lastPlayed > (lastPl[p.id] ?: 0L)) lastPl[p.id] = p.lastPlayed
+            for (p in lib.playlists) {
+                if (p.lastPlayed > (lastPl[p.id] ?: 0L)) lastPl[p.id] = p.lastPlayed
+                if (p.lastAdded > (lastAd[p.id] ?: 0L)) lastAd[p.id] = p.lastAdded
+            }
             if (!changed) return
             try { file.writeText(JSONObject().also { o -> for ((k, v) in genres) o.put(k, JSONArray(v)) }.toString()) } catch (e: Exception) { }
         }

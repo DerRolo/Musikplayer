@@ -1,0 +1,157 @@
+package de.musikplayer.app
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.net.URLEncoder
+
+/**
+ * Interpret gegenprüfen (Teil der Hintergrund-Analyse): Für jedes Lied bei MusicBrainz nach Titel und Länge suchen
+ * und schauen, welcher Interpret dort dazu passt. Ergebnis je Lied mit Sicherheit (0–100):
+ *  - gleicher Interpret → bestätigt (die Sicherheit in Aufräumen steigt);
+ *  - anderer Interpret → Vorschlag; ist der bisherige Interpret unsicher (keiner, Kanal-Name) und die Prüfung eindeutig,
+ *    zeigt die App gleich den gefundenen.
+ * Unsichere Lieder zuerst, danach der Rest. Gemerkt wird je Lied mit „Interpret|Titel|Länge“ – ändert sich das
+ * (umbenannt, anders zugeordnet), wird nur dieses Lied neu geprüft. MusicBrainz erlaubt 1 Anfrage pro Sekunde.
+ */
+object IdentityCheck {
+    /** Ergebnis: gefundener Interpret und Titel, Sicherheit, und für welchen Stand (Interpret|Titel|Länge) geprüft wurde. */
+    class R(val artist: String, val title: String, val score: Int, val key: String)
+
+    private val map = HashMap<String, R>()
+    private var file: File? = null
+    @Volatile private var loaded = false
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var job: Job? = null
+    var done by mutableIntStateOf(0)
+        private set
+    var total by mutableIntStateOf(0)
+        private set
+    var info by mutableStateOf<String?>(null)
+        private set
+    /** Nach neuen Ergebnissen: Bibliothek neu zusammenstellen (setzt die App). */
+    var onChanged: (() -> Unit)? = null
+
+    val running: Boolean get() = job?.isActive == true
+
+    fun keyOf(t: Track): String = Identity.compact(t.artist) + "|" + Identity.compact(MusicBrainzGenres.cleanTitle(t.title)) + "|" + (t.durationMs / 5000)
+
+    @Synchronized
+    fun load(ctx: Context) {
+        if (loaded) return
+        loaded = true
+        val f = File(ctx.applicationContext.filesDir, "identity.json"); file = f
+        try {
+            if (!f.isFile) return
+            val o = JSONObject(f.readText())
+            for (k in o.keys()) { val x = o.optJSONObject(k) ?: continue; map[k] = R(x.optString("a"), x.optString("t"), x.optInt("s"), x.optString("k")) }
+        } catch (e: Exception) { AppLog.w("Interpret", "identity.json nicht lesbar", e) }
+    }
+
+    @Synchronized fun of(path: String): R? = map[path]
+
+    @Synchronized private fun put(path: String, r: R) { map[path] = r }
+
+    @Synchronized private fun save() {
+        val f = file ?: return
+        try {
+            val o = JSONObject()
+            for ((k, r) in map) o.put(k, JSONObject().put("a", r.artist).put("t", r.title).put("s", r.score).put("k", r.key))
+            val tmp = File(f.path + ".tmp"); tmp.writeText(o.toString()); if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        } catch (e: Exception) { }
+    }
+
+    /** Umbenannte/verschobene Dateien. */
+    @Synchronized fun remap(m: Map<String, String>) { for ((a, b) in m) map.remove(a)?.let { map[b] = it } }
+
+    /** Prüfung starten (läuft im Hintergrund, Teil von [Analysis]). */
+    fun start(ctx: Context) {
+        if (job?.isActive == true) return
+        val app = ctx.applicationContext
+        load(app)
+        job = scope.launch {
+            delay(5_000)
+            Library.ensureLoaded(app)
+            // unsichere zuerst (kein Interpret, Kanal-Name, niedrige Sicherheit), dann alle anderen
+            val todo = Library.allTracks.filter { t ->
+                t.durationMs > 30_000 && !t.manual && of(t.path)?.key != keyOf(t)
+            }.sortedBy { if (it.artist == UNKNOWN_ARTIST || it.idScore < Identity.SURE) 0 else 1 }
+            if (todo.isEmpty()) return@launch
+            total = todo.size; done = 0
+            AppLog.i("Interpret", "Gegenprüfung: ${todo.size} Lieder")
+            var fails = 0; var changed = 0
+            for (t in todo) {
+                if (!isActive) break
+                Analysis.gate()
+                info = "Interpret prüfen … ${done + 1}/${todo.size}"
+                val r = withContext(Dispatchers.IO) { try { check(t) } catch (e: Exception) { null } }
+                if (r == null) { if (++fails >= 3) { info = "Pausiert – keine Verbindung zu MusicBrainz"; break }; delay(10_000); continue }
+                fails = 0
+                val before = of(t.path)
+                put(t.path, r)
+                done++
+                // eine sichtbare Änderung: bald neu zusammenstellen (gebündelt)
+                if (r.score >= Identity.SURE && Identity.compact(r.artist) != Identity.compact(t.artist) && before?.artist != r.artist) changed++
+                if (done % 25 == 0) { save(); if (changed > 0) { changed = 0; onChanged?.invoke() } }
+            }
+            save()
+            if (changed > 0) onChanged?.invoke()
+            info = null
+            AppLog.i("Interpret", "Gegenprüfung fertig: $done geprüft")
+        }
+    }
+
+    /**
+     * Eine Anfrage: Aufnahmen mit diesem Titel und ähnlicher Länge. Je Interpret werden die Treffer gewichtet
+     * (MusicBrainz-Wertung × Titel gleich × Länge passt), mehrere Veröffentlichungen desselben Interpreten bestätigen.
+     * R mit leerem Interpreten = nichts Eindeutiges gefunden; null = Netzfehler.
+     */
+    private fun check(t: Track): R? {
+        val title = MusicBrainzGenres.cleanTitle(t.title).ifBlank { return R("", "", 0, keyOf(t)) }
+        val sec = t.durationMs / 1000
+        val q = "recording:\"${MusicBrainzGenres.esc(title)}\" AND dur:[${(sec - 4) * 1000} TO ${(sec + 4) * 1000}]"
+        val js = MusicBrainzGenres.get("https://musicbrainz.org/ws/2/recording?fmt=json&limit=15&query=" + URLEncoder.encode(q, "UTF-8")) ?: return null
+        val arr = js.optJSONArray("recordings") ?: return R("", "", 0, keyOf(t))
+        val want = Identity.compact(title)
+        val byArtist = HashMap<String, Double>(); val names = HashMap<String, String>(); val titles = HashMap<String, String>()
+        for (i in 0 until arr.length()) {
+            val r = arr.optJSONObject(i) ?: continue
+            val rt = r.optString("title")
+            if (Identity.compact(MusicBrainzGenres.cleanTitle(rt)) != want) continue
+            val len = r.optLong("length", 0L) / 1000
+            val durOk = if (len <= 0) 0.6 else if (kotlin.math.abs(len - sec) <= 3) 1.0 else 0.7
+            val credits = r.optJSONArray("artist-credit") ?: continue
+            // Hauptinterpret = erster Name der Angabe
+            val first = credits.optJSONObject(0) ?: continue
+            val a = first.optString("name").ifEmpty { first.optJSONObject("artist")?.optString("name").orEmpty() }
+            if (a.isBlank()) continue
+            val c = Identity.compact(a)
+            byArtist.merge(c, r.optInt("score") / 100.0 * durOk, Double::plus)
+            names.putIfAbsent(c, a); titles.putIfAbsent(c, rt)
+        }
+        if (byArtist.isEmpty()) return R("", "", 0, keyOf(t))
+        val sorted = byArtist.entries.sortedByDescending { it.value }
+        val best = sorted[0]
+        val second = sorted.getOrNull(1)?.value ?: 0.0
+        // eindeutig, wenn deutlich vor dem nächsten; mehrere Treffer bestätigen
+        val share = best.value / (best.value + second)
+        val score = (100 * kotlin.math.min(1.0, best.value / 1.5) * share).toInt().coerceIn(0, 99)
+        // passt der bisherige Interpret schon zu einem Treffer → bestätigt
+        val cur = Identity.compact(t.artist)
+        val match = byArtist.keys.firstOrNull { it == cur || (cur.length >= 4 && (it.contains(cur) || cur.contains(it))) }
+        if (match != null) return R(names[match]!!, titles[match]!!, 99, keyOf(t))
+        return R(names[best.key]!!, titles[best.key]!!, score, keyOf(t))
+    }
+}

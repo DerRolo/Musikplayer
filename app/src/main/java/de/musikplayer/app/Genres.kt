@@ -121,13 +121,41 @@ object Genres {
      * Im Hintergrund: 1. Genre-Tags aller noch nicht gelesenen Dateien lesen. 2. Für Interpreten ohne Genre-Tag das Genre
      * bei iTunes nachschlagen (etwa alle 3 s eins, damit iTunes nicht sperrt). Ergebnisse gelten sofort, vorläufig.
      */
+    // ---- Gezielt neu suchen, wenn sich der Interpret eines Liedes ändert ----
+    // Je Lied wird gemerkt, mit welchem Interpreten online gesucht wurde. Blieb die Suche leer und hat das Lied jetzt
+    // einen anderen Interpreten (z. B. „johnlegendVEVO“ → „John Legend“), wird nur dieses Lied neu gesucht – nicht alles.
+    private val webKeys = HashMap<String, String>()
+    @Volatile private var keysLoaded = false
+
+    @Synchronized private fun loadKeys(ctx: Context) {
+        if (keysLoaded) return
+        keysLoaded = true
+        try {
+            val f = java.io.File(ctx.filesDir, "genre_keys.json")
+            if (f.isFile) { val o = org.json.JSONObject(f.readText()); for (k in o.keys()) webKeys[k] = o.optString(k) }
+        } catch (e: Exception) { }
+    }
+
+    @Synchronized private fun noteKeys(ctx: Context, tracks: Map<String, Track>) {
+        for ((p, t) in tracks) webKeys[p] = Identity.compact(t.artist)
+        try { java.io.File(ctx.filesDir, "genre_keys.json").writeText(org.json.JSONObject(webKeys as Map<*, *>).toString()) } catch (e: Exception) { }
+    }
+
+    /** Muss dieses Lied (noch einmal) online gesucht werden? */
+    @Synchronized fun needsWeb(t: Track): Boolean {
+        val v = Store.webGenres[t.path] ?: return true
+        if (v.isNotBlank()) return false
+        return webKeys[t.path] != Identity.compact(t.artist)
+    }
+
     /** Lieder, die gerade laufen: werden vor allen anderen bei MusicBrainz nachgeschlagen. */
     private val wanted = java.util.concurrent.ConcurrentLinkedDeque<Track>()
     private var quickJob: Job? = null
 
     /** Läuft ein Lied, das noch keine Online-Genres hat: gleich nachschlagen (nicht erst, wenn die lange Liste dort ankommt). */
     fun prioritize(ctx: Context, t: Track) {
-        if (!Store.autoGenres || t.path in Store.webGenres || t.artist == UNKNOWN_ARTIST || t.artist.isBlank()) return
+        loadKeys(ctx.applicationContext)
+        if (!Store.autoGenres || !needsWeb(t) || t.artist == UNKNOWN_ARTIST || t.artist.isBlank()) return
         if (wanted.none { it.path == t.path }) wanted.addFirst(t)
         if (job?.isActive == true || quickJob?.isActive == true) return
         val app = ctx.applicationContext
@@ -138,9 +166,9 @@ object Genres {
     private suspend fun drainWanted(app: Context, artistCache: HashMap<String, String>) {
         while (true) {
             val t = wanted.pollFirst() ?: return
-            if (t.path in Store.webGenres) continue
+            if (!needsWeb(t)) continue
             val g = withContext(Dispatchers.IO) { MusicBrainzGenres.forSong(t, artistCache) } ?: return
-            Store.addWebGenres(app, mapOf(t.path to g)); changed()
+            Store.addWebGenres(app, mapOf(t.path to g)); noteKeys(app, mapOf(t.path to t)); changed()
         }
     }
 
@@ -175,25 +203,27 @@ object Genres {
             // 2. Pro Lied mehrere Genres aus MusicBrainz (1 Anfrage pro Sekunde – so verlangt es MusicBrainz)
             val artistCache = HashMap<String, String>()
             // Handy arbeitet von hinten, der PC von vorn – so teilen sich beide die Arbeit und treffen sich in der Mitte
-            val songs = tracks.filter { it.path !in Store.webGenres && it.artist != UNKNOWN_ARTIST && it.artist.isNotBlank() }
+            loadKeys(app)
+            val songs = tracks.filter { needsWeb(it) && it.artist != UNKNOWN_ARTIST && it.artist.isNotBlank() }
                 .sortedWith(compareBy({ it.artist.lowercase() }, { it.albumName.lowercase() }, { it.title.lowercase() })).asReversed()
             val found = HashMap<String, String>()
+            val searched = HashMap<String, Track>()
             var fails = 0
             total = songs.size; done = 0; result = null
             for ((i, t) in songs.withIndex()) {
                 if (!isActive || !Store.autoGenres) break
                 drainWanted(app, artistCache)
                 done = i
-                if (t.path in Store.webGenres) continue
+                if (!needsWeb(t)) continue
                 Analysis.gate()
                 info = "Mehrere Genres je Lied … ${i + 1}/${songs.size}"
                 val g = withContext(Dispatchers.IO) { MusicBrainzGenres.forSong(t, artistCache) }
                 if (g == null) { fails++; if (fails >= 3) { result = "Pausiert – keine Verbindung zu MusicBrainz. Startet beim nächsten App-Start neu."; break }; delay(10_000); continue }
                 fails = 0
-                found[t.path] = g
-                if (found.size >= 25) { Store.addWebGenres(app, found); found.clear(); changed(); withContext(Dispatchers.IO) { syncShared(app) } }
+                found[t.path] = g; searched[t.path] = t
+                if (found.size >= 25) { Store.addWebGenres(app, found); noteKeys(app, searched); found.clear(); searched.clear(); changed(); withContext(Dispatchers.IO) { syncShared(app) } }
             }
-            if (found.isNotEmpty()) { Store.addWebGenres(app, found); changed() }
+            if (found.isNotEmpty()) { Store.addWebGenres(app, found); noteKeys(app, searched); changed() }
             done = total
             // 3. Nur wo gar nichts gefunden wurde: Haupt-Genre des Interpreten (iTunes)
             val byArtist = tracks.filter { it.artist != UNKNOWN_ARTIST && it.artist.isNotBlank() }.groupBy { it.artist }

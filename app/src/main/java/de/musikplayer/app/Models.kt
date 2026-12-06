@@ -20,7 +20,13 @@ data class Track(
     val sortKey: String = Names.fold(title),
     val artistKey: String = Names.fold(artist),
     /** Album: aus Tag oder Unterordner, sonst aus dem Dateinamen („Interpret (1993) - Album - Titel“); leer = keins. */
-    val albumName: String = ""
+    val albumName: String = "",
+    /** Wie sicher Interpret und Titel stimmen (0–100, siehe [Identity]); 100 = wie in der Datei bzw. von dir gesetzt. */
+    val idScore: Int = 100,
+    /** Woher die Angabe in der App kommt (z. B. „Kanal-Name … → …“, „MusicBrainz bestätigt“) – für Aufräumen. */
+    val idNote: String = "",
+    /** Vorschlag für einen anderen Interpreten (MusicBrainz), wenn er nicht sicher genug ist, um ihn gleich zu zeigen. */
+    val artistProposal: String? = null
 ) {
     val folder: String get() = File(path).parent ?: ""
     val fileName: String get() = File(path).name

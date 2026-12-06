@@ -173,6 +173,27 @@ object Lyrics {
             if (synced != null) return synced
             if (plain == null) plain = pl
         } catch (e: Exception) { }
+        // Interpret falsch oder unbekannt (z. B. Kanal-Name): nur nach dem Titel suchen – Treffer nur bei gleichem Titel
+        // und Länge auf 3 s genau (wie am Smartphone)
+        if (sec > 0) for (title in titleVariants(cleanTitle(t.title))) {
+            val list = get("https://lrclib.net/api/search?track_name=" + enc(title))
+            if (list == null) { netError = true; continue }
+            val arr = try { JSONArray(list) } catch (e: Exception) { continue }
+            val want = Identity.compact(title)
+            var best = Double.MAX_VALUE
+            var synced: String? = null
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (o.optBoolean("instrumental")) continue
+                if (want !in titleVariants(cleanTitle(o.optString("trackName"))).map { Identity.compact(it) }) continue
+                val diff = kotlin.math.abs(o.optDouble("duration", -100.0) - sec)
+                if (diff > 3 || diff >= best) continue
+                best = diff
+                o.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }?.let { synced = it }
+                if (plain == null) plain = o.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
+            }
+            synced?.let { return it }
+        }
         return plain ?: if (netError) null else ""
     }
 

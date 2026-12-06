@@ -83,7 +83,7 @@ object Analysis {
     }
 
     /** Läuft gerade irgendeine Analyse? */
-    val running: Boolean get() = SoundPrints.running || Genres.running || Tags.running
+    val running: Boolean get() = SoundPrints.running || Genres.running || Tags.running || IdentityCheck.running
 
     /**
      * Analysen starten (nach dem App-Start, nach neuen Liedern): Klang-IDs, Genres (wenn automatisch an), Schlagwörter.
@@ -96,6 +96,7 @@ object Analysis {
         Genres.detect(app)
         Tags.init(app)
         Tags.start()
+        IdentityCheck.start(app)
         if (Store.bgAnalysis) AnalysisService.start(app)
     }
 
@@ -114,6 +115,7 @@ object Analysis {
         if (SoundPrints.running) out += "Klang-IDs: ${SoundPrints.batchDone} von ${SoundPrints.batchTotal}"
         if (Genres.running) out += if (Genres.total > 0) "Genres: ${Genres.done} von ${Genres.total}" else (Genres.info ?: "Genres …")
         if (Tags.running) out += Tags.info ?: "Schlagwörter …"
+        if (IdentityCheck.running) out += if (IdentityCheck.total > 0) "Interpret prüfen: ${IdentityCheck.done} von ${IdentityCheck.total}" else "Interpret prüfen …"
         return out
     }
 }

@@ -178,6 +178,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         // Klang-IDs (sichere Erkennung beim Abgleich und im Jam), Genres und Schlagwörter: kurz nach dem Start, im Hintergrund –
         // mit „Im Hintergrund analysieren“ auch bei geschlossener App (Optionen › Hintergrund-Analyse)
         Analysis.attach(app)
+        // Gegenprüfung des Interpreten hat etwas gefunden: Bibliothek neu zusammenstellen (Namen in der App)
+        IdentityCheck.onChanged = { viewModelScope.launch { refresh() } }
         viewModelScope.launch { kotlinx.coroutines.delay(12_000); Analysis.kick(app, soundDelayMs = 18_000) }
         Jam.onRemoteState = { s -> if (s != null) syncFromJam(s) else syncFromPlayer() }
         val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
@@ -1026,7 +1028,24 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     // ---------- Dateinamen übernehmen / umbenennen (immer erst nach Bestätigung in der Oberfläche) ----------
 
-    fun renameCandidates(): List<Track> = Library.renameCandidates()
+    /** Aufräumen › Namen: Dateiname weicht ab, die App zeigt einen anderen Interpreten als die Datei, oder es gibt einen Interpreten-Vorschlag. */
+    fun renameCandidates(): List<Track> = Library.renameCandidates().let { names ->
+        val have = names.map { it.path }.toHashSet()
+        names + Library.tracks.filter { it.path !in have && (it.artistProposal != null || (!it.manual && it.idNote.isNotEmpty() && it.artist != it.tagArtist)) }
+    }
+
+    /**
+     * Aufräumen › Namen übernehmen: Dateinamen umbenennen und – wo die App einen anderen Interpreten erkannt hat – diesen fest zuordnen
+     * (dann hängt er nicht mehr an der Erkennung). [items]: Lied, neuer Dateiname (ohne Endung), Interpret (null = unverändert).
+     */
+    fun acceptNames(items: List<Triple<Track, String, String?>>) { if (editLocked()) return
+        val withArtist = items.filter { it.third != null }
+        withArtist.groupBy { it.third!! }.forEach { (a, l) -> Store.setTrackArtists(app, l.map { it.first.path }, a) }
+        if (withArtist.isNotEmpty()) AppLog.i("Aufräumen", "${withArtist.size} Interpreten übernommen")
+        val renames = items.filter { it.first.fileName.substringBeforeLast('.') != it.second }.map { it.first to it.second }
+        if (renames.isEmpty()) { reindex(); message = if (withArtist.size == 1) "Interpret übernommen" else "${withArtist.size} Interpreten übernommen"; return }
+        renameFiles(renames)
+    }
 
     fun renameFiles(items: List<Pair<Track, String>>) { if (editLocked()) return;
         undo = null
