@@ -1236,9 +1236,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         var removed = 0
         for (id in removeIds) {
             val p = Store.playlists.firstOrNull { it.id == id } ?: continue
-            p.trackPaths.withIndex().filter { it.value in pathSet }.map { it.index }.sortedDescending().forEach {
-                Store.removeFromPlaylistAt(app, id, it); removed++
-            }
+            val idx = p.trackPaths.withIndex().filter { it.value in pathSet }.map { it.index }
+            Store.removeFromPlaylistIndices(app, id, idx); removed += idx.size
         }
         var added = 0
         for (id in ids) {
@@ -1289,6 +1288,13 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun removeFromPlaylistAt(id: String, index: Int) {
         Store.removeFromPlaylistAt(app, id, index)
+        syncPlaylists()
+    }
+
+    /** Viele Einträge auf einmal entfernen – ein Speichern und ein Abgleich der Playlist-Dateien, egal wie viele. */
+    fun removeFromPlaylistIndices(id: String, indices: Collection<Int>) {
+        if (indices.isEmpty()) return
+        Store.removeFromPlaylistIndices(app, id, indices)
         syncPlaylists()
     }
 

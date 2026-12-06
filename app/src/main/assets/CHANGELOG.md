@@ -24,6 +24,9 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 ! Nach dem Abgleich meldet die Aktivität kein falsches „Smartphone nicht verbunden“ mehr; die Rückfall-Kontrolle beim Umschalten auf den PC greift nur noch direkt nach der Übergabe
 + PC: „Datei bearbeiten …“ ist jetzt der große Dialog: Cover (zum Ändern antippen), Dateiname mit Vorschlag zum Übernehmen, Interpret, ein oder mehrere Alben („Weiteres Album“), „In Interpreten-Ordner verschieben“ und eine Bestätigung vor dem Speichern
 + PC: Ein Lied kann in mehreren Alben stehen; die Albumansicht zeigt es in jedem davon
+! Viele Lieder auf einmal aus einer Playlist entfernen (z. B. 100): ein Speichern statt je Lied – die App hängt dabei nicht mehr
+! PC: Bearbeiten funktioniert ohne verbundenes Smartphone (der PC hat die Datei selbst)
+! Rotes Blinken an der Glocke nur noch bei echter Arbeit mit verbundenem Gerät, nicht mehr beim bloßen Prüfen des Ordners oder bei Hintergrundanalysen
 * PC: Beim Überfahren des Verbindungspunkts oben links stehen Verbindung, Wiedergabe und Synchronisation getrennt
 * Aufräumen und Alben prüfen rechnen im Hintergrund, Ergebnisse erscheinen nach und nach mit Fortschrittsbalken
 * Stille und Lautstärke (Smartphone): Einstellungen einklappbar, die Liste ist wieder scrollbar

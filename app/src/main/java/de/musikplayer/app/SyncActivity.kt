@@ -125,7 +125,7 @@ object SyncActivity {
 
     val transferring: Boolean get() = st?.let { it.connected && it.percent < 100 } == true
     /** Nur „arbeitet“, wenn wirklich etwas passiert: Ordner prüfen, übertragen (PC da) – nicht, wenn Syncthing nur auf den ausgeschalteten PC wartet. */
-    val working: Boolean get() = transferring || step != null || st?.let { it.folderState == "scanning" || (it.connected && it.folderState.startsWith("sync")) } == true
+    val working: Boolean get() = transferring || step != null || st?.let { (linkUp && it.folderState == "scanning") || (it.connected && it.folderState.startsWith("sync")) } == true
 
     /** Zwei getrennte Verbindungen: die App-Verbindung (Kopplung, „Handy verbunden“ am PC) und Syncthing (überträgt die Dateien). */
     enum class Link { NOT_PAIRED, PC_OFFLINE, NEED_SETUP, READY, CONNECTED }

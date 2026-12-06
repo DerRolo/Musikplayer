@@ -817,6 +817,16 @@ object Store {
         save(ctx)
     }
 
+    /** Entfernt viele Einträge auf einmal: eine Änderung, ein Speichern (statt je Lied alles neu zu schreiben). */
+    fun removeFromPlaylistIndices(ctx: Context, id: String, indices: Collection<Int>) {
+        if (indices.isEmpty()) return
+        val drop = indices.toHashSet()
+        playlists = playlists.map { p ->
+            if (p.id == id) p.copy(trackPaths = p.trackPaths.filterIndexed { i, _ -> i !in drop }) else p
+        }
+        save(ctx)
+    }
+
     fun movePlaylistTrack(ctx: Context, id: String, from: Int, to: Int) {
         playlists = playlists.map { p ->
             if (p.id == id && from in p.trackPaths.indices && to in p.trackPaths.indices) {

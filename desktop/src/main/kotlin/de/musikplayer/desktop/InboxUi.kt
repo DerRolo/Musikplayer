@@ -378,7 +378,8 @@ fun ActivityBell() {
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { Activity.poll() }
     val busy = Activity.working || PcSoundPrints.running || PcGenres.running || Activity.phoneKlang.first > 0 || PcLibrary.scanning || Inbox.busy || Inbox.working > 0
-    val dot = busy || SyncAuto.available
+    // Roter Punkt nur, wenn mit dem Smartphone etwas läuft oder verfügbar ist – Hintergrundanalysen drehen nur das Symbol
+    val dot = (PhoneLink.connected && (Activity.working || Activity.phoneKlang.first > 0)) || SyncAuto.available
     val blink by androidx.compose.animation.core.rememberInfiniteTransition().animateFloat(
         1f, 0.15f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(650), androidx.compose.animation.core.RepeatMode.Reverse)
     )

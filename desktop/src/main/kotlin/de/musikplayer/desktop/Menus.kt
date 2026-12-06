@@ -86,7 +86,8 @@ fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onAddToPl
         } else {
             DropdownMenuItem(text = { Text("Bearbeiten", style = MaterialTheme.typography.titleSmall) }, leadingIcon = { Icon(Icons.Filled.ChevronLeft, "Zurück") }, onClick = { section = 0 })
             HorizontalDivider()
-            if (!PhoneLink.connected) Text("Smartphone nicht verbunden", Modifier.padding(16.dp, 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Bearbeiten braucht kein Smartphone: der PC hat die Datei selbst. Nur Lieder, die nicht auf dem PC liegen, gehen nicht.
+            if (!PhoneLink.connected && PcLibrary.byId(t.id) == null) Text("Dieses Lied liegt nicht auf dem PC", Modifier.padding(16.dp, 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             else {
                 t.proposal?.let { pr ->
                     DropdownMenuItem(
