@@ -414,7 +414,7 @@ object Store {
         return now
     }
 
-    @Synchronized
+    // Schreiben läuft absichtlich NICHT unter der Store-Sperre: sonst müssten Änderungen in der App aufs Speichern warten
     private val saveExec = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "StoreSave").apply { isDaemon = true } }
     private val saveLock = Any()
     private var saveQueued = false
