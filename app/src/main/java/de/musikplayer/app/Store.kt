@@ -52,6 +52,12 @@ object Store {
         private set
     /** App-Updates: beim Start automatisch auf GitHub nach einer neuen Version suchen. */
     var autoUpdate: Boolean = true
+    /** Klang-IDs, Genres und Schlagwörter auch bei geschlossener App weiterrechnen (eigener Dienst, siehe [Analysis]). */
+    var bgAnalysis: Boolean = true
+        private set
+    /** … bei geschlossener App nur, wenn das Handy lädt. */
+    var bgOnlyCharging: Boolean = false
+        private set
     /** „Danach ähnliche Musik“: am Ende einer Liste passende Lieder anhängen (siehe Autoplay). */
     var autoplay: Boolean = true
     /** Build-Nummer, deren Installation zuletzt gestartet wurde (0 = keine) – erkennt abgebrochene Installationen. */
@@ -290,6 +296,8 @@ object Store {
             themeId = o.optString("themeId", "musikplayer")
             sortPrefs = o.optJSONObject("sortPrefs")?.let { j -> j.keys().asSequence().associateWith { j.optInt(it) } }.orEmpty()
             autoUpdate = o.optBoolean("autoUpdate", true)
+            bgAnalysis = o.optBoolean("bgAnalysis", true)
+            bgOnlyCharging = o.optBoolean("bgOnlyCharging", false)
             autoplay = o.optBoolean("autoplay", true)
             updateTried = o.optInt("updateTried", 0)
             versionOverride = o.optString("versionOverride")
@@ -407,7 +415,44 @@ object Store {
     }
 
     @Synchronized
+    private val saveExec = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "StoreSave").apply { isDaemon = true } }
+    private val saveLock = Any()
+    private var saveQueued = false
+
+    /**
+     * Speichern im Hintergrund, gebündelt: Mehrere Änderungen kurz hintereinander (Herz, Playlist, Genres …) = ein Schreiben.
+     * Vorher wurde bei jeder Kleinigkeit die ganze Datei auf dem Haupt-Thread neu geschrieben – bei 5.000 Liedern spürbar.
+     * Die Daten selbst werden nur ersetzt, nie verändert; das Schreiben liest also immer einen gültigen Stand.
+     */
     private fun save(ctx: Context) {
+        val app = ctx.applicationContext
+        synchronized(saveLock) { if (saveQueued) return; saveQueued = true }
+        try { saveExec.schedule({ writeNow(app) }, 400, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        catch (e: Exception) { synchronized(saveLock) { saveQueued = false }; writeNow(app) }
+    }
+
+    /** Offene Änderungen sofort schreiben (beim Verlassen der App, vor einer Sicherung). Wartet höchstens 5 s. */
+    fun flush(ctx: Context) {
+        val app = ctx.applicationContext
+        val pending = synchronized(saveLock) { saveQueued }
+        if (!pending) return
+        try { saveExec.submit { writeNow(app) }.get(5, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Exception) { }
+    }
+
+    private fun writeNow(ctx: Context) {
+        synchronized(saveLock) { saveQueued = false }
+        val t0 = System.currentTimeMillis()
+        try { writeFile(ctx) } catch (e: Exception) {
+            // z. B. gleichzeitig geänderte Daten: gleich noch einmal
+            AppLog.w("Speichern", "Speichern fehlgeschlagen, neuer Versuch", e)
+            save(ctx)
+            return
+        }
+        val ms = System.currentTimeMillis() - t0
+        if (ms > 300) AppLog.i("Speichern", "Datenbank gespeichert in $ms ms")
+    }
+
+    private fun writeFile(ctx: Context) {
         val o = JSONObject()
         o.put("playlists", JSONArray().also { arr ->
             for (p in playlists) arr.put(
@@ -428,6 +473,8 @@ object Store {
         o.put("themeId", themeId)
         o.put("sortPrefs", JSONObject(sortPrefs))
         o.put("autoUpdate", autoUpdate)
+        o.put("bgAnalysis", bgAnalysis)
+        o.put("bgOnlyCharging", bgOnlyCharging)
         o.put("autoplay", autoplay)
         o.put("updateTried", updateTried)
         o.put("versionOverride", versionOverride)
@@ -926,6 +973,8 @@ object Store {
     fun sortPref(key: String, default: Int): Int = sortPrefs[key] ?: default
     fun setSortPref(ctx: Context, key: String, value: Int) { if (sortPrefs[key] != value) { sortPrefs = sortPrefs + (key to value); save(ctx) } }
     fun setAutoUpdate(ctx: Context, on: Boolean) { autoUpdate = on; save(ctx) }
+    fun setBgAnalysis(ctx: Context, on: Boolean) { bgAnalysis = on; save(ctx) }
+    fun setBgOnlyCharging(ctx: Context, on: Boolean) { bgOnlyCharging = on; save(ctx) }
     fun setAutoplay(ctx: Context, on: Boolean) { autoplay = on; save(ctx) }
     fun setVersionOverride(ctx: Context, v: String) { versionOverride = v; save(ctx) }
     fun setUpdateTried(ctx: Context, n: Int) { if (updateTried != n) { updateTried = n; save(ctx) } }

@@ -144,6 +144,8 @@ object PcGenres {
                 if (!isActive) break
                 val k = t.rel.lowercase()
                 if (!all && synchronized(this@PcGenres) { k in done }) { batchDone++; continue }  // inzwischen vom Handy geliefert
+                PcTasks.gate()
+                if (!isActive) break
                 val f = PcLibrary.fileOf(t)
                 var g: List<String> = emptyList()
                 var lookupFailed = false

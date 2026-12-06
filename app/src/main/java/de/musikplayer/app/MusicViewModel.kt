@@ -174,9 +174,10 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         Devices.onRadio = { id -> Library.tracks.firstOrNull { it.id == id }?.let { startSongRadio(it) } }
         Devices.onAutoAdd = { current?.let { Library.trackOf(it) }?.let { toggleInAutoSource(it) } ?: false }
         // Genres: Tags lesen und fehlende nach Interpret erkennen – kurz nach dem Start, im Hintergrund
-        viewModelScope.launch { kotlinx.coroutines.delay(12_000); Genres.detect(app); Tags.init(app); kotlinx.coroutines.delay(60_000); Tags.start() }
-        // Klang-IDs für die sichere Erkennung beim Abgleich und im Jam (einmalig, danach nur neue Lieder)
-        SoundPrints.start(app, delayMs = 30_000)
+        // Klang-IDs (sichere Erkennung beim Abgleich und im Jam), Genres und Schlagwörter: kurz nach dem Start, im Hintergrund –
+        // mit „Im Hintergrund analysieren“ auch bei geschlossener App (Optionen › Hintergrund-Analyse)
+        Analysis.attach(app)
+        viewModelScope.launch { kotlinx.coroutines.delay(12_000); Analysis.kick(app, soundDelayMs = 18_000) }
         Jam.onRemoteState = { s -> if (s != null) syncFromJam(s) else syncFromPlayer() }
         val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
         val f = MediaController.Builder(app, token).buildAsync()

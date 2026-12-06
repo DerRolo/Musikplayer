@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.ui.graphics.Color
@@ -96,7 +97,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-private enum class Page { Menu, CleanupHub, New, Folders, Sort, Names, Dupes, Cleanup, Silence, Strip, Albums, Blocked, Developer, DeveloperPreview, Genres, Playback, Trash, Profile, Update, Backup, Theme, Download, Devices, Sync }
+private enum class Page { Menu, CleanupHub, New, Folders, Sort, Names, Dupes, Cleanup, Silence, Strip, Albums, Blocked, Developer, DeveloperPreview, Genres, Playback, Trash, Profile, Update, Backup, Theme, Download, Devices, Sync, Analysis }
 private val HUB_CHILDREN: Set<Page> = setOf(Page.Folders, Page.Sort, Page.Names, Page.Dupes, Page.Albums, Page.Cleanup)
 
 @Composable
@@ -174,6 +175,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
             MenuEntry(Icons.Filled.Build, "Aufräumen", if (Store.editMode) "Interpreten, Einsortieren, Namen, Alben, Duplikate" else "Bearbeiten ist aus", enabled = !locked && Store.editMode) { page = Page.CleanupHub }
             MenuEntry(Icons.Filled.ContentCut, "Stille & Lautstärke", "Lückenlos abspielen, Lautstärke angleichen, Feinschnitt, Hörprobe", enabled = !locked) { page = Page.Silence }
             MenuEntry(Icons.Filled.Category, "Genres", Genres.info ?: if (Store.autoGenres) "Automatisch erkennen: an" else "Automatisch erkennen: aus") { page = Page.Genres }
+            MenuEntry(Icons.Filled.Insights, "Hintergrund-Analyse", analysisSubtitle()) { page = Page.Analysis }
             MenuEntry(Icons.Filled.FilterAlt, "Namen-Filter", "z. B. „Official Video“ entfernen", enabled = !locked) { page = Page.Strip }
             MenuSection("Verwalten")
             MenuEntry(Icons.Filled.DeleteOutline, "Papierkorb", "${Trash.DAYS} Tage wiederherstellbar") { page = Page.Trash }
@@ -207,6 +209,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
         Page.Backup -> BackupPage { page = Page.Menu }
         Page.Theme -> ThemePage(onBack = { page = Page.Menu }) { DesignExtras(vm, onOpenPreview = { page = Page.DeveloperPreview }) }
         Page.Genres -> GenresPage { page = Page.Menu }
+        Page.Analysis -> AnalysisPage { page = Page.Menu }
         Page.Playback -> PlaybackPage { page = Page.Menu }
         Page.Download -> DownloadPage(onBack = { page = Page.Menu }, onOpenNew = { page = Page.New })
     }

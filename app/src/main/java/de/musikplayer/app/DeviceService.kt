@@ -91,7 +91,8 @@ class DeviceService : Service() {
         val s = if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null
         val transferring = s != null && s.connected && s.percent < 100
         val scanning = s?.folderState == "scanning"
-        val ids = SoundPrints.running
+        // Klang-IDs zeigt die Hintergrund-Analyse selbst, wenn ihr Dienst läuft
+        val ids = SoundPrints.running && !AnalysisService.running
         val nmc = NotificationManagerCompat.from(this)
         if (!transferring && !scanning && !ids) { nmc.cancel(SYNC_NOTE_ID); return }
         val lines = ArrayList<String>()

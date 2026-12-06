@@ -272,7 +272,7 @@ fun SettingsPage(onPair: () -> Unit) {
                 HorizontalDivider()
                 TailscaleSection()
             }
-            3 -> { SoundIdStatus(); HorizontalDivider(); GenreStatus(); HorizontalDivider(); TagsStatus() }
+            3 -> { BackgroundTasks(always = true); HorizontalDivider(); SoundIdStatus(); HorizontalDivider(); GenreStatus(); HorizontalDivider(); TagsStatus() }
             else -> {
                 Text("Installiert: Version ${BuildInfo.VERSION} (Build ${BuildInfo.BUILD})")
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -408,10 +408,10 @@ private fun OptionTiles(selected: Int, onSelect: (Int) -> Unit) {
         OptTab(Icons.Filled.Computer, "Dieser PC", "Name, gekoppelte Smartphones, Bearbeiten, Gesperrte"),
         OptTab(Icons.Filled.Palette, "Design", "Größe, Farben, Songtexte"),
         OptTab(Icons.Filled.Sync, "Sync", "Schnell-Sync, Musikordner, Tailscale"),
-        OptTab(Icons.Filled.GraphicEq, "Klang & Suche", "Klang-IDs, Genres, erweiterte Textsuche"),
+        OptTab(Icons.Filled.GraphicEq, "Klang & Suche", "Hintergrundaufgaben, Klang-IDs, Genres, erweiterte Textsuche"),
         OptTab(Icons.Filled.VolumeUp, "Stille und Lautstärke", "Stille überspringen, Lautstärke angleichen"),
         OptTab(Icons.Filled.ContentCopy, "Duplikate", "Doppelte Lieder finden und aufräumen"),
-        OptTab(Icons.Filled.SystemUpdate, "Update", "Version prüfen und installieren")
+        OptTab(Icons.Filled.SystemUpdate, "Update", "Version prüfen und installieren, Protokoll")
     )
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         for ((i, t) in tabs.withIndex()) {

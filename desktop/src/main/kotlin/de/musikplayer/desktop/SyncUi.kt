@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -116,18 +117,36 @@ fun MusicFolders() {
                 style = MaterialTheme.typography.bodySmall, color = ORANGE
             )
             if (list.isNotEmpty()) TextButton(onClick = { PcLibrary.rescan() }, enabled = !PcLibrary.scanning) { Text("Neu einlesen") }
-            InfoButton("Musikordner", "Du kannst mehrere Ordner wählen, auch auf anderen Laufwerken. Alle werden eingelesen und abgeglichen. Der Ordner mit ★ ist das Ziel: Dorthin kommen neue Lieder vom Smartphone (als Interpret\\Album\\Lied).")
+            val st = Prefs.syncMode == 1 && Prefs.syncthingDir.isNotBlank()
+            InfoButton("Musikordner", if (st)
+                "Mit Syncthing wird genau ein Ordner mit dem Smartphone geteilt (oben, „mit Smartphone geteilt“). Dorthin kommen neue Lieder vom Smartphone, und nur was dort liegt, kommt aufs Smartphone.\n\n" +
+                    "Weitere Ordner sind „nur am PC“: Ihre Lieder spielt und bearbeitet der PC, sie gehen aber nicht aufs Smartphone und werden nicht vermischt. Sollen sie aufs Smartphone, verschiebe sie in den geteilten Ordner (oder in den Eingang)."
+            else "Du kannst mehrere Ordner wählen, auch auf anderen Laufwerken. Alle werden eingelesen und abgeglichen. Der Ordner mit ★ ist das Ziel: Dorthin kommen neue Lieder vom Smartphone (als Interpret\\Album\\Lied).")
         }
-        if (list.isEmpty()) Text("Noch keiner gewählt", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val shared = if (Prefs.syncMode == 1) Prefs.syncthingDir.takeIf { it.isNotBlank() } else null
+        fun same(a: String, b: String) = a.trimEnd('\\', '/').equals(b.trimEnd('\\', '/'), true)
+        shared?.let { sp ->
+            val ok = java.io.File(sp).isDirectory
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 12.dp)) {
+                Icon(Icons.Filled.Sync, null, Modifier.size(20.dp), tint = ORANGE)
+                Text("  $sp", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+                Text(if (ok) "mit Smartphone geteilt  " else "fehlt – Abgleich angehalten  ", style = MaterialTheme.typography.labelSmall, color = if (ok) ORANGE else MaterialTheme.colorScheme.error)
+            }
+        }
+        if (list.isEmpty() && shared == null) Text("Noch keiner gewählt", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         for ((i, p) in list.withIndex()) {
+            if (shared != null && same(p, shared)) continue
             val ok = java.io.File(p).isDirectory
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                IconButton(onClick = { if (i > 0) PcLibrary.changeFolders(listOf(p) + list.filterIndexed { k, _ -> k != i }) }) {
+                // Mit Syncthing ist das Ziel immer der geteilte Ordner – dann kein ★
+                if (shared == null) IconButton(onClick = { if (i > 0) PcLibrary.changeFolders(listOf(p) + list.filterIndexed { k, _ -> k != i }) }) {
                     Icon(if (i == 0) Icons.Filled.Star else Icons.Filled.StarBorder, if (i == 0) "Ziel" else "Als Ziel", tint = if (i == 0) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Text(p, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                } else Icon(Icons.Filled.Folder, null, Modifier.padding(start = 12.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (shared != null) "  $p" else p, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
                 if (!ok) Text("nicht gefunden  ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                else if (shared != null) Text("nur am PC  ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 IconButton(onClick = { PcLibrary.changeFolders(list.filterIndexed { k, _ -> k != i }) }) { Icon(Icons.Filled.Close, "Entfernen") }
             }
         }

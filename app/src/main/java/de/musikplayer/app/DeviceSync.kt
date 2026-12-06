@@ -160,7 +160,7 @@ object DeviceSync {
         var r = SyncMatch.compare(phone, pc, note).without(Store.syncIgnore)
         // Gesperrte Lieder (auch nur aus der Mediathek gesperrte) nie auf den PC schicken
         r = r.copy(toPc = r.toPc.filter { s -> phoneById[s.id]?.let { !Store.isBlocked(it) && !Store.isSoftBlocked(it) } ?: false })
-        SoundPrints.start(app)
+        Analysis.kick(app)
         return Plan(dev, base, r, pcById, phoneById)
     }
 

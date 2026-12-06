@@ -120,15 +120,24 @@ object SyncAuto {
 
     /** Warten, bis beide Seiten gleich sind (verbunden, nichts offen). Gibt true zurück, wenn es geklappt hat. */
     suspend fun waitIdle(maxSec: Int = 600): Boolean {
-        var idle = 0; var t = 0
-        while (t < maxSec) {
-            delay(2000); t += 2
+        // Zeitgrenzen nach der Uhr (nicht nach Durchläufen – langsame Antworten zählen mit):
+        // höchstens [maxSec] insgesamt, 2 Minuten ohne Verbindung, 3 Minuten ohne jeden Fortschritt
+        val start = System.currentTimeMillis()
+        var idle = 0
+        var lastSig = ""; var lastChange = start
+        while (System.currentTimeMillis() - start < maxSec * 1000L) {
+            delay(2000)
+            val now = System.currentTimeMillis()
             val l = withContext(Dispatchers.IO) { Syncthing.live(PcLibrary.dir?.path) }
             val ph = if (l?.connected == true) withContext(Dispatchers.IO) { PhoneLink.syncStatus() } else null
             val phoneBusy = ph != null && (ph.optBoolean("prep") || ph.optInt("need") > 0 || ph.optString("state") != "idle")
             if (l != null && l.connected && l.percent >= 100 && l.needItems == 0 && l.phoneNeedItems == 0 && l.state == "idle" && !phoneBusy) { if (++idle >= 6) return true } else idle = 0
-            if (t >= 120 && (l == null || !l.connected)) return false
+            if (now - start >= 120_000 && (l == null || !l.connected)) { AppLog.i("Sync", "Abgebrochen: 2 Minuten keine Verbindung zum Smartphone"); return false }
+            val sig = "${l?.percent}|${l?.needItems}|${l?.phoneNeedItems}|${l?.state}|${ph?.optInt("need")}"
+            if (sig != lastSig) { lastSig = sig; lastChange = now }
+            else if (idle == 0 && now - lastChange > 180_000) { AppLog.w("Sync", "Abgebrochen: 3 Minuten kein Fortschritt ($sig)"); return false }
         }
+        AppLog.w("Sync", "Abgebrochen: Zeitgrenze erreicht")
         return false
     }
 

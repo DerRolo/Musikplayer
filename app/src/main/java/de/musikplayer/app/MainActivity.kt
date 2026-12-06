@@ -99,15 +99,25 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        Analysis.visible = true
         // Jam: andere Handys im WLAN nur suchen, solange die App offen ist
         Jam.setForeground(this, true)
     }
 
     override fun onStop() {
         // Beim Verlassen offene Änderungen sichern (für eine Neuinstallation)
+        Analysis.visible = false
+        // gebündelt gespeicherte Änderungen jetzt schreiben (im Hintergrund – die App kann danach beendet werden)
+        Thread { Store.flush(applicationContext) }.apply { name = "StoreFlush"; start() }
         Backup.flush(this)
         Jam.setForeground(this, false)
         super.onStop()
+    }
+
+    /** Jede Berührung: rechenintensive Analysen (Klang-IDs) pausieren kurz, damit die Bedienung flüssig bleibt. */
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        Analysis.touched()
     }
 
     /** Lautstärketasten: Spielt gerade der PC („Meine Geräte“), regeln sie dessen Lautstärke – wie bei Spotify. */

@@ -165,7 +165,7 @@ object Genres {
                 val found = HashMap<String, String>()
                 for ((i, t) in todo.withIndex()) {
                     if (!isActive || !Store.autoGenres) break
-                    if (i % 20 == 0) info = "Lese Genres aus Dateien … ${i + 1}/${todo.size}"
+                    if (i % 20 == 0) { Analysis.gate(heavy = true); info = "Lese Genres aus Dateien … ${i + 1}/${todo.size}" }
                     found[t.path] = withContext(Dispatchers.IO) { readTag(t.path) }
                     if (found.size >= 100) { Store.addTagGenres(app, found); found.clear(); changed() }
                 }
@@ -185,6 +185,7 @@ object Genres {
                 drainWanted(app, artistCache)
                 done = i
                 if (t.path in Store.webGenres) continue
+                Analysis.gate()
                 info = "Mehrere Genres je Lied … ${i + 1}/${songs.size}"
                 val g = withContext(Dispatchers.IO) { MusicBrainzGenres.forSong(t, artistCache) }
                 if (g == null) { fails++; if (fails >= 3) { result = "Pausiert – keine Verbindung zu MusicBrainz. Startet beim nächsten App-Start neu."; break }; delay(10_000); continue }
@@ -201,6 +202,7 @@ object Genres {
             if (result == null) for ((i, a) in artists.withIndex()) {
                 if (!isActive || !Store.autoGenres) break
                 drainWanted(app, artistCache)
+                Analysis.gate()
                 info = "Interpreten ohne Genre … ${i + 1}/${artists.size}"
                 val g = withContext(Dispatchers.IO) { lookupArtist(a) }
                 if (g == null) { fails++; if (fails >= 3) break; delay(5000); continue }

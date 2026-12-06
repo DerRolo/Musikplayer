@@ -98,7 +98,7 @@ object SyncActivity {
     private suspend fun askPc(): Boolean {
         val (dev, base) = pc() ?: return true
         pcAnswer = null
-        step = "Wartet auf Bestätigung am PC …"
+        step = "Wartet auf Bestätigung am PC … (höchstens 1 Minute)"
         val sent = withContext(Dispatchers.IO) { http("$base/pc/sync/ask", dev, "{}") } != null
         if (!sent) return true
         var t = 0
@@ -106,7 +106,7 @@ object SyncActivity {
         return when (pcAnswer) {
             true -> true
             false -> { result = "Der PC hat abgelehnt – nicht synchronisiert"; note("PC hat die Synchronisation abgelehnt"); false }
-            else -> { result = "PC antwortet nicht – nicht synchronisiert"; note("PC hat nicht geantwortet"); false }
+            else -> { result = "Nicht bestätigt – Synchronisation abgebrochen"; note("PC hat nicht innerhalb einer Minute bestätigt"); false }
         }
     }
 
@@ -460,22 +460,36 @@ object SyncActivity {
             delay(2500)
             step = "Wartet auf die Verbindung zum PC …"
             prep = false
-            var calm = 0; var t = 0; var offline = 0
-            while (t < 300) {   // höchstens ~10 Minuten
+            // Zeitgrenzen nach der Uhr (langsame Antworten zählen mit): höchstens 10 Minuten insgesamt,
+            // 2 Minuten ohne Verbindung, 3 Minuten ohne jeden Fortschritt → abbrechen und Bescheid sagen statt endlos zu warten
+            var calm = 0; var offline = 0
+            val start = System.currentTimeMillis()
+            var lastSig = ""; var lastChange = start; var offlineSince = 0L
+            var stalled = false
+            while (System.currentTimeMillis() - start < 600_000) {
                 st = withContext(Dispatchers.IO) { if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null }
                 val s = st
                 // Der PC meldet, ob er selbst noch den Ordner prüft oder noch etwas vom Handy braucht
                 val pcSt = withContext(Dispatchers.IO) { pc()?.let { (dev, base) -> http("$base/pc/sync/status", dev)?.let { try { JSONObject(it) } catch (e: Exception) { null } } } }
                 if (pcSt != null) peerNeeds = pcSt.optInt("fromPhone")
                 val pcBusy = pcSt != null && (pcSt.optBoolean("prep") || pcSt.optInt("fromPhone") > 0 || pcSt.optString("state") != "idle")
-                if (s == null || !s.connected) { offline++; step = "Wartet auf die Verbindung zum PC … (${offline * 2} s)"; if (offline > 60) break; calm = 0 }
+                val now = System.currentTimeMillis()
+                if (s == null || !s.connected) {
+                    if (offline++ == 0) offlineSince = now
+                    step = "Wartet auf die Verbindung zum PC … (${(now - offlineSince) / 1000} s)"
+                    if (now - offlineSince > 120_000) break
+                    calm = 0
+                }
                 else {
                     offline = 0
                     val busy = s.folderState != "idle" || s.percent < 100 || s.needBytes > 0 || s.needFiles > 0 || pcBusy
                     if (busy) { calm = 0; step = if (s.percent < 100) "Überträgt … ${s.percent} %" else "Gleicht mit dem PC ab …" } else calm++
                     if (calm >= 6) { ok = true; break }   // 12 s Ruhe, damit nachgereichte Dateien nicht verpasst werden
+                    val sig = "${s.percent}|${s.needBytes}|${s.needFiles}|${s.folderState}|$peerNeeds"
+                    if (sig != lastSig) { lastSig = sig; lastChange = now }
+                    else if (calm == 0 && now - lastChange > 180_000) { stalled = true; AppLog.w("Sync", "Abgebrochen: 3 Minuten kein Fortschritt ($sig)"); break }
                 }
-                delay(2000); t++
+                delay(2000)
             }
             step = "Neue Lieder einlesen …"
             onIndex?.invoke()
@@ -487,7 +501,11 @@ object SyncActivity {
                 Devices.onMessage?.invoke("Synchronisation erfolgreich ✓")
             } else {
                 val s2 = st
-                result = if (s2 == null || !s2.connected) "Kein Abgleich: Syncthing hat keine Verbindung zum PC bekommen (siehe Verlauf und Protokoll)" else "Kein vollständiger Abgleich – noch Arbeit offen"
+                result = when {
+                    s2 == null || !s2.connected -> "Kein Abgleich: Syncthing hat keine Verbindung zum PC bekommen (siehe Verlauf und Protokoll)"
+                    stalled -> "Abgebrochen: 3 Minuten kein Fortschritt – später noch einmal versuchen"
+                    else -> "Kein vollständiger Abgleich – Zeitgrenze erreicht, noch Arbeit offen"
+                }
                 note("Sync auf Knopfdruck: unvollständig" + if (s2 == null) " (Syncthing antwortet nicht)" else if (!s2.connected) " (keine Verbindung zum PC)" else "")
             }
         } finally {

@@ -89,6 +89,8 @@ object Backup {
 
     /** Alle Dateien im App-Datenordner in eine ZIP-Datei packen (Zwischenstände und Caches ausgenommen). */
     private fun write(ctx: Context): File? {
+        // gebündelt gespeicherte Änderungen erst auf die Platte, damit die Sicherung den neuesten Stand hat
+        Store.flush(ctx)
         dirty = false
         lastRun = System.currentTimeMillis()
         return try {

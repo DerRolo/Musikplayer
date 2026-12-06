@@ -149,13 +149,15 @@ object Inbox {
             SyncAuto.phoneAnswer = null
             PhoneLink.act("syncask")
             scope.launch {
+                // Bei eingeschalteter Automatik sagt das Smartphone sofort zu; sonst zeigt es eine Frage (55 s) – so lange warten, nicht länger
                 var t = 0
-                while (t < 8 && SyncAuto.phoneAnswer == null) { delay(1000); t++ }
+                while (t < 60 && SyncAuto.phoneAnswer == null) { delay(1000); t++; if (t == 8) Activity.step = "Wartet auf Bestätigung am Smartphone … (höchstens 1 Minute)" }
                 val a = SyncAuto.phoneAnswer
                 Activity.step = null
                 if (a == true) doSync(true)
                 else {
-                    val txt = if (a == false) "Smartphone hat abgelehnt – nicht synchronisiert" else "Smartphone antwortet nicht – nicht synchronisiert"
+                    val txt = if (a == false) "Smartphone hat abgelehnt – nicht synchronisiert" else "Nicht bestätigt – Synchronisation abgebrochen"
+                    AppLog.i("Sync", "Anfrage ans Smartphone: " + if (a == false) "abgelehnt" else "keine Antwort in 60 s – abgebrochen")
                     Activity.result = txt
                     delay(10_000); if (Activity.result == txt && Activity.step == null) Activity.result = null
                 }
@@ -178,7 +180,10 @@ object Inbox {
             Activity.step = "Eingang prüfen …"
             check()
             scope.launch {
-                while (busy) delay(500)
+                // Der Eingang kann auf Klang-IDs warten – die Synchronisation höchstens 2 Minuten (er prüft danach im Hintergrund weiter)
+                val until = System.currentTimeMillis() + 120_000
+                while (busy && System.currentTimeMillis() < until) delay(500)
+                if (busy) AppLog.i("Sync", "Eingang noch nicht fertig – Synchronisation läuft trotzdem weiter")
                 Activity.step = "Syncthing prüft den Ordner …"
                 if (Prefs.syncMode == 1) withContext(Dispatchers.IO) { Syncthing.rescan(PcLibrary.dir?.path) }
                 PhoneLink.loadLibrary()

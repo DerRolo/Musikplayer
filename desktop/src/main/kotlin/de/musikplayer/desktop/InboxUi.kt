@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
@@ -386,7 +387,7 @@ fun ActivityBell() {
     // Roter Punkt blinkt nur bei echter Arbeit mit dem Smartphone (Synchronisation, Übertragung, Eingang);
     // eigene Hintergrundarbeit (Einlesen, Klang-IDs, Genres, Anpassungen) zeigt nur ein kleines Drehsymbol
     val busy = PhoneLink.connected && (Activity.step != null || Activity.syncthingBusy || Activity.phoneKlang.first > 0 || Inbox.busy)
-    val background = PcSoundPrints.running || PcGenres.running || PcAdjust.running || PcLibrary.scanning || Inbox.working > 0
+    val background = (PcTasks.running && !PcTasks.paused) || PcLibrary.scanning || Inbox.working > 0
     val dot = busy || SyncAuto.available
     val blink by androidx.compose.animation.core.rememberInfiniteTransition().animateFloat(
         1f, 0.15f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(650), androidx.compose.animation.core.RepeatMode.Reverse)
@@ -444,17 +445,7 @@ fun ActivityBell() {
                     },
                     if (l != null && l.connected && l.percent < 100) l.percent / 100f else if (l?.state == "scanning" || l?.state?.startsWith("sync") == true) -1f else null
                 )
-                if (PcLibrary.scanning) ActivityRow("Musikordner", PcLibrary.scanInfo ?: "wird eingelesen …", -1f)
-                if (PcSoundPrints.running) ActivityRow("Klang-IDs", "noch ${(PcSoundPrints.batchTotal - PcSoundPrints.batchDone).coerceAtLeast(0)} von ${PcSoundPrints.batchTotal}",
-                    if (PcSoundPrints.batchTotal > 0) PcSoundPrints.batchDone.toFloat() / PcSoundPrints.batchTotal else -1f)
-                if (PcGenres.running) ActivityRow("Genres", "noch ${(PcGenres.batchTotal - PcGenres.batchDone).coerceAtLeast(0)} von ${PcGenres.batchTotal} · ${PcGenres.found} gefunden",
-                    if (PcGenres.batchTotal > 0) PcGenres.batchDone.toFloat() / PcGenres.batchTotal else -1f)
-                else PcGenres.result?.let { r -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("Genres", style = MaterialTheme.typography.labelLarge); Text(r, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    TextButton(onClick = { PcGenres.result = null }) { Text("Ausblenden") }
-                } }
-                if (PcAdjust.running) ActivityRow("Stille & Lautstärke", "noch ${(PcAdjust.batchTotal - PcAdjust.batchDone).coerceAtLeast(0)} von ${PcAdjust.batchTotal} messen",
-                    if (PcAdjust.batchTotal > 0) PcAdjust.batchDone.toFloat() / PcAdjust.batchTotal else -1f)
+                BackgroundTasks()
                 if (Inbox.busy) ActivityRow("Eingang", Inbox.info ?: "wird geprüft …", -1f)
                 if (Inbox.working > 0) ActivityRow("Eingang", "Entscheidungen werden erledigt … noch ${Inbox.working}", -1f)
                 if (Inbox.pending.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -476,6 +467,40 @@ fun ActivityBell() {
                 }
             }
         }
+    }
+}
+
+/**
+ * Hintergrundaufgaben am PC (Glocke und Optionen › Klang & Suche): Einlesen, Klang-IDs, Genres, Schlagwörter, Stille & Lautstärke –
+ * mit Fortschritt und gemeinsamer Pause. Nichts los: nichts gezeigt (außer [always]).
+ */
+@Composable
+fun BackgroundTasks(always: Boolean = false) {
+    val any = PcTasks.running || PcLibrary.scanning
+    if (!any && !always && PcGenres.result == null) return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Hintergrundaufgaben", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                color = if (PcTasks.paused) MaterialTheme.colorScheme.onSurfaceVariant else ORANGE)
+            if (PcTasks.running) TextButton(onClick = { PcTasks.toggle() }) {
+                Icon(if (PcTasks.paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, null, Modifier.size(18.dp))
+                Text(if (PcTasks.paused) " Fortsetzen" else " Pause")
+            }
+        }
+        if (!any && always) Text("Gerade nichts zu tun", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val p = if (PcTasks.paused) " · angehalten" else ""
+        if (PcLibrary.scanning) ActivityRow("Musikordner", PcLibrary.scanInfo ?: "wird eingelesen …", -1f)
+        if (PcSoundPrints.running) ActivityRow("Klang-IDs", "noch ${(PcSoundPrints.batchTotal - PcSoundPrints.batchDone).coerceAtLeast(0)} von ${PcSoundPrints.batchTotal}$p",
+            if (PcSoundPrints.batchTotal > 0) PcSoundPrints.batchDone.toFloat() / PcSoundPrints.batchTotal else -1f)
+        if (PcGenres.running) ActivityRow("Genres", "noch ${(PcGenres.batchTotal - PcGenres.batchDone).coerceAtLeast(0)} von ${PcGenres.batchTotal} · ${PcGenres.found} gefunden$p",
+            if (PcGenres.batchTotal > 0) PcGenres.batchDone.toFloat() / PcGenres.batchTotal else -1f)
+        else PcGenres.result?.let { r -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text("Genres", style = MaterialTheme.typography.labelLarge); Text(r, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            TextButton(onClick = { PcGenres.result = null }) { Text("Ausblenden") }
+        } }
+        if (PcTags.running) ActivityRow("Schlagwörter", (PcTags.info ?: "läuft …") + p, -1f)
+        if (PcAdjust.running) ActivityRow("Stille & Lautstärke", "noch ${(PcAdjust.batchTotal - PcAdjust.batchDone).coerceAtLeast(0)} von ${PcAdjust.batchTotal} messen$p",
+            if (PcAdjust.batchTotal > 0) PcAdjust.batchDone.toFloat() / PcAdjust.batchTotal else -1f)
     }
 }
 

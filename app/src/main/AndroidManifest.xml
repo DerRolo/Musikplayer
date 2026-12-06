@@ -160,6 +160,16 @@
                 android:value="Musikplayer: eigene gekoppelte Geräte (PC) können Musik von diesem Handy streamen und es fernsteuern" />
         </service>
 
+        <!-- Hintergrund-Analyse: Klang-IDs, Genres und Schlagwörter auch bei geschlossener App; beendet sich, wenn alles fertig ist -->
+        <service
+            android:name=".AnalysisService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Musikplayer: eigene Musikdateien analysieren (Klang-IDs, Genres, Schlagwörter), mit Fortschritt; endet von selbst" />
+        </service>
+
         <receiver
             android:name=".BootReceiver"
             android:exported="true">

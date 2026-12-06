@@ -246,6 +246,7 @@ object PcAdjust {
             var bad = 0
             for (t in todo) {
                 if (!isActive) break
+                PcTasks.gate()
                 val f = PcLibrary.fileOf(t)
                 val r = if (f != null) withContext(Dispatchers.IO) { try { analyze(f, thr) } catch (e: Throwable) { null } } else null
                 synchronized(this@PcAdjust) {

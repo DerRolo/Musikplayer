@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FiberNew
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.VolumeDown
@@ -182,6 +183,7 @@ fun App() {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                 // Versionen passen nicht: Hinweis oben, der PC spielt solange ohne Handy seine eigene Musik
                 if (gate != null) VersionBanner(gate.first, gate.second)
+                SyncFolderBanner()
                 PickBar()
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (Nav.playerOpen) BigPlayer(onClose = { Nav.playerOpen = false }) else when (Nav.page) {
@@ -441,6 +443,36 @@ fun VolumeControl(modifier: Modifier = Modifier) {
             "Lautstärke", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Slider(v, { PhoneLink.setVolume(it) }, Modifier.weight(1f).height(24.dp))
+    }
+}
+
+/**
+ * Warnung, wenn der mit dem Smartphone geteilte Ordner fehlt (z. B. aus Versehen gelöscht oder Laufwerk nicht da).
+ * Syncthing hält den Abgleich dann von selbst an (die Kennzeichnung „.stfolder“ fehlt) – auf dem Smartphone wird nichts gelöscht.
+ */
+@Composable
+private fun SyncFolderBanner() {
+    val missing by androidx.compose.runtime.produceState<String?>(null) {
+        var logged = false
+        while (true) {
+            val p = Prefs.syncthingDir
+            value = if (Prefs.syncMode == 1 && p.isNotBlank() && !java.io.File(p).isDirectory) p else null
+            if (value != null && !logged) { AppLog.w("Sync", "Geteilter Ordner fehlt: $p"); logged = true }
+            if (value == null) logged = false
+            kotlinx.coroutines.delay(10_000)
+        }
+    }
+    val p = missing ?: return
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Filled.Warning, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
+        Text(
+            "  Der geteilte Ordner fehlt: $p – der Abgleich ist angehalten, auf dem Smartphone wird nichts gelöscht. " +
+                "Aus dem Papierkorb wiederherstellen oder unter Optionen › Sync neu einrichten.",
+            Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall
+        )
     }
 }
 

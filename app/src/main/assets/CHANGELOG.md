@@ -6,6 +6,15 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 80 · 06.12.2026
++ Smartphone: Hintergrund-Analyse (Optionen › Hintergrund-Analyse) – Klang-IDs, Genres und Schlagwörter laufen auch bei geschlossener App weiter, mit Fortschritt und „Pause“ in der Benachrichtigung; ist alles fertig, kurze Meldung und der Dienst beendet sich selbst. Schalter „Im Hintergrund analysieren“ und „Nur beim Laden“
+* Smartphone: Musik geht vor – die rechenintensiven Klang-IDs pausieren, solange du die App bedienst, und laufen weiter, sobald du nur hörst
+* Smartphone: Speichern der Daten gebündelt im Hintergrund statt bei jeder Kleinigkeit auf dem Haupt-Thread – Herz, Playlists und Genres bremsen die Bedienung nicht mehr
++ PC: „Hintergrundaufgaben“ (Glocke und Optionen › Klang & Suche) – Einlesen, Klang-IDs, Genres, Schlagwörter, Stille & Lautstärke mit Fortschritt und gemeinsamer Pause
+! Synchronisation wartet nicht mehr endlos: Anfrage unbestätigt → nach 1 Minute „Nicht bestätigt – abgebrochen“ (der PC wartet jetzt so lange, wie das Smartphone fragt); 2 Minuten ohne Verbindung oder 3 Minuten ohne Fortschritt → Abbruch mit Meldung; der Eingang hält die Synchronisation höchstens 2 Minuten auf
++ PC: Warnung oben, wenn der mit dem Smartphone geteilte Ordner fehlt (z. B. aus Versehen gelöscht) – der Abgleich ist dann angehalten, auf dem Smartphone wird nichts gelöscht
+* PC Musikordner: mit Syncthing steht der geteilte Ordner oben („mit Smartphone geteilt“), weitere Ordner tragen „nur am PC“
+
 ## Update 79 · 06.12.2026
 + PC: Namensvorschläge entstehen jetzt am PC selbst – gleiche Logik wie am Smartphone (Tracknummern, Interpret vorne, „Interpret - Album - 01 - Titel“, eigene Streichwörter des Smartphones); ist das Smartphone verbunden, gilt dessen Vorschlag. Am Smartphone selbst benannte Lieder bekommen auch am PC keinen Vorschlag
 ! PC: Bearbeiten im ⋮-Menü und Herz/Sperren in den Listen gehen ohne Smartphone – es reicht, dass das Lied auf dem PC liegt

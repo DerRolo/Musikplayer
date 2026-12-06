@@ -158,6 +158,9 @@ object SoundPrints {
                 // Zwischendurch übernehmen, was das andere Gerät inzwischen geliefert hat, und solche Lieder überspringen
                 if (i > 0 && i % 200 == 0) adoptShared(todo.drop(i).filter { of(it) == null })
                 if (of(t) != null) { done++; batchDone++; continue }
+                // rechenintensiv: pausiert, solange die App bedient wird, angehalten ist oder (geschlossen) nicht laufen soll
+                Analysis.gate(heavy = true)
+                if (!isActive) break
                 if (i % 5 == 0) info = "Klang-IDs: noch ${todo.size - i} von ${todo.size}"
                 compute(t)?.let { map[t.path] = it; dirty++; if (it.fp.isEmpty()) failed++ }
                 done++; batchDone++

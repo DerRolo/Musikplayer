@@ -258,6 +258,7 @@ object PcTags {
                 var fails = 0
                 for (a in artists) {
                     if (!isActive || !masterOn) return false
+                    PcTasks.gate()
                     val fa = fold(a)
                     // das andere Gerät kann inzwischen schon geholt haben (siehe syncShared)
                     val need = if (full) aS else aS.filter { it !in synchronized(this@PcTags) { ds["a:$fa"].orEmpty() } }
@@ -274,6 +275,7 @@ object PcTags {
                 }
                 for (b in albums) {
                     if (!isActive || !masterOn) return false
+                    PcTasks.gate()
                     val k = akey(b.first, b.second)
                     val need = if (full) bS else bS.filter { it !in synchronized(this@PcTags) { ds["al:$k"].orEmpty() } }
                     if (need.isEmpty()) continue
