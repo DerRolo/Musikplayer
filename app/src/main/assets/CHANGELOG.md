@@ -21,6 +21,8 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 + Synchronisations-Anfrage vom anderen Gerät erscheint als großer Dialog in der Mitte (mit „Jetzt synchronisieren“ / „Nicht jetzt“), bleibt 55 Sekunden stehen
 + Aufräumen: Dateinamen und Alben mit Cover, Interpret, Album, Playlists und Hörprobe (Start/Stopp); Alben per Wischen entscheiden (rechts behalten, links zusammenführen bzw. lösen)
 + Alben prüfen: Einzelansicht (Karten zum Weiterwischen) neben der Liste
+! Nach dem Abgleich meldet die Aktivität kein falsches „Smartphone nicht verbunden“ mehr; die Rückfall-Kontrolle beim Umschalten auf den PC greift nur noch direkt nach der Übergabe
+* PC: Beim Überfahren des Verbindungspunkts oben links stehen Verbindung, Wiedergabe und Synchronisation getrennt
 * Aufräumen und Alben prüfen rechnen im Hintergrund, Ergebnisse erscheinen nach und nach mit Fortschrittsbalken
 * Stille und Lautstärke (Smartphone): Einstellungen einklappbar, die Liste ist wieder scrollbar
 * Glocke und Aktivität: farbige Statuskarte (Verbunden / Synchronisation verfügbar) ganz oben, verständlichere Texte

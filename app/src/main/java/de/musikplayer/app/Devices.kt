@@ -101,6 +101,8 @@ object Devices {
     @Volatile private var pcPos = 0L
     @Volatile private var pcAt = 0L
     @Volatile private var lastReport = 0L
+    /** Hat der PC seit der Übergabe schon eine Position gemeldet? Nur davor greift die Rückfall-Kontrolle. */
+    @Volatile private var gotReport = false
     /** Zählt jeden Sprung (anderes Lied, Spulen, Ausgabewechsel). So merkt der PC, dass er neu ansetzen muss. */
     @Volatile var seq = 1L
         private set
@@ -300,6 +302,7 @@ object Devices {
         pcPos = c.currentPosition + clipStart(c.currentMediaItem)
         pcAt = System.currentTimeMillis()
         lastReport = pcAt // Zeit zum Ansetzen geben
+        gotReport = false
         // Erst den eigentlichen Player anhalten, dann umschalten: Sobald outTarget gesetzt ist, ändert pause() über die
         // Mediensitzung nur noch das Flag „spielt am PC“ und hält den Ton am Handy NICHT an.
         raw?.pause()
@@ -376,7 +379,7 @@ object Devices {
         if (now - last > 30_000) {   // großzügig: das WLAN schläft bei gesperrtem Bildschirm gern kurz
             backToPhone(play = false)
             onMessage?.invoke("${Store.pairedDevices.firstOrNull { it.id == id }?.name ?: "PC"} nicht mehr erreichbar – Ausgabe wieder auf diesem Gerät")
-        } else if (virtualPlaying && now - lastReport > 12_000) {
+        } else if (virtualPlaying && !gotReport && now - pcAt > 20_000) {
             // Der PC antwortet, meldet aber keine Position: er hat die Wiedergabe nicht übernommen. Nicht stumm bleiben.
             backToPhone(play = true)
             onMessage?.invoke("Wiedergabe wurde am PC nicht gestartet – sie läuft wieder auf diesem Gerät")
@@ -835,6 +838,7 @@ object Devices {
     private fun report(dev: PairedDevice, o: JSONObject) {
         if (outTarget != dev.id) return
         lastReport = System.currentTimeMillis()
+        gotReport = true
         if (o.optLong("seq") != seq) return // gehört noch zum vorigen Lied / Sprung
         if (o.optBoolean("ended")) { handleEnded(); return }
         if (o.has("pos")) { pcPos = o.optLong("pos"); pcAt = System.currentTimeMillis() }

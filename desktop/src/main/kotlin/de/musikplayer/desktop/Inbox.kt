@@ -195,7 +195,9 @@ object Inbox {
                     if (lastMoved > 0 && lastMoved != movedBefore) "$lastMoved aus dem Eingang übernommen" else null,
                     if (Prefs.syncMode != 1) null else when {
                         l == null -> "Syncthing läuft nicht"
-                        !l.connected -> "Smartphone nicht verbunden – geht rüber, sobald es da ist"
+                        syncOk -> "Smartphone ist auf dem gleichen Stand"   // Syncthing ruht danach – das ist keine Trennung
+                        !l.connected && !PhoneLink.connected -> "Smartphone nicht verbunden – geht rüber, sobald es da ist"
+                        !l.connected -> "Dateiabgleich ruht – startet mit „Jetzt synchronisieren“"
                         l.percent < 100 -> "überträgt noch ${l.phoneNeedItems} Dateien ans Smartphone"
                         else -> "Smartphone ist auf dem gleichen Stand"
                     },

@@ -402,9 +402,15 @@ fun ActivityBell() {
                 StatusCard(
                     if (PhoneLink.connected) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
                     if (PhoneLink.connected) "Verbunden" else "Nicht verbunden",
-                    if (PhoneLink.connected) "Smartphone „${PhoneLink.phoneName ?: "Smartphone"}“ antwortet" + (if (PhoneLink.syncBlock() == null) " · Synchronisation möglich" else " · Synchronisation gesperrt")
-                    else "Das Smartphone antwortet nicht. Synchronisation ist gesperrt, bis die Verbindung steht."
+                    if (PhoneLink.connected) "Smartphone „${PhoneLink.phoneName ?: "Smartphone"}“ antwortet"
+                    else "Das Smartphone antwortet nicht."
                 )
+                // Synchronisation ist eine eigene Aussage und gibt es nur mit Verbindung
+                if (PhoneLink.connected && !(SyncAuto.available && Activity.step == null)) {
+                    val blocked = PhoneLink.syncBlock()
+                    StatusCard(if (blocked == null) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
+                        if (blocked == null) "Synchronisation bereit" else "Synchronisation gesperrt", blocked ?: "Es gibt nichts abzugleichen oder es läuft automatisch.")
+                }
                 if (SyncAuto.available && Activity.step == null) StatusCard(
                     ORANGE, "Synchronisation verfügbar",
                     "Änderungen auf " + (if (SyncAuto.availOwn && SyncAuto.availPeer) "PC und Smartphone" else if (SyncAuto.availOwn) "dem PC" else "dem Smartphone") + ". Abgeglichen werden Lieder und Playlists."

@@ -91,9 +91,11 @@ private fun SyncBellDialog(onClose: () -> Unit, onSyncSettings: () -> Unit) {
                 StatusCard(
                     if (up) androidx.compose.ui.graphics.Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
                     if (up) "Verbunden" else "Nicht verbunden",
-                    if (up) "PC „${SyncActivity.pcName ?: "PC"}“ antwortet · Synchronisation möglich"
-                    else "Der PC antwortet nicht. Synchronisation ist gesperrt, bis die Verbindung steht."
+                    if (up) "PC „${SyncActivity.pcName ?: "PC"}“ antwortet"
+                    else "Der PC antwortet nicht."
                 )
+                // Synchronisation ist eine eigene Aussage und gibt es nur mit Verbindung
+                if (up && !SyncActivity.available) StatusCard(androidx.compose.ui.graphics.Color(0xFF2E7D32), "Synchronisation bereit", "Es gibt nichts abzugleichen oder es läuft automatisch.")
                 SyncActivity.step?.let { Section("Läuft gerade", it + (SyncActivity.progressText()?.let { p -> "\n$p" } ?: "")) }
                     ?: SyncActivity.progressText()?.let { Section("Überträgt", it) }
                 if (SyncActivity.askFromPc) StatusCard(ORANGE, "Anfrage vom PC", "Der PC möchte synchronisieren und wartet auf deine Antwort.")

@@ -227,8 +227,17 @@ private fun TopBar(onPair: () -> Unit) {
     Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 8.dp)) {
         // links: Handy-Status
         Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(if (PhoneLink.connected) Color(0xFF22C55E) else Color(0xFF9CA3AF)))
-            Text("  " + (PhoneLink.phone()?.name ?: "Kein Smartphone"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            // Zwei getrennte Aussagen: Verbindung (grün = verbunden) und Synchronisation (bereit nur mit Verbindung)
+            val phone = PhoneLink.phone()?.name ?: "Smartphone"
+            val tip = if (PhoneLink.connected)
+                "Verbunden – „$phone“ antwortet\nWiedergabe: gemeinsam steuerbar\nSynchronisation: " + (PhoneLink.syncBlock()?.let { "nicht möglich – $it" } ?: "bereit")
+            else "Nicht verbunden\nSynchronisation: erst nach dem Verbinden möglich"
+            Tip(tip) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(if (PhoneLink.connected) Color(0xFF22C55E) else Color(0xFF9CA3AF)))
+                    Text("  " + (PhoneLink.phone()?.name ?: "Kein Smartphone"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+            }
         }
         // Mitte: Suche – springt zur Bibliothek (Titel, Interpreten, Alben); in Playlists und Hörbüchern filtert sie dort
         OutlinedTextField(
