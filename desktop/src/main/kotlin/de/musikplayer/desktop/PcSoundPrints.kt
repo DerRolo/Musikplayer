@@ -47,6 +47,13 @@ object PcSoundPrints {
         private set
     var failed by mutableStateOf(0)
         private set
+    /** In diesem Durchgang selbst berechnet bzw. vom Smartphone übernommen (für die gemeinsame Anzeige). */
+    var computedRun by mutableStateOf(0)
+        private set
+    var adoptedRun by mutableStateOf(0)
+        private set
+    /** Schon gelesene Dateien des Smartphones („.musikplayer/ids“: Name → Größe) – nur Neues lesen. */
+    private val seenShared = HashMap<String, Long>()
     var running by mutableStateOf(false)
         private set
 
@@ -118,10 +125,14 @@ object PcSoundPrints {
             failed = tracks.count { of(it)?.fp?.isEmpty() == true }
             done = tracks.size - todo.size
             running = todo.isNotEmpty()
-            batchTotal = todo.size; batchDone = 0
+            batchTotal = todo.size; batchDone = 0; computedRun = 0; adoptedRun = 0
             var dirty = 0
+            adoptShared(todo)
             for ((i, t) in todo.withIndex()) {
                 if (!isActive) break
+                // Laufend teilen: alle 50 Lieder Eigenes in den Sync-Ordner legen und übernehmen, was das Smartphone inzwischen hat
+                // (der PC arbeitet von vorn, das Smartphone von hinten – so treffen sie sich in der Mitte)
+                if (i > 0 && i % 50 == 0) { flushShared(); adoptShared(todo.drop(i)) }
                 if (of(t) != null) { done++; batchDone++; continue }   // inzwischen vom anderen Gerät geliefert
                 PcTasks.gate()
                 if (!isActive) break
@@ -135,6 +146,7 @@ object PcSoundPrints {
                 val entry = Entry(t.size, t.modified, key, fp)
                 map[t.rel] = entry
                 if (fp.isNotEmpty()) fresh[t.rel] = entry
+                computedRun++
                 done++; batchDone++
                 if (fp.isEmpty()) failed++
                 if (++dirty >= 40) { save(); dirty = 0 }
@@ -182,6 +194,31 @@ object PcSoundPrints {
             val old = System.currentTimeMillis() - 60L * 86_400_000L
             d.listFiles()?.filter { it.lastModified() < old }?.forEach { it.delete() }
         } catch (e: Exception) { }
+    }
+
+    /**
+     * Klang-IDs, die das Smartphone berechnet und in den Sync-Ordner gelegt hat („.musikplayer/ids/<Gerät>-<Zeit>.bin“):
+     * übernehmen, wenn Pfad und Größe passen – dann rechnet der PC diese Lieder nicht selbst. Jede Datei wird nur einmal gelesen.
+     */
+    private fun adoptShared(todo: List<PcTrack>) {
+        val want = todo.filter { of(it) == null }.associateBy { it.rel.lowercase() }
+        if (want.isEmpty()) return
+        val d = PcShared.dir()?.let { File(it, "ids") } ?: return
+        val files = d.listFiles { f -> f.isFile && f.name.endsWith(".bin") && !f.name.startsWith(Prefs.pcId + "-") && seenShared[f.name] != f.length() } ?: return
+        var n = 0
+        for (f in files.sortedBy { it.name }) try {
+            DataInputStream(f.inputStream().buffered(1 shl 16)).use { inp ->
+                if (inp.readInt() != SoundId.VERSION) return@use
+                repeat(inp.readInt()) {
+                    val rel = inp.readUTF(); val size = inp.readLong(); val key = inp.readUTF().ifEmpty { null }
+                    val fp = IntArray(inp.readInt()) { inp.readInt() }
+                    val t = want[rel.lowercase()]
+                    if (t != null && t.size == size && fp.isNotEmpty() && of(t) == null) { map[t.rel] = Entry(t.size, t.modified, key, fp); n++ }
+                }
+            }
+            seenShared[f.name] = f.length()
+        } catch (e: Exception) { }
+        if (n > 0) { adoptedRun += n; save(); TransferLog.add("Klang-IDs vom Smartphone", n) }
     }
 
     /** Fingerabdruck einer beliebigen Datei (z. B. im Eingang); leer = ging nicht. */

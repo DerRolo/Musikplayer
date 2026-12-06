@@ -330,6 +330,12 @@ object SyncActivity {
         return http("$base/pc/log", dev)?.let { try { JSONObject(it).optString("log") } catch (e: Exception) { null } }
     }
 
+    /** Stand der geteilten Hintergrundaufgaben am PC (für die gemeinsame Anzeige); null = PC nicht erreichbar. */
+    fun pcWork(): JSONObject? {
+        val (dev, base) = pc() ?: return null
+        return http("$base/pc/work", dev)?.let { try { JSONObject(it) } catch (e: Exception) { null } }
+    }
+
     private fun pc(): Pair<PairedDevice, String>? {
         val d = Store.pairedDevices.firstOrNull { Devices.isOnline(it.id) } ?: return null
         val a = Devices.addressOf(d.id) ?: return null

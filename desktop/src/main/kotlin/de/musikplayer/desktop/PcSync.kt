@@ -229,6 +229,8 @@ object PcSync {
             path == "/pc/inbox" -> send(ex, 200, Inbox.listJson().toString())
             // Protokoll des PCs fürs Smartphone (Optionen › Update › Protokoll)
             path == "/pc/log" -> send(ex, 200, JSONObject().put("log", AppLog.text()).toString())
+            // Stand der geteilten Hintergrundaufgaben (gemeinsame Anzeige am Smartphone)
+            path == "/pc/work" -> send(ex, 200, PcTasks.workJson().toString())
             path == "/pc/inbox/act" -> {
                 val o = JSONObject(String(ex.requestBody.readBytes(), Charsets.UTF_8))
                 val keys = o.optJSONArray("keys")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()

@@ -22,4 +22,24 @@ object PcTasks {
     }
 
     suspend fun gate() { while (paused) delay(1000) }
+
+    /** Stand der geteilten Aufgaben fürs Smartphone (gemeinsame Anzeige) – gleicher Aufbau wie dort. */
+    fun workJson(): org.json.JSONObject {
+        fun o(run: Boolean, rem: Int, tot: Int, calc: Int, took: Int) = org.json.JSONObject()
+            .put("run", run).put("rem", rem).put("tot", tot).put("calc", calc).put("took", took)
+        return org.json.JSONObject()
+            .put("sp", o(PcSoundPrints.running, (PcSoundPrints.batchTotal - PcSoundPrints.batchDone).coerceAtLeast(0), PcSoundPrints.batchTotal,
+                PcSoundPrints.computedRun, PcSoundPrints.adoptedRun))
+            .put("sf", o(PcSoundFeels.running && PcSoundFeels.batchTotal > 0, (PcSoundFeels.batchTotal - PcSoundFeels.batchDone).coerceAtLeast(0), PcSoundFeels.batchTotal,
+                PcSoundFeels.computedRun, PcSoundFeels.adoptedRun))
+            .put("gn", o(PcGenres.running, (PcGenres.batchTotal - PcGenres.batchDone).coerceAtLeast(0), PcGenres.batchTotal,
+                PcGenres.fromWeb + PcGenres.fromFile, PcGenres.fromPhone))
+    }
+
+    /** Eine geteilte Aufgabe des anderen Geräts (aus [workJson]). */
+    class Work(val run: Boolean, val rem: Int, val tot: Int, val calc: Int, val took: Int) {
+        companion object {
+            fun of(o: org.json.JSONObject?): Work? = o?.let { Work(it.optBoolean("run"), it.optInt("rem"), it.optInt("tot"), it.optInt("calc"), it.optInt("took")) }
+        }
+    }
 }

@@ -268,15 +268,24 @@ object Genres {
             for (t in tracks) relOf(t)?.let { byRel[it] = t }
             val me = "genres_" + Store.deviceId + ".json"
             val found = HashMap<String, String>()
+            // „schon gesucht, nichts gefunden“ vom anderen Gerät: hier nicht nochmal suchen
+            val none = HashMap<String, Track>()
             for (f in dir.listFiles { x -> x.isFile && x.name.startsWith("genres_") && x.name.endsWith(".json") && x.name != me && !x.name.contains("sync-conflict") }.orEmpty()) {
-                val g = try { JSONObject(f.readText()).optJSONObject("g") } catch (e: Exception) { null } ?: continue
+                val o = try { JSONObject(f.readText()) } catch (e: Exception) { null } ?: continue
+                val g = o.optJSONObject("g") ?: JSONObject()
                 for (k in g.keys()) {
                     val t = byRel[k] ?: continue
                     val v = g.optString(k)
                     if (v.isNotBlank() && t.path !in Store.webGenres && t.path !in found) found[t.path] = v
                 }
+                o.optJSONArray("n")?.let { a ->
+                    for (i in 0 until a.length()) {
+                        val t = byRel[a.optString(i)] ?: continue
+                        if (t.path !in Store.webGenres && t.path !in found) { found[t.path] = ""; none[t.path] = t }
+                    }
+                }
             }
-            if (found.isNotEmpty()) { Store.addWebGenres(ctx.applicationContext, found); ch = true; changed() }
+            if (found.isNotEmpty()) { Store.addWebGenres(ctx.applicationContext, found); if (none.isNotEmpty()) noteKeys(ctx, none); ch = true; changed() }
             val o = JSONObject()
             for (t in tracks) {
                 val k = relOf(t) ?: continue
@@ -285,7 +294,13 @@ object Genres {
                     .ifEmpty { Store.artistGenres[t.artist]?.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList() }
                 if (l.isNotEmpty()) o.put(k, l.joinToString(", "))
             }
-            val text = JSONObject().put("g", o).toString()
+            // geprüft, aber nichts gefunden (mit dem jetzigen Interpreten) – damit der PC diese Lieder nicht nochmal sucht
+            val n = org.json.JSONArray()
+            for (t in tracks) {
+                val k = relOf(t) ?: continue
+                if (Store.webGenres[t.path]?.isBlank() == true && !needsWeb(t) && parse(Store.tagGenres[t.path]).isEmpty()) n.put(k)
+            }
+            val text = JSONObject().put("g", o).put("n", n).toString()
             if (text != lastShared) { java.io.File(dir, me).writeText(text); lastShared = text }
         } catch (e: Exception) { }
         return ch

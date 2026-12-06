@@ -36,6 +36,12 @@ object PcSoundFeels {
         private set
     var batchDone by mutableStateOf(0)
         private set
+    /** In diesem Durchgang selbst berechnet bzw. vom Smartphone übernommen (für die gemeinsame Anzeige). */
+    var computedRun by mutableStateOf(0)
+        private set
+    var adoptedRun by mutableStateOf(0)
+        private set
+    private val seenShared = ConcurrentHashMap<String, Long>()
 
     fun of(rel: String, size: Long): SoundFeel.Feel? { load(); return map[rel]?.takeIf { it.size == size }?.feel }
     fun of(t: PcTrack): SoundFeel.Feel? = of(t.rel, t.size)
@@ -91,18 +97,19 @@ object PcSoundFeels {
                 val tracks = PcLibrary.tracks
                 adoptShared(tracks.filter { !known(it) })
                 val todo = tracks.filter { !known(it) }.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.title.lowercase() }))
-                batchTotal = todo.size; batchDone = 0
+                batchTotal = todo.size; batchDone = 0; computedRun = 0; adoptedRun = 0
                 for ((i, t) in todo.withIndex()) {
                     if (!isActive) break
-                    if (i > 0 && i % 200 == 0) adoptShared(todo.drop(i).filter { !known(it) })
+                    // laufend teilen: alle 50 Lieder Eigenes ablegen und übernehmen, was das Smartphone inzwischen hat
+                    if (i > 0 && i % 50 == 0) { exportShared(); adoptShared(todo.drop(i).filter { !known(it) }) }
                     if (known(t)) { batchDone++; continue }
                     PcTasks.gate()
                     if (!isActive) break
                     val f = PcLibrary.fileOf(t)
                     val x = f?.let { try { PcSoundPrints.samples(it, t.durationMs) } catch (e: Throwable) { null } }
                     put(t.rel, t.size, x?.let { try { SoundFeel.compute(it) } catch (e: Throwable) { null } })
+                    computedRun++
                     batchDone++
-                    if (batchDone % 300 == 0) exportShared()
                 }
                 if (dirty > 0) save()
                 exportShared()
@@ -114,7 +121,7 @@ object PcSoundFeels {
     private fun adoptShared(todo: List<PcTrack>) {
         if (todo.isEmpty()) return
         val dir = PcShared.dir()?.let { File(it, "feel") } ?: return
-        val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".txt") && f.name != Prefs.pcId + ".txt" && !f.name.contains("sync-conflict") } ?: return
+        val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".txt") && f.name != Prefs.pcId + ".txt" && !f.name.contains("sync-conflict") && seenShared[f.name] != f.lastModified() } ?: return
         val want = todo.associateBy { it.rel.lowercase() }
         var n = 0
         for (f in files) try {
@@ -127,8 +134,9 @@ object PcSoundFeels {
                     SoundFeel.decode(p[2])?.let { map[t.rel] = E(t.size, it); dirty++; n++ }
                 }
             }
+            seenShared[f.name] = f.lastModified()
         } catch (e: Exception) { }
-        if (n > 0) { TransferLog.add("Klangprofile vom Smartphone", n); save() }
+        if (n > 0) { adoptedRun += n; TransferLog.add("Klangprofile vom Smartphone", n); save() }
     }
 
     /** Eigene Profile in den Sync-Ordner legen (nur wenn sich etwas geändert hat). */

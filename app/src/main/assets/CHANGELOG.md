@@ -6,6 +6,14 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 87 · 06.12.2026
+! Klang-IDs wirklich geteilt: Bisher legte der PC seine Klang-IDs erst am Ende in den Sync-Ordner, und vom Smartphone übernahm der PC gar keine – beide rechneten weitgehend doppelt. Jetzt legen beide alle 50 Lieder ab und übernehmen, was das andere schon hat (Smartphone von hinten, PC von vorn – sie treffen sich in der Mitte)
+* Klangprofile und Genres ebenso laufend geteilt (alle 50 bzw. 25 Lieder); neu: „gesucht, nichts gefunden“ wird mitgeteilt, damit das andere Gerät diese Lieder nicht nochmal sucht
++ Gemeinsame Anzeige: Laufen Klang-IDs oder Klangprofile auf beiden Geräten, zeigen Glocke (PC) und Hintergrund-Analyse (Smartphone) den gemeinsamen Stand – „noch etwa …“ und wie viel jedes Gerät berechnet bzw. übernommen hat. Die Geräte funktionieren weiterhin auch allein; beim nächsten Abgleich wird übernommen, was fehlt
+! PC-Genres: Eine abgelehnte Anfrage (z. B. HTTP 403 oder ein Serverfehler) galt bisher als „nichts gefunden“ – das Lied war dann für immer „geprüft“. Jetzt zählt sie als „keine Antwort“; Lieder ohne Genre werden einmalig neu gesucht
+! PC-Genres: Beim Warten zwischen zwei Anfragen (1 je Sekunde) war ein Teil der App gesperrt – das konnte die Oberfläche stocken lassen
+* PC-Genres: Anzeige aufgeschlüsselt (aus der Datei / aus dem Netz / vom Smartphone / nichts gefunden / ohne Antwort), Hinweis, wenn die Internetsuche ausgesetzt ist; Grund steht im Protokoll
+
 ## Update 86 · 06.12.2026
 + Vorschläge und Songradio hören jetzt den Klang mit: Für jedes Lied misst die App Tempo, Energie, Helligkeit und wie deutlich der Takt ist (Klangprofil). Vorgeschlagen wird, was auch so klingt wie das, was gerade lief – nicht nur, was dasselbe Genre hat
 + Sanftere Übergänge: Das nächste Lied wird auch danach ausgesucht, ob es zum vorigen passt (keine harten Sprünge von ruhig zu laut)

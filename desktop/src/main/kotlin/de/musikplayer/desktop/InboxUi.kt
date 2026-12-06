@@ -338,6 +338,8 @@ object Activity {
     @Volatile var prep = false
     /** Klang-IDs, die das Handy gerade noch berechnet: (offen, gesamt). */
     var phoneKlang by mutableStateOf(0 to 0)
+    /** Geteilte Aufgaben am Smartphone (Klang-IDs, Klangprofile, Genres) – für die gemeinsame Anzeige. */
+    var phoneWork by mutableStateOf<org.json.JSONObject?>(null)
         private set
     private var polling = false
     /** Größter offener Stand seit dem letzten „alles gleich“ – für „noch 12 von 40 Dateien“. */
@@ -368,7 +370,9 @@ object Activity {
             }
             if (l != null && l.connected && l.percent >= 100 && l.state == "idle") lastOk = System.currentTimeMillis()
             // Klang-IDs am Handy (läuft dort im Hintergrund, z. B. nach neuen Liedern vom PC)
-            phoneKlang = if (PhoneLink.connected) withContext(Dispatchers.IO) { PhoneLink.syncStatus() }?.let { it.optInt("spRemaining") to it.optInt("spTotal") } ?: (0 to 0) else (0 to 0)
+            val st = if (PhoneLink.connected) withContext(Dispatchers.IO) { PhoneLink.syncStatus() } else null
+            phoneKlang = st?.let { it.optInt("spRemaining") to it.optInt("spTotal") } ?: (0 to 0)
+            phoneWork = st?.optJSONObject("work")
             delay(if (working) 1500 else 4000)
         }
     }
@@ -459,7 +463,8 @@ fun ActivityBell() {
                     Text("Zuletzt übertragen", style = MaterialTheme.typography.labelLarge)
                     for (e in TransferLog.entries.take(8)) Text(TransferLog.line(e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Activity.phoneKlang.let { (r, t) -> if (r > 0) ActivityRow("Klang-IDs am Smartphone", "noch $r von $t", if (t > 0) (t - r).toFloat() / t else -1f) }
+                // läuft es auch am PC, steht der gemeinsame Stand schon oben bei den Hintergrundaufgaben
+                Activity.phoneKlang.let { (r, t) -> if (r > 0 && !PcSoundPrints.running) ActivityRow("Klang-IDs am Smartphone", "noch $r von $t", if (t > 0) (t - r).toFloat() / t else -1f) }
                 if (SyncAuto.available && Activity.step == null) TextButton(onClick = { SyncAuto.dismiss() }) { Text("Hinweis ausblenden") }
                 HorizontalDivider()
                 TextButton(onClick = { Inbox.sync() }, enabled = Activity.step == null && PhoneLink.syncBlock() == null) {
@@ -490,11 +495,15 @@ fun BackgroundTasks(always: Boolean = false) {
         if (!any && always) Text("Gerade nichts zu tun", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val p = if (PcTasks.paused) " · angehalten" else ""
         if (PcLibrary.scanning) ActivityRow("Musikordner", PcLibrary.scanInfo ?: "wird eingelesen …", -1f)
-        if (PcSoundPrints.running) ActivityRow("Klang-IDs", "noch ${(PcSoundPrints.batchTotal - PcSoundPrints.batchDone).coerceAtLeast(0)} von ${PcSoundPrints.batchTotal}$p",
-            if (PcSoundPrints.batchTotal > 0) PcSoundPrints.batchDone.toFloat() / PcSoundPrints.batchTotal else -1f)
-        if (PcSoundFeels.running && PcSoundFeels.batchTotal > 0) ActivityRow("Klangprofile (Vorschläge)", "noch ${(PcSoundFeels.batchTotal - PcSoundFeels.batchDone).coerceAtLeast(0)} von ${PcSoundFeels.batchTotal}$p",
-            PcSoundFeels.batchDone.toFloat() / PcSoundFeels.batchTotal)
-        if (PcGenres.running) ActivityRow("Genres", "noch ${(PcGenres.batchTotal - PcGenres.batchDone).coerceAtLeast(0)} von ${PcGenres.batchTotal} · ${PcGenres.found} gefunden$p",
+        val pw = Activity.phoneWork
+        if (PcSoundPrints.running) TeamRow("Klang-IDs", (PcSoundPrints.batchTotal - PcSoundPrints.batchDone).coerceAtLeast(0), PcSoundPrints.batchTotal,
+            PcSoundPrints.computedRun, PcSoundPrints.adoptedRun, PcTasks.Work.of(pw?.optJSONObject("sp")), p)
+        if (PcSoundFeels.running && PcSoundFeels.batchTotal > 0) TeamRow("Klangprofile (Vorschläge)", (PcSoundFeels.batchTotal - PcSoundFeels.batchDone).coerceAtLeast(0),
+            PcSoundFeels.batchTotal, PcSoundFeels.computedRun, PcSoundFeels.adoptedRun, PcTasks.Work.of(pw?.optJSONObject("sf")), p)
+        if (PcGenres.running) ActivityRow("Genres", "noch ${(PcGenres.batchTotal - PcGenres.batchDone).coerceAtLeast(0)} von ${PcGenres.batchTotal}$p\n" +
+                "Datei ${PcGenres.fromFile} · Netz ${PcGenres.fromWeb} · vom Smartphone ${PcGenres.fromPhone} · nichts gefunden ${PcGenres.nothing} · ohne Antwort ${PcGenres.noAnswer}" +
+                (if (PcGenres.netDown) "\nInternetsuche ausgesetzt – Server antwortet nicht (Details im Protokoll)" else "") +
+                (PcTasks.Work.of(pw?.optJSONObject("gn"))?.takeIf { it.run && PhoneLink.connected }?.let { "\nSmartphone sucht gleichzeitig (von hinten): noch ${it.rem} – Ergebnisse werden laufend getauscht" } ?: ""),
             if (PcGenres.batchTotal > 0) PcGenres.batchDone.toFloat() / PcGenres.batchTotal else -1f)
         else PcGenres.result?.let { r -> Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text("Genres", style = MaterialTheme.typography.labelLarge); Text(r, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -504,6 +513,24 @@ fun BackgroundTasks(always: Boolean = false) {
         if (PcAdjust.running) ActivityRow("Stille & Lautstärke", "noch ${(PcAdjust.batchTotal - PcAdjust.batchDone).coerceAtLeast(0)} von ${PcAdjust.batchTotal} messen$p",
             if (PcAdjust.batchTotal > 0) PcAdjust.batchDone.toFloat() / PcAdjust.batchTotal else -1f)
     }
+}
+
+/**
+ * Aufgabe, die PC und Smartphone sich teilen: Läuft sie auf beiden, zeigt die Zeile den gemeinsamen Stand
+ * (PC von vorn, Smartphone von hinten – was eines fertig hat, überspringt das andere), sonst nur den des PCs.
+ * „Gemeinsam noch“ ist eine Schätzung: der kleinere der beiden Reste (jedes Gerät überspringt, was das andere geliefert hat).
+ */
+@Composable
+private fun TeamRow(title: String, rem: Int, tot: Int, calc: Int, took: Int, phone: PcTasks.Work?, p: String) {
+    if (phone != null && phone.run && PhoneLink.connected) {
+        val left = minOf(rem, phone.rem)
+        val all = maxOf(tot, phone.tot).coerceAtLeast(1)
+        ActivityRow(
+            "$title · gemeinsam mit dem Smartphone",
+            "noch etwa $left von $all$p\nPC (von vorn): $calc berechnet, $took übernommen · Smartphone (von hinten): ${phone.calc} berechnet, ${phone.took} übernommen",
+            (all - left).toFloat() / all
+        )
+    } else ActivityRow(title, "noch $rem von $tot$p" + (if (took > 0) " · $took vom Smartphone übernommen" else ""), if (tot > 0) (tot - rem).toFloat() / tot else -1f)
 }
 
 @Composable

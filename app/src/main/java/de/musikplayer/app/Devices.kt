@@ -548,7 +548,8 @@ object Devices {
             // Hat sich hier etwas geändert, seit zuletzt abgeglichen wurde? (für „Synchronisation verfügbar“ am PC)
             p == "/c/sync/status" -> JamServer.Response.json(JSONObject().put("prep", SyncActivity.prep).put("state", SyncActivity.st?.folderState ?: "idle")
                 .put("need", SyncActivity.st?.needFiles ?: 0)
-                .put("spRemaining", if (SoundPrints.running) SoundPrints.remaining else 0).put("spTotal", if (SoundPrints.running) SoundPrints.batchTotal else 0).toString())
+                .put("spRemaining", if (SoundPrints.running) SoundPrints.remaining else 0).put("spTotal", if (SoundPrints.running) SoundPrints.batchTotal else 0)
+                .put("work", Analysis.workJson()).toString())
             p == "/c/sync/avail" -> {
                 val sig = SyncActivity.folderSig()
                 JamServer.Response.json(JSONObject().put("changed", Store.lastSyncSig.startsWith("v2:") && sig != Store.lastSyncSig).put("sig", sig).toString())

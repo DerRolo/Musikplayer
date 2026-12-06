@@ -24,6 +24,8 @@ object PcGenres {
     private var job: Job? = null
     private val auto = HashMap<String, List<String>>()
     private val done = HashSet<String>()
+    /** Mit echter Antwort gesucht, nichts gefunden (nur das geht als „nicht nochmal suchen“ ans Smartphone). */
+    private val none = HashSet<String>()
     private val artistCache = HashMap<String, String>()
 
     /** Zuletzt komplett durchsucht / zuletzt neue Lieder geprüft (ms, 0 = noch nie). */
@@ -37,6 +39,20 @@ object PcGenres {
     var batchDone by mutableStateOf(0)
         private set
     var found by mutableStateOf(0)
+        private set
+    /** Aufgeschlüsselt für die Anzeige: aus der Datei, aus dem Netz, vom Smartphone übernommen, ohne Antwort, nichts gefunden. */
+    var fromFile by mutableStateOf(0)
+        private set
+    var fromWeb by mutableStateOf(0)
+        private set
+    var fromPhone by mutableStateOf(0)
+        private set
+    var noAnswer by mutableStateOf(0)
+        private set
+    var nothing by mutableStateOf(0)
+        private set
+    /** Netzsuche wegen wiederholter Fehler ausgesetzt (dann zählen nur noch Datei-Genres und Übernahmen). */
+    var netDown by mutableStateOf(false)
         private set
     /** Ergebnis des letzten Durchgangs (für die Glocke), null = nichts zu melden. */
     var result by mutableStateOf<String?>(null)
@@ -55,6 +71,10 @@ object PcGenres {
                 lastScan = o.optLong("lastScan"); autoRun = o.optBoolean("auto", true); lastSummary = o.optString("summary")
                 o.optJSONObject("genres")?.let { g -> for (k in g.keys()) g.optJSONArray(k)?.let { a -> auto[k] = List(a.length()) { a.optString(it) } } }
                 o.optJSONArray("done")?.let { a -> for (i in 0 until a.length()) done += a.optString(i) }
+                o.optJSONArray("none")?.let { a -> for (i in 0 until a.length()) none += a.optString(i) }
+                // Bis Update 87 galt eine abgelehnte Anfrage (z. B. HTTP 403) als „nichts gefunden“ und das Lied als fertig geprüft.
+                // Einmalig: Lieder ohne Genre wieder als offen behandeln, damit sie richtig gesucht werden.
+                if (!o.optBoolean("noneV")) done.removeAll { auto[it].isNullOrEmpty() }
             }
         } catch (e: Exception) { }
     }
@@ -66,6 +86,7 @@ object PcGenres {
             val o = JSONObject().put("lastScan", lastScan).put("auto", autoRun).put("summary", lastSummary)
             o.put("genres", JSONObject().also { g -> for ((k, v) in auto) g.put(k, JSONArray(v)) })
             o.put("done", JSONArray(done.toList()))
+            o.put("none", JSONArray(none.toList())).put("noneV", true)
             file.writeText(o.toString())
         } catch (e: Exception) { }
     }
@@ -88,18 +109,26 @@ object PcGenres {
             val me = "genres_" + Prefs.pcId + ".json"
             val have = PcLibrary.tracks.map { it.rel.lowercase() }.toHashSet()
             for (f in dir.listFiles { x -> x.isFile && x.name.startsWith("genres_") && x.name.endsWith(".json") && x.name != me && !x.name.contains("sync-conflict") }.orEmpty()) {
-                val g = try { JSONObject(f.readText()).optJSONObject("g") } catch (e: Exception) { null } ?: continue
+                val fo = try { JSONObject(f.readText()) } catch (e: Exception) { null } ?: continue
+                val g = fo.optJSONObject("g") ?: JSONObject()
                 synchronized(this) {
                     for (k in g.keys()) {
                         if (k in done || k !in have) continue
                         val l = g.optString(k).split(',', ';').map { it.trim() }.filter { it.isNotBlank() }
                         if (l.isNotEmpty()) { auto[k] = l; done += k; ch = true; takenN++ }
                     }
+                    // am Smartphone gesucht, nichts gefunden: hier nicht nochmal suchen
+                    fo.optJSONArray("n")?.let { a -> for (i in 0 until a.length()) { val k = a.optString(i); if (k !in done && k in have) { done += k; none += k; ch = true } } }
                 }
             }
             val o = JSONObject()
-            synchronized(this) { for ((k, v) in auto) if (v.isNotEmpty()) o.put(k, v.joinToString(", ")) }
-            val text = JSONObject().put("g", o).toString()
+            val noneOut = org.json.JSONArray()
+            synchronized(this) {
+                for ((k, v) in auto) if (v.isNotEmpty()) o.put(k, v.joinToString(", "))
+                // geprüft, nichts gefunden – damit das Smartphone diese Lieder nicht nochmal sucht
+                for (k in none) if (auto[k].isNullOrEmpty() && k in have) noneOut.put(k)
+            }
+            val text = JSONObject().put("g", o).put("n", noneOut).toString()
             if (text != lastShared) { File(dir, me).writeText(text); lastShared = text }
         } catch (e: Exception) { }
         if (ch) { save(); tick++ }
@@ -119,6 +148,7 @@ object PcGenres {
     fun remap(from: String, to: String) = synchronized(this) {
         auto.remove(from.lowercase())?.let { auto[to.lowercase()] = it }
         if (done.remove(from.lowercase())) done += to.lowercase()
+        if (none.remove(from.lowercase())) none += to.lowercase()
     }
 
     /** Nach dem Einlesen des Musikordners: neue Lieder automatisch prüfen – aber erst, wenn einmal alles durchsucht wurde. */
@@ -138,18 +168,20 @@ object PcGenres {
             }.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.title.lowercase() }))
             running = true; result = null
             batchTotal = todo.size; batchDone = 0; found = 0
+            fromFile = 0; fromWeb = 0; fromPhone = 0; noAnswer = 0; nothing = 0; netDown = false
             var fails = 0; var dirty = 0; var unresolved = 0
             var net = true
             for (t in todo) {
                 if (!isActive) break
                 val k = t.rel.lowercase()
-                if (!all && synchronized(this@PcGenres) { k in done }) { batchDone++; continue }  // inzwischen vom Handy geliefert
+                if (!all && synchronized(this@PcGenres) { k in done }) { batchDone++; fromPhone++; continue }  // inzwischen vom Handy geliefert
                 PcTasks.gate()
                 if (!isActive) break
                 val f = PcLibrary.fileOf(t)
                 var g: List<String> = emptyList()
                 var lookupFailed = false
                 if (f != null) g = splitTag(PcLibrary.genreOf(f))
+                val fileHad = g.isNotEmpty()
                 if (g.isEmpty() && net && t.title.isNotBlank() && t.artist.isNotBlank()) {
                     val r = retryNet { fromWeb(t) }
                     if (r == null) { fails++; lookupFailed = true } else { fails = 0; g = r }
@@ -159,11 +191,21 @@ object PcGenres {
                     if (r == null) { fails++; lookupFailed = true } else if (r.isNotEmpty()) { fails = 0; g = listOf(r) } else fails = 0
                 }
                 // erst nach mehreren Fehlschlägen in Folge (inkl. Wiederholungen mit Pause) gilt es als echter Ausfall
-                if (fails >= 5) net = false
+                if (fails >= 5 && net) {
+                    net = false; netDown = true
+                    AppLog.w("Genres", "Netzsuche ausgesetzt: $fails Anfragen hintereinander ohne Antwort (MusicBrainz/iTunes) – ${lastNetError ?: "kein Fehlertext"}")
+                }
+                when {
+                    fileHad -> fromFile++
+                    g.isNotEmpty() -> fromWeb++
+                    lookupFailed || !net -> noAnswer++
+                    else -> nothing++
+                }
                 synchronized(this@PcGenres) {
                     if (g.isNotEmpty()) { if (auto[k] != g) found++; auto[k] = g } else if (all && !lookupFailed && net) auto.remove(k)
                     // nur „geprüft“, wenn die Suche wirklich eine Antwort hatte – ein Netzfehler zählt nicht
                     if (g.isNotEmpty() || (!lookupFailed && net)) done += k else unresolved++
+                    if (g.isEmpty() && !lookupFailed && net) none += k else none -= k
                 }
                 batchDone++
                 if (++dirty >= 25) { save(); tick++; dirty = 0; syncShared() }
@@ -178,6 +220,7 @@ object PcGenres {
                 else -> "Fertig · $batchTotal Lieder geprüft, $found neue Genres"
             }
             lastSummary = "$stamp · ${result ?: ""}"
+            AppLog.i("Genres", "Durchgang: $batchDone von $batchTotal · Datei $fromFile · Netz $fromWeb · vom Smartphone $fromPhone · nichts gefunden $nothing · ohne Antwort $noAnswer")
             save()
             running = false
         }
@@ -275,8 +318,20 @@ object PcGenres {
 
     internal fun esc(s: String): String = s.replace(Regex("([+\\-&|!(){}\\[\\]^\"~*?:\\\\/])"), "\\\\$1")
 
+    /** Eigene Sperre nur für den Abstand zwischen Anfragen – nicht die des ganzen Objekts (sonst stockt die App beim Warten). */
+    private val rateLock = Any()
+    /** Letzter Netzfehler (fürs Protokoll). */
+    @Volatile private var lastNetError: String? = null
+    private var lastErrLogged = 0L
+
+    private fun netError(msg: String) {
+        lastNetError = msg
+        val now = System.currentTimeMillis()
+        if (now - lastErrLogged > 60_000) { lastErrLogged = now; AppLog.w("Genres", "MusicBrainz: $msg") }
+    }
+
     internal fun get(url: String): JSONObject? {
-        synchronized(this) {
+        synchronized(rateLock) {
             val wait = lastCall + 1100 - System.currentTimeMillis()
             if (wait > 0) Thread.sleep(wait)
             lastCall = System.currentTimeMillis()
@@ -287,13 +342,17 @@ object PcGenres {
             c.setRequestProperty("Accept", "application/json")
             c.connectTimeout = 8000; c.readTimeout = 12000
             try {
-                when (c.responseCode) {
+                when (val code = c.responseCode) {
                     200 -> JSONObject(c.inputStream.use { String(it.readBytes()) })
-                    503 -> { Thread.sleep(3000); null }
-                    else -> JSONObject()
+                    // gedrosselt: kurz warten, als „keine Antwort“ zählen (wird wiederholt)
+                    503, 429 -> { netError("gedrosselt (HTTP $code)"); Thread.sleep(3000); null }
+                    // Anfrage unpassend (z. B. Sonderzeichen) bzw. nichts da: „nichts gefunden“
+                    400, 404 -> JSONObject()
+                    // gesperrt oder Serverfehler: als Ausfall zählen, nicht als „nichts gefunden“ (sonst gälte das Lied als fertig geprüft)
+                    else -> { netError("HTTP $code"); null }
                 }
             } finally { c.disconnect() }
-        } catch (e: Exception) { null }
+        } catch (e: Exception) { netError("${e.javaClass.simpleName}: ${e.message}"); null }
     }
 
     /** iTunes: Haupt-Genre des Interpreten. "" = nicht gefunden, null = Netzfehler. */

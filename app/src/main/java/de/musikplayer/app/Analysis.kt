@@ -110,6 +110,20 @@ object Analysis {
 
     fun attach(ctx: Context) { appCtx = ctx.applicationContext }
 
+    /**
+     * Stand der geteilten Aufgaben fürs andere Gerät (gemeinsame Anzeige): je Aufgabe läuft?, noch offen, Gesamt,
+     * selbst berechnet und vom anderen Gerät übernommen (in diesem Durchgang).
+     */
+    fun workJson(): org.json.JSONObject {
+        fun o(run: Boolean, rem: Int, tot: Int, calc: Int, took: Int) = org.json.JSONObject()
+            .put("run", run).put("rem", rem).put("tot", tot).put("calc", calc).put("took", took)
+        return org.json.JSONObject()
+            .put("sp", o(SoundPrints.running, SoundPrints.remaining, SoundPrints.batchTotal, SoundPrints.computedRun, SoundPrints.adoptedRun))
+            .put("sf", o(SoundFeels.running && SoundFeels.batchTotal > 0, (SoundFeels.batchTotal - SoundFeels.batchDone).coerceAtLeast(0), SoundFeels.batchTotal,
+                SoundFeels.computedRun, SoundFeels.adoptedRun))
+            .put("gn", o(Genres.running && Genres.total > 0, (Genres.total - Genres.done).coerceAtLeast(0), Genres.total, 0, 0))
+    }
+
     /** Kurzer Stand für Anzeige und Benachrichtigung (eine Zeile je laufender Analyse). */
     fun lines(): List<String> {
         val out = ArrayList<String>()

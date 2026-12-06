@@ -85,6 +85,16 @@ object SoundPrints {
     /** Gültige Klang-ID eines Liedes (null = noch nicht berechnet oder Datei geändert). */
     fun of(t: Track): Entry? = map[t.path]?.takeIf { it.size == t.size }
 
+    /** Hier neu berechnet, aber noch nicht für den PC in den Sync-Ordner gelegt. */
+    private val fresh = ConcurrentHashMap<String, Entry>()
+    /** Schon gelesene Dateien des anderen Geräts („.musikplayer/ids“: Name → Größe) – nur Neues lesen. */
+    private val seenShared = HashMap<String, Long>()
+    /** In diesem Durchgang selbst berechnet bzw. vom anderen Gerät übernommen (für die gemeinsame Anzeige). */
+    var computedRun by mutableIntStateOf(0)
+        private set
+    var adoptedRun by mutableIntStateOf(0)
+        private set
+
     /** Wie viele der Lieder haben schon eine Klang-ID? */
     fun ready(tracks: List<Track>): Int = tracks.count { of(it) != null }
 
@@ -153,21 +163,23 @@ object SoundPrints {
             failed = all.count { of(it)?.fp?.isEmpty() == true }
             done = all.size - todo.size
             running = todo.isNotEmpty()
-            batchTotal = todo.size; batchDone = 0
+            batchTotal = todo.size; batchDone = 0; computedRun = 0; adoptedRun = 0
             for ((i, t) in todo.withIndex()) {
                 if (!isActive) break
-                // Zwischendurch übernehmen, was das andere Gerät inzwischen geliefert hat, und solche Lieder überspringen
-                if (i > 0 && i % 200 == 0) adoptShared(todo.drop(i).filter { of(it) == null })
+                // Laufend teilen: alle 50 Lieder Eigenes in den Sync-Ordner legen und übernehmen, was der PC inzwischen hat
+                // (der PC arbeitet von vorn, dieses Gerät von hinten – so treffen sie sich wirklich in der Mitte)
+                if (i > 0 && i % 50 == 0) { exportShared(); adoptShared(todo.drop(i).filter { of(it) == null }) }
                 if (of(t) != null) { done++; batchDone++; continue }
                 // rechenintensiv: pausiert, solange die App bedient wird, angehalten ist oder (geschlossen) nicht laufen soll
                 Analysis.gate(heavy = true)
                 if (!isActive) break
                 if (i % 5 == 0) info = "Klang-IDs: noch ${todo.size - i} von ${todo.size}"
-                compute(t)?.let { map[t.path] = it; dirty++; if (it.fp.isEmpty()) failed++ }
+                compute(t)?.let { map[t.path] = it; dirty++; computedRun++; if (it.fp.isEmpty()) failed++ else fresh[t.path] = it }
                 done++; batchDone++
                 if (dirty >= 40) { save(app); SoundFeels.flush(); tick++ }
             }
             if (dirty > 0) save(app)
+            exportShared()
             SoundFeels.flush()
             info = null
             running = false
@@ -184,7 +196,10 @@ object SoundPrints {
         var adoptedN = 0
         try {
             val rootFile = PlaylistFiles.root()
-            val files = File(rootFile, ".musikplayer/ids").listFiles { f -> f.isFile && f.name.endsWith(".bin") } ?: return
+            // nur Dateien der anderen Geräte, und jede nur einmal (bzw. wenn sie gewachsen ist)
+            val files = File(rootFile, ".musikplayer/ids").listFiles { f ->
+                f.isFile && f.name.endsWith(".bin") && !f.name.startsWith(Store.deviceId + "-") && seenShared[f.name] != f.length()
+            } ?: return
             val root = rootFile.path.replace('\\', '/').trimEnd('/') + "/"
             val want = HashMap<String, Track>()
             for (t in todo) { val p = t.path.replace('\\', '/'); if (p.startsWith(root, true)) want[p.substring(root.length).lowercase()] = t }
@@ -199,9 +214,38 @@ object SoundPrints {
                         if (t != null && t.size == size && fp.isNotEmpty() && of(t) == null) { map[t.path] = Entry(size, File(t.path).lastModified(), key, fp); dirty++; adoptedN++ }
                     }
                 }
+                seenShared[f.name] = f.length()
             } catch (e: Exception) { }
+            adoptedRun += adoptedN
         } catch (e: Exception) { }
         TransferLog.add("Klang-IDs vom PC", adoptedN)
+    }
+
+    /**
+     * Neu berechnete Klang-IDs für den PC in den Sync-Ordner legen („.musikplayer/ids/<Gerät>-<Zeit>.bin“, gleiches Format wie beim PC):
+     * so muss der PC diese Lieder nicht selbst berechnen. Nur Lieder im gemeinsamen Ordner; alte Schübe nach 60 Tagen weg.
+     */
+    fun exportShared() {
+        if (Store.syncMode != 1 || fresh.isEmpty()) return
+        try {
+            val rootFile = PlaylistFiles.root()
+            val pre = rootFile.path + "/"
+            val list = fresh.entries.filter { it.key.startsWith(pre) }
+            if (list.isEmpty()) { fresh.clear(); return }
+            val d = File(rootFile, ".musikplayer/ids").apply { mkdirs() }
+            val f = File(d, "${Store.deviceId}-${System.currentTimeMillis()}.bin")
+            val tmp = File(d, f.name + ".tmp")
+            DataOutputStream(tmp.outputStream().buffered(1 shl 16)).use { o ->
+                o.writeInt(SoundId.VERSION)
+                o.writeInt(list.size)
+                for ((p, e) in list) { o.writeUTF(p.substring(pre.length)); o.writeLong(e.size); o.writeUTF(e.key ?: ""); o.writeInt(e.fp.size); for (v in e.fp) o.writeInt(v) }
+            }
+            if (!tmp.renameTo(f)) { tmp.delete(); return }
+            for ((p, e) in list) fresh.remove(p, e)
+            fresh.keys.removeAll { !it.startsWith(pre) }
+            val old = System.currentTimeMillis() - 60L * 86_400_000L
+            d.listFiles()?.filter { it.name.startsWith(Store.deviceId + "-") && it.lastModified() < old }?.forEach { it.delete() }
+        } catch (e: Exception) { }
     }
 
     /** Sofort berechnen (z. B. für ein einzelnes Lied beim Übernehmen im Jam). */

@@ -42,6 +42,13 @@ object SoundFeels {
         private set
     var batchDone by mutableIntStateOf(0)
         private set
+    /** In diesem Durchgang selbst berechnet bzw. vom anderen Gerät übernommen (für die gemeinsame Anzeige). */
+    var computedRun by mutableIntStateOf(0)
+        private set
+    var adoptedRun by mutableIntStateOf(0)
+        private set
+    /** Schon gelesene Dateien der anderen Geräte (Name → Stand) – nur Geänderte neu lesen. */
+    private val seenShared = ConcurrentHashMap<String, Long>()
 
     /** Profil eines Liedes (null = noch keins oder nicht möglich). */
     fun of(t: Track): SoundFeel.Feel? = map[t.path]?.takeIf { it.size == t.size }?.feel
@@ -105,18 +112,19 @@ object SoundFeels {
             adoptShared(all.filter { !known(it) })
             val todo = all.filter { !known(it) }.sortedWith(compareBy({ it.artist.lowercase() }, { it.albumName.lowercase() }, { it.title.lowercase() })).asReversed()
             total = all.size; done = all.size - todo.size
-            batchTotal = todo.size; batchDone = 0
+            batchTotal = todo.size; batchDone = 0; computedRun = 0; adoptedRun = 0
             for ((i, t) in todo.withIndex()) {
                 if (!isActive) break
-                if (i > 0 && i % 200 == 0) adoptShared(todo.drop(i).filter { !known(it) })
+                // laufend teilen: alle 50 Lieder Eigenes ablegen und übernehmen, was der PC inzwischen hat
+                if (i > 0 && i % 50 == 0) { exportShared(); adoptShared(todo.drop(i).filter { !known(it) }) }
                 if (known(t)) { done++; batchDone++; continue }
                 Analysis.gate(heavy = true)
                 if (!isActive) break
                 val x = try { SoundPrints.decodeSamples(t.path, t.durationMs) } catch (e: Throwable) { null }
                 put(t, x?.let { try { SoundFeel.compute(it) } catch (e: Throwable) { null } })
+                computedRun++
                 done++; batchDone++
                 if (dirty >= 40) save()
-                if (batchDone % 300 == 0) exportShared()
             }
             if (dirty > 0) save()
             exportShared()
@@ -140,7 +148,7 @@ object SoundFeels {
     fun adoptShared(todo: List<Track>) {
         if (todo.isEmpty() || Store.syncMode != 1) return
         val dir = File(root(), ".musikplayer/feel")
-        val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".txt") && f.name != Store.deviceId + ".txt" && !f.name.contains("sync-conflict") } ?: return
+        val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".txt") && f.name != Store.deviceId + ".txt" && !f.name.contains("sync-conflict") && seenShared[f.name] != f.lastModified() } ?: return
         val want = HashMap<String, Track>()
         for (t in todo) rel(t.path)?.let { want[it.lowercase()] = t }
         if (want.isEmpty()) return
@@ -155,8 +163,9 @@ object SoundFeels {
                     SoundFeel.decode(p[2])?.let { map[t.path] = E(t.size, it); dirty++; n++ }
                 }
             }
+            seenShared[f.name] = f.lastModified()
         } catch (e: Exception) { }
-        if (n > 0) { TransferLog.add("Klangprofile vom anderen Gerät", n); if (dirty > 0) save() }
+        if (n > 0) { adoptedRun += n; TransferLog.add("Klangprofile vom anderen Gerät", n); if (dirty > 0) save() }
     }
 
     /** Eigene Profile in den Sync-Ordner legen (nur Lieder im gemeinsamen Ordner; nur wenn sich etwas geändert hat). */

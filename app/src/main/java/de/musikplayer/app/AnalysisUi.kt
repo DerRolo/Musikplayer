@@ -45,6 +45,8 @@ fun AnalysisPage(onBack: () -> Unit) {
     var ids by remember { mutableStateOf(SoundPrints.done to SoundPrints.total) }
     var tags by remember { mutableStateOf(0 to 0) }
     var feels by remember { mutableStateOf(SoundFeels.done to SoundFeels.total) }
+    // Stand am PC (wenn erreichbar): für „gemeinsam mit dem PC“
+    var pcw by remember { mutableStateOf<org.json.JSONObject?>(null) }
     LaunchedEffect(Unit) {
         withContext(Dispatchers.Default) {
             if (SoundPrints.total < 0) try { SoundPrints.count(ctx) } catch (e: Exception) { }
@@ -53,6 +55,7 @@ fun AnalysisPage(onBack: () -> Unit) {
         while (true) {
             ids = SoundPrints.done to SoundPrints.total
             feels = SoundFeels.done to SoundFeels.total
+            pcw = withContext(Dispatchers.IO) { try { SyncActivity.pcWork() } catch (e: Exception) { null } }
             tags = withContext(Dispatchers.Default) { try { Tags.init(ctx); Tags.progress() } catch (e: Exception) { 0 to 0 } }
             delay(3000)
         }
@@ -96,9 +99,12 @@ fun AnalysisPage(onBack: () -> Unit) {
             } else OutlinedButton(onClick = { Analysis.paused = false; Analysis.kick(ctx) }) { Text("Jetzt prüfen") }
         }
 
-        AnalysisRow("Klang-IDs", ids.first, ids.second, if (SoundPrints.running) "noch ${SoundPrints.remaining} von ${SoundPrints.batchTotal}" else null)
+        AnalysisRow("Klang-IDs", ids.first, ids.second,
+            if (SoundPrints.running) team(SoundPrints.remaining, SoundPrints.batchTotal, SoundPrints.computedRun, SoundPrints.adoptedRun, pcw?.optJSONObject("sp")) else null)
         AnalysisRow("Klangprofile (Vorschläge)", feels.first, feels.second,
-            if (SoundFeels.running && SoundFeels.batchTotal > 0) "noch ${SoundFeels.batchTotal - SoundFeels.batchDone} von ${SoundFeels.batchTotal}" else null)
+            if (SoundFeels.running && SoundFeels.batchTotal > 0)
+                team((SoundFeels.batchTotal - SoundFeels.batchDone).coerceAtLeast(0), SoundFeels.batchTotal, SoundFeels.computedRun, SoundFeels.adoptedRun, pcw?.optJSONObject("sf"))
+            else null)
         AnalysisRow(
             "Genres", if (Genres.running) Genres.done else 0, if (Genres.running) Genres.total else 0,
             when { !Store.autoGenres -> "Automatisch erkennen ist aus (Optionen › Genres)"; Genres.running -> Genres.info; else -> Genres.result ?: "Fertig" }
@@ -109,6 +115,19 @@ fun AnalysisPage(onBack: () -> Unit) {
             IdentityCheck.info ?: if (IdentityCheck.running) null else "Fertig – Vorschläge unter Aufräumen › Namen & Interpreten übernehmen"
         )
     }
+}
+
+/**
+ * Stand einer geteilten Aufgabe: Läuft sie auch am PC, der gemeinsame Stand (hier von hinten, PC von vorn; was eines fertig hat,
+ * überspringt das andere – „noch etwa“ ist der kleinere Rest), sonst nur der eigene.
+ */
+private fun team(rem: Int, tot: Int, calc: Int, took: Int, pc: org.json.JSONObject?): String {
+    if (pc != null && pc.optBoolean("run")) {
+        val left = minOf(rem, pc.optInt("rem"))
+        return "Gemeinsam mit dem PC: noch etwa $left von ${maxOf(tot, pc.optInt("tot"))}\n" +
+            "Hier (von hinten): $calc berechnet, $took übernommen · PC (von vorn): ${pc.optInt("calc")} berechnet, ${pc.optInt("took")} übernommen"
+    }
+    return "noch $rem von $tot" + if (took > 0) " · $took vom PC übernommen" else ""
 }
 
 /** Eine Analyse: Name, Balken, Zahl und Stand. total ≤ 0 = kein Balken. */
