@@ -110,7 +110,7 @@ object Local {
                 p.id, p.title, sh?.artist?.ifBlank { null } ?: p.artist, sh?.album ?: p.album, p.durationMs, plays, p.modified,
                 genres.joinToString(" · "), p.fileName, p.size,
                 ph?.proposal, ph?.proposalUnsure == true, ph?.proposalTaken == true, p.id in favIds, genres,
-                sh?.genres != null || ph?.genresManual == true, p.rel
+                sh?.genres != null || ph?.genresManual == true, p.rel, sh?.more.orEmpty()
             )
             if ((sh?.blocked ?: 0) != 0) bl += t else out += t
         }
@@ -383,6 +383,14 @@ object Local {
         if (PcShared.dir() == null) { PhoneLink.message = "Erst einen Musikordner wählen"; return }
         when (op) {
             "rename" -> rename(tracks[0], v)
+            // Name ändern und optional in den Interpreten-Ordner verschieben (values[0] = Interpret)
+            "renamemove" -> rename(tracks[0], v, values?.firstOrNull()?.takeIf { it.isNotBlank() })
+            // Alben: erstes = Hauptalbum, weitere = zusätzliche Alben
+            "albums" -> {
+                val l = values.orEmpty().map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+                PcShared.set(rels) { it.copy(album = l.firstOrNull() ?: "", more = l.drop(1)) }
+                PhoneLink.message = if (l.isEmpty()) "Album aufgelöst" else "Alben gesetzt"
+            }
             "artist" -> { if (v.isEmpty()) { PhoneLink.message = "Interpret fehlt"; return }; PcShared.set(rels) { it.copy(artist = v) }; PhoneLink.message = "Interpret gesetzt" }
             // leer = kein Album (wie am Handy „Album auflösen“)
             "album" -> { PcShared.set(rels) { it.copy(album = v) }; PhoneLink.message = if (v.isEmpty()) "Album aufgelöst" else "Album gesetzt" }
@@ -422,11 +430,16 @@ object Local {
     }
 
     /** Dateiname ändern (wie am Handy „Name übernehmen“); Playlists, Höranzahl und gemeinsame Daten ziehen mit. */
-    private fun rename(t: PcTrack, value: String) {
+    private fun rename(t: PcTrack, value: String, moveToArtist: String? = null) {
         val f = PcLibrary.fileOf(t) ?: run { PhoneLink.message = "Datei fehlt"; return }
         val base = value.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.').trim()
         if (base.isEmpty()) { PhoneLink.message = "Name fehlt"; return }
-        val to = File(f.parentFile, base + if (f.extension.isEmpty()) "" else "." + f.extension)
+        // optional in den Ordner des Interpreten (unter dem Musikordner) verschieben
+        val targetDir = if (moveToArtist != null) {
+            val folder = moveToArtist.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.').trim()
+            if (folder.isEmpty()) f.parentFile else File(PcLibrary.rootOf(t) ?: f.parentFile, folder).also { it.mkdirs() }
+        } else f.parentFile
+        val to = File(targetDir, base + if (f.extension.isEmpty()) "" else "." + f.extension)
         if (to.path == f.path) return
         val caseOnly = to.path.equals(f.path, true)
         if (to.exists() && !caseOnly) { PhoneLink.message = "Name schon vergeben"; return }
@@ -445,7 +458,7 @@ object Local {
             return
         }
         // Songtext daneben mitnehmen
-        File(f.parentFile, f.nameWithoutExtension + ".lrc").takeIf { it.isFile }?.renameTo(File(f.parentFile, base + ".lrc"))
+        File(f.parentFile, f.nameWithoutExtension + ".lrc").takeIf { it.isFile }?.renameTo(File(targetDir, base + ".lrc"))
         val newRel = PcLibrary.relOf(to) ?: return
         PcShared.recordMove(t.rel, newRel)
         LocalPlays.rekey(t.rel, newRel)
@@ -457,7 +470,7 @@ object Local {
             plTick++
             if (isCur) load(wasPlaying, pos) else publish()
         }
-        PhoneLink.message = "Dateiname geändert"
+        PhoneLink.message = if (moveToArtist != null && targetDir != f.parentFile) "Datei verschoben und gespeichert" else "Dateiname geändert"
     }
 
     /** Playlist, aus der gerade gespielt wird (für „Ähnlich wie …“ und „+ zur Playlist“). */

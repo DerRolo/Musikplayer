@@ -14,16 +14,17 @@ import java.io.File
  * und was am PC bearbeitet wird, kommt per Syncthing aufs Handy.
  */
 object PcShared {
-    class E(val artist: String?, val album: String?, val genres: List<String>?, val blocked: Int, val cover: String?, val t: Long, val plays: Int = 0) {
+    class E(val artist: String?, val album: String?, val genres: List<String>?, val blocked: Int, val cover: String?, val t: Long, val plays: Int = 0, val more: List<String>? = null) {
         fun toJson(): JSONObject = JSONObject().put("a", artist ?: JSONObject.NULL).put("al", album ?: JSONObject.NULL)
-            .put("g", genres?.let { JSONArray(it) } ?: JSONObject.NULL).put("b", blocked).put("cv", cover ?: JSONObject.NULL).put("p", plays).put("t", t)
-        fun copy(artist: String? = this.artist, album: String? = this.album, genres: List<String>? = this.genres, blocked: Int = this.blocked, cover: String? = this.cover) =
-            E(artist, album, genres, blocked, cover, System.currentTimeMillis(), plays)
+            .put("g", genres?.let { JSONArray(it) } ?: JSONObject.NULL).put("b", blocked).put("cv", cover ?: JSONObject.NULL).put("p", plays).put("t", t).put("al2", more?.let { JSONArray(it) } ?: JSONObject.NULL)
+        fun copy(artist: String? = this.artist, album: String? = this.album, genres: List<String>? = this.genres, blocked: Int = this.blocked, cover: String? = this.cover, more: List<String>? = this.more) =
+            E(artist, album, genres, blocked, cover, System.currentTimeMillis(), plays, more)
         companion object {
             fun from(x: JSONObject) = E(
                 x.optString("a").takeIf { x.has("a") && !x.isNull("a") }, x.optString("al").takeIf { x.has("al") && !x.isNull("al") },
                 x.optJSONArray("g")?.let { g -> List(g.length()) { g.optString(it) } }, x.optInt("b"),
-                x.optString("cv").takeIf { x.has("cv") && !x.isNull("cv") }, x.optLong("t"), x.optInt("p")
+                x.optString("cv").takeIf { x.has("cv") && !x.isNull("cv") }, x.optLong("t"), x.optInt("p"),
+                x.optJSONArray("al2")?.let { a -> List(a.length()) { a.optString(it) } }
             )
         }
     }

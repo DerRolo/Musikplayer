@@ -1,6 +1,7 @@
 package de.musikplayer.desktop
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material3.Checkbox
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -78,6 +82,8 @@ object Edit {
         class Genres(val t: RTrack) : Dialog()
         class Cover(val t: RTrack) : Dialog()
         class Tags(val t: RTrack) : Dialog()
+        /** Großer Dialog „Lied bearbeiten“: Cover, Name, Interpret, Alben, Verschieben, Bestätigung. */
+        class Track(val t: RTrack) : Dialog()
     }
     var dialog by mutableStateOf<Dialog?>(null)
 }
@@ -112,6 +118,7 @@ fun EditDialogHost() {
         is Edit.Dialog.Genres -> GenresEditDialog(d.t)
         is Edit.Dialog.Cover -> CoverEditDialog(d.t)
         is Edit.Dialog.Tags -> TagsEditDialog(d.t)
+        is Edit.Dialog.Track -> TrackEditDialog(d.t)
     }
 }
 
@@ -203,7 +210,7 @@ private fun GenresEditDialog(t: RTrack) {
 
 /** Cover suchen (am PC, gleiche Quellen wie am Handy) und eins anklicken. */
 @Composable
-private fun CoverEditDialog(t: RTrack) {
+private fun CoverEditDialog(t: RTrack, onClose: () -> Unit = { Edit.dialog = null }) {
     var q by remember(t) { mutableStateOf(listOf(t.artist, t.album.ifBlank { t.title }).filter { it.isNotBlank() }.joinToString(" ")) }
     var search by remember(t) { mutableStateOf(q) }
     var results by remember { mutableStateOf<List<Triple<String, String, String>>?>(null) }
@@ -213,7 +220,7 @@ private fun CoverEditDialog(t: RTrack) {
         results = withContext(Dispatchers.IO) { PhoneLink.coverSearch(search) }
     }
     AlertDialog(
-        onDismissRequest = { Edit.dialog = null },
+        onDismissRequest = onClose,
         title = { Text("Cover · ${t.title}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(Modifier.width(620.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -223,7 +230,7 @@ private fun CoverEditDialog(t: RTrack) {
                 if (r == null) Text("Suche …", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else if (r.isEmpty()) Text("Nichts gefunden", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else ScrollGridDesktop(r) { (thumb, full, label) ->
-                    Column(Modifier.width(140.dp).clickable { Edit.dialog = null; PhoneLink.edit("cover", listOf(t.id), full) }.padding(4.dp)) {
+                    Column(Modifier.width(140.dp).clickable { onClose(); PhoneLink.edit("cover", listOf(t.id), full) }.padding(4.dp)) {
                         WebImage(thumb, Modifier.size(132.dp).clip(RoundedCornerShape(8.dp)))
                         Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
@@ -231,7 +238,7 @@ private fun CoverEditDialog(t: RTrack) {
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = { Edit.dialog = null }) { Text("Abbrechen") } }
+        dismissButton = { TextButton(onClick = onClose) { Text("Abbrechen") } }
     )
 }
 
@@ -287,6 +294,108 @@ fun RenameChip(t: RTrack, modifier: Modifier) {
                 tint = if (t.proposalTaken) MaterialTheme.colorScheme.onSurfaceVariant else ORANGE)
         }
     }
+}
+
+/**
+ * „Lied bearbeiten“ – der große Dialog: Cover (antippen zum Ändern), aktueller Name, Vorschlag der App zum Übernehmen,
+ * neuer Name, Interpret, ein oder mehrere Alben („+“), Verschieben in den Interpreten-Ordner und zum Schluss eine Bestätigung.
+ */
+@Composable
+private fun TrackEditDialog(t: RTrack) {
+    val current = remember(t.id) { t.fileName.substringBeforeLast('.').ifEmpty { t.title } }
+    var name by remember(t.id) { mutableStateOf(current) }
+    var artist by remember(t.id) { mutableStateOf(t.artist) }
+    val oldAlbums = remember(t.id) { (listOf(t.album) + t.moreAlbums).map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() } }
+    val albums = remember(t.id) { mutableStateListOf<String>().apply { addAll(oldAlbums); if (isEmpty()) add("") } }
+    var sugRow by remember(t.id) { mutableStateOf(-1) }
+    var move by remember { mutableStateOf(Prefs.moveOnAssign) }
+    var confirm by remember(t.id) { mutableStateOf(false) }
+    var coverOpen by remember(t.id) { mutableStateOf(false) }
+    val lib = PhoneLink.library
+    val file = remember(t.id) { PcLibrary.byId(t.id)?.let { PcLibrary.fileOf(it) } }
+    val taken = file != null && name.isNotBlank() && !name.trim().equals(current, true) &&
+        java.io.File(file.parentFile, name.trim() + (if (file.extension.isEmpty()) "" else "." + file.extension)).exists()
+    val artistSugg = remember(artist) {
+        val q = artist.trim().lowercase()
+        if (q.length < 2) emptyList() else lib?.tracks?.map { it.artist }?.distinct()?.filter { q in it.lowercase() && !it.equals(artist.trim(), true) }?.take(5).orEmpty()
+    }
+    val newAlbums = albums.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+    val changed = name.trim() != current || artist.trim() != t.artist || newAlbums != oldAlbums || move
+    AlertDialog(
+        onDismissRequest = { Edit.dialog = null },
+        title = { Text(if (confirm) "So übernehmen?" else "Lied bearbeiten") },
+        text = {
+            Column(Modifier.width(520.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (confirm) {
+                    Text("Diese Änderungen werden gespeichert:", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (name.trim() != current) Text("Dateiname: $current  →  ${name.trim()}")
+                    if (artist.trim() != t.artist) Text("Interpret: ${t.artist.ifBlank { "–" }}  →  ${artist.trim()}")
+                    if (newAlbums != oldAlbums) Text("Alben: ${oldAlbums.joinToString(" · ").ifBlank { "–" }}  →  ${newAlbums.joinToString(" · ").ifBlank { "kein Album" }}")
+                    if (move) Text("Die Datei wird in den Ordner „${artist.trim().ifBlank { t.artist }}“ verschoben.")
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(132.dp).clip(RoundedCornerShape(12.dp)).clickable { coverOpen = true }) {
+                            Cover(t.id, 132)
+                            Box(
+                                Modifier.align(Alignment.Center).size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)),
+                                contentAlignment = Alignment.Center
+                            ) { Icon(Icons.Filled.Edit, "Cover ändern", tint = androidx.compose.ui.graphics.Color.White) }
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(t.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("Aktueller Dateiname", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                            Text(current, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    val pr = t.proposal
+                    if (pr != null && pr != current) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Vorschlag der App", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text((if (t.proposalUnsure) "⚠ " else "") + pr, style = MaterialTheme.typography.bodySmall, color = ORANGE)
+                        }
+                        TextButton(onClick = { name = pr }, enabled = !t.proposalTaken) { Text(if (t.proposalTaken) "Schon vergeben" else "Übernehmen") }
+                    }
+                    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Neuer Dateiname (ohne Endung)") },
+                        isError = taken, supportingText = if (taken) ({ Text("Name schon vergeben") }) else null)
+                    OutlinedTextField(artist, { artist = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Interpret") })
+                    for (s in artistSugg) Text(s, Modifier.fillMaxWidth().clickable { artist = s }.padding(4.dp), color = ORANGE)
+                    for (i in albums.indices) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(albums[i], { albums[i] = it; sugRow = i }, Modifier.weight(1f), singleLine = true,
+                                label = { Text(if (albums.size == 1) "Album" else "Album ${i + 1}") })
+                            if (albums.size > 1) androidx.compose.material3.IconButton(onClick = { albums.removeAt(i); sugRow = -1 }) { Icon(Icons.Filled.Close, "Album entfernen") }
+                        }
+                        if (sugRow == i) {
+                            val q = albums[i].trim().lowercase()
+                            val sugg = if (q.length < 2) emptyList() else lib?.tracks?.flatMap { listOf(it.album) + it.moreAlbums }?.filter { it.isNotBlank() }?.distinct()
+                                ?.filter { q in it.lowercase() && !it.equals(albums[i].trim(), true) }?.take(5).orEmpty()
+                            for (s in sugg) Text(s, Modifier.fillMaxWidth().clickable { albums[i] = s; sugRow = -1 }.padding(4.dp), color = ORANGE)
+                        }
+                    }
+                    TextButton(onClick = { albums.add("") }) { Icon(Icons.Filled.Add, null); Text("  Weiteres Album") }
+                    Row(Modifier.fillMaxWidth().clickable { move = !move }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(move, { move = it })
+                        Icon(Icons.Filled.FolderOpen, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("  In Interpreten-Ordner verschieben", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (confirm) TextButton(onClick = {
+                Prefs.moveOnAssign = move; Prefs.save()
+                Edit.dialog = null
+                val ids = listOf(t.id)
+                // erst die gemeinsamen Daten, zuletzt die Datei (danach hat das Lied eine neue Kennung)
+                if (artist.isNotBlank() && artist.trim() != t.artist) PhoneLink.edit("artist", ids, artist.trim())
+                if (newAlbums != oldAlbums) PhoneLink.edit("albums", ids, "", newAlbums)
+                if (name.trim() != current || move) PhoneLink.edit("renamemove", ids, name.trim().ifBlank { current }, listOf(if (move) artist.trim().ifBlank { t.artist } else ""))
+            }) { Text("Ja, übernehmen", color = ORANGE) }
+            else TextButton(onClick = { confirm = true }, enabled = name.isNotBlank() && !taken && changed) { Text("Weiter", color = ORANGE) }
+        },
+        dismissButton = { TextButton(onClick = { if (confirm) confirm = false else Edit.dialog = null }) { Text(if (confirm) "Zurück" else "Abbrechen") } }
+    )
+    if (coverOpen) CoverEditDialog(t) { coverOpen = false }
 }
 
 /** Eigene Schlagwörter für das Album (bzw. den Interpreten) – nur für die Suche, nirgends sichtbar; geht auch ans Handy. */

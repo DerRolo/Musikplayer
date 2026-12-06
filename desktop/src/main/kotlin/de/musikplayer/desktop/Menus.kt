@@ -101,7 +101,7 @@ fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onAddToPl
                 MenuEntry("Schlagwörter …", Icons.Filled.Search) { close(); Edit.dialog = Edit.Dialog.Tags(t) }
                 MenuEntry("Cover ändern …", Icons.Filled.Image) { close(); Edit.dialog = Edit.Dialog.Cover(t) }
                 MenuEntry("Datei bearbeiten …", Icons.Filled.Edit, warn = true) {
-                    close(); Edit.dialog = Edit.Dialog.Text("rename", "Dateiname", t.proposal ?: t.fileName.substringBeforeLast('.').ifEmpty { t.title }, listOf(t.id), "Name")
+                    close(); Edit.dialog = Edit.Dialog.Track(t)
                 }
             }
         }

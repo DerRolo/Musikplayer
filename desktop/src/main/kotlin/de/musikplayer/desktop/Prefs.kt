@@ -60,6 +60,8 @@ object Prefs {
     var autoSync: Boolean = true
     /** Zuletzt gemeldeter Schalter „Automatisch synchronisieren“ des verbundenen Smartphones (Automatik gilt nur, wenn beide an sind). */
     var peerAutoSync: Boolean = true
+    /** „In Interpreten-Ordner verschieben“ im Dialog „Lied bearbeiten“ (letzter Zustand). */
+    var moveOnAssign: Boolean = true
     /** Stand des Musikordners beim letzten abgeschlossenen Sync und der zuletzt weggeklickte Hinweis „Sync verfügbar“. */
     var lastSyncSig: String = ""
     var availDismissed: String = ""
@@ -104,7 +106,7 @@ object Prefs {
         editMode = o.optBoolean("editMode", false)
         fastSync = o.optBoolean("fastSync", false)
         fastSyncUnsent = o.optBoolean("fastSyncUnsent", false)
-        autoSync = o.optBoolean("autoSyncOn", true); peerAutoSync = o.optBoolean("peerAutoSync", true); lastSyncSig = o.optString("lastSyncSig"); availDismissed = o.optString("availDismissed")
+        autoSync = o.optBoolean("autoSyncOn", true); peerAutoSync = o.optBoolean("peerAutoSync", true); moveOnAssign = o.optBoolean("moveOnAssign", true); lastSyncSig = o.optString("lastSyncSig"); availDismissed = o.optString("availDismissed")
         seenInit = o.optBoolean("seenInit", false); seenIds.clear(); o.optJSONArray("seenIds")?.let { a -> for (i in 0 until a.length()) seenIds += a.optLong(i) }
         sleepMinutes = o.optInt("sleepMinutes", 30)
         fadeMinutes = o.optInt("fadeMinutes", 60)
@@ -127,7 +129,7 @@ object Prefs {
             .put("musicDir", musicDir ?: "").put("musicDirs", JSONArray(musicDirs))
             .put("themeMode", themeMode).put("palette", palette).put("versionOverride", versionOverride)
             .put("lyricsMode", lyricsMode)
-            .put("syncMode", syncMode).put("syncthingDir", syncthingDir).put("stKey", stKey).put("editMode", editMode).put("fastSync", fastSync).put("fastSyncUnsent", fastSyncUnsent).put("autoSyncOn", autoSync).put("peerAutoSync", peerAutoSync).put("lastSyncSig", lastSyncSig).put("availDismissed", availDismissed).put("seenInit", seenInit).put("seenIds", JSONArray(seenIds.toList())).put("sleepMinutes", sleepMinutes).put("fadeMinutes", fadeMinutes).put("uiScale", uiScale.toDouble()).put("sidebarOpen", sidebarOpen).put("sidebarW", sidebarW.toDouble()).put("rightW", rightW.toDouble()).put("ui", JSONObject(ui as Map<*, *>))
+            .put("syncMode", syncMode).put("syncthingDir", syncthingDir).put("stKey", stKey).put("editMode", editMode).put("fastSync", fastSync).put("fastSyncUnsent", fastSyncUnsent).put("autoSyncOn", autoSync).put("peerAutoSync", peerAutoSync).put("moveOnAssign", moveOnAssign).put("lastSyncSig", lastSyncSig).put("availDismissed", availDismissed).put("seenInit", seenInit).put("seenIds", JSONArray(seenIds.toList())).put("sleepMinutes", sleepMinutes).put("fadeMinutes", fadeMinutes).put("uiScale", uiScale.toDouble()).put("sidebarOpen", sidebarOpen).put("sidebarW", sidebarW.toDouble()).put("rightW", rightW.toDouble()).put("ui", JSONObject(ui as Map<*, *>))
         try {
             val tmp = File(dir, "settings.json.tmp")
             tmp.writeText(o.toString(2))

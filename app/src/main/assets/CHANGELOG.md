@@ -22,6 +22,8 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 + Aufräumen: Dateinamen und Alben mit Cover, Interpret, Album, Playlists und Hörprobe (Start/Stopp); Alben per Wischen entscheiden (rechts behalten, links zusammenführen bzw. lösen)
 + Alben prüfen: Einzelansicht (Karten zum Weiterwischen) neben der Liste
 ! Nach dem Abgleich meldet die Aktivität kein falsches „Smartphone nicht verbunden“ mehr; die Rückfall-Kontrolle beim Umschalten auf den PC greift nur noch direkt nach der Übergabe
++ PC: „Datei bearbeiten …“ ist jetzt der große Dialog: Cover (zum Ändern antippen), Dateiname mit Vorschlag zum Übernehmen, Interpret, ein oder mehrere Alben („Weiteres Album“), „In Interpreten-Ordner verschieben“ und eine Bestätigung vor dem Speichern
++ PC: Ein Lied kann in mehreren Alben stehen; die Albumansicht zeigt es in jedem davon
 * PC: Beim Überfahren des Verbindungspunkts oben links stehen Verbindung, Wiedergabe und Synchronisation getrennt
 * Aufräumen und Alben prüfen rechnen im Hintergrund, Ergebnisse erscheinen nach und nach mit Fortschrittsbalken
 * Stille und Lautstärke (Smartphone): Einstellungen einklappbar, die Liste ist wieder scrollbar

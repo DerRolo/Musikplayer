@@ -439,7 +439,9 @@ private fun AlbumsGrid(lib: RLibrary, q: String, onOpen: (String, List<RTrack>) 
     val sort = rememberSort("albums", listOf(false, false, true))
     val opts = listOf(SortOpt("Name", Icons.Filled.SortByAlpha), SortOpt("Interpret", Icons.Filled.Person), SortOpt("Anzahl Lieder", Icons.Filled.FormatListNumbered))
     val albums = remember(lib, q, sort.index, sort.desc) {
-        val all = lib.tracks.filter { it.album.isNotBlank() }.groupBy { it.artist.lowercase() + "\u0000" + it.album.lowercase() }.values
+        // Ein Lied steht in seinem Album und in allen weiteren Alben, die dafür gesetzt wurden
+        val all = lib.tracks.flatMap { t -> (listOf(t.album) + t.moreAlbums).filter { it.isNotBlank() }.distinctBy { it.lowercase() }.map { a -> (t.artist.lowercase() + "\u0000" + a.lowercase()) to t.copy(album = a) } }
+            .groupBy({ it.first }, { it.second }).values
             .filter { l -> q.isEmpty() || q in l[0].album.lowercase() || q in l[0].artist.lowercase() }
         val asc = when (sort.index) {
             1 -> all.sortedWith(compareBy({ it[0].artist.lowercase() }, { it[0].album.lowercase() }))

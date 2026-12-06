@@ -30,7 +30,9 @@ data class RTrack(
     /** Genres selbst gesetzt (sonst automatisch erkannt ✦). */
     val genresManual: Boolean = false,
     /** Pfad im gemeinsamen Ordner (Handy: „rp“, PC: Pfad im Musikordner) – damit finden beide Seiten dasselbe Lied. */
-    val rel: String = ""
+    val rel: String = "",
+    /** Weitere Alben, in denen das Lied ebenfalls steht (am PC gesetzt). */
+    val moreAlbums: List<String> = emptyList()
 ) {
     companion object {
         fun from(o: JSONObject) = RTrack(
