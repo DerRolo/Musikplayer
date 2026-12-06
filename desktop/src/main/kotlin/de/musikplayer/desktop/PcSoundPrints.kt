@@ -70,7 +70,7 @@ object PcSoundPrints {
 
     fun of(t: PcTrack): Entry? = map[t.rel]?.takeIf { it.size == t.size && it.modified == t.modified }
 
-    fun remap(from: String, to: String) { map.remove(from)?.let { map[to] = it } }
+    fun remap(from: String, to: String) { map.remove(from)?.let { map[to] = it }; PcSoundFeels.remap(from, to) }
 
     @Synchronized
     private fun load() {
@@ -128,7 +128,10 @@ object PcSoundPrints {
                 if (i % 5 == 0) info = "Klang-IDs ${tracks.size - todo.size + i} von ${tracks.size}"
                 val f = PcLibrary.fileOf(t) ?: continue
                 val key = SoundId.audioKey(f)
-                val fp = try { decode(f, t.durationMs) } catch (e: Throwable) { null } ?: IntArray(0)
+                val x = try { samples(f, t.durationMs) } catch (e: Throwable) { null }
+                val fp = x?.let { SoundId.compute(it) } ?: IntArray(0)
+                // gleich mit: das Klangprofil für die Vorschläge (aus demselben Ausschnitt)
+                if (x != null) try { PcSoundFeels.put(t.rel, t.size, SoundFeel.compute(x)) } catch (e: Throwable) { }
                 val entry = Entry(t.size, t.modified, key, fp)
                 map[t.rel] = entry
                 if (fp.isNotEmpty()) fresh[t.rel] = entry
@@ -137,6 +140,7 @@ object PcSoundPrints {
                 if (++dirty >= 40) { save(); dirty = 0 }
             }
             save()
+            PcSoundFeels.flush()
             flushShared()
             info = null
             running = false
@@ -186,8 +190,11 @@ object PcSoundPrints {
     /** Alle Lieder der Bibliothek mit fertiger Klang-ID. */
     internal fun known(): List<Pair<PcTrack, Entry>> { load(); return PcLibrary.tracks.mapNotNull { t -> of(t)?.let { t to it } } }
 
-    /** 45 s Ton ab [SoundId.startMs] über FFmpeg (als Mono, Fließkomma) dekodieren und den Fingerabdruck bilden. */
-    private fun decode(f: File, durationMs: Long): IntArray? {
+    /** 45 s Ton ab [SoundId.startMs] über FFmpeg dekodieren und den Fingerabdruck bilden. */
+    private fun decode(f: File, durationMs: Long): IntArray? = samples(f, durationMs)?.let { SoundId.compute(it) }
+
+    /** 45 s Ton ab [SoundId.startMs] über FFmpeg (als Mono, Fließkomma) in [SoundId.RATE] – für Klang-ID und Klangprofil. */
+    internal fun samples(f: File, durationMs: Long): FloatArray? {
         val g = FFmpegFrameGrabber(f)
         try {
             g.sampleMode = FrameGrabber.SampleMode.FLOAT
@@ -230,7 +237,7 @@ object PcSoundPrints {
                 }
                 if (!b.feed(buf, n)) break
             }
-            return b.finish()
+            return b.samples()
         } finally { try { g.stop(); g.release() } catch (e: Exception) { } }
     }
 

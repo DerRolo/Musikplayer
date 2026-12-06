@@ -73,12 +73,12 @@ object PcHistory {
         tick++; save()
     }
 
-    /** Ein Lied beginnt. [userSkip] = das vorige wurde von Hand weitergeschaltet. */
-    fun played(rel: String, ctx: String, userSkip: Boolean) {
+    /** Ein Lied beginnt. [userSkip] = das vorige wurde von Hand weitergeschaltet; [auto] = es ist ein Vorschlag. */
+    fun played(rel: String, ctx: String, userSkip: Boolean, auto: Boolean = false) {
         val now = System.currentTimeMillis()
         synchronized(this) {
             plays.lastOrNull()?.let { if (userSkip && now - it.time < 30_000) it.skipped = true }
-            plays += Play(rel, now, ctx, false)
+            plays += Play(rel, now, if (auto) AUTO else ctx, false)
             while (plays.size > 4000) plays.removeAt(0)
             val i = ctxs.indexOfFirst { it.ctx == ctx }
             if (i >= 0) { val c = ctxs.removeAt(i); ctxs.add(0, Ctx(c.ctx, c.label, c.kind, c.rels, now)) }
@@ -97,21 +97,87 @@ object PcHistory {
         out
     }
 
-    fun playedSince(ms: Long): Set<String> = synchronized(this) {
-        val from = System.currentTimeMillis() - ms
-        plays.asReversed().takeWhile { it.time >= from }.map { it.rel }.toHashSet()
+    // ---------- Hörverhalten des Smartphones (über den Sync-Ordner) ----------
+
+    /** Kennzeichen für Vorschläge im Verlauf (wie am Smartphone). */
+    const val AUTO = "auto"
+    @Volatile private var others: Map<String, List<Play>> = emptyMap()
+    private val otherStamps = HashMap<String, Long>()
+    private var exportedSig = ""
+    private var exportedAt = 0L
+    private fun allLists(): List<List<Play>> = listOf<List<Play>>(plays) + others.values
+
+    /**
+     * Beim Abgleich: Hörverlauf der anderen Geräte lesen („.musikplayer/hist/<Gerät>.txt“) und den eigenen dort ablegen –
+     * so lernen die Vorschläge hier auch von dem, was am Smartphone lief, und umgekehrt.
+     */
+    fun syncShared() {
+        val dir = PcShared.dir()?.let { File(it, "hist") } ?: return
+        try {
+            val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".txt") && f.name != Prefs.pcId + ".txt" && !f.name.contains("sync-conflict") }.orEmpty()
+            val next = HashMap(others)
+            next.keys.retainAll(files.map { it.name }.toSet())
+            var n = 0
+            for (f in files) {
+                if (otherStamps[f.name] == f.lastModified() && next.containsKey(f.name)) continue
+                val list = ArrayList<Play>()
+                f.bufferedReader().use { r ->
+                    if (r.readLine() != "H1") return@use
+                    r.forEachLine { l ->
+                        val p = l.split('\t'); if (p.size < 3) return@forEachLine
+                        val flag = p[2].toIntOrNull() ?: 0
+                        list += Play(p[0], p[1].toLongOrNull() ?: return@forEachLine, if (flag and 2 != 0) AUTO else "", flag and 1 != 0)
+                    }
+                }
+                next[f.name] = list; otherStamps[f.name] = f.lastModified(); n += list.size
+            }
+            others = next
+            if (n > 0) TransferLog.add("Hörverlauf vom Smartphone", n)
+        } catch (e: Exception) { }
+        try {
+            val snapshot = synchronized(this) { plays.toList() }
+            val sig = "${snapshot.size}:${snapshot.lastOrNull()?.time}:${snapshot.count { it.skipped }}"
+            if (sig == exportedSig || System.currentTimeMillis() - exportedAt < 120_000) return
+            dir.mkdirs()
+            val f = File(dir, Prefs.pcId + ".txt"); val tmp = File(dir, f.name + ".tmp")
+            tmp.bufferedWriter().use { w ->
+                w.write("H1\n")
+                for (p in snapshot) {
+                    val flag = (if (p.skipped) 1 else 0) or (if (p.ctx == AUTO) 2 else 0)
+                    w.write(p.rel + "\t" + p.time + "\t" + flag + "\n")
+                }
+            }
+            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+            exportedSig = sig; exportedAt = System.currentTimeMillis()
+        } catch (e: Exception) { }
     }
 
-    fun skipCounts(): Map<String, Int> = synchronized(this) { HashMap<String, Int>().also { m -> plays.filter { it.skipped }.forEach { m.merge(it.rel, 1, Int::plus) } } }
+    fun playedSince(ms: Long): Set<String> = synchronized(this) {
+        val from = System.currentTimeMillis() - ms
+        allLists().flatMap { l -> l.asReversed().takeWhile { it.time >= from }.map { it.rel } }.toHashSet()
+    }
 
-    /** In derselben Hör-Sitzung (ohne Pause über 30 Min.) wie [seeds] gehört – Pfad → Anzahl. */
+    fun skipCounts(): Map<String, Int> = synchronized(this) {
+        HashMap<String, Int>().also { m -> allLists().forEach { l -> l.filter { it.skipped }.forEach { m.merge(it.rel, 1, Int::plus) } } }
+    }
+
+    /** Vorschläge, die nicht übersprungen wurden (Pfad → wie oft, alle Geräte; zuletzt gehörte zuerst). */
+    fun likedSuggestions(): Map<String, Int> = synchronized(this) {
+        val m = LinkedHashMap<String, Int>()
+        allLists().flatMap { l -> l.filter { it.ctx == AUTO && !it.skipped } }.sortedByDescending { it.time }.forEach { m.merge(it.rel, 1, Int::plus) }
+        m
+    }
+
+    /** In derselben Hör-Sitzung (ohne Pause über 30 Min.) wie [seeds] gehört – Pfad → Anzahl (alle Geräte). */
     fun coListened(seeds: Set<String>): Map<String, Int> = synchronized(this) {
         val out = HashMap<String, Int>()
-        var session = ArrayList<Play>()
-        fun flush() { if (session.any { it.rel in seeds }) session.filter { !it.skipped && it.rel !in seeds }.forEach { out.merge(it.rel, 1, Int::plus) }; session = ArrayList() }
-        var last = 0L
-        for (p in plays) { if (p.time - last > 30 * 60_000L) flush(); session += p; last = p.time }
-        flush()
+        for (list in allLists()) {
+            var session = ArrayList<Play>()
+            fun flush() { if (session.any { it.rel in seeds }) session.filter { !it.skipped && it.rel !in seeds }.forEach { out.merge(it.rel, 1, Int::plus) }; session = ArrayList() }
+            var last = 0L
+            for (p in list) { if (p.time - last > 30 * 60_000L) flush(); session += p; last = p.time }
+            flush()
+        }
         out
     }
 
@@ -128,9 +194,12 @@ object PcHistory {
  * Vorschläge am PC – gleiche Idee wie am Smartphone ([de.musikplayer.app.Suggest]): Punkte aus Genres und Schlagwörtern
  * (seltene zählen mehr), deinen Playlists (stehen zusammen, gleiche Interpreten), deinem Hörverhalten (gleiche Sitzung,
  * oft gehört, Favorit) und ein wenig gleicher Interpret; Abzüge für oft übersprungen, abgelehnt und gerade erst gehört.
- * Unter den Besten wird gewichtet gelost, höchstens 2 je Interpret.
+ * Dazu Klang ([SoundFeel]: Tempo, Energie, Helligkeit, Takt), gepasste Vorschläge als Geschmack und passende Übergänge.
+ * Unter den Besten wird gewichtet gelost, höchstens 2 je Interpret. Hörverlauf und Klangprofile kommen von beiden Geräten.
  */
 object PcSuggest {
+    private const val LIKED_W = 0.35
+
     private fun idf(counts: Map<String, Int>, n: Int): Map<String, Double> = counts.mapValues { ln((n + 1.0) / (it.value + 1.0)) + 0.2 }
 
     fun pick(lib: RLibrary, seeds: List<RTrack>, exclude: Set<Long>, n: Int): List<Long> {
@@ -159,6 +228,26 @@ object PcSuggest {
         }
         val seedArtists = seeds.map { it.artist }.filter { it.isNotBlank() }.toHashSet()
 
+        // gepasste Vorschläge (nicht übersprungen): schwach mit ins Profil
+        val liked = PcHistory.likedSuggestions()
+        val byRel = all.associateBy { it.rel }
+        val likedTracks = liked.keys.asSequence().filter { it !in seedRels }.mapNotNull { byRel[it] }.take(15).toList()
+        for (l in likedTracks) {
+            genresOf[l.id].orEmpty().forEach { seedG.merge(it, LIKED_W, Double::plus) }
+            termsOf[l.id].orEmpty().forEach { seedT.merge(it, LIKED_W, Double::plus) }
+        }
+        // Klang der Startlieder (jüngste mehr) und der gepassten Vorschläge
+        fun feelOf(t: RTrack): SoundFeel.Feel? = PcSoundFeels.of(t.rel, t.size)
+        val seedFeels = ArrayList<Pair<SoundFeel.Feel, Double>>()
+        seeds.forEachIndexed { i, s -> feelOf(s)?.let { seedFeels += it to (0.6 + 0.4 * (i + 1) / seeds.size) } }
+        likedTracks.forEach { l -> feelOf(l)?.let { seedFeels += it to LIKED_W } }
+        val seedFeelW = seedFeels.sumOf { it.second }
+        fun sound(t: RTrack): Double? {
+            if (seedFeels.isEmpty()) return null
+            val f = feelOf(t) ?: return null
+            return seedFeels.sumOf { (sf, w) -> w * SoundFeel.similarity(sf, f) } / seedFeelW
+        }
+
         val pairTracks = HashMap<Long, Int>(); val pairArtists = HashMap<String, Double>()
         for (p in lib.playlists) {
             if (p.audio || p.trackIds.size < 2) continue
@@ -181,6 +270,8 @@ object PcSuggest {
             s += 3.0 * ((pairTracks[t.id] ?: 0) / maxPair)
             s += 2.0 * ((pairArtists[t.artist] ?: 0.0) / maxArt)
             s += 2.5 * ((co[t.rel] ?: 0) / maxCo)
+            sound(t)?.let { snd -> s += 4.0 * (snd - 0.55) }
+            liked[t.rel]?.let { s += 0.6 * ln(1.0 + it) }
             if (t.artist in seedArtists) s += 1.2
             if (t.fav) s += 0.5
             s += 0.25 * ln(1.0 + t.plays)
@@ -193,13 +284,20 @@ object PcSuggest {
         val rnd = java.util.Random()
         val out = ArrayList<Long>(); val perArtist = HashMap<String, Int>()
         val left = top.toMutableList()
+        var prev: RTrack = seeds.last()
         while (out.size < n && left.isNotEmpty()) {
-            val idx = left.indices.maxByOrNull { (left[it].second + 0.3) * (0.55 + rnd.nextDouble()) } ?: break
+            // Übergang: das nächste Lied soll zum vorigen passen
+            val prevFeel = feelOf(prev)
+            val idx = left.indices.maxByOrNull { k ->
+                val tr = prevFeel?.let { pf -> feelOf(left[k].first)?.let { SoundFeel.similarity(pf, it) } } ?: 0.5
+                (left[k].second + 0.3) * (0.55 + rnd.nextDouble()) * (0.5 + tr)
+            } ?: break
             val t = left.removeAt(idx).first
             val c = perArtist[t.artist] ?: 0
             if (c >= 2 && t.artist.isNotBlank()) continue
             perArtist[t.artist] = c + 1
             out += t.id
+            prev = t
         }
         AppLog.i("Vorschläge", "${out.size} für ${seeds.size} Startlieder in ${System.currentTimeMillis() - t0} ms")
         return out

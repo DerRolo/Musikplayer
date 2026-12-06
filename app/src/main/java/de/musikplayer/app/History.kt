@@ -141,34 +141,107 @@ object History {
     /** Wann eine Playlist zuletzt lief (0 = nie) – für „Zuletzt gehört“. */
     fun lastOfPlaylist(id: String): Long = synchronized(this) { ctxs.firstOrNull { it.ctx == "p:$id" }?.last ?: 0L }
 
-    /** Für die Vorschläge: in den letzten [ms] gehörte Lieder. */
-    fun playedSince(ms: Long): Set<String> = synchronized(this) {
-        val from = System.currentTimeMillis() - ms
-        plays.asReversed().takeWhile { it.time >= from }.map { it.path }.toHashSet()
+    // ---------- Hörverhalten der anderen Geräte (über den Sync-Ordner) ----------
+
+    /** Gehörtes auf den anderen Geräten (PC …): Datei → Lieder. Fließt in die Vorschläge ein, nicht in „Zuletzt gehört“. */
+    @Volatile private var others: Map<String, List<Play>> = emptyMap()
+    private val otherStamps = HashMap<String, Long>()
+    private var exportedSig = ""
+    private var exportedAt = 0L
+
+    /** Eigenes und das der anderen Geräte – für die Vorschläge. */
+    private fun allLists(): List<List<Play>> = listOf<List<Play>>(plays) + others.values
+
+    /**
+     * Beim Abgleich: Hörverlauf der anderen Geräte lesen („.musikplayer/hist/<Gerät>.txt“) und den eigenen dort ablegen.
+     * So kennt das Smartphone, was am PC gehört wurde, und umgekehrt – die Vorschläge lernen von beiden.
+     */
+    fun syncShared(root: File, deviceId: String) {
+        val dir = File(root, ".musikplayer/hist")
+        // lesen (nur geänderte Dateien)
+        try {
+            val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".txt") && f.name != "$deviceId.txt" && !f.name.contains("sync-conflict") }.orEmpty()
+            val next = HashMap(others)
+            next.keys.retainAll(files.map { it.name }.toSet())
+            var n = 0
+            for (f in files) {
+                if (otherStamps[f.name] == f.lastModified() && next.containsKey(f.name)) continue
+                val list = ArrayList<Play>()
+                f.bufferedReader().use { r ->
+                    if (r.readLine() != "H1") return@use
+                    r.forEachLine { l ->
+                        val p = l.split('\t'); if (p.size < 3) return@forEachLine
+                        val flag = p[2].toIntOrNull() ?: 0
+                        list += Play(File(root, p[0]).path, p[1].toLongOrNull() ?: return@forEachLine, if (flag and 2 != 0) Autoplay.CTX else "", flag and 1 != 0)
+                    }
+                }
+                next[f.name] = list; otherStamps[f.name] = f.lastModified(); n += list.size
+            }
+            others = next
+            if (n > 0) TransferLog.add("Hörverlauf vom anderen Gerät", n)
+        } catch (e: Exception) { }
+        // schreiben (wenn sich etwas geändert hat, höchstens alle 2 Minuten)
+        try {
+            val pre = root.path + "/"
+            val snapshot = synchronized(this) { plays.toList() }
+            val sig = "${snapshot.size}:${snapshot.lastOrNull()?.time}:${snapshot.count { it.skipped }}"
+            if (sig == exportedSig || System.currentTimeMillis() - exportedAt < 120_000) return
+            dir.mkdirs()
+            val f = File(dir, "$deviceId.txt"); val tmp = File(dir, f.name + ".tmp")
+            tmp.bufferedWriter().use { w ->
+                w.write("H1\n")
+                for (p in snapshot) {
+                    if (!p.path.startsWith(pre)) continue
+                    val flag = (if (p.skipped) 1 else 0) or (if (p.ctx == Autoplay.CTX) 2 else 0)
+                    w.write(p.path.substring(pre.length) + "\t" + p.time + "\t" + flag + "\n")
+                }
+            }
+            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+            exportedSig = sig; exportedAt = System.currentTimeMillis()
+        } catch (e: Exception) { }
     }
 
-    /** Für die Vorschläge: wie oft ein Lied übersprungen wurde (Pfad → Anzahl). */
+    /** Für die Vorschläge: in den letzten [ms] gehörte Lieder (alle Geräte). */
+    fun playedSince(ms: Long): Set<String> = synchronized(this) {
+        val from = System.currentTimeMillis() - ms
+        allLists().flatMap { l -> l.asReversed().takeWhile { it.time >= from }.map { it.path } }.toHashSet()
+    }
+
+    /** Für die Vorschläge: wie oft ein Lied übersprungen wurde (Pfad → Anzahl, alle Geräte). */
     fun skipCounts(): Map<String, Int> = synchronized(this) {
-        val m = HashMap<String, Int>(); plays.filter { it.skipped }.forEach { m.merge(it.path, 1, Int::plus) }; m
+        val m = HashMap<String, Int>(); allLists().forEach { l -> l.filter { it.skipped }.forEach { m.merge(it.path, 1, Int::plus) } }; m
+    }
+
+    /**
+     * Für die Vorschläge: Vorschläge, die du nicht übersprungen hast (Pfad → wie oft, alle Geräte) – sie haben gepasst.
+     * [recent] = die zuletzt so gehörten zuerst (für das Geschmacksprofil).
+     */
+    fun likedSuggestions(): Map<String, Int> = synchronized(this) {
+        val m = LinkedHashMap<String, Int>()
+        allLists().flatMap { l -> l.filter { it.ctx == Autoplay.CTX && !it.skipped } }.sortedByDescending { it.time }
+            .forEach { m.merge(it.path, 1, Int::plus) }
+        m
     }
 
     /**
      * Für die Vorschläge: Lieder, die du in derselben Hör-Sitzung (ohne Pause über 30 Min.) wie [seeds] gehört hast – Pfad → Anzahl.
-     * So lernt die App, was du gern zusammen hörst.
+     * So lernt die App, was du gern zusammen hörst – auch aus dem, was am PC lief.
      */
     fun coListened(seeds: Set<String>): Map<String, Int> = synchronized(this) {
         val out = HashMap<String, Int>()
-        var session = ArrayList<Play>()
-        fun flush() {
-            if (session.any { it.path in seeds }) session.filter { !it.skipped && it.path !in seeds }.forEach { out.merge(it.path, 1, Int::plus) }
-            session = ArrayList()
+        for (list in allLists()) {
+            var session = ArrayList<Play>()
+            fun flush() {
+                if (session.any { it.path in seeds }) session.filter { !it.skipped && it.path !in seeds }.forEach { out.merge(it.path, 1, Int::plus) }
+                session = ArrayList()
+            }
+            var last = 0L
+            for (p in list) {
+                if (p.time - last > 30 * 60_000L) flush()
+                session += p; last = p.time
+            }
+            flush()
         }
-        var last = 0L
-        for (p in plays) {
-            if (p.time - last > 30 * 60_000L) flush()
-            session += p; last = p.time
-        }
-        flush()
         out
     }
 

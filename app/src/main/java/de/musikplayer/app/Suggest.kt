@@ -13,10 +13,15 @@ import kotlin.math.sqrt
  *  3. Deine Playlists: Lieder, die mit den Startliedern in denselben Playlists stehen, und Interpreten, die du mit ihnen zusammen sammelst.
  *  4. Dein Hörverhalten: was du in denselben Hör-Sitzungen gehört hast; oft gehörte Lieder und Favoriten etwas öfter.
  *  5. Gleicher Interpret – ein bisschen, damit es nicht eintönig wird (höchstens 2 je Interpret).
+ *  6. Klang ([SoundFeel]): Tempo, Energie, Helligkeit, Takt – passt es zu dem, was gerade lief?
+ *  7. Vorschläge, die du nicht übersprungen hast, prägen den Geschmack mit (und kommen selbst etwas öfter).
  * Abzüge: oft übersprungen, „gefällt mir nicht“, gerade erst gehört. Unter den besten ~60 wird gewichtet gelost,
- * damit nicht jedes Mal dasselbe kommt.
+ * damit nicht jedes Mal dasselbe kommt – dabei zählt auch der Übergang: das nächste Lied soll zum vorigen passen.
+ * Hörverlauf und Klangprofile kommen von allen Geräten (Sync-Ordner).
  */
 object Suggest {
+    /** Gewicht gepasster Vorschläge im Geschmacksprofil (ein Startlied zählt 0,6–1). */
+    private const val LIKED_W = 0.35
     /** Seltenheit: log(Anzahl Lieder / Lieder mit diesem Merkmal). */
     private fun idf(counts: Map<String, Int>, n: Int): Map<String, Double> = counts.mapValues { ln((n + 1.0) / (it.value + 1.0)) + 0.2 }
 
@@ -48,6 +53,26 @@ object Suggest {
             termsOf[s.path].orEmpty().forEach { seedT.merge(it, w, Double::plus) }
         }
         val seedArtists = seeds.map { it.artist }.filter { it != UNKNOWN_ARTIST && it.isNotBlank() }.toHashSet()
+
+        // ---- Gepasste Vorschläge (nicht übersprungen): schwach mit ins Profil ----
+        val liked = History.likedSuggestions()
+        val byPath = all.associateBy { it.path }
+        val likedTracks = liked.keys.asSequence().filter { it !in seedPaths }.mapNotNull { byPath[it] }.take(15).toList()
+        for (l in likedTracks) {
+            genresOf[l.path].orEmpty().forEach { seedG.merge(it, LIKED_W, Double::plus) }
+            termsOf[l.path].orEmpty().forEach { seedT.merge(it, LIKED_W, Double::plus) }
+        }
+
+        // ---- Klang: Profil der Startlieder (jüngste zählen mehr) und der gepassten Vorschläge ----
+        val seedFeels = ArrayList<Pair<SoundFeel.Feel, Double>>()
+        seeds.forEachIndexed { i, s -> SoundFeels.of(s)?.let { seedFeels += it to (0.6 + 0.4 * (i + 1) / seeds.size) } }
+        likedTracks.forEach { l -> SoundFeels.of(l)?.let { seedFeels += it to LIKED_W } }
+        val seedFeelW = seedFeels.sumOf { it.second }
+        fun sound(t: Track): Double? {
+            if (seedFeels.isEmpty()) return null
+            val f = SoundFeels.of(t) ?: return null
+            return seedFeels.sumOf { (sf, w) -> w * SoundFeel.similarity(sf, f) } / seedFeelW
+        }
 
         // ---- Deine Playlists: gleiche Liste = passt zusammen ----
         val pairTracks = HashMap<String, Int>()
@@ -87,6 +112,9 @@ object Suggest {
             s += 3.0 * ((pairTracks[t.path] ?: 0) / maxPair)
             s += 2.0 * ((pairArtists[t.artist] ?: 0.0) / maxArt)
             s += 2.5 * ((co[t.path] ?: 0) / maxCo)
+            // Klang: passt es (über ~0,55 Plus, darunter Abzug); ohne Profil neutral
+            sound(t)?.let { snd -> s += 4.0 * (snd - 0.55) }
+            liked[t.path]?.let { s += 0.6 * ln(1.0 + it) }
             if (t.artist in seedArtists) s += 1.2
             if (t.path in fav) s += 0.5
             s += 0.25 * ln(1.0 + (Store.playCounts[t.path] ?: 0))
@@ -104,14 +132,20 @@ object Suggest {
         val perArtist = HashMap<String, Int>()
         val left = top.toMutableList()
         while (out.size < n && left.isNotEmpty()) {
-            val idx = left.indices.maxByOrNull { (left[it].second + 0.3) * (0.55 + rnd.nextDouble()) } ?: break
+            // Übergang: das nächste Lied soll zum vorigen passen (Energie, Tempo …) – keine harten Brüche
+            val prevFeel = (out.lastOrNull() ?: seeds.last()).let { SoundFeels.of(it) }
+            val idx = left.indices.maxByOrNull { k ->
+                val tr = prevFeel?.let { pf -> SoundFeels.of(left[k].first)?.let { SoundFeel.similarity(pf, it) } } ?: 0.5
+                (left[k].second + 0.3) * (0.55 + rnd.nextDouble()) * (0.5 + tr)
+            } ?: break
             val t = left.removeAt(idx).first
             val c = perArtist[t.artist] ?: 0
             if (c >= 2 && t.artist != UNKNOWN_ARTIST) continue
             perArtist[t.artist] = c + 1
             out += t
         }
-        AppLog.i("Vorschläge", "${out.size} für ${seeds.size} Startlieder (${source}) in ${System.currentTimeMillis() - t0} ms · bester Wert %.2f".format(scored.firstOrNull()?.second ?: 0.0))
+        AppLog.i("Vorschläge", "${out.size} für ${seeds.size} Startlieder (${source}) in ${System.currentTimeMillis() - t0} ms · bester Wert %.2f · Klang %d/%d · gepasst %d".format(
+            scored.firstOrNull()?.second ?: 0.0, seedFeels.size, seeds.size + likedTracks.size, likedTracks.size))
         return out
     }
 }

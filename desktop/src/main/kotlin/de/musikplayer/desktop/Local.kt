@@ -246,7 +246,8 @@ object Local {
         val from = if (clip != null && startMs < clip.first) clip.first else startMs
         PhoneLink.engine.load(f.absolutePath, from, clip?.second ?: 0L, play, seq)
         // Verlauf: ein Lied beginnt (nicht beim Fortsetzen mitten im Lied)
-        if (play && startMs < 1000) { PcHistory.played(t.rel, ctx, userSkip); userSkip = false }
+        // Vorschläge (hinter der Liste angehängt) als solche merken: nicht übersprungen = hat gepasst
+        if (play && startMs < 1000) { PcHistory.played(t.rel, ctx, userSkip, auto = autoFrom in 0..index); userSkip = false }
         publish()
     }
 
@@ -554,6 +555,7 @@ object Local {
         File(f.parentFile, f.nameWithoutExtension + ".lrc").takeIf { it.isFile }?.renameTo(File(targetDir, to.nameWithoutExtension + ".lrc"))
         val newRel = PcLibrary.relOf(to) ?: return
         PcShared.recordMove(t.rel, newRel)
+        PcSoundFeels.remap(t.rel, newRel)
         LocalPlays.rekey(t.rel, newRel)
         PcHistory.remap(t.rel, newRel)
         Inbox.remapPlaylists(t.rel, newRel)

@@ -73,6 +73,9 @@ object SharedData {
         val changed = importOthers(ctx, root, dir)
         exportMine(ctx, dir)
         saveStamps(ctx)
+        // Vorschläge: Hörverlauf und Klangprofile mit den anderen Geräten teilen (jedes Gerät ergänzt das andere)
+        try { History.load(ctx); History.syncShared(root, Store.deviceId) } catch (e: Exception) { }
+        try { SoundFeels.sync(ctx) } catch (e: Exception) { }
         // Schnitte und Lautstärke je Lied (eigene Datei „.cut“)
         try { Tags.init(ctx); Tags.syncShared() } catch (e: Exception) { }
         try { Genres.syncShared(ctx) } catch (e: Exception) { }

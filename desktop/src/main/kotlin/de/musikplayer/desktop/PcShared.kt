@@ -101,6 +101,9 @@ object PcShared {
     @Synchronized
     fun reload() {
         try { AdjShared.reload() } catch (e: Exception) { }
+        // Vorschläge: Hörverlauf und Klangprofile mit dem Smartphone teilen
+        try { PcHistory.syncShared() } catch (e: Exception) { }
+        try { PcSoundFeels.sync() } catch (e: Exception) { }
         try { PcTags.syncShared() } catch (e: Exception) { }
         try { PcGenres.syncShared() } catch (e: Exception) { }
         val d = dir() ?: return

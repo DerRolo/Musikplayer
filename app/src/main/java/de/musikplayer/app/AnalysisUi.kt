@@ -44,10 +44,15 @@ fun AnalysisPage(onBack: () -> Unit) {
     // Stände neu zählen (im Hintergrund, alle paar Sekunden – nicht auf dem Haupt-Thread)
     var ids by remember { mutableStateOf(SoundPrints.done to SoundPrints.total) }
     var tags by remember { mutableStateOf(0 to 0) }
+    var feels by remember { mutableStateOf(SoundFeels.done to SoundFeels.total) }
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.Default) { if (SoundPrints.total < 0) try { SoundPrints.count(ctx) } catch (e: Exception) { } }
+        withContext(Dispatchers.Default) {
+            if (SoundPrints.total < 0) try { SoundPrints.count(ctx) } catch (e: Exception) { }
+            if (SoundFeels.total < 0) try { SoundFeels.count(ctx) } catch (e: Exception) { }
+        }
         while (true) {
             ids = SoundPrints.done to SoundPrints.total
+            feels = SoundFeels.done to SoundFeels.total
             tags = withContext(Dispatchers.Default) { try { Tags.init(ctx); Tags.progress() } catch (e: Exception) { 0 to 0 } }
             delay(3000)
         }
@@ -55,7 +60,8 @@ fun AnalysisPage(onBack: () -> Unit) {
     ScrollPage(Modifier.fillMaxSize()) {
         PageHeader(
             "Hintergrund-Analyse", onBack,
-            info = "Klang-IDs (sichere Erkennung beim Abgleich), Genres und Schlagwörter für die Suche rechnet die App nach und nach aus. " +
+            info = "Klang-IDs (sichere Erkennung beim Abgleich), Klangprofile (Tempo, Energie, Helligkeit – für passende Vorschläge), " +
+                "Genres und Schlagwörter für die Suche rechnet die App nach und nach aus. Was der PC schon berechnet hat, wird übernommen. " +
                 "Gespeichert wird laufend – nach einem Neustart geht es dort weiter.\n\n" +
                 "Musik geht immer vor: Die rechenintensiven Klang-IDs pausieren, solange du die App bedienst. " +
                 "Ist alles fertig, beendet sich die Analyse von selbst; danach werden nur neue Lieder geprüft."
@@ -91,6 +97,8 @@ fun AnalysisPage(onBack: () -> Unit) {
         }
 
         AnalysisRow("Klang-IDs", ids.first, ids.second, if (SoundPrints.running) "noch ${SoundPrints.remaining} von ${SoundPrints.batchTotal}" else null)
+        AnalysisRow("Klangprofile (Vorschläge)", feels.first, feels.second,
+            if (SoundFeels.running && SoundFeels.batchTotal > 0) "noch ${SoundFeels.batchTotal - SoundFeels.batchDone} von ${SoundFeels.batchTotal}" else null)
         AnalysisRow(
             "Genres", if (Genres.running) Genres.done else 0, if (Genres.running) Genres.total else 0,
             when { !Store.autoGenres -> "Automatisch erkennen ist aus (Optionen › Genres)"; Genres.running -> Genres.info; else -> Genres.result ?: "Fertig" }

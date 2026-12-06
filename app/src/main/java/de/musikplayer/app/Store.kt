@@ -934,6 +934,7 @@ object Store {
             }
         }
         SoundPrints.remap(map)
+        SoundFeels.remap(map)
         IdentityCheck.remap(map)
         History.remap(map)
         tagGenres = tagGenres.mapKeys { map[it.key] ?: it.key }

@@ -56,9 +56,12 @@ object SoundId {
             return true
         }
 
-        fun finish(): IntArray {
-            if (cnt > 0 && n < out.size) out[n++] = (acc / cnt).toFloat()
-            return compute(out.copyOf(n))
+        fun finish(): IntArray = compute(samples())
+
+        /** Der heruntergerechnete Ton (Mono, [RATE]) – auch für das Klangprofil ([SoundFeel]), ohne nochmal zu dekodieren. */
+        fun samples(): FloatArray {
+            if (cnt > 0 && n < out.size) { out[n++] = (acc / cnt).toFloat(); cnt = 0; acc = 0.0 }
+            return out.copyOf(n)
         }
     }
 

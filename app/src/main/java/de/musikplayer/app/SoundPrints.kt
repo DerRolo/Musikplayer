@@ -139,6 +139,7 @@ object SoundPrints {
         job = scope.launch {
             if (delayMs > 0) delay(delayMs)
             load(app)
+            SoundFeels.load(app)
             Library.ensureLoaded(app)
             val all = Library.allTracks.toList()
             // verschwundene Dateien vergessen
@@ -164,9 +165,10 @@ object SoundPrints {
                 if (i % 5 == 0) info = "Klang-IDs: noch ${todo.size - i} von ${todo.size}"
                 compute(t)?.let { map[t.path] = it; dirty++; if (it.fp.isEmpty()) failed++ }
                 done++; batchDone++
-                if (dirty >= 40) { save(app); tick++ }
+                if (dirty >= 40) { save(app); SoundFeels.flush(); tick++ }
             }
             if (dirty > 0) save(app)
+            SoundFeels.flush()
             info = null
             running = false
             tick++
@@ -212,12 +214,18 @@ object SoundPrints {
         val f = File(t.path)
         if (!f.isFile) return null
         val key = SoundId.audioKey(f)
-        val fp = try { decode(t.path, t.durationMs) } catch (e: Throwable) { null } ?: IntArray(0)
+        val x = try { decodeSamples(t.path, t.durationMs) } catch (e: Throwable) { null }
+        val fp = x?.let { SoundId.compute(it) } ?: IntArray(0)
+        // gleich mit: das Klangprofil (aus demselben Ausschnitt, ohne nochmal zu dekodieren)
+        if (x != null) try { SoundFeels.put(t, SoundFeel.compute(x)) } catch (e: Throwable) { }
         return Entry(f.length(), f.lastModified(), key, fp)
     }
 
     /** 45 s Ton ab [SoundId.startMs] dekodieren (Android-Decoder) und daraus den Fingerabdruck bilden. */
-    fun decode(path: String, durationMs: Long): IntArray? {
+    fun decode(path: String, durationMs: Long): IntArray? = decodeSamples(path, durationMs)?.let { SoundId.compute(it) }
+
+    /** 45 s Ton ab [SoundId.startMs] als Mono in [SoundId.RATE] (für Klang-ID und Klangprofil). */
+    fun decodeSamples(path: String, durationMs: Long): FloatArray? {
         val ex = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -281,7 +289,7 @@ object SoundPrints {
                     if (bi.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outDone = true
                 }
             }
-            return builder?.finish()
+            return builder?.samples()
         } finally {
             try { codec?.stop() } catch (e: Exception) { }
             try { codec?.release() } catch (e: Exception) { }

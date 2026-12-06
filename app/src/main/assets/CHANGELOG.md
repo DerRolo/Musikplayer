@@ -6,6 +6,13 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 86 · 06.12.2026
++ Vorschläge und Songradio hören jetzt den Klang mit: Für jedes Lied misst die App Tempo, Energie, Helligkeit und wie deutlich der Takt ist (Klangprofil). Vorgeschlagen wird, was auch so klingt wie das, was gerade lief – nicht nur, was dasselbe Genre hat
++ Sanftere Übergänge: Das nächste Lied wird auch danach ausgesucht, ob es zum vorigen passt (keine harten Sprünge von ruhig zu laut)
++ Vorschläge lernen aus Zustimmung: Vorschläge, die du nicht überspringst, prägen den Geschmack mit und kommen selbst etwas öfter; übernimmst du sie in die Playlist, zählt das ohnehin
++ Smartphone und PC ergänzen sich: Hörverlauf (gehört, übersprungen, gepasste Vorschläge) und Klangprofile werden über den Sync-Ordner geteilt. Was du am PC hörst, kennen nach dem Abgleich auch die Vorschläge am Smartphone – und umgekehrt. Jedes Lied wird nur auf einem Gerät gemessen, das andere übernimmt es
++ Hintergrund-Analyse: neue Zeile „Klangprofile (Vorschläge)“ mit Fortschritt (Smartphone und PC); neue Lieder bekommen ihr Profil gleich mit der Klang-ID, ohne zusätzlichen Aufwand
+
 ## Update 85 · 06.12.2026
 + Hörbücher: weiterhören, wo du aufgehört hast – Kapitel und Stelle werden beim Pausieren, beim Kapitelwechsel und alle paar Sekunden gemerkt (auch wenn die App plötzlich geschlossen wird). „Weiterhören · Kapitel 3/12 · 1:23:45“ in der Hörbuch-Liste und auf der Hörbuch-Seite, „Von vorne“ daneben und im Menü. Gilt beim Abspielen über den Play-Knopf, beim Antippen des Kapitels, über die Kopfhörertaste, in Android Auto und am PC; Smartphone und PC gleichen den Stand über den Sync-Ordner ab (das Neuere gilt)
 + Android Auto: Reiter Bibliothek, Playlists und Hörbücher (Interpreten entfallen); Playlists und Hörbücher als Kacheln mit Bild, Hörbücher mit Fortschritt und „Weiterhören“ ganz oben

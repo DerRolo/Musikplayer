@@ -14,7 +14,7 @@ object PcTasks {
         private set
 
     /** Läuft gerade irgendeine Hintergrundaufgabe? */
-    val running: Boolean get() = PcSoundPrints.running || PcGenres.running || PcTags.running || PcAdjust.running
+    val running: Boolean get() = PcSoundPrints.running || PcSoundFeels.running || PcGenres.running || PcTags.running || PcAdjust.running
 
     fun toggle() {
         paused = !paused
