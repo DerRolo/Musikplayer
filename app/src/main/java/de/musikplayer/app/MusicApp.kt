@@ -327,7 +327,9 @@ fun MusicApp(vm: MusicViewModel) {
                 vm.editTrack(t, n, a, mv, stagedCoverUri, stagedCoverUrl, coverSelected = stagedCoverReset || stagedCoverUri != null || stagedCoverUrl != null, coverReset = stagedCoverReset)
                 renameTrack = null; stagedCoverUri = null; stagedCoverUrl = null; stagedCoverReset = false
             },
-            onCover = { q -> coverQuery = q; coverFor = t }, coverUri = stagedCoverUri, coverUrl = stagedCoverUrl, coverResetPending = stagedCoverReset
+            onCover = { q -> coverQuery = q; coverFor = t }, coverUri = stagedCoverUri, coverUrl = stagedCoverUrl, coverResetPending = stagedCoverReset,
+            onAlbum = { al -> if (al.isEmpty()) vm.removeAlbum(listOf(t)) else vm.renameAlbum(listOf(t), al) },
+            onGenres = { genresFor = listOf(t) }
         )
     }
     coverFor?.let { t ->

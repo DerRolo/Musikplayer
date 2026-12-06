@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.VolumeDown
 import androidx.compose.material.icons.filled.MoreVert
@@ -153,9 +154,9 @@ fun BigPlayer(onClose: () -> Unit) {
                                 // Cover ändern: orangefarbenes Symbol direkt am Cover (wie am Handy)
                                 if (Edit.usable && t != null && !(coverOn && lyricsOnCover)) Box(
                                     Modifier.align(Alignment.TopEnd).padding(10.dp).size(44.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                                        .background(ORANGE).clickable { Edit.dialog = Edit.Dialog.Cover(PhoneLink.library?.byId?.get(t.id) ?: t) },
+                                        .background(ORANGE).clickable { Edit.dialog = Edit.Dialog.Track(PhoneLink.library?.byId?.get(t.id) ?: t) },
                                     contentAlignment = Alignment.Center
-                                ) { Icon(Icons.Filled.Image, "Cover ändern", tint = Color.Black) }
+                                ) { Icon(Icons.Filled.Edit, "Bearbeiten", tint = Color.Black) }
                                 // Umschalter Cover ↔ Songtext unten links (wie am Handy)
                                 if (coverOn) Row(
                                     Modifier.align(Alignment.BottomStart).padding(10.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.55f))
@@ -183,7 +184,7 @@ fun BigPlayer(onClose: () -> Unit) {
                                     Text(al, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 val gt = PhoneLink.library?.byId?.get(t?.id ?: -1L) ?: t
-                                GenreLine(gt, Modifier.padding(top = 2.dp), if (et != null) ({ Edit.dialog = Edit.Dialog.Genres(et) }) else null)
+                                GenreLine(gt, Modifier.padding(top = 2.dp), if (et != null) ({ Edit.dialog = Edit.Dialog.Track(et) }) else null)
                                 // Vorschläge: wonach sie kommen (dorthin legt „+“ das Lied)
                                 if (s.auto) Text(s.autoFrom?.let { "✨ Ähnlich wie „$it“" } ?: "✨ Ähnliche Musik",
                                     PhoneLink.library?.playlists?.firstOrNull { it.name == s.autoPl }?.let { pl -> Modifier.clickable { Nav.toPlaylist(pl.id) } } ?: Modifier, style = MaterialTheme.typography.bodyMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -158,11 +158,9 @@ private fun MenuGroup(text: String, icon: ImageVector, warn: Boolean = false, on
  */
 @Composable
 fun TrackActionMenu(expanded: Boolean, onDismiss: () -> Unit, track: Track, actions: TrackActions, onAddToPlaylist: ((Track) -> Unit)? = null) {
-    var section by remember(expanded) { mutableStateOf(0) } // 0 = Übersicht, 1 = Bearbeiten, 2 = Dieses Lied
+    var section by remember(expanded) { mutableStateOf(0) } // 0 = Übersicht, sonst „Dieses Lied“
     val locked = Jam.editLocked
     val close = onDismiss
-    var tagDlg by remember { mutableStateOf(false) }
-    if (tagDlg) TagsEditDialog(track) { tagDlg = false }
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         when (section) {
             0 -> {
@@ -178,7 +176,8 @@ fun TrackActionMenu(expanded: Boolean, onDismiss: () -> Unit, track: Track, acti
                 HorizontalDivider()
                 actions.onRadio?.let { r -> MenuItem("Songradio", Icons.Filled.Radio) { close(); r(track) } }
                 actions.onRemoveFromPlaylist?.let { rm -> MenuItem(actions.removeLabel, Icons.Filled.RemoveCircleOutline) { close(); rm(track) } }
-                if (!locked && Store.editMode) MenuGroup("Bearbeiten", Icons.Filled.Edit, warn = true) { section = 1 }
+                // Bearbeiten = eine Ansicht mit allem (Cover, Name, Interpret, Album, Genres, Schlagwörter) – keine Einzelpunkte mehr
+                if (!locked && Store.editMode) MenuItem("Bearbeiten …", Icons.Filled.Edit, warn = true) { close(); actions.onRename(track) }
                 MenuGroup("Dieses Lied", Icons.Filled.Tune) { section = 2 }
                 MenuItem("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { close(); actions.onShowFile(track) }
                 if (!locked) {
@@ -192,17 +191,9 @@ fun TrackActionMenu(expanded: Boolean, onDismiss: () -> Unit, track: Track, acti
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                 )
             }
-            1 -> {
-                MenuBack("Bearbeiten") { section = 0 }
-                MenuItem("Interpret zuordnen", Icons.Filled.Person) { close(); actions.onAssignArtist(track) }
-                actions.onGenres?.let { g -> MenuItem("Genres …", Icons.Filled.Category) { close(); g(listOf(track)) } }
-                MenuItem("Schlagwörter …", Icons.Filled.Search) { close(); tagDlg = true }
-                MenuItem("Cover ändern …", Icons.Filled.Image) { close(); actions.onCover(track) }
-                MenuItem("Datei bearbeiten …", Icons.Filled.Edit, warn = true) { close(); actions.onRename(track) }
-                actions.onNormalize?.let { nz -> MenuItem("Lautstärke angleichen …", Icons.Filled.GraphicEq, warn = true) { close(); nz(listOf(track)) } }
-            }
             else -> {
                 MenuBack("Dieses Lied") { section = 0 }
+                if (!locked && Store.editMode) actions.onNormalize?.let { nz -> MenuItem("Lautstärke angleichen …", Icons.Filled.GraphicEq, warn = true) { close(); nz(listOf(track)) } }
                 TrimMenuItem(track, actions, close)
                 JamHideMenuItem(track, actions, close)
             }
@@ -569,10 +560,20 @@ fun ArtistField(value: String, onChange: (String) -> Unit, artists: List<String>
     }
 }
 
-/** „Datei bearbeiten“: zeigt aktuellen Namen, Vorschlag der App und Interpret – alles änderbar. Deine Eingabe gilt immer. */
+/**
+ * „Bearbeiten“: alles zu einem Lied in einer Ansicht – Cover, Dateiname (mit Vorschlag), Interpret, Album, Genres und Schlagwörter.
+ * Deine Eingabe gilt immer. Album nur, wenn [onAlbum] gesetzt ist; Genres öffnen [onGenres].
+ */
 @Composable
-fun EditTrackDialog(track: Track, artists: List<String>, onDismiss: () -> Unit, onConfirm: (name: String, artist: String, move: Boolean) -> Unit, onCover: ((String) -> Unit)? = null, coverUri: android.net.Uri? = null, coverUrl: String? = null, coverResetPending: Boolean = false) {
+fun EditTrackDialog(
+    track: Track, artists: List<String>, onDismiss: () -> Unit, onConfirm: (name: String, artist: String, move: Boolean) -> Unit,
+    onCover: ((String) -> Unit)? = null, coverUri: android.net.Uri? = null, coverUrl: String? = null, coverResetPending: Boolean = false,
+    onAlbum: ((String) -> Unit)? = null, onGenres: (() -> Unit)? = null
+) {
     val current = track.fileName.substringBeforeLast('.')
+    var album by remember(track.path) { mutableStateOf(track.albumName) }
+    var tagDlg by remember(track.path) { mutableStateOf(false) }
+    if (tagDlg) TagsEditDialog(track) { tagDlg = false }
     var name by remember(track.path) { mutableStateOf(current) }
     var artist by remember(track.path) { mutableStateOf(if (track.artist == UNKNOWN_ARTIST) "" else track.artist) }
     val proposal = Library.proposedFileName(track).substringBeforeLast('.')
@@ -615,12 +616,37 @@ fun EditTrackDialog(track: Track, artists: List<String>, onDismiss: () -> Unit, 
                     }
                 }
                 ArtistField(artist, { artist = it }, artists)
+                if (onAlbum != null) OutlinedTextField(album, { album = it }, label = { Text("Album (leer = ohne Album)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 MoveCheckRow(move) { move = it }
+                // Genres und Schlagwörter: hier sehen, mit „Ändern“ anpassen (wirken sofort)
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                if (onGenres != null) {
+                    val g = Genres.of(track)
+                    EditInfoRow("Genres", g.joinToString(" · ").ifBlank { "keine" } + if (g.isNotEmpty() && !Genres.isManual(track)) " ✦" else "", onGenres)
+                }
+                EditInfoRow("Schlagwörter", remember(track.path, tagDlg) { Tags.manualOf(track.artist, track.albumName).joinToString(", ") }.ifBlank { "keine eigenen" }) { tagDlg = true }
             }
         },
-        confirmButton = { TextButton(onClick = { Store.setMoveOnAssign(appCtx, move); onConfirm(name.trim(), artist.trim(), move) }, enabled = name.isNotBlank() && !taken) { Text("Speichern", color = ORANGE) } },
+        confirmButton = { TextButton(onClick = {
+            Store.setMoveOnAssign(appCtx, move)
+            // Album zuerst (gehört zum jetzigen Pfad), danach Name/Interpret/Verschieben
+            if (onAlbum != null && album.trim() != track.albumName) onAlbum(album.trim())
+            onConfirm(name.trim(), artist.trim(), move)
+        }, enabled = name.isNotBlank() && !taken) { Text("Speichern", color = ORANGE) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
     )
+}
+
+/** Eine Angabe im Bearbeiten-Dialog: Name, aktueller Wert, „Ändern“. */
+@Composable
+private fun EditInfoRow(label: String, value: String, onChange: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        TextButton(onClick = onChange) { Text("Ändern", color = ORANGE) }
+    }
 }
 
 /** Kleine Checkbox „In Interpreten-Ordner verschieben“ – merkt sich den letzten Zustand (Store.moveOnAssign). */

@@ -290,12 +290,12 @@ private fun PlayerPage(
                 Icon(if (lyrics != null) Icons.Filled.Image else Icons.Filled.MusicNote, null, Modifier.size(16.dp), tint = Color.White)
                 Text(if (lyrics != null) " Cover" else " Songtext", style = MaterialTheme.typography.labelMedium, color = Color.White)
             }
-            // Cover ändern: orangefarbenes Symbol direkt am Cover
+            // Bearbeiten: orangefarbenes Symbol direkt am Cover
             if (onCover != null && lyrics == null) Box(
                 Modifier.align(Alignment.TopEnd).padding(8.dp).size(44.dp).clip(CircleShape)
                     .background(ORANGE).clickable(onClick = onCover),
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Filled.Image, "Cover ändern", tint = Color.Black) }
+            ) { Icon(Icons.Filled.Edit, "Bearbeiten", tint = Color.Black) }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -325,8 +325,9 @@ private fun PlayerFullPage(
                 item, track, vm.isPlaying, Modifier.weight(1f).fillMaxWidth(),
                 onTitle = if (track != null && nav != null) ({ nav.onLocate(track) }) else null,
                 onArtist = if (track != null && nav != null && track.artist != UNKNOWN_ARTIST) ({ nav.onArtist(track.artist) }) else null,
-                onCover = if (track != null && !Jam.editLocked) ({ actions.onCover(track) }) else null,
-                onGenre = if (track != null && !Jam.editLocked) actions.onGenres?.let { g -> { g(listOf(track)) } } else null,
+                // Bearbeiten-Knopf am Cover und Tippen aufs Genre öffnen dieselbe Ansicht wie „Bearbeiten …“ im Menü
+                onCover = if (track != null && !Jam.editLocked && Store.editMode) ({ actions.onRename(track) }) else null,
+                onGenre = if (track != null && !Jam.editLocked && Store.editMode) ({ actions.onRename(track) }) else null,
                 lyrics = coverLyrics, onCoverTap = onCoverTap
             )
         }

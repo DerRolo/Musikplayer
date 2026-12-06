@@ -154,7 +154,7 @@ private fun TextEditDialog(d: Edit.Dialog.Text) {
 /** Genres wie am Handy: alle bekannten als Chips, eigenes hinzufügen, „Automatisch“ setzt zurück. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GenresEditDialog(t: RTrack) {
+private fun GenresEditDialog(t: RTrack, onClose: () -> Unit = { Edit.dialog = null }) {
     val chosen = remember(t) { mutableStateListOf<String>().also { it.addAll(t.genres) } }
     var input by remember { mutableStateOf("") }
     val known = remember(PhoneLink.library) {
@@ -165,7 +165,7 @@ private fun GenresEditDialog(t: RTrack) {
     fun toggle(g: String) { if (has(g)) chosen.removeAll { it.equals(g, true) } else chosen += g }
     fun addInput() { input.trim().takeIf { it.isNotEmpty() }?.let { g -> if (!has(g)) chosen += (all.firstOrNull { it.equals(g, true) } ?: g) }; input = "" }
     AlertDialog(
-        onDismissRequest = { Edit.dialog = null },
+        onDismissRequest = { onClose() },
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Genres", Modifier.weight(1f))
@@ -194,15 +194,15 @@ private fun GenresEditDialog(t: RTrack) {
         },
         confirmButton = {
             TextButton(onClick = {
-                Edit.dialog = null
+                onClose()
                 val same = chosen.map { it.lowercase() }.toSet() == t.genres.map { it.lowercase() }.toSet()
                 if (!same) PhoneLink.edit("genres", listOf(t.id), values = chosen.toList())
             }) { Text("Speichern", color = ORANGE) }
         },
         dismissButton = {
             Row {
-                if (t.genresManual) TextButton(onClick = { Edit.dialog = null; PhoneLink.edit("genres", listOf(t.id)) }) { Text("Automatisch") }
-                TextButton(onClick = { Edit.dialog = null }) { Text("Abbrechen") }
+                if (t.genresManual) TextButton(onClick = { onClose(); PhoneLink.edit("genres", listOf(t.id)) }) { Text("Automatisch") }
+                TextButton(onClick = { onClose() }) { Text("Abbrechen") }
             }
         }
     )
@@ -311,6 +311,8 @@ private fun TrackEditDialog(t: RTrack) {
     var move by remember { mutableStateOf(Prefs.moveOnAssign) }
     var confirm by remember(t.id) { mutableStateOf(false) }
     var coverOpen by remember(t.id) { mutableStateOf(false) }
+    var genresOpen by remember(t.id) { mutableStateOf(false) }
+    var tagsOpen by remember(t.id) { mutableStateOf(false) }
     val lib = PhoneLink.library
     val file = remember(t.id) { PcLibrary.byId(t.id)?.let { PcLibrary.fileOf(it) } }
     val taken = file != null && name.isNotBlank() && !name.trim().equals(current, true) &&
@@ -378,6 +380,11 @@ private fun TrackEditDialog(t: RTrack) {
                         Icon(Icons.Filled.FolderOpen, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("  In Interpreten-Ordner verschieben", style = MaterialTheme.typography.bodySmall)
                     }
+                    // Genres und Schlagwörter: hier sehen, mit „Ändern“ anpassen (wirken sofort, unabhängig von „Weiter“)
+                    HorizontalDivider()
+                    EditInfoRow("Genres", t.genres.joinToString(" · ").ifBlank { "keine" } + if (t.genres.isNotEmpty() && !t.genresManual) " ✦" else "") { genresOpen = true }
+                    val tagAlbum = t.album.takeIf { it.isNotBlank() && !it.equals(t.artist, true) } ?: ""
+                    EditInfoRow("Schlagwörter", PcTags.manualOf(t.artist, tagAlbum).joinToString(", ").ifBlank { "keine eigenen" }) { tagsOpen = true }
                 }
             }
         },
@@ -396,15 +403,29 @@ private fun TrackEditDialog(t: RTrack) {
         dismissButton = { TextButton(onClick = { if (confirm) confirm = false else Edit.dialog = null }) { Text(if (confirm) "Zurück" else "Abbrechen") } }
     )
     if (coverOpen) CoverEditDialog(t) { coverOpen = false }
+    if (genresOpen) GenresEditDialog(t) { genresOpen = false }
+    if (tagsOpen) TagsEditDialog(t) { tagsOpen = false }
+}
+
+/** Eine Angabe im Bearbeiten-Dialog: Name, aktueller Wert, „Ändern“. */
+@Composable
+private fun EditInfoRow(label: String, value: String, onChange: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        TextButton(onClick = onChange) { Text("Ändern", color = ORANGE) }
+    }
 }
 
 /** Eigene Schlagwörter für das Album (bzw. den Interpreten) – nur für die Suche, nirgends sichtbar; geht auch ans Handy. */
 @Composable
-private fun TagsEditDialog(t: RTrack) {
+private fun TagsEditDialog(t: RTrack, onClose: () -> Unit = { Edit.dialog = null }) {
     val album = t.album.takeIf { it.isNotBlank() && !it.equals(t.artist, true) } ?: ""
     var v by remember(t) { mutableStateOf(PcTags.manualOf(t.artist, album).joinToString(", ")) }
     AlertDialog(
-        onDismissRequest = { Edit.dialog = null },
+        onDismissRequest = { onClose() },
         title = { Text("Schlagwörter") },
         text = {
             Column(Modifier.width(420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -412,7 +433,7 @@ private fun TagsEditDialog(t: RTrack) {
                 OutlinedTextField(v, { v = it }, Modifier.fillMaxWidth(), label = { Text("z. B. Ip Man, Kampfsport, Film (mit Komma getrennt)") })
             }
         },
-        confirmButton = { Button(onClick = { PcTags.setManual(t.artist, album, v.split(',', ';')); Thread { PcTags.syncShared() }.start(); Edit.dialog = null }) { Text("Speichern") } },
-        dismissButton = { TextButton(onClick = { Edit.dialog = null }) { Text("Abbrechen") } }
+        confirmButton = { Button(onClick = { PcTags.setManual(t.artist, album, v.split(',', ';')); Thread { PcTags.syncShared() }.start(); onClose() }) { Text("Speichern") } },
+        dismissButton = { TextButton(onClick = { onClose() }) { Text("Abbrechen") } }
     )
 }

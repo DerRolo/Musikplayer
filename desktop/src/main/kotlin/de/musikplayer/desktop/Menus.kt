@@ -53,7 +53,6 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onAddToPlaylist: () -> Unit) {
-    var section by remember(expanded) { mutableStateOf(0) } // 0 Übersicht, 1 Bearbeiten
     // aktueller Stand (Herz, Vorschlag) aus der Bibliothek
     val t = PhoneLink.library?.byId?.get(track.id) ?: track
     val close = onDismiss
@@ -66,46 +65,23 @@ fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onAddToPl
         dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDel = false }) { Text("Abbrechen") } }
     )
     DropdownMenu(expanded, onDismiss) {
-        if (section == 0) {
-            Row(Modifier.padding(horizontal = 4.dp)) {
-                QuickAction(Icons.Filled.PlaylistPlay, "Als Nächstes") { close(); PhoneLink.act("next", listOf(t.id)) }
-                QuickAction(Icons.Filled.QueueMusic, "Warteschlange") { close(); PhoneLink.act("queue", listOf(t.id)) }
-                QuickAction(Icons.Filled.PlaylistAdd, "Playlist") { close(); onAddToPlaylist() }
-                QuickAction(if (t.fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Favorit", if (t.fav) HEART else LocalContentColor.current) {
-                    close(); PhoneLink.act("fav", listOf(t.id))
-                }
-            }
-            HorizontalDivider()
-            MenuEntry("Songradio", Icons.Filled.Radio) { close(); PhoneLink.radio(t.id) }
-            if (t.artist.isNotBlank()) MenuEntry("Zum Interpreten", Icons.Filled.Person) { close(); Nav.toArtist(t.artist) }
-            MenuGroup("Bearbeiten", Icons.Filled.Edit) { if (!Edit.on) Edit.set(true); section = 1 }
-            MenuEntry("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { close(); showInFolder(t) }
-            HorizontalDivider()
-            if (Edit.usable) MenuEntry("Sperren", Icons.Filled.Lock, warn = true) { close(); PhoneLink.edit("block", listOf(t.id)) }
-            MenuEntry("Löschen …", Icons.Filled.Delete, warn = true) { close(); confirmDel = true }
-        } else {
-            DropdownMenuItem(text = { Text("Bearbeiten", style = MaterialTheme.typography.titleSmall) }, leadingIcon = { Icon(Icons.Filled.ChevronLeft, "Zurück") }, onClick = { section = 0 })
-            HorizontalDivider()
-            // Bearbeiten braucht nur die Datei am PC – kein Smartphone
-            if (PcLibrary.byId(t.id) == null) Text("Lied liegt nicht auf diesem PC", Modifier.padding(16.dp, 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else {
-                t.proposal?.let { pr ->
-                    DropdownMenuItem(
-                        text = { Text((if (t.proposalUnsure) "⚠ " else "") + "Name übernehmen: $pr", Modifier.width(320.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (t.proposalTaken) Color.Unspecified else ORANGE) },
-                        leadingIcon = { Icon(Icons.Filled.Save, null, tint = if (t.proposalTaken) LocalContentColor.current else ORANGE) }, enabled = !t.proposalTaken,
-                        onClick = { close(); PhoneLink.edit("rename", listOf(t.id), pr) }
-                    )
-                }
-                MenuEntry("Interpret zuordnen", Icons.Filled.Person) { close(); Edit.dialog = Edit.Dialog.Text("artist", "Interpret", t.artist, listOf(t.id), "Interpret") }
-                MenuEntry("Album …", Icons.Filled.Album) { close(); Edit.dialog = Edit.Dialog.Text("album", "Album", t.album, listOf(t.id), "Album (leer = ohne Album)") }
-                MenuEntry("Genres …", Icons.Filled.Category) { close(); Edit.dialog = Edit.Dialog.Genres(t) }
-                MenuEntry("Schlagwörter …", Icons.Filled.Search) { close(); Edit.dialog = Edit.Dialog.Tags(t) }
-                MenuEntry("Cover ändern …", Icons.Filled.Image) { close(); Edit.dialog = Edit.Dialog.Cover(t) }
-                MenuEntry("Datei bearbeiten …", Icons.Filled.Edit, warn = true) {
-                    close(); Edit.dialog = Edit.Dialog.Track(t)
-                }
+        Row(Modifier.padding(horizontal = 4.dp)) {
+            QuickAction(Icons.Filled.PlaylistPlay, "Als Nächstes") { close(); PhoneLink.act("next", listOf(t.id)) }
+            QuickAction(Icons.Filled.QueueMusic, "Warteschlange") { close(); PhoneLink.act("queue", listOf(t.id)) }
+            QuickAction(Icons.Filled.PlaylistAdd, "Playlist") { close(); onAddToPlaylist() }
+            QuickAction(if (t.fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Favorit", if (t.fav) HEART else LocalContentColor.current) {
+                close(); PhoneLink.act("fav", listOf(t.id))
             }
         }
+        HorizontalDivider()
+        MenuEntry("Songradio", Icons.Filled.Radio) { close(); PhoneLink.radio(t.id) }
+        if (t.artist.isNotBlank()) MenuEntry("Zum Interpreten", Icons.Filled.Person) { close(); Nav.toArtist(t.artist) }
+        // Bearbeiten = ein Dialog mit allem (Cover, Name, Interpret, Album, Genres, Schlagwörter) – keine Einzelpunkte mehr
+        if (PcLibrary.byId(t.id) != null) MenuEntry("Bearbeiten …", Icons.Filled.Edit, warn = true) { close(); if (!Edit.on) Edit.set(true); Edit.dialog = Edit.Dialog.Track(t) }
+        MenuEntry("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { close(); showInFolder(t) }
+        HorizontalDivider()
+        if (Edit.usable) MenuEntry("Sperren", Icons.Filled.Lock, warn = true) { close(); PhoneLink.edit("block", listOf(t.id)) }
+        MenuEntry("Löschen …", Icons.Filled.Delete, warn = true) { close(); confirmDel = true }
     }
 }
 

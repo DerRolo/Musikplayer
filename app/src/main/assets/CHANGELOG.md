@@ -6,6 +6,12 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 81 · 06.12.2026
+* Bearbeiten vereinfacht (Smartphone und PC): Im Liedmenü gibt es nur noch „Bearbeiten …“ – eine Ansicht mit Cover, Dateiname (mit Vorschlag), Interpret, Album, Genres und Schlagwörtern. Die Einzelpunkte (Interpret zuordnen, Album, Genres, Schlagwörter, Cover ändern, Name übernehmen) sind aus dem Menü raus
+* Großer Player: Der orange Knopf am Cover und das Tippen aufs Genre öffnen dieselbe Bearbeiten-Ansicht
+* Smartphone: Album lässt sich jetzt auch in der Bearbeiten-Ansicht ändern (leer = ohne Album); „Lautstärke angleichen“ steht unter „Dieses Lied“
+* Für mehrere markierte Lieder sowie für Alben und Interpreten bleiben die Sammel-Aktionen (Interpret, Genres, Cover) erhalten
+
 ## Update 80 · 06.12.2026
 + Smartphone: Hintergrund-Analyse (Optionen › Hintergrund-Analyse) – Klang-IDs, Genres und Schlagwörter laufen auch bei geschlossener App weiter, mit Fortschritt und „Pause“ in der Benachrichtigung; ist alles fertig, kurze Meldung und der Dienst beendet sich selbst. Schalter „Im Hintergrund analysieren“ und „Nur beim Laden“
 * Smartphone: Musik geht vor – die rechenintensiven Klang-IDs pausieren, solange du die App bedienst, und laufen weiter, sobald du nur hörst
