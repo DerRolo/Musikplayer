@@ -1,5 +1,13 @@
 package de.musikplayer.desktop
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Percent
+import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.input.pointer.pointerInput
@@ -68,7 +76,6 @@ private fun clock(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); retu
 
 /** Filter je Spalte: alle / nur geänderte / nur unveränderte. */
 private enum class Chg(val label: String) { All("alle"), Yes("geändert"), No("unverändert") }
-private enum class Src(val label: String) { All("alle"), Auto("automatisch"), Manual("von Hand") }
 
 /**
  * Optionen › „Stille & Lautstärke“ – nutzt das ganze Fenster: oben Schalter und Stand der Messung, darunter gleich die Liste
@@ -83,7 +90,10 @@ fun AdjustPage(modifier: Modifier = Modifier) {
     var q by remember { mutableStateOf("") }
     var fAnf by remember { mutableStateOf(Chg.All) }
     var fEnd by remember { mutableStateOf(Chg.All) }
-    var fSrc by remember { mutableStateOf(Src.All) }
+    // Sicherheit: 0 sicher, 1 prüfen, 2 alle offenen, 3 erledigt (übernommen oder abgelehnt)
+    var view by remember { mutableStateOf(0) }
+    var byScore by remember { mutableStateOf(false) }
+    var cut by remember { mutableStateOf<Pair<PcTrack, Boolean>?>(null) }
     var sortCol by remember { mutableStateOf(-1) }
     var desc by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<PcTrack?>(null) }
@@ -181,8 +191,12 @@ fun AdjustPage(modifier: Modifier = Modifier) {
         val loud = remember(PcLibrary.tracks, PcAdjust.tick, AdjShared.tick, PcAdjust.target, PcAdjust.ignoreBlocked, PcShared.tick, showAll) { PcAdjust.loudRows(showAll) }
         fun matches(r: PcAdjust.Row): Boolean {
             if (q.isNotBlank() && !(r.t.title + " " + r.t.artist + " " + r.t.fileName).contains(q.trim(), true)) return false
-            if (fSrc == Src.Auto && !r.auto) return false
-            if (fSrc == Src.Manual && r.auto) return false
+            when (view) {
+                0 -> if (r.state != PcAdjust.OPEN || r.score < PcAdjust.SURE) return false
+                1 -> if (r.state != PcAdjust.OPEN || r.score >= PcAdjust.SURE) return false
+                2 -> if (r.state != PcAdjust.OPEN) return false
+                else -> if (r.state == PcAdjust.OPEN) return false
+            }
             if (sub == 0) {
                 if (fAnf == Chg.Yes && r.headMs <= 0 || fAnf == Chg.No && r.headMs > 0) return false
                 if (fEnd == Chg.Yes && r.tailMs <= 0 || fEnd == Chg.No && r.tailMs > 0) return false
@@ -190,7 +204,9 @@ fun AdjustPage(modifier: Modifier = Modifier) {
             return true
         }
         val base = if (sub == 0) silence else loud
-        val shown = remember(base, q, fAnf, fEnd, fSrc, sortCol, desc, sub) {
+        val open = base.filter { it.state == PcAdjust.OPEN }
+        val sureN = open.count { it.score >= PcAdjust.SURE }
+        val shown = remember(base, q, fAnf, fEnd, view, byScore, sortCol, desc, sub) {
             val l = base.filter { matches(it) }
             val ci = String.CASE_INSENSITIVE_ORDER
             val cmp: Comparator<PcAdjust.Row>? = when (sortCol) {
@@ -201,7 +217,8 @@ fun AdjustPage(modifier: Modifier = Modifier) {
                 4 -> Comparator { x, y -> x.t.durationMs.compareTo(y.t.durationMs) }
                 else -> null
             }
-            if (cmp == null) l else l.sortedWith(if (desc) cmp.reversed() else cmp)
+            val sorted = if (cmp == null) l else l.sortedWith(if (desc) cmp.reversed() else cmp)
+            if (byScore) sorted.sortedBy { it.score } else sorted
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(sub == 0, { sub = 0; sortCol = -1 }, label = { Text("Stille (${silence.size})") })
@@ -211,23 +228,31 @@ fun AdjustPage(modifier: Modifier = Modifier) {
                 FilterMenu("Anfang", fAnf.label, Chg.values().map { it.label }) { fAnf = Chg.values()[it] }
                 FilterMenu("Ende", fEnd.label, Chg.values().map { it.label }) { fEnd = Chg.values()[it] }
             }
-            FilterMenu("Quelle", fSrc.label, Src.values().map { it.label }) { fSrc = Src.values()[it] }
             FilterChip(showAll, { showAll = !showAll }, label = { Text("auch unveränderte") })
+        }
+        // Sicherheit wie bei Duplikaten: ab 90 % sicher – „Alle sicheren übernehmen“ nimmt nur diese
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(view == 0, { view = 0 }, label = { Text("Sicher · $sureN") }, leadingIcon = { Icon(Icons.Filled.Verified, null, Modifier.size(16.dp)) })
+            FilterChip(view == 1, { view = 1 }, label = { Text("Prüfen · ${open.size - sureN}") }, leadingIcon = { Icon(Icons.Filled.Visibility, null, Modifier.size(16.dp)) })
+            FilterChip(view == 2, { view = 2 }, label = { Text("Alle offenen · ${open.size}") }, leadingIcon = { Icon(Icons.Filled.DoneAll, null, Modifier.size(16.dp)) })
+            FilterChip(view == 3, { view = 3 }, label = { Text("Erledigt · ${base.size - open.size}") }, leadingIcon = { Icon(Icons.Filled.TaskAlt, null, Modifier.size(16.dp)) })
+            FilterChip(byScore, { byScore = !byScore }, label = { Text("Nach Sicherheit") }, leadingIcon = { Icon(Icons.Filled.Percent, null, Modifier.size(16.dp)) })
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "${shown.size} von ${base.size} Liedern" + (if (sub == 0) " · Häkchen = anwenden. „Übernehmen“ legt die Schnitte fest und gibt sie ans Smartphone weiter." else " · Häkchen = anwenden."),
+                "${shown.size} von ${base.size} Liedern · Anfang/Ende anklicken = Stelle anhören und verschieben · ✓ übernehmen, ⊘ nie anpassen (nochmal = wieder offen)",
                 Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            val autoRows = shown.filter { it.auto }
-            TextButton(onClick = { if (sub == 0) PcAdjust.commitSilence(autoRows) else PcAdjust.commitGain(autoRows) }, enabled = autoRows.isNotEmpty()) { Text("Alle ${autoRows.size} übernehmen") }
-            TextButton(onClick = { if (sub == 0) PcAdjust.setTrim(shown.map { it.t }, true) else PcAdjust.setNorm(shown.map { it.t }, true) }, enabled = shown.isNotEmpty()) { Text("Alle anwenden") }
-            TextButton(onClick = { if (sub == 0) PcAdjust.setTrim(shown.map { it.t }, false) else PcAdjust.setNorm(shown.map { it.t }, false) }, enabled = shown.isNotEmpty()) { Text("Keine") }
-            TextButton(onClick = { PcAdjust.resetManual(shown.filter { !it.auto }, sub == 0) }, enabled = shown.any { !it.auto }) { Text("Von Hand zurücksetzen") }
+            val openShown = shown.filter { it.state == PcAdjust.OPEN }
+            val sureShown = openShown.filter { it.score >= PcAdjust.SURE }
+            if (view < 3) {
+                TextButton(onClick = { PcAdjust.acceptRows(sureShown, sub == 0) }, enabled = sureShown.isNotEmpty()) { Text("Alle ${sureShown.size} sicheren übernehmen", color = ORANGE) }
+                if (view != 0) TextButton(onClick = { PcAdjust.acceptRows(openShown, sub == 0) }, enabled = openShown.isNotEmpty()) { Text("Alle ${openShown.size} übernehmen") }
+            } else TextButton(onClick = { PcAdjust.reopen(shown.map { it.t }, sub == 0) }, enabled = shown.isNotEmpty()) { Text("Alle ${shown.size} wieder öffnen") }
         }
         // --- Tabelle ---
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(44.dp))
+            Box(Modifier.width(8.dp))
             HeadCell("Titel", 0, sortCol, desc, Modifier.weight(3f)) { c -> if (sortCol != c) { sortCol = c; desc = false } else if (!desc) desc = true else { sortCol = -1; desc = false } }
             HeadCell("Interpret", 1, sortCol, desc, Modifier.weight(2f)) { c -> if (sortCol != c) { sortCol = c; desc = false } else if (!desc) desc = true else { sortCol = -1; desc = false } }
             if (sub == 0) {
@@ -238,31 +263,45 @@ fun AdjustPage(modifier: Modifier = Modifier) {
                 HeadCell("Lautheit", 2, sortCol, desc, Modifier.width(110.dp)) { c -> if (sortCol != c) { sortCol = c; desc = false } else if (!desc) desc = true else { sortCol = -1; desc = false } }
                 HeadCell("Änderung", 3, sortCol, desc, Modifier.width(110.dp)) { c -> if (sortCol != c) { sortCol = c; desc = false } else if (!desc) desc = true else { sortCol = -1; desc = false } }
             }
-            Text("Quelle", Modifier.width(90.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            Box(Modifier.width(100.dp))
+            Text("Stand", Modifier.width(110.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Box(Modifier.width(176.dp))
         }
         if (shown.isEmpty()) Text(if (analyzed == 0) "Noch nichts gemessen – oben „Neue messen“." else "Nichts zu ändern (oder durch die Filter ausgeblendet).", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         ScrollColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
             itemsIndexed(shown, key = { _, r -> r.t.rel }) { idx, r ->
-                val on = if (sub == 0) PcAdjust.trimOn(r.t) else PcAdjust.normOn(r.t)
+                val on = r.state != PcAdjust.REJECTED
                 val playingNow = AdjustPreview.current?.rel == r.t.rel
                 Row(
                     Modifier.fillMaxWidth().background(if (playingNow) ORANGE.copy(alpha = 0.14f) else Color.Transparent).padding(vertical = 1.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Checkbox(on, { if (sub == 0) PcAdjust.setTrim(listOf(r.t), it) else PcAdjust.setNorm(listOf(r.t), it) }, Modifier.width(44.dp))
+                    Box(Modifier.width(8.dp))
                     Text(r.t.title.ifBlank { r.t.fileName }, Modifier.weight(3f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(r.t.artist, Modifier.weight(2f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (sub == 0) {
                         Text(if (r.t.durationMs > 0) clock(r.t.durationMs) else "–", Modifier.width(70.dp), style = MaterialTheme.typography.bodySmall)
-                        Text(if (r.headMs > 0) "−${secs(r.headMs)}" else "–", Modifier.width(110.dp), style = MaterialTheme.typography.bodyMedium, color = if (r.headMs > 0) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(if (r.tailMs > 0) "−${secs(r.tailMs)}" else "–", Modifier.width(110.dp), style = MaterialTheme.typography.bodyMedium, color = if (r.tailMs > 0) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                        // anklicken: genau diese Stelle anhören und verschieben
+                        Text(if (r.headMs > 0) "−${secs(r.headMs)}" else "–", Modifier.width(110.dp).clickable { cut = r.t to true }.padding(vertical = 4.dp), style = MaterialTheme.typography.bodyMedium, color = if (r.headMs > 0 && on) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (r.tailMs > 0) "−${secs(r.tailMs)}" else "–", Modifier.width(110.dp).clickable { cut = r.t to false }.padding(vertical = 4.dp), style = MaterialTheme.typography.bodyMedium, color = if (r.tailMs > 0 && on) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         Text(if (r.lufs != 0.0) String.format(Locale.GERMANY, "%.1f LUFS", r.lufs) else "–", Modifier.width(110.dp), style = MaterialTheme.typography.bodySmall)
                         Text(dbs(r.gainDb ?: 0.0), Modifier.width(110.dp), style = MaterialTheme.typography.bodyMedium, color = ORANGE)
                     }
-                    Text(if (r.auto) "automatisch" else "von Hand", Modifier.width(90.dp), style = MaterialTheme.typography.bodySmall, color = if (r.auto) MaterialTheme.colorScheme.onSurfaceVariant else ORANGE)
-                    Row(Modifier.width(100.dp), horizontalArrangement = Arrangement.End) {
+                    Box(Modifier.width(110.dp)) {
+                        when (r.state) {
+                            PcAdjust.OPEN -> PcScoreChip(r.score)
+                            PcAdjust.TAKEN -> Text(if (r.auto) "übernommen" else "von Hand", style = MaterialTheme.typography.bodySmall, color = ORANGE)
+                            else -> Text(if (sub == 0) "nie kürzen" else "nie angleichen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    Row(Modifier.width(176.dp), horizontalArrangement = Arrangement.End) {
+                        IconButton(onClick = { if (r.state == PcAdjust.TAKEN) PcAdjust.reopen(listOf(r.t), sub == 0) else PcAdjust.acceptRows(listOf(r), sub == 0) }, Modifier.size(32.dp)) {
+                            Icon(Icons.Filled.Check, if (r.state == PcAdjust.TAKEN) "Wieder offen" else "Übernehmen", tint = if (r.state == PcAdjust.TAKEN) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { if (r.state == PcAdjust.REJECTED) PcAdjust.reopen(listOf(r.t), sub == 0) else PcAdjust.reject(listOf(r.t), sub == 0) }, Modifier.size(32.dp)) {
+                            Icon(Icons.Filled.Block, if (r.state == PcAdjust.REJECTED) "Ablehnung aufheben" else if (sub == 0) "Nie kürzen" else "Nie angleichen",
+                                tint = if (r.state == PcAdjust.REJECTED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         IconButton(onClick = { if (playingNow) AdjustPreview.stop() else AdjustPreview.play(shown.map { it.t }, idx) }, Modifier.size(32.dp)) {
                             Icon(if (playingNow) Icons.Filled.Stop else Icons.Filled.PlayArrow, "Hörprobe", tint = ORANGE)
                         }
@@ -275,6 +314,96 @@ fun AdjustPage(modifier: Modifier = Modifier) {
         PreviewStrip()
     }
     editing?.let { t -> CutEditor(t) { editing = null } }
+    cut?.let { (t, start) -> CutPointDialog(t, start) { cut = null } }
+}
+
+/** Sicherheit in Prozent: grün sicher, orange ansehen, rot prüfen. */
+@Composable
+private fun PcScoreChip(score: Int) {
+    val c = when { score >= PcAdjust.SURE -> Color(0xFF43A047); score >= 70 -> ORANGE; else -> MaterialTheme.colorScheme.error }
+    Text("$score %", Modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.labelMedium, color = c)
+}
+
+/**
+ * Eine Schnittstelle (Anfang oder Ende) genau ansehen, anhören und verschieben: Ausschnitt des Lautstärke-Verlaufs,
+ * „Weggeschnittenes anhören“ (mit 1 s Vor- bzw. Nachlauf), „Nachher anhören“, Verschieben in kleinen und großen Schritten.
+ */
+@Composable
+private fun CutPointDialog(t: PcTrack, start: Boolean, onClose: () -> Unit) {
+    val dur = t.durationMs.coerceAtLeast(1000L)
+    val m = remember(t) { AdjShared.of(t.rel) }
+    val sug = remember(t) { PcAdjust.suggestion(t) }
+    val initial = if (start) (m?.s?.takeIf { it >= 0 } ?: sug.first.takeIf { it >= 0 } ?: 0L) else (m?.e?.takeIf { it >= 0 } ?: sug.second.takeIf { it >= 0 } ?: dur)
+    var pos by remember { mutableStateOf(initial.coerceIn(0L, dur)) }
+    var wave by remember { mutableStateOf<FloatArray?>(null) }
+    val buckets = (dur / 50).toInt().coerceIn(700, 8000)
+    LaunchedEffect(t) {
+        val f = PcLibrary.fileOf(t)
+        wave = if (f != null) withContext(Dispatchers.IO) { PcAdjust.waveform(f, t.durationMs, buckets) } else null
+    }
+    var now by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) { now = AdjustPreview.position(); delay(100) } }
+    DisposableEffectStop()
+    val span = maxOf(8_000L, if (start) initial + 4_000L else dur - initial + 4_000L).coerceAtMost(dur)
+    val winFrom = if (start) 0L else (dur - span).coerceAtLeast(0L)
+    val winTo = (winFrom + span).coerceAtMost(dur)
+    fun set(v: Long) { pos = v.coerceIn(winFrom, winTo) }
+    AlertDialog(
+        onDismissRequest = { AdjustPreview.stop(); onClose() },
+        title = { Text((if (start) "Anfang · " else "Ende · ") + t.title.ifBlank { t.fileName }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(Modifier.width(640.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(if (start) "Weggeschnitten: 0,0 s bis ${secs(pos)} (${secs(pos)})" else "Weggeschnitten: ab ${secs(pos)} bis zum Ende (${secs(dur - pos)})", style = MaterialTheme.typography.bodySmall)
+                val w = wave
+                Canvas(Modifier.fillMaxWidth().height(110.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))) {
+                    val n = w?.size ?: 0
+                    if (w != null && n > 0) {
+                        val i0 = (n * winFrom / dur).toInt().coerceIn(0, n - 1)
+                        val i1 = (n * winTo / dur).toInt().coerceIn(i0 + 1, n)
+                        val cnt = i1 - i0
+                        val bw = size.width / cnt
+                        for (k in 0 until cnt) {
+                            val ms = dur * (i0 + k) / n
+                            val kept = if (start) ms >= pos else ms <= pos
+                            val h = (w[i0 + k] * size.height).coerceAtLeast(1f)
+                            drawRect(if (kept) ORANGE else Color.Gray.copy(alpha = 0.5f), Offset(k * bw, (size.height - h) / 2), Size(bw.coerceAtLeast(1f), h))
+                        }
+                    }
+                    val span2 = (winTo - winFrom).coerceAtLeast(1L).toFloat()
+                    drawRect(Color.Red, Offset(size.width * ((pos - winFrom) / span2) - 1f, 0f), Size(2f, size.height))
+                    if (AdjustPreview.current != null && now in winFrom..winTo) drawRect(Color.White, Offset(size.width * ((now - winFrom) / span2) - 1f, 0f), Size(2f, size.height))
+                }
+                if (w == null) Text("Verlauf wird berechnet …", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Slider(pos.toFloat(), { set(it.toLong()) }, valueRange = winFrom.toFloat()..winTo.toFloat())
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { set(pos - 1000) }) { Text("−1 s") }
+                    TextButton(onClick = { set(pos - 100) }) { Text("−0,1 s") }
+                    TextButton(onClick = { set(pos + 100) }) { Text("+0,1 s") }
+                    TextButton(onClick = { set(pos + 1000) }) { Text("+1 s") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        if (start) AdjustPreview.playRaw(t, 0L, (pos + 1000).coerceAtMost(dur), 0.0)
+                        else AdjustPreview.playRaw(t, (pos - 1000).coerceAtLeast(0L), 0L, 0.0)
+                    }) { Text("Weggeschnittenes anhören") }
+                    TextButton(onClick = {
+                        if (start) AdjustPreview.playRaw(t, pos, (pos + 4000).coerceAtMost(dur), 0.0)
+                        else AdjustPreview.playRaw(t, (pos - 4000).coerceAtLeast(0L), pos.let { if (it >= dur - 100) 0L else it }, 0.0)
+                    }) { Text("Nachher anhören") }
+                    TextButton(onClick = { AdjustPreview.stop() }) { Text("Stopp") }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                AdjustPreview.stop()
+                val v = if (start) pos.let { if (it < 50) -1L else it } else pos.let { if (it >= dur - 100) -1L else it }
+                PcAdjust.setCut(t, start, v); onClose()
+            }) { Text("Übernehmen", color = ORANGE) }
+        },
+        dismissButton = { TextButton(onClick = { AdjustPreview.stop(); onClose() }) { Text("Abbrechen") } }
+    )
 }
 
 @Composable
@@ -428,12 +557,12 @@ private fun CutEditor(t: PcTrack, onClose: () -> Unit) {
                 val ss = s.toLong().let { if (it < 50) -1L else it }
                 val ee = e.toLong().let { if (it >= dur - 100) -1L else it }
                 val gg = g.toDouble().let { if (abs(it) < 0.05) null else it }
-                PcAdjust.setManual(t, ss, ee, gg); onClose()
+                PcAdjust.setManual(t, ss, ee, gg, ok = true); onClose()
             }) { Text("Übernehmen", color = ORANGE) }
         },
         dismissButton = {
             Row {
-                TextButton(onClick = { AdjustPreview.stop(); PcAdjust.setManual(t, -1L, -1L, null); onClose() }) { Text("Automatik") }
+                TextButton(onClick = { AdjustPreview.stop(); PcAdjust.setManual(t, -1L, -1L, null, ok = false); onClose() }) { Text("Automatik") }
                 TextButton(onClick = { AdjustPreview.stop(); onClose() }) { Text("Abbrechen") }
             }
         }

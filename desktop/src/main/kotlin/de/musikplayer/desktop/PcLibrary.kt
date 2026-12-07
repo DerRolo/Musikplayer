@@ -130,6 +130,7 @@ object PcLibrary {
             // Klang-IDs für neue/geänderte Lieder (für die sichere Erkennung beim Abgleich)
             PcSoundPrints.start()
             PcSoundFeels.start()
+            if (PcDupes.groups == null) PcDupes.scan()
             PcGenres.autoStart()
             PcTags.autoStart()
             PcAdjust.autoStart()

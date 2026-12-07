@@ -72,6 +72,7 @@ fun PcDupesPage(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { if (PcDupes.groups == null) PcDupes.scan() }
     var lvl by remember { mutableStateOf(-1) }
     var showIgnored by remember { mutableStateOf(false) }
+    LaunchedEffect(PcDupes.levelRequest) { PcDupes.levelRequest?.let { lvl = it; showIgnored = false; PcDupes.levelRequest = null } }
     var confirm by remember { mutableStateOf<List<PcDupes.Group>?>(null) }
     val all = PcDupes.groups
     @Suppress("UNUSED_VARIABLE") val tick = PcDupes.ignoreTick

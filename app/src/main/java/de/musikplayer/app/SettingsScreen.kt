@@ -122,6 +122,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
         if (vm.settingsPageRequest == "devices") { page = Page.Devices; vm.settingsPageRequest = null }
         if (vm.settingsPageRequest == "new") { page = Page.New; vm.settingsPageRequest = null }
         if (vm.settingsPageRequest == "profile") { page = Page.Profile; vm.settingsPageRequest = null }
+        if (vm.settingsPageRequest == "dupes") { page = Page.Dupes; vm.settingsPageRequest = null }
     }
     val leaveNew = { if (vm.newFromLibrary) { vm.newFromLibrary = false; vm.wantTab = 0 }; page = Page.Menu }
     BackHandler(enabled = page != Page.Menu) { if (page == Page.New) leaveNew() else page = if (page == Page.DeveloperPreview) Page.Theme else if (page in HUB_CHILDREN) Page.CleanupHub else Page.Menu }
@@ -515,6 +516,8 @@ private fun DupesPage(vm: MusicViewModel, onBack: () -> Unit) {
     var showDelete by remember { mutableStateOf(false) }
     var renameConfirm by remember { mutableStateOf<List<Pair<Track, String>>?>(null) }
     var lvl by remember { mutableStateOf(-1) }   // -1 alle, 2 eindeutig, 0 ähnlich (inkl. wahrscheinlich)
+    // aus der Glocke geöffnet: gleich nur die eindeutig gleichen
+    LaunchedEffect(vm.dupLevelRequest) { vm.dupLevelRequest?.let { lvl = it; vm.dupLevelRequest = null } }
     val groups = vm.visibleDupes()?.filter { lvl == -1 || (lvl == 2 && it.level == 2) || (lvl == 0 && it.level < 2) }
     val byPath = vm.tracks.associateBy { it.path }
     val toDelete = marked.mapNotNull { byPath[it] }
@@ -667,14 +670,6 @@ private fun newArtistOf(t: Track): String? =
     t.artistProposal ?: t.artist.takeIf { !t.manual && t.idNote.isNotEmpty() && it != t.tagArtist && it != UNKNOWN_ARTIST }
 
 /** Kleines Etikett „97 %“: grün ab 90 (sicher), orange ab 70, sonst rot. */
-@Composable
-private fun ScoreChip(score: Int) {
-    val c = when { score >= Identity.SURE -> androidx.compose.ui.graphics.Color(0xFF43A047); score >= 70 -> ORANGE; else -> MaterialTheme.colorScheme.error }
-    Text(
-        "$score %", Modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 2.dp),
-        style = MaterialTheme.typography.labelMedium, color = c
-    )
-}
 
 /** Was sich bei einem Lied ändert: Dateiname und ggf. Interpret, mit Sicherheit und Grund. */
 @Composable
@@ -683,7 +678,7 @@ private fun NameChange(t: Track, score: Int, clash: Boolean, centered: Boolean) 
     val proposed = Library.proposedFileName(t).substringBeforeLast('.')
     val cur = t.fileName.substringBeforeLast('.')
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ScoreChip(score)
+        ScoreChip(score, Identity.SURE)
         if (t.idNote.isNotEmpty()) Text(t.idNote, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     if (proposed != cur) {
@@ -745,35 +740,10 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
             return@Column
         }
         // Filter nach Sicherheit und Sortierung
-        // kompakt: passt auch auf schmale Smartphones in eine Zeile (Icon + Anzahl, Name als Beschreibung)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
-            ) {
-                listOf(
-                    Triple(Icons.Filled.Verified, "Sicher", sureCount),
-                    Triple(Icons.Filled.Visibility, "Prüfen", cands.size - sureCount),
-                    Triple(Icons.Filled.DoneAll, "Alle", cands.size)
-                ).forEachIndexed { i, (icon, label, n) ->
-                    val sel = filter == i
-                    Row(
-                        Modifier.weight(1f).fillMaxHeight()
-                            .background(if (sel) ORANGE.copy(alpha = 0.22f) else androidx.compose.ui.graphics.Color.Transparent)
-                            .clickable { filter = i; letter = null }
-                            .semantics { contentDescription = "$label: $n" },
-                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(icon, null, Modifier.size(18.dp), tint = if (sel) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.width(4.dp))
-                        Text("$n", style = MaterialTheme.typography.labelLarge, maxLines = 1, color = if (sel) ORANGE else MaterialTheme.colorScheme.onSurface)
-                    }
-                }
-            }
-            IconButton(onClick = { byScore = !byScore }) {
-                Icon(Icons.Filled.Percent, if (byScore) "Nach Buchstaben" else "Nach Sicherheit sortieren", tint = if (byScore) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+        ScoreBar(
+            listOf(ScoreSeg(Icons.Filled.Verified, "Sicher", sureCount), ScoreSeg(Icons.Filled.Visibility, "Prüfen", cands.size - sureCount), ScoreSeg(Icons.Filled.DoneAll, "Alle", cands.size)),
+            filter, { filter = it; letter = null }, byScore, { byScore = !byScore }
+        )
         Text(
             when (filter) { 0 -> "Sicher"; 1 -> "Prüfen"; else -> "Alle" } + (if (byScore) " · nach Sicherheit" else ""),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp)

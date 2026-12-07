@@ -546,6 +546,10 @@ object Devices {
                 JamServer.Response.json(o.toString())
             }
             // Hat sich hier etwas geändert, seit zuletzt abgeglichen wurde? (für „Synchronisation verfügbar“ am PC)
+            // Bibliotheksvergleich: was hier steht, gesperrt ist, außerhalb liegt oder nicht eingelesen wurde
+            p == "/c/libcheck" -> JamServer.Response.json(LibCheck.json().toString())
+            // Gesamtübersicht der Hintergrundaufgaben (für den PC)
+            p == "/c/overview" -> JamServer.Response.json(Analysis.overviewJson(app).toString())
             p == "/c/sync/status" -> JamServer.Response.json(JSONObject().put("prep", SyncActivity.prep).put("state", SyncActivity.st?.folderState ?: "idle")
                 .put("need", SyncActivity.st?.needFiles ?: 0)
                 .put("spRemaining", if (SoundPrints.running) SoundPrints.remaining else 0).put("spTotal", if (SoundPrints.running) SoundPrints.batchTotal else 0)

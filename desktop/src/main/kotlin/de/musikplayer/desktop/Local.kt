@@ -555,9 +555,8 @@ object Local {
         File(f.parentFile, f.nameWithoutExtension + ".lrc").takeIf { it.isFile }?.renameTo(File(targetDir, to.nameWithoutExtension + ".lrc"))
         val newRel = PcLibrary.relOf(to) ?: return
         PcShared.recordMove(t.rel, newRel)
-        PcSoundFeels.remap(t.rel, newRel)
+        PcMoves.moved(t.rel, newRel)
         LocalPlays.rekey(t.rel, newRel)
-        PcHistory.remap(t.rel, newRel)
         Inbox.remapPlaylists(t.rel, newRel)
         val newId = PcLibrary.idFor(newRel)
         queue = queue.map { if (it == t.id) newId else it }

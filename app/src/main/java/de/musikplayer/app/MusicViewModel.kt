@@ -110,6 +110,13 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     /** false = nur echte Duplikate; true = auch „gleiches Lied auf verschiedenen Alben“. */
     var dupAlbums by mutableStateOf(false)
     fun visibleDupes(): List<DupGroup>? = dupes?.filter { (dupAlbums || !it.albumVariant) && !DupeIgnore.ignored(it) }
+
+    /** Gruppen eindeutig gleicher Lieder (gleicher Klang), die noch nicht aufgeräumt oder als „Passt so“ markiert sind – für die Glocke. */
+    fun exactDupes(): Int = visibleDupes()?.count { it.level == 2 && !it.albumVariant } ?: 0
+
+    /** Aus der Glocke: Duplikate öffnen, gleich nur die eindeutig gleichen. */
+    var dupLevelRequest by mutableStateOf<Int?>(null)
+    fun openExactDupes() { dupLevelRequest = 2; settingsPageRequest = "dupes" }
     fun dupeOk(g: DupGroup) = DupeIgnore.set(app, g, true)
 
     // ---------- Wiedergabe ----------
@@ -158,6 +165,9 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     init {
         Store.load(app)
         History.load(app)
+        // Duplikate im Hintergrund suchen (für die Glocke): kurz nach dem Start und nach neuen Klang-IDs
+        viewModelScope.launch { kotlinx.coroutines.delay(30_000); if (dupes == null) scanDupes() }
+        SoundPrints.onFinished = { viewModelScope.launch { scanDupes() } }
         sortBy = Store.sortBy
         sortLevel = Store.sortLevel
         artistGrid = Store.artistGrid
@@ -2106,8 +2116,13 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         if (dupBusy) return
         dupBusy = true
         viewModelScope.launch {
-            dupes = withContext(Dispatchers.Default) { Dupes.find(Library.tracks) }
+            dupes = withContext(Dispatchers.Default) {
+                try { SoundPrints.load(app); DupeIgnore.load(app) } catch (e: Exception) { }
+                try { Dupes.find(Library.tracks) } catch (e: Exception) { AppLog.e("Duplikate", "Suche fehlgeschlagen", e); emptyList() }
+            }
             dupBusy = false
+            val n = exactDupes()
+            if (n > 0) AppLog.i("Duplikate", "$n eindeutig doppelt")
         }
     }
 

@@ -545,6 +545,20 @@ object PhoneLink {
     }
 
     /** Was das Handy gerade tut: {prep, state, need} (null = nicht erreichbar). */
+    /** Gesamtübersicht des Smartphones (Hintergrundaufgaben); null = nicht erreichbar. */
+    fun overview(): JSONObject? {
+        val p = phone() ?: return null
+        val a = address ?: return null
+        return try { JSONObject(get(a, "/c/overview", p, 15000)) } catch (e: Exception) { null }
+    }
+
+    /** Liste des Smartphones für den Bibliotheksvergleich (kann bei großen Ordnern ein paar Sekunden dauern). */
+    fun libCheck(): JSONObject? {
+        val p = phone() ?: return null
+        val a = address ?: return null
+        return try { JSONObject(get(a, "/c/libcheck", p, 30000)) } catch (e: Exception) { null }
+    }
+
     fun syncStatus(): JSONObject? {
         val p = phone() ?: return null
         val a = address ?: return null

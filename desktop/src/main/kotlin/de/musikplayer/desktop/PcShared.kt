@@ -144,7 +144,7 @@ object PcShared {
         }
         // Umbenennungen am Handy: eigene Angaben und Höranzahl mitnehmen
         if (remap.isNotEmpty()) {
-            for ((a, b) in remap) { own.remove(a)?.let { own[b] = it }; LocalPlays.rekey(a, b) }
+            for ((a, b) in remap) { own.remove(a)?.let { own[b] = it }; LocalPlays.rekey(a, b); PcMoves.moved(a, b) }
             movesApplied = newestMove
             writeOwn()
         }

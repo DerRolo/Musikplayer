@@ -392,7 +392,8 @@ fun ActivityBell() {
     // eigene Hintergrundarbeit (Einlesen, Klang-IDs, Genres, Anpassungen) zeigt nur ein kleines Drehsymbol
     val busy = PhoneLink.connected && (Activity.step != null || Activity.syncthingBusy || Activity.phoneKlang.first > 0 || Inbox.busy)
     val background = (PcTasks.running && !PcTasks.paused) || PcLibrary.scanning || Inbox.working > 0
-    val dot = busy || SyncAuto.available
+    // eindeutig doppelte Lieder bleiben als Punkt an der Glocke, bis sie aufgeräumt oder als „Passt so“ markiert sind
+    val dot = busy || SyncAuto.available || PcDupes.exactCount() > 0
     val blink by androidx.compose.animation.core.rememberInfiniteTransition().animateFloat(
         1f, 0.15f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(650), androidx.compose.animation.core.RepeatMode.Reverse)
     )
@@ -450,6 +451,15 @@ fun ActivityBell() {
                     if (l != null && l.connected && l.percent < 100) l.percent / 100f else if (l?.state == "scanning" || l?.state?.startsWith("sync") == true) -1f else null
                 )
                 BackgroundTasks()
+                PcDupes.exactCount().takeIf { it > 0 }?.let { n ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (n == 1) "1 Lied ist doppelt" else "$n Lieder sind doppelt", style = MaterialTheme.typography.labelLarge)
+                            Text("Eindeutig gleich – gleicher Klang. Behalte eine Version oder markiere „Passt so“.", style = MaterialTheme.typography.bodySmall, color = ORANGE)
+                        }
+                        TextButton(onClick = { open = false; Nav.dupesRequest = true; Nav.page = Page.Settings; Nav.playerOpen = false }) { Text("Ansehen", color = ORANGE) }
+                    }
+                }
                 if (Inbox.busy) ActivityRow("Eingang", Inbox.info ?: "wird geprüft …", -1f)
                 if (Inbox.working > 0) ActivityRow("Eingang", "Entscheidungen werden erledigt … noch ${Inbox.working}", -1f)
                 if (Inbox.pending.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {

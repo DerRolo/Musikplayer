@@ -6,6 +6,17 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 90 · 07.12.2026
++ Stille & Lautstärke: Sicherheit je Vorschlag in Prozent und Filter wie bei Namen & Interpreten – Sicher / Prüfen / Alle offenen / Erledigt, „Nach Sicherheit“ sortieren, „Alle sicheren übernehmen“ (Smartphone und PC)
++ Stille & Lautstärke: je Lied ✓ übernehmen („passt so“) und ⊘ ablehnen (dieses Lied nie kürzen bzw. nie angleichen); nochmal tippen = wieder offen. Entschiedenes steht unter „Erledigt“ und taucht nicht wieder als offen auf
++ Stille: Anfang oder Ende antippen/anklicken öffnet genau diese Stelle – Ausschnitt des Verlaufs, „Weggeschnittenes anhören“ (mit 1 s Vor- bzw. Nachlauf), „Nachher anhören“, verschieben um 0,1 s oder 1 s
+! Stille & Lautstärke: Übernommene oder abgelehnte Vorschläge kamen nach dem Umbenennen oder Verschieben von Dateien wieder als offen – die Entscheidungen und Messwerte gingen dabei verloren. Sie ziehen jetzt mit (Smartphone und PC, auch bei Umbenennungen vom anderen Gerät)
+! Stille & Lautstärke: „Übernehmen“ bei einem Lied ohne Schnitt wurde nicht gemerkt – jetzt schon
+* Stille & Lautstärke am Smartphone: Einstellungen, Filter und Knöpfe scrollen mit der Liste – der ganze Bildschirm bleibt für die Lieder
++ Duplikate: Eindeutig gleiche Lieder (gleicher Klang) stehen dauerhaft in der Glocke, mit Punkt am Symbol. „Ansehen“ öffnet Duplikate gleich gefiltert auf „Eindeutig gleich“. Gesucht wird im Hintergrund nach dem Start und nach neuen Klang-IDs (Smartphone und PC)
++ Gesamtübersicht „Stand der Bibliothek“ (Smartphone: Hintergrund-Analyse, PC: Klang & Suche): je Aufgabe ✓ fertig, „läuft · X von Y“ oder offen – für beide Geräte nebeneinander
++ Bibliothek vergleichen (Synchronisation, Smartphone und PC): welche Lieder nur auf einem Gerät stehen und warum – gesperrt, noch nicht übertragen, vom Medienspeicher nicht eingelesen, Konfliktkopie, zusätzlicher PC-Ordner, außerhalb des Sync-Ordners
+
 ## Update 89 · 07.12.2026
 ! PC › Klang & Suche › Genres: „6121 von 5121 Liedern mit Genre“ – gezählt wurden auch alte Einträge umbenannter oder gelöschter Dateien. Jetzt nur Lieder, die es im Musikordner gibt
 ! PC-Genres: Lieder mit von Hand gesetzten Genres galten als „noch offen“ („5120 von 5121 geprüft“), wurden aber nie gesucht – sie zählen jetzt als geprüft

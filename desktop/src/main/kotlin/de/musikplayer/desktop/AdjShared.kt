@@ -14,7 +14,11 @@ import java.io.File
  * Es gilt vorerst die eigene Änderung, und der Konflikt steht zur Entscheidung in den Optionen.
  */
 object AdjShared {
-    class Rec(val s: Long, val e: Long, val g: Double?, val offTrim: Boolean, val offNorm: Boolean, val t: Long) {
+    /**
+     * [okS]/[okG] = Vorschlag für Stille bzw. Lautstärke geprüft und übernommen („passt so“) – auch wenn nichts zu schneiden ist.
+     * So taucht er nicht wieder als offen auf. Abgelehnt = [offTrim]/[offNorm].
+     */
+    class Rec(val s: Long, val e: Long, val g: Double?, val offTrim: Boolean, val offNorm: Boolean, val t: Long, val okS: Boolean = false, val okG: Boolean = false) {
         /**
          * Gleich genug, um keinen Konflikt zu melden: Nur echte Unterschiede zählen (Schalter „nie kürzen/angleichen“, deutlich andere Schnittstellen).
          * Gemessene Lautstärke-Werte weichen zwischen den Geräten leicht ab und ein fehlender Wert heißt „automatisch“ – beides ist kein Widerspruch.
@@ -24,10 +28,12 @@ object AdjShared {
             val gOk = g == null || o.g == null || Math.abs(g - o.g) <= 1.5
             return offTrim == o.offTrim && offNorm == o.offNorm && near(s, o.s) && near(e, o.e) && gOk
         }
-        fun copy(s: Long = this.s, e: Long = this.e, g: Double? = this.g, offTrim: Boolean = this.offTrim, offNorm: Boolean = this.offNorm, t: Long = System.currentTimeMillis()) =
-            Rec(s, e, g, offTrim, offNorm, t)
-        val empty: Boolean get() = s < 0 && e < 0 && g == null && !offTrim && !offNorm
+        fun copy(s: Long = this.s, e: Long = this.e, g: Double? = this.g, offTrim: Boolean = this.offTrim, offNorm: Boolean = this.offNorm, t: Long = System.currentTimeMillis(),
+                 okS: Boolean = this.okS, okG: Boolean = this.okG) =
+            Rec(s, e, g, offTrim, offNorm, t, okS, okG)
+        val empty: Boolean get() = s < 0 && e < 0 && g == null && !offTrim && !offNorm && !okS && !okG
         fun toJson(): JSONObject = JSONObject().put("s", s).put("e", e).put("g", g ?: JSONObject.NULL).put("ot", offTrim).put("on", offNorm).put("t", t)
+            .put("ks", okS).put("kg", okG)
         fun describe(): String = buildString {
             if (s >= 0) append("Anfang ab ${secs(s)}")
             if (e >= 0) { if (isNotEmpty()) append(" · "); append("Ende bei ${secs(e)}") }
@@ -38,7 +44,8 @@ object AdjShared {
         }
         companion object {
             val NONE = Rec(-1, -1, null, false, false, 0L)
-            fun from(x: JSONObject) = Rec(x.optLong("s", -1), x.optLong("e", -1), if (x.isNull("g") || !x.has("g")) null else x.optDouble("g"), x.optBoolean("ot"), x.optBoolean("on"), x.optLong("t"))
+            fun from(x: JSONObject) = Rec(x.optLong("s", -1), x.optLong("e", -1), if (x.isNull("g") || !x.has("g")) null else x.optDouble("g"), x.optBoolean("ot"), x.optBoolean("on"), x.optLong("t"),
+                x.optBoolean("ks"), x.optBoolean("kg"))
         }
     }
     class Conflict(val rel: String, val mine: Rec, val theirs: Rec)
@@ -116,6 +123,18 @@ object AdjShared {
     @Synchronized
     fun update(rels: Collection<String>, change: (String, Rec) -> Rec) {
         for (r in rels) { val k = r.lowercase(); own[k] = change(r, own[k] ?: Rec.NONE) }
+        write(); tick++
+    }
+
+    /**
+     * Datei umbenannt/verschoben: Entscheidung mitnehmen (vorher ging sie dabei verloren – übernommene oder abgelehnte
+     * Vorschläge tauchten dann wieder als offen auf).
+     */
+    @Synchronized
+    fun remap(from: String, to: String) {
+        val a = from.lowercase(); val b = to.lowercase()
+        own.remove(a)?.let { if (own[b] == null) own[b] = it.copy(t = System.currentTimeMillis()) }
+        base.remove(a)
         write(); tick++
     }
 

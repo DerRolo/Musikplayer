@@ -85,6 +85,7 @@ fun SyncSettingsPage(vm: MusicViewModel, onBack: () -> Unit) {
         SyncActivityCard { inboxOpen = true }
         PairingSection { devOpen = true }
         SyncConflictSection()
+        LibCompareSection()
         // Zwei Arten als Karten – gewählt = orange umrandet
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ModeCard(Modifier.weight(1f), mode == 0, Icons.Filled.SyncAlt, "Abgleich", "Du startest, du wählst aus") {

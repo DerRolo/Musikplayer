@@ -935,6 +935,8 @@ object Store {
         }
         SoundPrints.remap(map)
         SoundFeels.remap(map)
+        // Stille & Lautstärke: Entscheidungen und Messwerte mitnehmen
+        try { AdjustShared.remap(ctx, map) } catch (e: Exception) { }
         IdentityCheck.remap(map)
         History.remap(map)
         tagGenres = tagGenres.mapKeys { map[it.key] ?: it.key }

@@ -21,7 +21,37 @@ import kotlin.math.tan
  */
 object PcAdjust {
     class Info(val size: Long, val thr: Int, val first: Long, val last: Long, val lufs: Double, val peak: Double)
-    class Row(val t: PcTrack, val headMs: Long, val tailMs: Long, val gainDb: Double?, val lufs: Double, val manual: AdjShared.Rec? = null, val auto: Boolean = true)
+    class Row(val t: PcTrack, val headMs: Long, val tailMs: Long, val gainDb: Double?, val lufs: Double, val manual: AdjShared.Rec? = null, val auto: Boolean = true,
+              val state: Int = OPEN, val score: Int = 100)
+    /** Zustand eines Vorschlags: offen, übernommen („passt so“ oder von Hand), abgelehnt (dieses Lied nie anpassen). */
+    const val OPEN = 0
+    const val TAKEN = 1
+    const val REJECTED = 2
+    /** Ab dieser Sicherheit gilt ein Vorschlag als sicher. */
+    const val SURE = 90
+
+    /** Wie sicher ist ein Stille-Schnitt? Kurze Schnitte sind fast immer richtig; lange (verstecktes Lied, leises Intro) anhören. */
+    fun cutScore(cutMs: Long, durMs: Long): Int {
+        if (cutMs <= 0) return 100
+        var s = when { cutMs <= 2_000 -> 98; cutMs <= 5_000 -> 93; cutMs <= 10_000 -> 85; cutMs <= 20_000 -> 70; else -> 50 }
+        if (durMs > 0 && cutMs > durMs * 0.15) s = minOf(s, 45)
+        return s
+    }
+
+    /** Wie sicher ist eine Lautstärke-Änderung? Kleine sicher; große oder sehr leise Lieder (vielleicht gewollt) prüfen. */
+    fun gainScore(gainDb: Double, lufs: Double?): Int {
+        val a = abs(gainDb)
+        var s = when { a <= 3 -> 98; a <= 6 -> 92; a <= 9 -> 80; a <= 12 -> 65; else -> 50 }
+        if (lufs != null && lufs != 0.0 && lufs < -30) s = minOf(s, 55)
+        return s
+    }
+
+    /** Datei umbenannt/verschoben: Messwerte mitnehmen. */
+    @Synchronized
+    fun remap(from: String, to: String) {
+        map.remove(from.lowercase())?.let { map[to.lowercase()] = it }
+        tick++
+    }
 
     private val file = File(Prefs.dir, "audio_adjust.json")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -150,24 +180,28 @@ object PcAdjust {
     /** Zeile für die Stille-Liste: was am Anfang/Ende wegfällt (von Hand gesetzt oder gemessen). null = Lied nicht gemessen. */
     fun silenceRow(t: PcTrack): Row? {
         val m = AdjShared.of(t.rel)
+        val st = when { m?.offTrim == true -> REJECTED; m != null && (m.okS || m.s >= 0 || m.e >= 0) -> TAKEN; else -> OPEN }
         if (m != null && (m.s >= 0 || m.e >= 0)) {
             val c = manualClip(m, t.durationMs)
             val head = c?.first ?: 0L
             val tail = if (c != null && c.second > 0 && t.durationMs > 0) t.durationMs - c.second else 0L
-            return Row(t, head, tail, null, good(t)?.lufs ?: 0.0, m, false)
+            return Row(t, head, tail, null, good(t)?.lufs ?: 0.0, m, false, st, 100)
         }
-        val i = silenceInfo(t) ?: return null
+        val i = silenceInfo(t) ?: return if (st != OPEN) Row(t, 0L, 0L, null, good(t)?.lufs ?: 0.0, m, false, st, 100) else null
         val c = computeClip(i, t.durationMs)
-        return Row(t, c?.first ?: 0L, if (c != null && c.second > 0) t.durationMs - c.second else 0L, null, i.lufs, m, true)
+        val head = c?.first ?: 0L; val tail = if (c != null && c.second > 0) t.durationMs - c.second else 0L
+        return Row(t, head, tail, null, i.lufs, m, true, st, minOf(cutScore(head, t.durationMs), cutScore(tail, t.durationMs)))
     }
 
     /** Zeile für die Lautstärke-Liste (Änderung in dB, von Hand oder aus der Messung). null = nicht gemessen. */
     fun loudRow(t: PcTrack): Row? {
         val i = good(t)
         val m = AdjShared.of(t.rel)
-        if (m?.g != null) return Row(t, 0, 0, m.g, i?.lufs ?: 0.0, m, false)
-        if (i == null) return null
-        return Row(t, 0, 0, gainFor(i), i.lufs, m, true)
+        val st = when { m?.offNorm == true -> REJECTED; m != null && (m.okG || m.g != null) -> TAKEN; else -> OPEN }
+        if (m?.g != null) return Row(t, 0, 0, m.g, i?.lufs ?: 0.0, m, false, st, 100)
+        if (i == null) return if (st != OPEN) Row(t, 0, 0, 0.0, 0.0, m, false, st, 100) else null
+        val g = gainFor(i)
+        return Row(t, 0, 0, g, i.lufs, m, true, st, gainScore(g, i.lufs))
     }
 
     private fun usable(t: PcTrack) = !isBlocked(t)
@@ -175,13 +209,13 @@ object PcAdjust {
     /** Lieder, bei denen Stille übersprungen würde (oder die von Hand geschnitten sind); [all] = auch unveränderte gemessene. */
     fun silenceRows(all: Boolean = false): List<Row> = PcLibrary.tracks.filter { usable(it) }.mapNotNull { t ->
         val r = silenceRow(t) ?: return@mapNotNull null
-        if (!all && r.headMs <= 0 && r.tailMs <= 0) null else r
+        if (!all && r.state == OPEN && r.headMs <= 0 && r.tailMs <= 0) null else r
     }.sortedByDescending { it.headMs + it.tailMs }
 
     /** Lieder, die lauter/leiser würden (Änderung ≥ 0,5 dB) oder von Hand eingestellt sind. */
     fun loudRows(all: Boolean = false): List<Row> = PcLibrary.tracks.filter { usable(it) }.mapNotNull { t ->
         val r = loudRow(t) ?: return@mapNotNull null
-        if (!all && r.manual?.g == null && abs(r.gainDb ?: 0.0) < 0.5) null else r
+        if (!all && r.state == OPEN && abs(r.gainDb ?: 0.0) < 0.5) null else r
     }.sortedByDescending { abs(it.gainDb ?: 0.0) }
 
     /** Was die Messung für dieses Lied vorschlägt (Start, Ende; −1 = nichts) – Grundlage für „Übernehmen“ und den Feinschnitt. */
@@ -201,32 +235,50 @@ object PcAdjust {
     fun setTrim(ts: Collection<PcTrack>, on: Boolean) { migrate(); AdjShared.set(ts.map { it.rel }) { it.copy(offTrim = !on) }; tick++ }
     fun setNorm(ts: Collection<PcTrack>, on: Boolean) { migrate(); AdjShared.set(ts.map { it.rel }) { it.copy(offNorm = !on) }; tick++ }
 
-    /** Gemessene Schnitte als feste Schnitte übernehmen (gemeinsam, geht aufs Handy) – dort braucht es dann keine Messung mehr. */
-    fun commitSilence(rows: Collection<Row>) {
+    /** Vorschlag übernehmen („passt so“): Schnitt bzw. Lautstärke festlegen und als geprüft merken (gemeinsam, geht aufs Smartphone). */
+    fun acceptRows(rows: Collection<Row>, silence: Boolean) {
         val by = rows.associateBy { it.t.rel }
         AdjShared.update(by.keys) { rel, cur ->
             val r = by[rel]!!
             val dur = r.t.durationMs
-            cur.copy(s = if (r.headMs > 0) r.headMs else -1L, e = if (r.tailMs > 0 && dur > 0) dur - r.tailMs else -1L, offTrim = false)
+            if (silence) cur.copy(s = if (r.headMs > 0) r.headMs else -1L, e = if (r.tailMs > 0 && dur > 0) dur - r.tailMs else -1L, offTrim = false, okS = true)
+            else cur.copy(g = r.gainDb, offNorm = false, okG = true)
         }
         tick++
     }
 
-    fun commitGain(rows: Collection<Row>) {
-        val by = rows.associateBy { it.t.rel }
-        AdjShared.update(by.keys) { rel, cur -> cur.copy(g = by[rel]!!.gainDb, offNorm = false) }
+    fun commitSilence(rows: Collection<Row>) = acceptRows(rows, true)
+    fun commitGain(rows: Collection<Row>) = acceptRows(rows, false)
+
+    /** Ablehnen: dieses Lied nie kürzen bzw. nie angleichen (gilt auf allen Geräten). */
+    fun reject(ts: Collection<PcTrack>, silence: Boolean) {
+        migrate()
+        AdjShared.set(ts.map { it.rel }) { if (silence) it.copy(offTrim = true, okS = false) else it.copy(offNorm = true, okG = false) }
         tick++
     }
 
-    /** Von Hand gesetzte Werte entfernen – es gilt wieder die automatische Messung. */
-    fun resetManual(rows: Collection<Row>, silence: Boolean) {
-        AdjShared.set(rows.map { it.t.rel }) { if (silence) it.copy(s = -1L, e = -1L) else it.copy(g = null) }
+    /** Entscheidung zurücknehmen: wieder offen (automatisch). */
+    fun reopen(ts: Collection<PcTrack>, silence: Boolean) {
+        AdjShared.set(ts.map { it.rel }) { if (silence) it.copy(s = -1L, e = -1L, offTrim = false, okS = false) else it.copy(g = null, offNorm = false, okG = false) }
         tick++
     }
 
-    /** Ein Lied genau einstellen (Feinschnitt). s/e = −1: automatisch; g = null: automatisch. */
-    fun setManual(t: PcTrack, s: Long, e: Long, g: Double?) {
-        AdjShared.set(listOf(t.rel)) { it.copy(s = s, e = e, g = g, offTrim = false, offNorm = false) }
+    fun resetManual(rows: Collection<Row>, silence: Boolean) = reopen(rows.map { it.t }, silence)
+
+    /** Ein Lied genau einstellen (Feinschnitt). s/e = −1: automatisch; g = null: automatisch. [ok] = gilt als übernommen. */
+    fun setManual(t: PcTrack, s: Long, e: Long, g: Double?, ok: Boolean = s >= 0 || e >= 0 || g != null) {
+        AdjShared.set(listOf(t.rel)) { it.copy(s = s, e = e, g = g, offTrim = false, offNorm = false, okS = ok, okG = ok) }
+        tick++
+    }
+
+    /** Nur eine Schnittstelle setzen (Anfang oder Ende), die andere bleibt; gilt als übernommen. [ms] −1 = automatisch. */
+    fun setCut(t: PcTrack, start: Boolean, ms: Long) {
+        val sug = suggestion(t)
+        AdjShared.set(listOf(t.rel)) { cur ->
+            val otherS = if (cur.s >= 0) cur.s else sug.first.takeIf { it > 0 } ?: -1L
+            val otherE = if (cur.e >= 0) cur.e else sug.second
+            if (start) cur.copy(s = ms, e = otherE, offTrim = false, okS = true) else cur.copy(s = otherS, e = ms, offTrim = false, okS = true)
+        }
         tick++
     }
 

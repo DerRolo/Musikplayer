@@ -29,6 +29,8 @@ object Nav {
     var history by mutableStateOf<String?>(null)
     /** Profilmenü → Update: Optionen öffnen, Update-Reiter wählen und sofort suchen. */
     var updateRequest by mutableStateOf(false)
+    /** Glocke → doppelte Lieder: Optionen › Duplikate öffnen, nur die eindeutig gleichen. */
+    var dupesRequest by mutableStateOf(false)
 
     /** Aus dem großen Player gekommen? Dann führt Zurück wieder dorthin (wie am Handy). */
     private var backToPlayer = false

@@ -53,6 +53,8 @@ object SoundFeels {
     /** Profil eines Liedes (null = noch keins oder nicht möglich). */
     fun of(t: Track): SoundFeel.Feel? = map[t.path]?.takeIf { it.size == t.size }?.feel
     private fun known(t: Track): Boolean = map[t.path]?.size == t.size
+    /** Für die Gesamtübersicht. */
+    fun knownCount(ctx: Context, tracks: List<Track>): Int { load(ctx); return tracks.count { known(it) } }
 
     @Synchronized
     fun load(ctx: Context) {

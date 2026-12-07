@@ -156,6 +156,8 @@ object PcSoundPrints {
             flushShared()
             info = null
             running = false
+            // neue Klang-IDs: Duplikate neu suchen (für die Glocke)
+            if (computedRun + adoptedRun > 0) PcDupes.scan()
         }
     }
 

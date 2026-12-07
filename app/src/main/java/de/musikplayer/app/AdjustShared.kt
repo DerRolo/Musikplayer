@@ -24,7 +24,11 @@ import kotlin.math.sqrt
  * (bis dahin gilt die eigene Änderung). Dazu: Messwerte der Lautheit (nur hier), Schalter „Gesperrte ignorieren“, „Lautstärke angleichen“.
  */
 object AdjustShared {
-    class Rec(val s: Long, val e: Long, val g: Double?, val offTrim: Boolean, val offNorm: Boolean, val t: Long) {
+    /**
+     * [okS]/[okG] = Vorschlag für Stille bzw. Lautstärke geprüft und übernommen („passt so“) – auch wenn nichts zu schneiden ist.
+     * So taucht er nicht wieder als offen auf. Abgelehnt = [offTrim]/[offNorm].
+     */
+    class Rec(val s: Long, val e: Long, val g: Double?, val offTrim: Boolean, val offNorm: Boolean, val t: Long, val okS: Boolean = false, val okG: Boolean = false) {
         /**
          * Gleich genug, um keinen Konflikt zu melden: Nur echte Unterschiede zählen (Schalter „nie kürzen/angleichen“, deutlich andere Schnittstellen).
          * Gemessene Lautstärke-Werte weichen zwischen den Geräten leicht ab und ein fehlender Wert heißt „automatisch“ – beides ist kein Widerspruch.
@@ -34,10 +38,12 @@ object AdjustShared {
             val gOk = g == null || o.g == null || Math.abs(g - o.g) <= 1.5
             return offTrim == o.offTrim && offNorm == o.offNorm && near(s, o.s) && near(e, o.e) && gOk
         }
-        fun copy(s: Long = this.s, e: Long = this.e, g: Double? = this.g, offTrim: Boolean = this.offTrim, offNorm: Boolean = this.offNorm, t: Long = System.currentTimeMillis()) =
-            Rec(s, e, g, offTrim, offNorm, t)
-        val empty: Boolean get() = s < 0 && e < 0 && g == null && !offTrim && !offNorm
+        fun copy(s: Long = this.s, e: Long = this.e, g: Double? = this.g, offTrim: Boolean = this.offTrim, offNorm: Boolean = this.offNorm, t: Long = System.currentTimeMillis(),
+                 okS: Boolean = this.okS, okG: Boolean = this.okG) =
+            Rec(s, e, g, offTrim, offNorm, t, okS, okG)
+        val empty: Boolean get() = s < 0 && e < 0 && g == null && !offTrim && !offNorm && !okS && !okG
         fun toJson(): JSONObject = JSONObject().put("s", s).put("e", e).put("g", g ?: JSONObject.NULL).put("ot", offTrim).put("on", offNorm).put("t", t)
+            .put("ks", okS).put("kg", okG)
         fun describe(): String = buildString {
             if (s >= 0) append("Anfang ab ${secs(s)}")
             if (e >= 0) { if (isNotEmpty()) append(" · "); append("Ende bei ${secs(e)}") }
@@ -48,7 +54,8 @@ object AdjustShared {
         }
         companion object {
             val NONE = Rec(-1, -1, null, false, false, 0L)
-            fun from(x: JSONObject) = Rec(x.optLong("s", -1), x.optLong("e", -1), if (!x.has("g") || x.isNull("g")) null else x.optDouble("g"), x.optBoolean("ot"), x.optBoolean("on"), x.optLong("t"))
+            fun from(x: JSONObject) = Rec(x.optLong("s", -1), x.optLong("e", -1), if (!x.has("g") || x.isNull("g")) null else x.optDouble("g"), x.optBoolean("ot"), x.optBoolean("on"), x.optLong("t"),
+                x.optBoolean("ks"), x.optBoolean("kg"))
         }
     }
     class Conflict(val key: String, val mine: Rec, val theirs: Rec)
@@ -151,6 +158,24 @@ object AdjustShared {
 
     fun saveSettings(ctx: Context) { saveState(ctx); tick++ }
 
+    /**
+     * Dateien umbenannt/verschoben (alter → neuer Pfad): Entscheidungen und Messwerte mitnehmen.
+     * Vorher gingen sie dabei verloren – übernommene oder abgelehnte Vorschläge tauchten dann wieder als offen auf.
+     */
+    fun remap(ctx: Context, map: Map<String, String>) {
+        if (map.isEmpty()) return
+        load(ctx.applicationContext)
+        synchronized(this) {
+            for ((a, b) in map) {
+                val ka = key(a); val kb = key(b)
+                own.remove(ka)?.let { if (own[kb] == null) own[kb] = it.copy(t = System.currentTimeMillis()) }
+                base.remove(ka)
+                loud.remove(a)?.let { loud[b] = it }
+            }
+        }
+        saveState(ctx); writeMine(ctx); saveLoud(ctx)
+    }
+
     /** Schlüssel eines Liedes: Pfad relativ zum Sync-Ordner (klein) – so finden PC und Handy dasselbe Lied. */
     fun key(path: String): String {
         val root = try { PlaylistFiles.root() } catch (e: Exception) { null }
@@ -172,7 +197,19 @@ object AdjustShared {
     fun set(ctx: Context, paths: Collection<String>, change: (Rec) -> Rec) = update(ctx, paths) { _, r -> change(r) }
 
     /** Von Hand setzen (Feinschnitt). s/e −1 = automatisch, g null = automatisch. */
-    fun setManual(ctx: Context, path: String, s: Long, e: Long, g: Double?) = set(ctx, listOf(path)) { it.copy(s = s, e = e, g = g, offTrim = false, offNorm = false) }
+    fun setManual(ctx: Context, path: String, s: Long, e: Long, g: Double?, ok: Boolean = s >= 0 || e >= 0 || g != null) =
+        set(ctx, listOf(path)) { it.copy(s = s, e = e, g = g, offTrim = false, offNorm = false, okS = ok, okG = ok) }
+
+    /** Nur eine Schnittstelle setzen (Anfang oder Ende), die andere bleibt; gilt als übernommen. [ms] −1 = automatisch. */
+    fun setCut(ctx: Context, t: Track, start: Boolean, ms: Long) {
+        val raw = Trim.rawClip(t)
+        set(ctx, listOf(t.path)) { cur ->
+            // die andere Seite: von Hand gesetzt oder der jetzige Vorschlag
+            val otherS = if (cur.s >= 0) cur.s else raw?.first?.takeIf { it > 0 } ?: -1L
+            val otherE = if (cur.e >= 0) cur.e else raw?.second?.takeIf { t.durationMs > 0 && it < t.durationMs - 100 } ?: -1L
+            if (start) cur.copy(s = ms, e = otherE, offTrim = false, okS = true) else cur.copy(s = otherS, e = ms, offTrim = false, okS = true)
+        }
+    }
 
     // ---- Lautheit (Messwerte, nur hier) ----
     fun lufsOf(t: Track): Double? { ensure(); return synchronized(this) { loud[t.path] }?.takeIf { it[0] == t.size.toDouble() && it[1] == t.modified.toDouble() && it[2] > -69.0 }?.get(2) }
@@ -220,58 +257,99 @@ object AdjustShared {
     }
 
     // ---- Zeilen für die Liste ----
-    class Row(val t: Track, val head: Long, val tail: Long, val gainDb: Double?, val lufs: Double?, val manual: Rec?, val auto: Boolean) {
+    class Row(val t: Track, val head: Long, val tail: Long, val gainDb: Double?, val lufs: Double?, val manual: Rec?, val auto: Boolean,
+              val state: Int = OPEN, val score: Int = 100) {
         /** Wiedergabebereich in ms (Start, Ende). */
         val clip: Pair<Long, Long> get() = head to (t.durationMs - tail)
+    }
+    /** Zustand eines Vorschlags: offen, übernommen („passt so“ oder von Hand), abgelehnt (dieses Lied nie anpassen). */
+    const val OPEN = 0
+    const val TAKEN = 1
+    const val REJECTED = 2
+    /** Ab dieser Sicherheit gilt ein Vorschlag als sicher (wie bei Namen & Interpreten). */
+    const val SURE = 90
+
+    /**
+     * Wie sicher ist ein Stille-Schnitt? „Stille“ heißt wirklich still (−60 dB) – kurze Schnitte sind fast immer richtig.
+     * Lange Schnitte (verstecktes Lied am Ende, sehr leises Intro) bitte anhören.
+     */
+    fun cutScore(cutMs: Long, durMs: Long): Int {
+        if (cutMs <= 0) return 100
+        var s = when { cutMs <= 2_000 -> 98; cutMs <= 5_000 -> 93; cutMs <= 10_000 -> 85; cutMs <= 20_000 -> 70; else -> 50 }
+        if (durMs > 0 && cutMs > durMs * 0.15) s = minOf(s, 45)
+        return s
+    }
+
+    /** Wie sicher ist eine Lautstärke-Änderung? Kleine Änderungen sicher; große oder sehr leise Lieder (vielleicht gewollt leise) prüfen. */
+    fun gainScore(gainDb: Double, lufs: Double?): Int {
+        val a = abs(gainDb)
+        var s = when { a <= 3 -> 98; a <= 6 -> 92; a <= 9 -> 80; a <= 12 -> 65; else -> 50 }
+        if (lufs != null && lufs < -30) s = minOf(s, 55)
+        return s
+    }
+
+    /** Vorschlag übernehmen („passt so“): Stille-Schnitt bzw. Lautstärke festlegen und als geprüft merken. */
+    fun acceptRows(ctx: Context, rows: Collection<Row>, silence: Boolean) {
+        val by = rows.associateBy { it.t.path }
+        update(ctx, by.keys) { p, cur ->
+            val r = by[p]!!
+            if (silence) cur.copy(s = if (r.head > 0) r.head else -1L, e = if (r.tail > 0 && r.t.durationMs > 0) r.t.durationMs - r.tail else -1L, offTrim = false, okS = true)
+            else cur.copy(g = r.gainDb, offNorm = false, okG = true)
+        }
+    }
+
+    /** Ablehnen: dieses Lied bei Stille bzw. Lautstärke nie anpassen (gilt auf allen Geräten). */
+    fun reject(ctx: Context, paths: Collection<String>, silence: Boolean) =
+        set(ctx, paths) { if (silence) it.copy(offTrim = true, okS = false) else it.copy(offNorm = true, okG = false) }
+
+    /** Entscheidung zurücknehmen: wieder offen (automatisch, Vorschlag neu prüfen). */
+    fun reopen(ctx: Context, paths: Collection<String>, silence: Boolean) {
+        // altes „nie kürzen“ nur auf diesem Gerät gleich mit aufheben
+        if (silence) for (p in paths) if (p in Store.trimOff) Store.setTrimOff(ctx, p, false)
+        set(ctx, paths) { if (silence) it.copy(s = -1L, e = -1L, offTrim = false, okS = false) else it.copy(g = null, offNorm = false, okG = false) }
     }
 
     fun silenceRow(t: Track): Row? {
         val m = of(t.path)
+        val st = when { m?.offTrim == true || t.path in Store.trimOff -> REJECTED; m != null && (m.okS || m.s >= 0 || m.e >= 0) -> TAKEN; else -> OPEN }
         if (m != null && (m.s >= 0 || m.e >= 0)) {
             val start = m.s.coerceAtLeast(0L)
             val end = if (m.e > 0 && (t.durationMs <= 0 || m.e < t.durationMs - 100)) m.e else t.durationMs
-            return Row(t, start, (t.durationMs - end).coerceAtLeast(0L), null, lufsOf(t), m, false)
+            return Row(t, start, (t.durationMs - end).coerceAtLeast(0L), null, lufsOf(t), m, false, st, 100)
         }
-        if (!Trim.known(t)) return null
+        if (!Trim.known(t)) return if (st != OPEN) Row(t, 0L, 0L, null, lufsOf(t), m, false, st, 100) else null
         val c = Trim.rawClip(t)
-        return Row(t, c?.first ?: 0L, if (c != null) t.durationMs - c.second else 0L, null, lufsOf(t), m, true)
+        val head = c?.first ?: 0L; val tail = if (c != null) t.durationMs - c.second else 0L
+        return Row(t, head, tail, null, lufsOf(t), m, true, st, minOf(cutScore(head, t.durationMs), cutScore(tail, t.durationMs)))
     }
 
     fun loudRow(t: Track): Row? {
         val m = of(t.path)
         val l = lufsOf(t)
-        if (m?.g != null) return Row(t, 0, 0, m.g, l, m, false)
-        val a = autoGain(t) ?: return null
-        return Row(t, 0, 0, a, l, m, true)
+        val st = when { m?.offNorm == true -> REJECTED; m != null && (m.okG || m.g != null) -> TAKEN; else -> OPEN }
+        if (m?.g != null) return Row(t, 0, 0, m.g, l, m, false, st, 100)
+        val a = autoGain(t) ?: return if (st != OPEN) Row(t, 0, 0, 0.0, l, m, false, st, 100) else null
+        return Row(t, 0, 0, a, l, m, true, st, gainScore(a, l))
     }
 
     private fun usable(t: Track) = !isBlocked(t.path)
 
     fun silenceRows(all: Boolean): List<Row> = Library.tracks.filter { usable(it) }.mapNotNull { t ->
         val r = silenceRow(t) ?: return@mapNotNull null
-        if (!all && r.head <= 0 && r.tail <= 0) null else r
+        // ohne Änderung nur zeigen, wenn gewünscht oder schon entschieden
+        if (!all && r.state == OPEN && r.head <= 0 && r.tail <= 0) null else r
     }
 
     fun loudRows(all: Boolean): List<Row> = Library.tracks.filter { usable(it) }.mapNotNull { t ->
         val r = loudRow(t) ?: return@mapNotNull null
-        if (!all && r.manual?.g == null && abs(r.gainDb ?: 0.0) < 0.5) null else r
+        if (!all && r.state == OPEN && abs(r.gainDb ?: 0.0) < 0.5) null else r
     }
 
-    fun commitSilence(ctx: Context, rows: Collection<Row>) {
-        val by = rows.associateBy { it.t.path }
-        update(ctx, by.keys) { p, cur ->
-            val r = by[p]!!
-            cur.copy(s = if (r.head > 0) r.head else -1L, e = if (r.tail > 0 && r.t.durationMs > 0) r.t.durationMs - r.tail else -1L, offTrim = false)
-        }
-    }
+    fun commitSilence(ctx: Context, rows: Collection<Row>) = acceptRows(ctx, rows, true)
 
-    fun commitGain(ctx: Context, rows: Collection<Row>) {
-        val by = rows.associateBy { it.t.path }
-        update(ctx, by.keys) { p, cur -> cur.copy(g = by[p]!!.gainDb, offNorm = false) }
-    }
+    fun commitGain(ctx: Context, rows: Collection<Row>) = acceptRows(ctx, rows, false)
 
-    fun resetManual(ctx: Context, rows: Collection<Row>, silence: Boolean) =
-        set(ctx, rows.map { it.t.path }) { if (silence) it.copy(s = -1L, e = -1L) else it.copy(g = null) }
+    fun resetManual(ctx: Context, rows: Collection<Row>, silence: Boolean) = reopen(ctx, rows.map { it.t.path }, silence)
 
     fun setTrimOn(ctx: Context, paths: Collection<String>, on: Boolean) = set(ctx, paths) { it.copy(offTrim = !on) }
     fun setNormOn(ctx: Context, paths: Collection<String>, on: Boolean) = set(ctx, paths) { it.copy(offNorm = !on) }

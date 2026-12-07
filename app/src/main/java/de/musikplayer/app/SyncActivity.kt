@@ -331,6 +331,18 @@ object SyncActivity {
     }
 
     /** Stand der geteilten Hintergrundaufgaben am PC (für die gemeinsame Anzeige); null = PC nicht erreichbar. */
+    /** Bibliotheksvergleich mit dem PC: eigene Liste hinschicken, Unterschiede zurück; null = PC nicht erreichbar. */
+    fun libCompare(): JSONObject? {
+        val (dev, base) = pc() ?: return null
+        return http("$base/pc/libcompare", dev, LibCheck.json().toString())?.let { try { JSONObject(it) } catch (e: Exception) { null } }
+    }
+
+    /** Gesamtübersicht des PCs (gleicher Aufbau wie [Analysis.overviewJson]); null = nicht erreichbar. */
+    fun pcOverview(): JSONObject? {
+        val (dev, base) = pc() ?: return null
+        return http("$base/pc/overview", dev)?.let { try { JSONObject(it) } catch (e: Exception) { null } }
+    }
+
     fun pcWork(): JSONObject? {
         val (dev, base) = pc() ?: return null
         return http("$base/pc/work", dev)?.let { try { JSONObject(it) } catch (e: Exception) { null } }

@@ -82,6 +82,8 @@ fun AnalysisPage(onBack: () -> Unit) {
             onClick = { charge = !charge; Store.setBgOnlyCharging(ctx, charge) }
         ) { Switch(checked = charge, enabled = bg, onCheckedChange = { charge = it; Store.setBgOnlyCharging(ctx, it) }) }
 
+        // auf einen Blick: ist alles fertig – hier und am PC?
+        StatusOverview()
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val w = Analysis.waiting
             Text(

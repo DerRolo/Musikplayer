@@ -153,6 +153,12 @@ object Genres {
         return webKeys[t.path] != Identity.compact(t.artist)
     }
 
+    /** Für die Gesamtübersicht: wie viele Lieder geprüft sind (Genre aus Datei, Netz, von Hand – oder gesucht, nichts gefunden). */
+    fun checkedCount(ctx: Context, tracks: List<Track>): Int {
+        loadKeys(ctx.applicationContext)
+        return tracks.count { t -> t.path in Store.trackGenres || parse(Store.tagGenres[t.path]).isNotEmpty() || !needsWeb(t) }
+    }
+
     /** Lieder, die gerade laufen: werden vor allen anderen bei MusicBrainz nachgeschlagen. */
     private val wanted = java.util.concurrent.ConcurrentLinkedDeque<Track>()
     private var quickJob: Job? = null

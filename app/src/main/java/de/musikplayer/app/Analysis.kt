@@ -126,6 +126,24 @@ object Analysis {
             .put("mb", (Genres.running || Tags.running || IdentityCheck.running) && !MusicBrainzGenres.waitingForPc)
     }
 
+    /**
+     * Gesamtübersicht (für beide Geräte gleich aufgebaut): je Aufgabe [fertig, gesamt, läuft].
+     * Etwas aufwendiger – nur abfragen, solange die Übersicht offen ist.
+     */
+    fun overviewJson(ctx: Context): org.json.JSONObject {
+        val app = ctx.applicationContext
+        val tr = Library.tracks
+        fun a(d: Int, t: Int, run: Boolean) = org.json.JSONArray().put(d).put(t).put(run)
+        val o = org.json.JSONObject()
+        try { SoundPrints.load(app); o.put("ids", a(tr.count { SoundPrints.of(it) != null }, tr.size, SoundPrints.running)) } catch (e: Exception) { }
+        try { o.put("feel", a(SoundFeels.knownCount(app, tr), tr.size, SoundFeels.running)) } catch (e: Exception) { }
+        try { o.put("genres", a(Genres.checkedCount(app, tr), tr.size, Genres.running)) } catch (e: Exception) { }
+        try { Tags.init(app); val (d, t) = Tags.progress(); o.put("tags", a(d, t, Tags.running)) } catch (e: Exception) { }
+        try { o.put("idcheck", a(IdentityCheck.done, IdentityCheck.total, IdentityCheck.running)) } catch (e: Exception) { }
+        try { AdjustShared.init(app); o.put("adjust", a(tr.count { Trim.known(it) && AdjustShared.lufsOf(it) != null }, tr.size, false)) } catch (e: Exception) { }
+        return o.put("count", tr.size)
+    }
+
     /** Kurzer Stand für Anzeige und Benachrichtigung (eine Zeile je laufender Analyse). */
     fun lines(): List<String> {
         val out = ArrayList<String>()

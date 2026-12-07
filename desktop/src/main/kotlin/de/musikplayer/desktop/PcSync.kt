@@ -231,6 +231,12 @@ object PcSync {
             path == "/pc/log" -> send(ex, 200, JSONObject().put("log", AppLog.text()).toString())
             // Stand der geteilten Hintergrundaufgaben (gemeinsame Anzeige am Smartphone)
             path == "/pc/work" -> send(ex, 200, PcTasks.workJson().toString())
+            path == "/pc/overview" -> send(ex, 200, PcTasks.overviewJson().toString())
+            // Bibliotheksvergleich vom Smartphone: es schickt seine Liste, der PC vergleicht mit seiner
+            path == "/pc/libcompare" -> {
+                val o = JSONObject(String(ex.requestBody.readBytes(), Charsets.UTF_8))
+                send(ex, 200, PcLibCheck.compareJson(o).toString())
+            }
             path == "/pc/inbox/act" -> {
                 val o = JSONObject(String(ex.requestBody.readBytes(), Charsets.UTF_8))
                 val keys = o.optJSONArray("keys")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()
@@ -381,7 +387,7 @@ object PcSync {
                 dir.mkdirs()
                 val ok = f.renameTo(target) || try { f.copyTo(target); f.delete() } catch (e: Exception) { target.delete(); false }
                 if (!ok) { failed++; continue }
-                PcLibrary.relOf(target)?.let { PcSoundPrints.remap(t.rel, it); PcGenres.remap(t.rel, it) }
+                PcLibrary.relOf(target)?.let { PcMoves.moved(t.rel, it) }
                 cur = target
                 // leere alte Ordner aufräumen (nie den Musikordner selbst)
                 var d = f.parentFile
@@ -416,7 +422,7 @@ object PcSync {
             if (target.exists() || target == f) continue
             if (f.renameTo(target)) {
                 n++
-                PcLibrary.relOf(target)?.let { PcSoundPrints.remap(t.rel, it); PcGenres.remap(t.rel, it) }
+                PcLibrary.relOf(target)?.let { PcMoves.moved(t.rel, it) }
             }
         }
         if (n > 0) scope.launch { PcLibrary.rescan() }

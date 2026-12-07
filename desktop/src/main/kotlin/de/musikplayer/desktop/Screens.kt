@@ -205,6 +205,9 @@ fun SettingsPage(onPair: () -> Unit) {
     LaunchedEffect(Nav.updateRequest) {
         if (Nav.updateRequest) { Nav.updateRequest = false; tab = 6; Prefs.setUi("pc.opt", 6); Updater.check(manual = true) }
     }
+    LaunchedEffect(Nav.dupesRequest) {
+        if (Nav.dupesRequest) { Nav.dupesRequest = false; tab = 5; Prefs.setUi("pc.opt", 5); PcDupes.levelRequest = 2 }
+    }
     val head: @Composable () -> Unit = {
         Text("Optionen", style = MaterialTheme.typography.headlineSmall)
         OptionTiles(tab) { i -> tab = i; Prefs.setUi("pc.opt", i) }
@@ -270,9 +273,11 @@ fun SettingsPage(onPair: () -> Unit) {
                 HorizontalDivider()
                 MusicFolders()
                 HorizontalDivider()
+                PcLibCompare()
+                HorizontalDivider()
                 TailscaleSection()
             }
-            3 -> { BackgroundTasks(always = true); HorizontalDivider(); SoundIdStatus(); HorizontalDivider(); GenreStatus(); HorizontalDivider(); TagsStatus() }
+            3 -> { PcStatusOverview(); BackgroundTasks(always = true); HorizontalDivider(); SoundIdStatus(); HorizontalDivider(); GenreStatus(); HorizontalDivider(); TagsStatus() }
             else -> {
                 Text("Installiert: Version ${BuildInfo.VERSION} (Build ${BuildInfo.BUILD})")
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

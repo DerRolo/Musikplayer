@@ -46,14 +46,15 @@ import kotlinx.coroutines.launch
  * rechts Glocke (was läuft, warum, Verlauf), Synchronisation (nur mit Verbindung) und Profil.
  */
 @Composable
-fun TopStatusBar(onSyncSettings: () -> Unit, onProfile: () -> Unit) {
+fun TopStatusBar(onSyncSettings: () -> Unit, onProfile: () -> Unit, exactDupes: Int = 0, onDupes: () -> Unit = {}) {
     var bell by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val up = SyncActivity.linkUp
     val green = Color(0xFF66BB6A)
     // Blinken nur bei echter Arbeit mit verbundenem PC – ein reines Durchsehen des eigenen Ordners zählt nicht
     val busy = up && (SyncActivity.step != null || SyncActivity.transferring || SyncActivity.working)
-    val dot = busy || SyncActivity.available || SyncActivity.pending > 0 || SyncActivity.askFromPc
+    // auch eindeutig doppelte Lieder bleiben als Punkt an der Glocke, bis sie aufgeräumt oder als „Passt so“ markiert sind
+    val dot = busy || SyncActivity.available || SyncActivity.pending > 0 || SyncActivity.askFromPc || exactDupes > 0
     val name = SyncActivity.pcName
     val rot by rememberInfiniteTransition(label = "rot").animateFloat(0f, -360f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "r")
     val blink by rememberInfiniteTransition(label = "blink").animateFloat(1f, 0.15f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "b")
@@ -76,11 +77,11 @@ fun TopStatusBar(onSyncSettings: () -> Unit, onProfile: () -> Unit) {
         }
         IconButton(onClick = onProfile) { ProfileIcon(28.dp) }
     }
-    if (bell) SyncBellDialog(onClose = { bell = false }, onSyncSettings = { bell = false; onSyncSettings() })
+    if (bell) SyncBellDialog(onClose = { bell = false }, onSyncSettings = { bell = false; onSyncSettings() }, exactDupes = exactDupes, onDupes = { bell = false; onDupes() })
 }
 
 @Composable
-private fun SyncBellDialog(onClose: () -> Unit, onSyncSettings: () -> Unit) {
+private fun SyncBellDialog(onClose: () -> Unit, onSyncSettings: () -> Unit, exactDupes: Int = 0, onDupes: () -> Unit = {}) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val up = SyncActivity.linkUp
@@ -114,6 +115,11 @@ private fun SyncBellDialog(onClose: () -> Unit, onSyncSettings: () -> Unit) {
                         Section("Ergebnis", r)
                         if (!r.startsWith("Synchronisation erfolgreich")) TextButton(onClick = { Devices.onMessage?.invoke(ProtocolExport.save(ctx)) }) { Text("Protokoll", color = ORANGE) }
                     }
+                }
+                if (exactDupes > 0) Column {
+                    StatusCard(ORANGE, if (exactDupes == 1) "1 Lied ist doppelt" else "$exactDupes Lieder sind doppelt",
+                        "Eindeutig gleich – gleicher Klang. Behalte eine Version oder markiere „Passt so“.")
+                    TextButton(onClick = onDupes) { Text("Ansehen", color = ORANGE) }
                 }
                 if (SyncActivity.pending > 0) Section("Eingang am PC", "${SyncActivity.pending} Lieder warten auf deine Entscheidung (Synchronisations-Einstellungen).")
                 if (TransferLog.entries.isNotEmpty()) {

@@ -38,6 +38,19 @@ object PcTasks {
             .put("mb", (PcGenres.running && !PcGenres.netDown) || PcTags.running)
     }
 
+    /** Gesamtübersicht (gleicher Aufbau wie am Smartphone): je Aufgabe [fertig, gesamt, läuft]. */
+    fun overviewJson(): org.json.JSONObject {
+        val tr = PcLibrary.tracks
+        fun a(d: Int, t: Int, run: Boolean) = org.json.JSONArray().put(d).put(t).put(run)
+        val o = org.json.JSONObject()
+        try { o.put("ids", a(tr.count { PcSoundPrints.of(it) != null }, tr.size, PcSoundPrints.running)) } catch (e: Exception) { }
+        try { o.put("feel", a(tr.count { PcSoundFeels.of(it) != null }, tr.size, PcSoundFeels.running)) } catch (e: Exception) { }
+        try { o.put("genres", a((tr.size - PcGenres.countNew()).coerceAtLeast(0), tr.size, PcGenres.running)) } catch (e: Exception) { }
+        try { val (d, t) = PcTags.progress(); o.put("tags", a(d, t, PcTags.running)) } catch (e: Exception) { }
+        try { o.put("adjust", a(PcAdjust.analyzedCount(), tr.size, PcAdjust.running)) } catch (e: Exception) { }
+        return o.put("count", tr.size)
+    }
+
     /** Eine geteilte Aufgabe des anderen Geräts (aus [workJson]). */
     class Work(val run: Boolean, val rem: Int, val tot: Int, val calc: Int, val took: Int) {
         companion object {

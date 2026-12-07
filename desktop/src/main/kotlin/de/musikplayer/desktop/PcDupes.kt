@@ -87,8 +87,16 @@ object PcDupes {
         scope.launch {
             try { groups = find(PcLibrary.tracks) } catch (e: Exception) { groups = emptyList() }
             busy = false
+            val n = exactCount()
+            if (n > 0) AppLog.i("Duplikate", "$n eindeutig doppelt")
         }
     }
+
+    /** Gruppen eindeutig gleicher Lieder (gleicher Klang), nicht als „Passt so“ markiert – für die Glocke. */
+    fun exactCount(): Int { @Suppress("UNUSED_VARIABLE") val t = ignoreTick; return groups?.count { it.level == 2 && !ignored(it) } ?: 0 }
+
+    /** Aus der Glocke geöffnet: diese Stufe gleich als Filter. */
+    var levelRequest by mutableStateOf<Int?>(null)
 
     /** Kennung einer Gruppe (für „Getrennt lassen“, bleibt über Neustarts erhalten). */
     fun keyOf(g: Group): String = "dup.ign." + g.tracks.map { it.rel.lowercase() }.sorted().joinToString("|").hashCode()

@@ -85,6 +85,9 @@ object SoundPrints {
     /** Gültige Klang-ID eines Liedes (null = noch nicht berechnet oder Datei geändert). */
     fun of(t: Track): Entry? = map[t.path]?.takeIf { it.size == t.size }
 
+    /** Nach einem Durchgang mit neuen Klang-IDs (z. B. Duplikate neu suchen). */
+    @Volatile var onFinished: (() -> Unit)? = null
+
     /** Hier neu berechnet, aber noch nicht für den PC in den Sync-Ordner gelegt. */
     private val fresh = ConcurrentHashMap<String, Entry>()
     /** Schon gelesene Dateien des anderen Geräts („.musikplayer/ids“: Name → Größe) – nur Neues lesen. */
@@ -184,6 +187,7 @@ object SoundPrints {
             info = null
             running = false
             tick++
+            if (computedRun + adoptedRun > 0) try { onFinished?.invoke() } catch (e: Exception) { }
         }
     }
 
