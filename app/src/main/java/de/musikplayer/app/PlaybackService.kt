@@ -102,6 +102,7 @@ class PlaybackService : MediaLibraryService() {
         session = MediaLibrarySession.Builder(this, RemoteVolumePlayer(this, player), LibraryCallback())
             .setSessionActivity(open)
             .build()
+        refreshAuto()
         // Android Auto: Tasten (Herz, Zufall, Wiederholen …) bei jedem Wechsel auf den neuen Stand bringen
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = refreshAuto()
@@ -238,15 +239,14 @@ class PlaybackService : MediaLibraryService() {
         return MediaSession.MediaItemsWithStartPosition(list.map { Library.mediaItem(it, ctx) }, BookMarks.startIndex(ctx, list), 0L)
     }
 
-    /** Tasten im Auto auf den jetzigen Stand bringen (nur für Android Auto, nicht für die Benachrichtigung). */
+    /**
+     * Eigene Tasten (Herz, Zufall, Wiederholen, Songradio …) auf den jetzigen Stand bringen.
+     * Android Auto liest sie aus der System-Mediensitzung – die gibt es nur einmal für alle, deshalb gelten sie
+     * für die ganze Sitzung (also auch für die Mediensteuerung am Smartphone). Nur an Auto direkt geschickt kamen sie dort nie an.
+     */
     private fun refreshAuto() {
         val s = session ?: return
-        try {
-            val auto = s.connectedControllers.filter { AutoControls.isAuto(it) }
-            if (auto.isEmpty()) return
-            val layout = AutoControls.layout(s.player)
-            for (c in auto) s.setCustomLayout(c, layout)
-        } catch (e: Exception) { }
+        try { s.setCustomLayout(AutoControls.layout(s.player)) } catch (e: Exception) { AppLog.e("Android Auto", "Tasten", e) }
     }
 
     /** Fertige Liste abspielen (Songradio aus dem Auto, wenn die App zu ist). */
@@ -379,10 +379,8 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
-            if (AutoControls.isAuto(controller)) {
-                AppLog.i("Android Auto", "verbunden")
-                session.setCustomLayout(controller, AutoControls.layout(session.player))
-            }
+            if (AutoControls.isAuto(controller)) AppLog.i("Android Auto", "verbunden: ${controller.packageName}")
+            refreshAuto()
         }
 
         override fun onCustomCommand(

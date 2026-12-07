@@ -10,6 +10,7 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 * Stille prüfen (Smartphone und PC): Anfang und Ende stehen jetzt zusammen in einem Fenster – beide ansehen, anhören und verschieben
 ! „Übernehmen“ beim Anfang hat auch das vorgeschlagene Ende fest übernommen (und umgekehrt) – jetzt wird genau das gespeichert, was im Fenster steht
 ! Stille-Erkennung hat Einblenden, leise Intros und Hall/Ausklingen abgeschnitten (alles unter −60 dB galt als still). Jetzt gehören leise Töne (bis ca. −70 dB), die ohne Pause von mehr als 1 s an die Musik anschließen, zum Lied. Dafür wird neu gemessen: am Smartphone automatisch im Hintergrund, am PC über „Neue messen“ (zählt die alten Messungen mit). Schon übernommene oder von Hand gesetzte Schnitte bleiben, wie sie sind
+! Android Auto: die eigenen Tasten (Herz, Zufall, Wiederholen, Songradio, „Nicht mehr vorschlagen“) kamen im Auto nie an – sie wurden nur an Auto direkt geschickt, Auto liest sie aber aus der System-Mediensitzung. Jetzt gelten sie für die ganze Sitzung; dadurch erscheinen sie auch in der Mediensteuerung/Benachrichtigung am Smartphone
 ! PC: Update 93 ließ sich nicht bauen (beim Umbau des Fensters waren Teile der Seite „Stille & Lautstärke“ mitgelöscht worden) – wiederhergestellt
 
 ## Update 92 · 07.12.2026
