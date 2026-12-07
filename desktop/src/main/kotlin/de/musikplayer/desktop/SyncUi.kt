@@ -725,7 +725,8 @@ internal fun GenreStatus() {
                 TextButton(onClick = { PcGenres.start(true) }) { Text(if (never) "Alle durchsuchen" else "Alle neu durchsuchen") }
             }
         }
-        Text("${PcGenres.genreCount()} von $total Liedern mit Genre" + (if (PcGenres.lastScan > 0L) " · Letzter Durchgang: " + java.text.SimpleDateFormat("dd.MM.yyyy HH:mm").format(java.util.Date(PcGenres.lastScan)) else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val withGenre = remember(PcLibrary.tracks, PcGenres.tick, PcGenres.running) { PcGenres.genreCount() }
+        Text("$withGenre von $total Liedern mit Genre" + (if (PcGenres.lastScan > 0L) " · Letzter Durchgang: " + java.text.SimpleDateFormat("dd.MM.yyyy HH:mm").format(java.util.Date(PcGenres.lastScan)) else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             androidx.compose.material3.Switch(PcGenres.autoRun, { PcGenres.setAuto(it) })
             Text("Neue Lieder automatisch im Hintergrund prüfen")

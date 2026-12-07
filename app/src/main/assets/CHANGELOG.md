@@ -6,6 +6,11 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 89 · 07.12.2026
+! PC › Klang & Suche › Genres: „6121 von 5121 Liedern mit Genre“ – gezählt wurden auch alte Einträge umbenannter oder gelöschter Dateien. Jetzt nur Lieder, die es im Musikordner gibt
+! PC-Genres: Lieder mit von Hand gesetzten Genres galten als „noch offen“ („5120 von 5121 geprüft“), wurden aber nie gesucht – sie zählen jetzt als geprüft
+* PC-Genres: Ist nichts offen, steht „Nichts offen – alle Lieder sind schon geprüft“ statt „0 Lieder geprüft, 0 neue Genres“
+
 ## Update 88 · 07.12.2026
 ! Schlagwörter warten nicht mehr auf die Genre-Suche: Am PC blieb „Wartet auf die Genre-Suche“ stehen, solange auch nur ein Lied ohne Genre-Antwort offen war – also oft für immer. Jetzt laufen beide nebeneinander (Smartphone und PC) und wechseln sich bei den Anfragen ab
 ! MusicBrainz zählt pro Internetanschluss (höchstens 1 Anfrage je Sekunde, sonst wird alles abgelehnt). Suchten Smartphone und PC im selben WLAN gleichzeitig, lehnte MusicBrainz beide ab – das kann „0 gefunden“ erklärt haben. Jetzt wartet das Smartphone, solange der PC sucht, und übernimmt dessen Ergebnisse; die Anzeige sagt das

@@ -137,13 +137,29 @@ object PcGenres {
     }
 
     /** Lieder, für die automatisch ein Genre gefunden wurde. */
-    fun genreCount(): Int = synchronized(this) { auto.values.count { it.isNotEmpty() } }
+    /** Lieder im Musikordner mit Genre (nur vorhandene – alte Einträge umbenannter/gelöschter Dateien zählen nicht). */
+    fun genreCount(): Int {
+        val manual = manualKeys()   // außerhalb der eigenen Sperre (fragt PcShared)
+        return synchronized(this) { PcLibrary.tracks.count { val k = it.rel.lowercase(); k in manual || auto[k]?.isNotEmpty() == true } }
+    }
+
+    /** Lieder mit von Hand gesetzten Genres: werden nicht gesucht und gelten als geprüft. Nicht unter der eigenen Sperre aufrufen. */
+    private fun manualKeys(): Set<String> {
+        val lib = Local.library?.tracks.orEmpty()
+        val out = HashSet<String>()
+        for (t in lib) if (t.genresManual) out += t.rel.lowercase()
+        for (t in PcLibrary.tracks) if (PcShared.of(t.rel)?.genres != null) out += t.rel.lowercase()
+        return out
+    }
 
     /** Wurde schon einmal gesucht (auch ein unterbrochener Durchgang zählt)? */
     val started: Boolean get() = synchronized(this) { lastScan > 0L || done.isNotEmpty() }
 
     /** Lieder, die noch nie durchgegangen wurden. */
-    fun countNew(): Int = synchronized(this) { PcLibrary.tracks.count { it.rel.lowercase() !in done } }
+    fun countNew(): Int {
+        val manual = manualKeys()
+        return synchronized(this) { PcLibrary.tracks.count { val k = it.rel.lowercase(); k !in done && k !in manual } }
+    }
 
     fun remap(from: String, to: String) = synchronized(this) {
         auto.remove(from.lowercase())?.let { auto[to.lowercase()] = it }
@@ -214,6 +230,7 @@ object PcGenres {
             val stamp = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm").format(java.util.Date())
             save(); tick++; syncShared()
             result = when {
+                batchTotal == 0 -> "Nichts offen – alle Lieder sind schon geprüft"
                 !isActive -> "Abgebrochen · $batchDone von $batchTotal Lieder geprüft, $found neue Genres – „Fehlende prüfen“ macht dort weiter"
                 !net -> "Server antwortet nicht (MusicBrainz/iTunes) – später nochmal, $batchDone von $batchTotal durchgegangen, $unresolved ohne Antwort"
                 unresolved > 0 -> "Fertig · $batchTotal Lieder, $found neue Genres – bei $unresolved antwortete der Server nicht, „Fehlende prüfen“ holt sie nach"
