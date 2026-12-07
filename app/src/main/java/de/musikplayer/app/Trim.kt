@@ -17,7 +17,9 @@ import java.nio.ByteOrder
  * Die Dateien selbst werden nicht verändert; das Ergebnis wird je Lied gespeichert.
  */
 object Trim {
-    private fun key(t: Track) = "${t.size}:${Store.silenceThr}"
+    /** „v2“ = Einblenden/leises Intro/Ausklingen bleiben stehen; ältere Messungen werden im Hintergrund neu gemacht. */
+    private fun key(t: Track) = "${t.size}:${Store.silenceThr}v2"
+    private const val GAP_US = 1_000_000L
 
     private fun tones(t: Track): Pair<Long, Long>? {
         val p = Store.trims[t.path]?.split(":") ?: return null
@@ -122,6 +124,9 @@ object Trim {
         var inputDone = false
         var firstLoud = -1L
         var lastLoud = -1L
+        // Leise Töne (über thr/3 ≈ −70 dB), die ohne Pause > 1 s an die Musik anschließen, gehören dazu (Einblenden, Ausklingen)
+        val floor = thr / 3.0
+        var runStart = -1L; var lastQuiet = -1L
         val deadline = System.nanoTime() + 25_000_000_000L
         while (System.nanoTime() < deadline) {
             if (!inputDone) {
@@ -158,10 +163,16 @@ object Trim {
                             sum += v * v
                         }
                         val rms = Math.sqrt(sum / (blockFrames * ch))
+                        val tUs = info.presentationTimeUs + f * 1_000_000L / sr
+                        val endUs = tUs + blockFrames * 1_000_000L / sr
+                        if (rms > floor) {
+                            if (runStart < 0 || tUs - lastQuiet > GAP_US) runStart = tUs
+                            lastQuiet = endUs
+                            if (lastLoud >= 0 && tUs - lastLoud <= GAP_US) lastLoud = endUs
+                        }
                         if (rms > thr) {
-                            val tUs = info.presentationTimeUs + f * 1_000_000L / sr
-                            if (firstLoud < 0) firstLoud = tUs
-                            lastLoud = tUs + blockFrames * 1_000_000L / sr
+                            if (firstLoud < 0) firstLoud = runStart
+                            lastLoud = endUs
                         }
                         f += blockFrames
                     }

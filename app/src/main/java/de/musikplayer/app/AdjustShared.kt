@@ -200,6 +200,9 @@ object AdjustShared {
     fun setManual(ctx: Context, path: String, s: Long, e: Long, g: Double?, ok: Boolean = s >= 0 || e >= 0 || g != null) =
         set(ctx, listOf(path)) { it.copy(s = s, e = e, g = g, offTrim = false, offNorm = false, okS = ok, okG = ok) }
 
+    /** Anfang und Ende genau so festlegen, wie sie gezeigt wurden (−1 = nichts schneiden bzw. bis zum Ende); gilt als übernommen. */
+    fun setCuts(ctx: Context, t: Track, s: Long, e: Long) = set(ctx, listOf(t.path)) { it.copy(s = s, e = e, offTrim = false, okS = true) }
+
     /** Nur eine Schnittstelle setzen (Anfang oder Ende), die andere bleibt; gilt als übernommen. [ms] −1 = automatisch. */
     fun setCut(ctx: Context, t: Track, start: Boolean, ms: Long) {
         val raw = Trim.rawClip(t)

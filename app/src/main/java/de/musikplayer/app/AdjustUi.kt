@@ -126,7 +126,7 @@ fun AdjustPage(vm: MusicViewModel, onBack: () -> Unit) {
     // Sicherheit wie bei Namen & Interpreten: Sicher / Prüfen / alle offenen / Erledigt (übernommen oder abgelehnt)
     var view by rememberSaveable { mutableStateOf(0) }
     var byScore by rememberSaveable { mutableStateOf(false) }
-    var cut by remember { mutableStateOf<Pair<Track, Boolean>?>(null) }
+    var cut by remember { mutableStateOf<Track?>(null) }
     val open = base.filter { it.state == AdjustShared.OPEN }
     val sureN = open.count { it.score >= AdjustShared.SURE }
     val doneN = base.size - open.size
@@ -285,10 +285,10 @@ fun AdjustPage(vm: MusicViewModel, onBack: () -> Unit) {
                     )
                 }
             }
-            itemsIndexed(shown, key = { _, r -> r.t.path }) { idx, r -> AdjRow(vm, r, sub == 0, onPlay = { vm.adjustPlay(shown.map { it.t }, idx, mode) }, onCut = { start -> cut = r.t to start }, onEdit = { editing = r.t }) }
+            itemsIndexed(shown, key = { _, r -> r.t.path }) { idx, r -> AdjRow(vm, r, sub == 0, onPlay = { vm.adjustPlay(shown.map { it.t }, idx, mode) }, onCut = { cut = r.t }, onEdit = { editing = r.t }) }
         }
     }
-    cut?.let { (t, start) -> CutPointDialog(vm, t, start) { cut = null } }
+    cut?.let { t -> CutPointDialog(vm, t) { cut = null } }
     editing?.let { t -> AdjCutEditor(vm, t) { editing = null } }
 }
 
@@ -353,88 +353,95 @@ private fun CutChip(label: String, ms: Long, rejected: Boolean, onClick: () -> U
 }
 
 /**
- * Eine Schnittstelle (Anfang oder Ende) genau ansehen, anhören und verschieben:
- * Ausschnitt des Lautstärke-Verlaufs um die Stelle, „Weggeschnittenes anhören“ (mit 1 s Vor- bzw. Nachlauf),
- * „Übergang anhören“, Verschieben in kleinen und großen Schritten. Speichern gilt als übernommen.
+ * Anfang UND Ende eines Liedes zusammen ansehen, anhören und verschieben: je ein Ausschnitt des Lautstärke-Verlaufs,
+ * „Weggeschnittenes anhören“ (mit 1 s Vor- bzw. Nachlauf), „Nachher anhören“, Verschieben in kleinen und großen Schritten.
+ * „Übernehmen“ speichert genau die beiden gezeigten Stellen – nichts anderes.
  */
 @Composable
-private fun CutPointDialog(vm: MusicViewModel, t: Track, start: Boolean, onClose: () -> Unit) {
+private fun CutPointDialog(vm: MusicViewModel, t: Track, onClose: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
     val dur = t.durationMs.coerceAtLeast(1000L)
     val m = remember(t) { AdjustShared.of(t.path) }
     val raw = remember(t) { Trim.rawClip(t) }
-    // jetzige Stelle: von Hand gesetzt, sonst der Vorschlag, sonst Liedanfang/-ende
-    val initial = if (start) (m?.s?.takeIf { it >= 0 } ?: raw?.first ?: 0L) else (m?.e?.takeIf { it >= 0 } ?: raw?.second ?: dur)
-    var pos by remember { mutableStateOf(initial.coerceIn(0L, dur)) }
+    // jetzige Stellen: von Hand gesetzt, sonst der Vorschlag, sonst Liedanfang/-ende
+    val s0 = (m?.s?.takeIf { it >= 0 } ?: raw?.first ?: 0L).coerceIn(0L, dur)
+    val e0 = (m?.e?.takeIf { it >= 0 } ?: raw?.second ?: dur).coerceIn(0L, dur)
+    var s by remember { mutableStateOf(s0) }
+    var e by remember { mutableStateOf(e0) }
     var wave by remember { mutableStateOf<FloatArray?>(null) }
     val buckets = (dur / 50).toInt().coerceIn(400, 8000)
     LaunchedEffect(t) { wave = withContext(Dispatchers.IO) { AdjustShared.waveform(t.path, t.durationMs, buckets) } }
     DisposableEffect(Unit) { onDispose { vm.adjustStop() } }
-    // sichtbarer Ausschnitt: um die Stelle herum (mind. 8 s)
-    val span = maxOf(8_000L, if (start) initial + 4_000L else dur - initial + 4_000L).coerceAtMost(dur)
-    val winFrom = if (start) 0L else (dur - span).coerceAtLeast(0L)
-    val winTo = (winFrom + span).coerceAtMost(dur)
-    fun set(v: Long) { pos = v.coerceIn(winFrom, winTo) }
     AlertDialog(
         onDismissRequest = { vm.adjustStop(); onClose() },
-        title = { Text((if (start) "Anfang · " else "Ende · ") + t.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        title = { Text("Anfang & Ende · " + t.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    if (start) "Weggeschnitten: 0,0 s bis ${aSecs(pos)} (${aSecs(pos)})" else "Weggeschnitten: ab ${aSecs(pos)} bis zum Ende (${aSecs(dur - pos)})",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                val w = wave
-                val dim = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                Canvas(Modifier.fillMaxWidth().height(90.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))) {
-                    val n = w?.size ?: 0
-                    if (w != null && n > 0) {
-                        val i0 = (n * winFrom / dur).toInt().coerceIn(0, n - 1)
-                        val i1 = (n * winTo / dur).toInt().coerceIn(i0 + 1, n)
-                        val cnt = i1 - i0
-                        val bw = size.width / cnt
-                        for (k in 0 until cnt) {
-                            val ms = dur * (i0 + k) / n
-                            val kept = if (start) ms >= pos else ms <= pos
-                            val h = (w[i0 + k] * size.height).coerceAtLeast(1f)
-                            drawRect(if (kept) ORANGE else dim, Offset(k * bw, (size.height - h) / 2), Size(bw.coerceAtLeast(1f), h))
-                        }
-                    }
-                    val x = size.width * ((pos - winFrom).toFloat() / (winTo - winFrom).coerceAtLeast(1L))
-                    drawRect(Color.Red, Offset(x - 1f, 0f), Size(2f, size.height))
-                }
-                if (w == null) Text("Verlauf wird berechnet …", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(pos.toFloat(), { set(it.toLong()) }, valueRange = winFrom.toFloat()..winTo.toFloat())
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    TextButton(onClick = { set(pos - 1000) }) { Text("−1 s") }
-                    TextButton(onClick = { set(pos - 100) }) { Text("−0,1 s") }
-                    TextButton(onClick = { set(pos + 100) }) { Text("+0,1 s") }
-                    TextButton(onClick = { set(pos + 1000) }) { Text("+1 s") }
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    // was wegfällt, mit 1 s vom Rest davor/danach
-                    TextButton(onClick = {
-                        if (start) vm.adjustPlayRaw(t, 0L, (pos + 1000).coerceAtMost(dur), 0.0)
-                        else vm.adjustPlayRaw(t, (pos - 1000).coerceAtLeast(0L), 0L, 0.0)
-                    }) { Text("Weggeschnittenes anhören") }
-                    // so klingt es nachher an dieser Stelle
-                    TextButton(onClick = {
-                        if (start) vm.adjustPlayRaw(t, pos, (pos + 4000).coerceAtMost(dur), 0.0)
-                        else vm.adjustPlayRaw(t, (pos - 4000).coerceAtLeast(0L), pos.let { if (it >= dur - 100) 0L else it }, 0.0)
-                    }) { Text("Nachher anhören") }
-                    TextButton(onClick = { vm.adjustStop() }) { Text("Stopp") }
-                }
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                CutSection(vm, t, wave, dur, true, s0, s) { s = it.coerceIn(0L, (e - 1000).coerceAtLeast(0L)) }
+                HorizontalDivider()
+                CutSection(vm, t, wave, dur, false, e0, e) { e = it.coerceIn((s + 1000).coerceAtMost(dur), dur) }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 vm.adjustStop()
-                val v = if (start) pos.let { if (it < 50) -1L else it } else pos.let { if (it >= dur - 100) -1L else it }
-                AdjustShared.setCut(ctx, t, start, v); onClose()
+                AdjustShared.setCuts(ctx, t, if (s < 50) -1L else s, if (e >= dur - 100) -1L else e); onClose()
             }) { Text("Übernehmen", color = ORANGE) }
         },
         dismissButton = { TextButton(onClick = { vm.adjustStop(); onClose() }) { Text("Abbrechen") } }
     )
+}
+
+/** Eine Seite (Anfang oder Ende): Ausschnitt um die Stelle, Regler, Schritte, Hörproben. */
+@Composable
+private fun CutSection(vm: MusicViewModel, t: Track, wave: FloatArray?, dur: Long, start: Boolean, initial: Long, pos: Long, set: (Long) -> Unit) {
+    // sichtbarer Ausschnitt um die Stelle (mind. 8 s), fest – damit er beim Verschieben nicht springt
+    val span = maxOf(8_000L, if (start) initial + 4_000L else dur - initial + 4_000L).coerceAtMost(dur)
+    val winFrom = if (start) 0L else (dur - span).coerceAtLeast(0L)
+    val winTo = (winFrom + span).coerceAtMost(dur)
+    fun put(v: Long) = set(v.coerceIn(winFrom, winTo))
+    Text(
+        if (start) (if (pos > 0) "Anfang: weg 0,0 s bis ${aSecs(pos)}" else "Anfang: nichts weggeschnitten")
+        else (if (pos < dur - 100) "Ende: weg ab ${aSecs(pos)} (${aSecs(dur - pos)})" else "Ende: nichts weggeschnitten"),
+        style = MaterialTheme.typography.labelLarge, color = ORANGE
+    )
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+    Canvas(Modifier.fillMaxWidth().height(80.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))) {
+        val n = wave?.size ?: 0
+        if (wave != null && n > 0) {
+            val i0 = (n * winFrom / dur).toInt().coerceIn(0, n - 1)
+            val i1 = (n * winTo / dur).toInt().coerceIn(i0 + 1, n)
+            val cnt = i1 - i0
+            val bw = size.width / cnt
+            for (k in 0 until cnt) {
+                val ms = dur * (i0 + k) / n
+                val kept = if (start) ms >= pos else ms <= pos
+                val h = (wave[i0 + k] * size.height).coerceAtLeast(1f)
+                drawRect(if (kept) ORANGE else dim, Offset(k * bw, (size.height - h) / 2), Size(bw.coerceAtLeast(1f), h))
+            }
+        }
+        val x = size.width * ((pos - winFrom).toFloat() / (winTo - winFrom).coerceAtLeast(1L))
+        drawRect(Color.Red, Offset(x - 1f, 0f), Size(2f, size.height))
+    }
+    if (wave == null) Text("Verlauf wird berechnet …", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Slider(pos.toFloat(), { put(it.toLong()) }, valueRange = winFrom.toFloat()..winTo.toFloat())
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        TextButton(onClick = { put(pos - 1000) }) { Text("−1 s") }
+        TextButton(onClick = { put(pos - 100) }) { Text("−0,1 s") }
+        TextButton(onClick = { put(pos + 100) }) { Text("+0,1 s") }
+        TextButton(onClick = { put(pos + 1000) }) { Text("+1 s") }
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        TextButton(onClick = {
+            if (start) vm.adjustPlayRaw(t, 0L, (pos + 1000).coerceAtMost(dur), 0.0)
+            else vm.adjustPlayRaw(t, (pos - 1000).coerceAtLeast(0L), 0L, 0.0)
+        }) { Text("Weggeschnittenes anhören") }
+        TextButton(onClick = {
+            if (start) vm.adjustPlayRaw(t, pos, (pos + 4000).coerceAtMost(dur), 0.0)
+            else vm.adjustPlayRaw(t, (pos - 4000).coerceAtLeast(0L), pos.let { if (it >= dur - 100) 0L else it }, 0.0)
+        }) { Text("Nachher anhören") }
+        TextButton(onClick = { vm.adjustStop() }) { Text("Stopp") }
+    }
 }
 
 @Composable

@@ -62,6 +62,8 @@ object PcAdjust {
 
     var skipSilence by mutableStateOf(true)
     var thr by mutableStateOf(33)            // Amplitude (0–32767), darunter gilt etwas als Stille – wie am Handy
+    /** Gespeicherte Kennung der Messung: Schwelle + Verfahren (2 = Einblenden/leises Intro/Ausklingen bleiben). Ältere Messungen gelten als veraltet. */
+    private val thrKey get() = thr + 200_000
     var keepMs by mutableStateOf(300)        // so viel Stille bleibt vorn stehen
     var tailMs by mutableStateOf(1000)       // so viel Stille bleibt nach dem letzten Ton
     var normalize by mutableStateOf(false)
@@ -110,7 +112,7 @@ object PcAdjust {
     @Synchronized private fun info(t: PcTrack): Info? = map[key(t)]?.takeIf { it.size == t.size }
     /** Messung gelungen (nicht „nicht lesbar“)? */
     private fun good(t: PcTrack): Info? = info(t)?.takeIf { it.lufs > -69.0 }
-    @Synchronized private fun silenceInfo(t: PcTrack): Info? = good(t)?.takeIf { it.thr == thr && it.first >= 0 }
+    @Synchronized private fun silenceInfo(t: PcTrack): Info? = good(t)?.takeIf { it.thr == thrKey && it.first >= 0 }
 
     private var migrated = false
     /** Alte lokale „nie“-Listen einmal in die gemeinsamen Daten übernehmen (damit sie auch aufs Handy gehen). */
@@ -175,7 +177,7 @@ object PcAdjust {
     // ---------- Anzeige: was würde angepasst? ----------
 
     fun analyzedCount(): Int = PcLibrary.tracks.count { info(it) != null }
-    fun staleSilenceCount(): Int = PcLibrary.tracks.count { val i = info(it); i != null && i.thr != thr }
+    fun staleSilenceCount(): Int = PcLibrary.tracks.count { val i = info(it); i != null && i.thr != thrKey }
 
     /** Zeile für die Stille-Liste: was am Anfang/Ende wegfällt (von Hand gesetzt oder gemessen). null = Lied nicht gemessen. */
     fun silenceRow(t: PcTrack): Row? {
@@ -271,6 +273,12 @@ object PcAdjust {
         tick++
     }
 
+    /** Anfang und Ende genau so festlegen, wie sie gezeigt wurden (−1 = nichts schneiden bzw. bis zum Ende); gilt als übernommen. */
+    fun setCuts(t: PcTrack, s: Long, e: Long) {
+        AdjShared.set(listOf(t.rel)) { it.copy(s = s, e = e, offTrim = false, okS = true) }
+        tick++
+    }
+
     /** Nur eine Schnittstelle setzen (Anfang oder Ende), die andere bleibt; gilt als übernommen. [ms] −1 = automatisch. */
     fun setCut(t: PcTrack, start: Boolean, ms: Long) {
         val sug = suggestion(t)
@@ -284,7 +292,9 @@ object PcAdjust {
 
     // ---------- Messen ----------
 
-    fun countNew(): Int = PcLibrary.tracks.count { usable(it) && info(it) == null }
+    fun countNew(): Int = PcLibrary.tracks.count { usable(it) && needs(it) }
+    /** Noch nicht oder mit älterem Verfahren/anderer Schwelle gemessen. */
+    private fun needs(t: PcTrack): Boolean = info(t).let { it == null || it.thr != thrKey }
 
     /** Nach dem Einlesen des Musikordners: neue Lieder messen, wenn der Schalter an ist. */
     fun autoStart() { if (autoRun && countNew() > 0) start(false) }
@@ -293,7 +303,7 @@ object PcAdjust {
     fun start(all: Boolean) {
         if (job?.isActive == true) return
         job = scope.launch {
-            val todo = PcLibrary.tracks.filter { usable(it) && (all || info(it) == null) }
+            val todo = PcLibrary.tracks.filter { usable(it) && (all || needs(it)) }
             running = true; result = null; batchTotal = todo.size; batchDone = 0
             var bad = 0
             for (t in todo) {
@@ -302,7 +312,7 @@ object PcAdjust {
                 val f = PcLibrary.fileOf(t)
                 val r = if (f != null) withContext(Dispatchers.IO) { try { analyze(f, thr) } catch (e: Throwable) { null } } else null
                 synchronized(this@PcAdjust) {
-                    if (r != null) map[key(t)] = Info(t.size, thr, r[0].toLong(), r[1].toLong(), r[2], r[3]) else { bad++; map[key(t)] = Info(t.size, thr, -1, -1, -70.0, 0.0) }
+                    if (r != null) map[key(t)] = Info(t.size, thrKey, r[0].toLong(), r[1].toLong(), r[2], r[3]) else { bad++; map[key(t)] = Info(t.size, thrKey, -1, -1, -70.0, 0.0) }
                 }
                 batchDone++
                 if (batchDone % 25 == 0) { save(); tick++ }
@@ -334,6 +344,8 @@ object PcAdjust {
         return s1 to s2
     }
 
+    private const val GAP_MS = 1000L
+
     /** [erster Ton ms, Ende des letzten Tons ms, LUFS, Spitze] oder null. */
     private fun analyze(f: File, thr: Int): DoubleArray? {
         val rate = 44100
@@ -347,6 +359,10 @@ object PcAdjust {
             var n100 = 0; var eL = 0.0; var eR = 0.0
             var frames = 0L
             var first = -1L; var last = -1L
+            // Leise Töne (über thr/3 ≈ −70 dB), die ohne Pause > 1 s an die Musik anschließen, gehören dazu:
+            // Einblenden, leises Intro, Hall/Ausklingen werden so nicht mehr abgeschnitten.
+            val floor = thr / 3.0
+            var runStart = -1L; var lastQuiet = -1L
             var peak = 0.0
             while (true) {
                 val fr = g.grabSamples() ?: break
@@ -365,7 +381,13 @@ object PcAdjust {
                     s10 += l.toDouble() * l + r.toDouble() * r
                     if (++n10 == blk10) {
                         val rms = sqrt(s10 / (blk10 * 2.0))
-                        if (rms > thr) { val t = (frames + 1) * 1000L / rate; if (first < 0) first = (frames + 1 - blk10) * 1000L / rate; last = t }
+                        val t = (frames + 1) * 1000L / rate; val tb = (frames + 1 - blk10) * 1000L / rate
+                        if (rms > floor) {
+                            if (runStart < 0 || tb - lastQuiet > GAP_MS) runStart = tb
+                            lastQuiet = t
+                            if (last >= 0 && tb - last <= GAP_MS) last = t
+                        }
+                        if (rms > thr) { if (first < 0) first = runStart.coerceAtLeast(0L); last = t }
                         n10 = 0; s10 = 0.0
                     }
                     val yl = l2.run(l1.run(lx)); val yr = r2.run(r1.run(rx))

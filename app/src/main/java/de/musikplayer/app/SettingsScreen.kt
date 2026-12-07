@@ -831,7 +831,7 @@ internal const val SILENCE_INFO =
     "Lässt stumme Stellen am Anfang und Ende eines Liedes weg, damit zwischen zwei Liedern keine lange Pause entsteht. " +
         "Pausen mitten im Lied bleiben, Hall am Ende bleibt stehen, deine Dateien werden nicht verändert.\n\n" +
         "Als still gilt nur, was wirklich still ist (Stufe „Normal“: leiser als −60 dB) – das wird aber immer gekürzt, egal wie kurz. " +
-        "Leise Anfänge (z. B. Filmmusik) bleiben.\n\n" +
+        "Einblenden, leise Intros und Ausklingen bleiben stehen: leise Töne, die ohne Pause von mehr als 1 s an die Musik anschließen, zählen zum Lied.\n\n" +
         "Wird ein Lied trotzdem angeschnitten: im Drei-Punkte-Menü des Liedes „Anfang/Ende nicht kürzen“."
 
 /** Stufen für „Was gilt als still?“: Name → dB. */
