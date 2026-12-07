@@ -422,6 +422,83 @@ private fun CutSection(t: PcTrack, wave: FloatArray?, dur: Long, start: Boolean,
     }
 }
 
+@Composable
+private fun HeadCell(label: String, col: Int, sortCol: Int, desc: Boolean, modifier: Modifier, click: (Int) -> Unit) {
+    Text(label + if (sortCol == col) (if (desc) " ▼" else " ▲") else "", modifier.clickable { click(col) }, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+}
+
+@Composable
+private fun FilterMenu(title: String, current: String, options: List<String>, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(current != options.first(), { open = true }, label = { Text("$title: $current") })
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for ((i, o) in options.withIndex()) androidx.compose.material3.DropdownMenuItem(text = { Text(o) }, onClick = { open = false; onPick(i) })
+        }
+    }
+}
+
+@Composable
+private fun FineSettings() {
+    fun db(thr: Int) = String.format(Locale.GERMANY, "%.0f dB", 20 * log10(thr.coerceAtLeast(1) / 32768.0))
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Empfindlichkeit für Stille: ${db(PcAdjust.thr)}", Modifier.width(300.dp))
+            Slider(PcAdjust.thr.toFloat(), { PcAdjust.thr = it.roundToInt() }, valueRange = 5f..300f, onValueChangeFinished = { PcAdjust.save() }, modifier = Modifier.width(260.dp))
+            InfoButton("Empfindlichkeit", "Alles leiser als dieser Pegel gilt als Stille. Kleiner = nur echte Stille wird übersprungen. Nach einer Änderung müssen die Lieder neu gemessen werden („Alle neu messen“).")
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Vorlauf (bleibt vorn): ${PcAdjust.keepMs} ms", Modifier.width(300.dp))
+            Slider(PcAdjust.keepMs.toFloat(), { PcAdjust.keepMs = ((it / 50).roundToInt() * 50) }, valueRange = 0f..2000f, onValueChangeFinished = { PcAdjust.save() }, modifier = Modifier.width(260.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Nachlauf (bleibt hinten): ${PcAdjust.tailMs} ms", Modifier.width(300.dp))
+            Slider(PcAdjust.tailMs.toFloat(), { PcAdjust.tailMs = ((it / 100).roundToInt() * 100) }, valueRange = 0f..3000f, onValueChangeFinished = { PcAdjust.save() }, modifier = Modifier.width(260.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Ziel-Lautheit: ${String.format(Locale.GERMANY, "%.0f", PcAdjust.target)} LUFS", Modifier.width(300.dp))
+            Slider(PcAdjust.target.toFloat(), { PcAdjust.target = it.roundToInt().toDouble() }, valueRange = -23f..-8f, onValueChangeFinished = { PcAdjust.save() }, modifier = Modifier.width(260.dp))
+        }
+    }
+}
+
+/** Steuerung der Hörprobe: nur die angezeigte Liste, kein Zufall, kein Wiederholen, keine Vorschläge. */
+@Composable
+private fun PreviewStrip() {
+    val cur = AdjustPreview.current
+    var pos by remember { mutableStateOf(0L) }
+    LaunchedEffect(cur) { while (cur != null) { pos = AdjustPreview.position(); delay(250) } }
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { AdjustPreview.prev() }, enabled = cur != null) { Icon(Icons.Filled.SkipPrevious, "Zurück") }
+        IconButton(onClick = { AdjustPreview.toggle() }, enabled = cur != null) { Icon(if (AdjustPreview.paused || cur == null) Icons.Filled.PlayArrow else Icons.Filled.Pause, "Pause") }
+        IconButton(onClick = { AdjustPreview.next() }, enabled = cur != null) { Icon(Icons.Filled.SkipNext, "Weiter") }
+        IconButton(onClick = { AdjustPreview.stop() }, enabled = cur != null) { Icon(Icons.Filled.Stop, "Stopp") }
+        Text(if (cur != null) "${cur.title.ifBlank { cur.fileName }} · ${clock(pos)}" else "Hörprobe: Lied in der Liste anklicken (▶) – es spielt nur diese Liste, ohne Zufall und ohne Vorschläge.",
+            Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+        FilterChip(!AdjustPreview.adjusted, { AdjustPreview.setMode(false) }, label = { Text("Vorher") })
+        Box(Modifier.width(6.dp))
+        FilterChip(AdjustPreview.adjusted, { AdjustPreview.setMode(true) }, label = { Text("Nachher") })
+    }
+}
+
+@Composable
+private fun ConflictList(confs: List<AdjShared.Conflict>) {
+    Column(Modifier.fillMaxWidth().padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (c in confs) {
+            val t = PcLibrary.tracks.firstOrNull { it.rel.equals(c.rel, true) }
+            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)).padding(8.dp)) {
+                Text(t?.let { it.title.ifBlank { it.fileName } } ?: c.rel, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Dieser PC: ${c.mine.describe()}", style = MaterialTheme.typography.bodySmall)
+                Text("Smartphone: ${c.theirs.describe()}", style = MaterialTheme.typography.bodySmall)
+                Row {
+                    TextButton(onClick = { AdjShared.resolve(c, true) }) { Text("PC behalten", color = ORANGE) }
+                    TextButton(onClick = { AdjShared.resolve(c, false) }) { Text("Smartphone übernehmen", color = ORANGE) }
+                }
+            }
+        }
+    }
+}
+
 /** Feinschnitt: Verlauf der Lautstärke, Regler für Anfang, Ende und Lautstärke, Hörproben – gilt am PC und (per Abgleich) am Handy. */
 @Composable
 private fun CutEditor(t: PcTrack, onClose: () -> Unit) {

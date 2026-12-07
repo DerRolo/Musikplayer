@@ -10,6 +10,7 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 * Stille prüfen (Smartphone und PC): Anfang und Ende stehen jetzt zusammen in einem Fenster – beide ansehen, anhören und verschieben
 ! „Übernehmen“ beim Anfang hat auch das vorgeschlagene Ende fest übernommen (und umgekehrt) – jetzt wird genau das gespeichert, was im Fenster steht
 ! Stille-Erkennung hat Einblenden, leise Intros und Hall/Ausklingen abgeschnitten (alles unter −60 dB galt als still). Jetzt gehören leise Töne (bis ca. −70 dB), die ohne Pause von mehr als 1 s an die Musik anschließen, zum Lied. Dafür wird neu gemessen: am Smartphone automatisch im Hintergrund, am PC über „Neue messen“ (zählt die alten Messungen mit). Schon übernommene oder von Hand gesetzte Schnitte bleiben, wie sie sind
+! PC: Update 93 ließ sich nicht bauen (beim Umbau des Fensters waren Teile der Seite „Stille & Lautstärke“ mitgelöscht worden) – wiederhergestellt
 
 ## Update 92 · 07.12.2026
 + Suche nach Stimmung über den Klang: „traurig“, „ruhig“, „kraftvoll“, „tanzbar“, „schnell“, „langsam“, „dunkel“, „fröhlich“ (und die englischen Wörter wie „sad“, „calm“, „dance“) finden Lieder auch dann, wenn kein Dienst sie so beschrieben hat – geschätzt aus Tempo, Energie, Helligkeit und Takt (Klangprofile). Deutsch und Englisch gelten auch bei Schlagwörtern gleich (traurig = sad)
