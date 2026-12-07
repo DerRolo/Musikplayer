@@ -210,6 +210,8 @@ fun App() {
             FastSyncHost()
             InboxAskHost()
             // Untere Leiste nur bei zugeklapptem Player – sonst stünden Steuerung und Lautstärke doppelt da
+            // Hörprobe in eigenem Player: immer sichtbar (auch bei aufgeklapptem Player), mit Stopp
+            PreviewNotice()
             androidx.compose.animation.AnimatedVisibility(!Nav.playerOpen) {
                 Column {
                     HorizontalDivider()
@@ -333,6 +335,20 @@ fun fmt(ms: Long): String {
 }
 
 /** Untere Leiste: Lied, Steuerung, Fortschritt, Ausgabe (Handy / dieser PC), Lautstärke am PC. */
+@Composable
+private fun PreviewNotice() {
+    // Hörprobe läuft (eigener Player): immer sichtbar machen, mit Stopp – egal auf welcher Seite man ist
+    val what = Previews.label ?: return
+    Row(
+        Modifier.fillMaxWidth().background(ORANGE.copy(alpha = 0.18f)).padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RealEq(ORANGE); Spacer(Modifier.width(8.dp))
+        Text("Hörprobe läuft: $what", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        TextButton(onClick = { Previews.stopAll() }) { Text("Stopp", color = ORANGE) }
+    }
+}
+
 @Composable
 private fun PlayerBar(onOpen: () -> Unit) {
     val s = PhoneLink.state

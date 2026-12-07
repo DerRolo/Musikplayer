@@ -464,6 +464,7 @@ object PhoneLink {
 
     /** Befehl an die Wiedergabe: der PC selbst ([Local]) oder – wenn gerade das Handy gilt – ans Handy (Nummern umgerechnet). */
     fun cmd(o: JSONObject) {
+        Previews.onCommand(o.optString("cmd"))
         if (Local.on) { Local.cmd(o); return }
         // Herz beim laufenden Lied: das Smartphone entscheidet (es führt die Lieblingssongs und zeigt das Herz) –
         // seine Playlist-Datei kommt danach per Syncthing auch hierher

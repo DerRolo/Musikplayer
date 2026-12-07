@@ -653,6 +653,7 @@ object Local {
 
     /** Gleiche Befehle wie ans Handy ([PhoneLink.cmd]) – alles läuft hier am PC. */
     fun cmd(o: JSONObject) {
+        Previews.onCommand(o.optString("cmd"))
         val e = PhoneLink.engine
         when (o.optString("cmd")) {
             "toggle" -> {
