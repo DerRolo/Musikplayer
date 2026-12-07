@@ -521,11 +521,13 @@ private fun DupesPage(vm: MusicViewModel, onBack: () -> Unit) {
     val groups = vm.visibleDupes()?.filter { lvl == -1 || (lvl == 2 && it.level == 2) || (lvl == 0 && it.level < 2) }
     val byPath = vm.tracks.associateBy { it.path }
     val toDelete = marked.mapNotNull { byPath[it] }
+    // Vorarbeit fürs Anhören: Lautheit der Lieder in den Gruppen messen, damit alle Fassungen gleich laut verglichen werden
+    LaunchedEffect(vm.dupes) { vm.visibleDupes()?.let { gs -> vm.prepareCompare(gs.flatMap { it.tracks }) } }
 
     Column(Modifier.fillMaxSize()) {
         PageHeader("Duplikate", onBack, info = "Erkennt gleiche Lieder an der Klang-ID (gleicher Ton, egal wie die Datei heißt oder welches Format sie hat) und an Name, Größe, Länge und Titel. " +
                 "Stufen: „Eindeutig gleich“ (sicher), „Sehr wahrscheinlich“ und „Ähnlich“ (bitte prüfen). Sortiert nach Sicherheit. " +
-                "Das erste Lied jeder Gruppe wird zum Behalten empfohlen (bessere Qualität bzw. sauberere Angaben). Auf ein Lied tippen = anhören, Kästchen = zum Löschen markieren. „Passt so“ blendet die Gruppe dauerhaft aus. Haben die Versionen verschiedene Remix-/Live-Vermerke oder weicht die Klang-ID ab, werden sie nicht als Duplikat gezeigt.")
+                "Das erste Lied jeder Gruppe wird zum Behalten empfohlen (bessere Qualität bzw. sauberere Angaben). Auf ein Lied tippen = anhören (alle Fassungen gleich laut, damit man fair vergleicht – nur für die Hörprobe), Kästchen = zum Löschen markieren. „Passt so“ blendet die Gruppe dauerhaft aus. Haben die Versionen verschiedene Remix-/Live-Vermerke oder weicht die Klang-ID ab, werden sie nicht als Duplikat gezeigt.")
         Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { marked.clear(); vm.scanDupes() }, enabled = !vm.dupBusy) { Text(if (groups == null) "Suchen" else "Neu suchen") }
             if (groups != null && groups.isNotEmpty()) {
@@ -583,7 +585,7 @@ private fun DupesPage(vm: MusicViewModel, onBack: () -> Unit) {
                 items(g.tracks, key = { "d${gi}_${it.path}" }) { t ->
                     val checked = t.path in marked
                     Row(
-                        Modifier.fillMaxWidth().clickable { vm.play(listOf(t), 0, "q") }.padding(start = 8.dp, end = 16.dp),
+                        Modifier.fillMaxWidth().clickable { vm.comparePlay(t) }.padding(start = 8.dp, end = 16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(checked = checked, onCheckedChange = { if (it) marked.add(t.path) else marked.remove(t.path) })
@@ -594,6 +596,13 @@ private fun DupesPage(vm: MusicViewModel, onBack: () -> Unit) {
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
+                            vm.compareDb?.takeIf { it.first == t.path && vm.playingTrackId == t.id }?.let { (_, db) ->
+                                Text(
+                                    if (db == null) "▶ Hörprobe · Lautstärke wird gemessen …"
+                                    else "▶ Hörprobe · angeglichen " + (if (kotlin.math.abs(db) < 0.05) "±0,0 dB" else String.format(java.util.Locale.GERMANY, "%+.1f dB", db)),
+                                    style = MaterialTheme.typography.labelSmall, color = ORANGE
+                                )
+                            }
                             g.notes[t.path]?.takeIf { it.isNotBlank() }?.let { n ->
                                 Text(n, style = MaterialTheme.typography.bodySmall, color = if (t == g.tracks[0]) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
                             }

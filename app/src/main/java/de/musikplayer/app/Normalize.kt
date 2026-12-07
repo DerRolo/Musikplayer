@@ -109,6 +109,9 @@ object Normalize {
     /** Vorhören im Dialog: dieses Lied mit dieser Änderung (dB) spielen, ohne die Datei zu ändern. */
     @Volatile var previewPath: String? = null
     @Volatile var previewDb: Double? = null
+    /** Vergleichs-Hörprobe (Duplikate): gilt nur für dieses Lied als Hörprobe („t:adj:“), nie beim normalen Abspielen. */
+    @Volatile var comparePath: String? = null
+    @Volatile var compareDb: Double = 0.0
 
     /** Bei jedem Liedwechsel im Wiedergabe-Dienst aufrufen (und beim Umschalten im Vorhören). */
     fun onTrack(p: Player, item: MediaItem?, sessionId: Int) {
@@ -117,6 +120,7 @@ object Normalize {
         val pv = previewDb
         val adjMode = AdjustShared.previewMode
         val db = if (pv != null && t != null && t.path == previewPath) pv
+            else if (t != null && t.path == comparePath && item?.mediaId?.startsWith("t:adj:") == true) compareDb
             // Hörprobe in „Stille & Lautstärke“: vorher = Original, nachher = mit der Anpassung dieses Liedes
             else if (t != null && adjMode != 0 && item?.mediaId?.startsWith("t:adj:") == true) {
                 if (adjMode == 2) 0.0 else (AdjustShared.of(t.path)?.g ?: AdjustShared.autoGain(t) ?: 0.0)

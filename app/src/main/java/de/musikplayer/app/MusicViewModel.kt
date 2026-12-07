@@ -1826,7 +1826,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         val same = playingTrackId == t.id
         if (same && isPlaying) { c.pause(); return }
         if (same) { c.play(); return }
-        Normalize.previewPath = null; Normalize.previewDb = null
+        Normalize.previewPath = null; Normalize.previewDb = null; Normalize.comparePath = null; compareDb = null
         AdjustShared.previewMode = 0
         val item = Library.mediaItem(t, "adj")
         baseList = listOf(item)
@@ -1836,12 +1836,63 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         c.prepare(); c.play()
     }
 
+    /** Vergleichs-Hörprobe läuft: (Pfad, Änderung in dB; null = wird noch gemessen). */
+    var compareDb by mutableStateOf<Pair<String, Double?>?>(null)
+        private set
+
+    /**
+     * Hörprobe zum Vergleichen (Duplikate): gleiche Lautheit für alle Fassungen, nur für diese Hörprobe.
+     * Fehlt der Messwert, startet das Lied gleich und wird angeglichen, sobald gemessen ist.
+     */
+    fun comparePlay(t: Track) {
+        if (jamRemote || Jam.active) { message = "Im Jam nicht möglich"; return }
+        if (Devices.outIsRemote) { message = "Hörprobe geht nur, wenn das Smartphone spielt – erst die Ausgabe aufs Smartphone legen"; return }
+        val c = controller ?: return
+        if (playingTrackId == t.id && compareDb?.first == t.path) { if (isPlaying) c.pause() else c.play(); return }
+        AdjustShared.previewMode = 0
+        val db = AdjustShared.compareGain(t)
+        Normalize.previewPath = null; Normalize.previewDb = null
+        Normalize.comparePath = t.path; Normalize.compareDb = db ?: 0.0
+        compareDb = t.path to db
+        val item = Library.mediaItem(t, "adj")
+        baseList = listOf(item)
+        c.shuffleModeEnabled = false
+        c.repeatMode = Player.REPEAT_MODE_OFF
+        c.setMediaItems(listOf(item), 0, 0L)
+        c.prepare(); c.play()
+        refreshPlayGain()
+        if (db == null) viewModelScope.launch(Dispatchers.IO) {
+            AdjustShared.measure(app, t); AdjustShared.saveLoud(app)
+            val g = AdjustShared.compareGain(t)
+            withContext(Dispatchers.Main) {
+                if (compareDb?.first == t.path) {
+                    compareDb = t.path to (g ?: 0.0)
+                    if (Normalize.comparePath == t.path) { Normalize.compareDb = g ?: 0.0; refreshPlayGain() }
+                }
+            }
+        }
+    }
+
+    /** Vorarbeit für Vergleiche: Lautheit dieser Lieder messen, wo sie fehlt (Hintergrund, nur einmal je Lied). */
+    private var compareJob: kotlinx.coroutines.Job? = null
+    fun prepareCompare(tracks: List<Track>) {
+        if (compareJob?.isActive == true) return
+        val todo = tracks.filter { AdjustShared.lufsOf(it) == null }.take(300)
+        if (todo.isEmpty()) return
+        compareJob = viewModelScope.launch(Dispatchers.IO) {
+            var n = 0
+            for (t in todo) { if (!isActive) break; AdjustShared.measure(app, t); if (++n % 10 == 0) AdjustShared.saveLoud(app) }
+            AdjustShared.saveLoud(app)
+            withContext(Dispatchers.Main) { silenceTick++ }
+        }
+    }
+
     fun adjustPlay(list: List<Track>, index: Int, mode: Int) {
         if (list.isEmpty()) return
         if (jamRemote || Jam.active) { message = "Im Jam nicht möglich"; return }
         if (Devices.outIsRemote) { message = "Hörprobe geht nur, wenn das Smartphone spielt – erst die Ausgabe aufs Smartphone legen"; return }
         val c = controller ?: return
-        Normalize.previewPath = null; Normalize.previewDb = null
+        Normalize.previewPath = null; Normalize.previewDb = null; Normalize.comparePath = null; compareDb = null
         AdjustShared.previewMode = mode
         val items = list.map { adjItem(it, mode == 1) }
         baseList = items
@@ -1882,7 +1933,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun adjustStop() {
         val was = Normalize.previewDb != null || AdjustShared.previewMode != 0
-        Normalize.previewPath = null; Normalize.previewDb = null; AdjustShared.previewMode = 0
+        Normalize.previewPath = null; Normalize.previewDb = null; AdjustShared.previewMode = 0; Normalize.comparePath = null; compareDb = null
         if (controller?.currentMediaItem?.mediaId?.startsWith("t:adj:") == true) controller?.pause()
         if (was) refreshPlayGain()
     }

@@ -18,6 +18,25 @@ object Preview {
     /** Titel des Liedes, das vorgehört wird (für die Anzeige in der Player-Leiste). */
     var title by mutableStateOf<String?>(null)
         private set
+    /** Angleichung nur für diese Hörprobe (dB); null = wird gemessen. Alle Fassungen klingen so gleich laut. */
+    var gainDb by mutableStateOf<Double?>(null)
+        private set
+    private val measured = java.util.concurrent.ConcurrentHashMap<String, Pair<Double, Double>>()
+
+    /** Lautstärke angleichen: bekannter Messwert sofort, sonst im Hintergrund messen und dann nachregeln. */
+    private fun level(myTok: Long, known: Double?, src: String, cacheKey: String) {
+        val cached = measured[cacheKey]
+        val now = known ?: cached?.let { PcAdjust.compareGain(it.first, it.second) }
+        gainDb = now
+        engine.gain = now?.let { Math.pow(10.0, it / 20.0).toFloat() } ?: 1f
+        if (now != null) return
+        Thread {
+            val m = PcAdjust.measureSource(src)
+            if (m != null) measured[cacheKey] = m
+            val g = m?.let { PcAdjust.compareGain(it.first, it.second) } ?: 0.0
+            if (tok == myTok) { gainDb = g; engine.gain = Math.pow(10.0, g / 20.0).toFloat() }
+        }.apply { isDaemon = true; start() }
+    }
 
     init { engine.onEnded = { t -> if (t == tok) { playing = null; title = null } } }
 
@@ -31,7 +50,10 @@ object Preview {
         if (PhoneLink.state?.playing == true) PhoneLink.cmd("pause")
         engine.volume = PhoneLink.volume()
         val start = if (durationMs > 90_000) minOf(30_000L, durationMs / 4) else 0L
-        engine.load(url, start, 0L, true, ++tok)
+        val t0 = ++tok
+        val pcT = if (onPc) PcLibrary.byId(id) else null
+        level(t0, pcT?.let { PcAdjust.compareGain(it) }, url, key)
+        engine.load(url, start, 0L, true, t0)
         playing = key
         title = if (onPc) PcLibrary.byId(id)?.let { it.title.ifBlank { it.fileName } }
             else PhoneLink.phoneLib?.byId?.get(id)?.title ?: "Lied vom Smartphone"
@@ -42,7 +64,11 @@ object Preview {
         if (playing == key) { stop(); return }
         if (PhoneLink.state?.playing == true) PhoneLink.cmd("pause")
         engine.volume = PhoneLink.volume()
-        engine.load(f.absolutePath, (durationMs / 3).coerceAtLeast(0), 0L, true, ++tok)
+        val t0 = ++tok
+        // Lied aus der Bibliothek (z. B. Duplikate): vorhandenen Messwert nehmen, sonst messen
+        val lib = PcLibrary.tracks.firstOrNull { it.size == f.length() && PcLibrary.fileOf(it)?.absolutePath == f.absolutePath }
+        level(t0, lib?.let { PcAdjust.compareGain(it) }, f.absolutePath, f.absolutePath + "|" + f.length() + "|" + f.lastModified())
+        engine.load(f.absolutePath, (durationMs / 3).coerceAtLeast(0), 0L, true, t0)
         playing = key
         title = f.nameWithoutExtension
     }
@@ -68,7 +94,9 @@ object Previews {
     val active: Boolean get() = Preview.playing != null || AdjustPreview.current != null
     /** Was gerade vorgehört wird (null = nichts). */
     val label: String? get() = AdjustPreview.current?.let { it.title.ifBlank { it.fileName } + if (AdjustPreview.paused) " (pausiert)" else "" }
-        ?: Preview.playing?.let { Preview.title ?: "Hörprobe" }
+        ?: Preview.playing?.let {
+            (Preview.title ?: "Hörprobe") + " · " + (Preview.gainDb?.let { g -> "gleich laut: " + String.format(java.util.Locale.GERMANY, "%+.1f dB", g) } ?: "Lautstärke wird gemessen …")
+        }
     fun stopAll() {
         try { Preview.stop() } catch (e: Exception) { }
         try { AdjustPreview.stop() } catch (e: Exception) { }

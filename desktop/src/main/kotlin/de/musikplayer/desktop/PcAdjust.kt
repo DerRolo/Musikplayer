@@ -177,6 +177,8 @@ object PcAdjust {
     // ---------- Anzeige: was würde angepasst? ----------
 
     fun analyzedCount(): Int = PcLibrary.tracks.count { info(it) != null }
+    /** Mit dem aktuellen Verfahren gemessen (für „Stand der Bibliothek“ – ältere Messungen zählen nicht als fertig). */
+    fun currentCount(): Int = PcLibrary.tracks.count { info(it)?.thr == thrKey }
     fun staleSilenceCount(): Int = PcLibrary.tracks.count { val i = info(it); i != null && i.thr != thrKey }
 
     /** Zeile für die Stille-Liste: was am Anfang/Ende wegfällt (von Hand gesetzt oder gemessen). null = Lied nicht gemessen. */
@@ -231,6 +233,20 @@ object PcAdjust {
     fun tick2() { tick++ }
 
     fun measuredLufs(t: PcTrack): Double? = good(t)?.lufs
+
+    /**
+     * Nur für Vergleiche (Hörproben): Änderung in dB, damit alle Fassungen gleich laut sind (−20 LUFS),
+     * Spitze unter 0 dB, höchstens +12 dB. Gespeichert wird nichts.
+     */
+    fun compareGain(lufs: Double, peak: Double): Double {
+        var g = -20.0 - lufs
+        if (peak > 0) g = minOf(g, 20.0 * log10(0.98 / peak))
+        return g.coerceIn(-24.0, 12.0)
+    }
+    fun compareGain(t: PcTrack): Double? = good(t)?.let { compareGain(it.lufs, it.peak) }
+
+    /** Lautheit einer beliebigen Datei/Adresse messen (blockiert, Hintergrund): (LUFS, Spitze) oder null. */
+    fun measureSource(src: String): Pair<Double, Double>? = try { analyze(src, thr)?.let { it[2] to it[3] }?.takeIf { it.first > -69.0 } } catch (e: Throwable) { null }
 
     fun trimOn(t: PcTrack): Boolean { migrate(); return AdjShared.of(t.rel)?.offTrim != true }
     fun normOn(t: PcTrack): Boolean { migrate(); return AdjShared.of(t.rel)?.offNorm != true }
@@ -310,7 +326,7 @@ object PcAdjust {
                 if (!isActive) break
                 PcTasks.gate()
                 val f = PcLibrary.fileOf(t)
-                val r = if (f != null) withContext(Dispatchers.IO) { try { analyze(f, thr) } catch (e: Throwable) { null } } else null
+                val r = if (f != null) withContext(Dispatchers.IO) { try { analyze(f.absolutePath, thr) } catch (e: Throwable) { null } } else null
                 synchronized(this@PcAdjust) {
                     if (r != null) map[key(t)] = Info(t.size, thrKey, r[0].toLong(), r[1].toLong(), r[2], r[3]) else { bad++; map[key(t)] = Info(t.size, thrKey, -1, -1, -70.0, 0.0) }
                 }
@@ -347,9 +363,9 @@ object PcAdjust {
     private const val GAP_MS = 1000L
 
     /** [erster Ton ms, Ende des letzten Tons ms, LUFS, Spitze] oder null. */
-    private fun analyze(f: File, thr: Int): DoubleArray? {
+    private fun analyze(src: String, thr: Int): DoubleArray? {
         val rate = 44100
-        val g = FFmpegFrameGrabber(f).apply { sampleMode = FrameGrabber.SampleMode.SHORT; sampleRate = rate; audioChannels = 2 }
+        val g = FFmpegFrameGrabber(src).apply { sampleMode = FrameGrabber.SampleMode.SHORT; sampleRate = rate; audioChannels = 2 }
         val sub = ArrayList<Double>()               // Energie je 100-ms-Block (beide Kanäle)
         try {
             g.start()

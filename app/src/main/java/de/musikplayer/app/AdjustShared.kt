@@ -225,6 +225,18 @@ object AdjustShared {
         return g
     }
 
+    /**
+     * Nur für Vergleiche (Duplikate): alle Lieder auf dieselbe Lautheit (−20 LUFS) bringen, damit man Fassungen fair vergleicht.
+     * Die Spitze bleibt unter 0 dB, höchstens +12 dB. null = noch nicht gemessen. Gespeichert wird dabei nichts.
+     */
+    fun compareGain(t: Track): Double? {
+        ensure()
+        val a = synchronized(this) { loud[t.path] }?.takeIf { it[0] == t.size.toDouble() && it[1] == t.modified.toDouble() && it[2] > -69.0 } ?: return null
+        var g = -20.0 - a[2]
+        if (a[3] > 0) g = minOf(g, 20.0 * kotlin.math.log10(0.98 / a[3]))
+        return g.coerceIn(-24.0, 12.0)
+    }
+
     fun autoGain(t: Track): Double? {
         ensure()
         val a = synchronized(this) { loud[t.path] }?.takeIf { it[0] == t.size.toDouble() && it[1] == t.modified.toDouble() && it[2] > -69.0 } ?: return null

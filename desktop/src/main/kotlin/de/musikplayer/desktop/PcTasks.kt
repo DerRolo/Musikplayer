@@ -47,7 +47,7 @@ object PcTasks {
         try { o.put("feel", a(tr.count { PcSoundFeels.of(it) != null }, tr.size, PcSoundFeels.running)) } catch (e: Exception) { }
         try { o.put("genres", a((tr.size - PcGenres.countNew()).coerceAtLeast(0), tr.size, PcGenres.running)) } catch (e: Exception) { }
         try { val (d, t) = PcTags.progress(); o.put("tags", a(d, t, PcTags.running)) } catch (e: Exception) { }
-        try { o.put("adjust", a(PcAdjust.analyzedCount(), tr.size, PcAdjust.running)) } catch (e: Exception) { }
+        try { o.put("adjust", a(PcAdjust.currentCount(), tr.size, PcAdjust.running)) } catch (e: Exception) { }
         return o.put("count", tr.size)
     }
 
