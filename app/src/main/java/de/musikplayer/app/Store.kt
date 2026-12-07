@@ -1022,6 +1022,8 @@ object Store {
     fun addTagGenres(ctx: Context, found: Map<String, String>) { tagGenres = tagGenres + found; save(ctx) }
     @Synchronized
     fun addWebGenres(ctx: Context, found: Map<String, String>) { webGenres = webGenres + found; save(ctx) }
+    /** „Gesucht, nichts gefunden“ vergessen (diese Lieder werden wieder gesucht). */
+    fun dropBlankWebGenres(ctx: Context) { webGenres = webGenres.filterValues { it.isNotBlank() }; save(ctx) }
     @Synchronized
     fun setArtistGenre(ctx: Context, artist: String, genre: String) { artistGenres = artistGenres + (artist to genre); save(ctx) }
     fun setJamHiddenTracks(ctx: Context, paths: Collection<String>, hidden: Boolean) {

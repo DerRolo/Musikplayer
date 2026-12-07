@@ -6,6 +6,13 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 88 · 07.12.2026
+! Schlagwörter warten nicht mehr auf die Genre-Suche: Am PC blieb „Wartet auf die Genre-Suche“ stehen, solange auch nur ein Lied ohne Genre-Antwort offen war – also oft für immer. Jetzt laufen beide nebeneinander (Smartphone und PC) und wechseln sich bei den Anfragen ab
+! MusicBrainz zählt pro Internetanschluss (höchstens 1 Anfrage je Sekunde, sonst wird alles abgelehnt). Suchten Smartphone und PC im selben WLAN gleichzeitig, lehnte MusicBrainz beide ab – das kann „0 gefunden“ erklärt haben. Jetzt wartet das Smartphone, solange der PC sucht, und übernimmt dessen Ergebnisse; die Anzeige sagt das
+! Smartphone-Genres: Eine abgelehnte Anfrage (z. B. HTTP 403) galt als „nichts gefunden“ – jetzt als „keine Antwort“ (wird nachgeholt). Lieder ohne Genre werden einmalig neu gesucht. Fehlergründe stehen im Protokoll
+! Player am Smartphone: Nach dem Speichern des Namensvorschlags (Diskette) verschwindet die Leiste sofort. Vorher blieb sie stehen, bis man das Lied wechselte – der Medienspeicher gibt umbenannten Dateien eine neue Kennung, die laufende Warteschlange kannte nur die alte. Jetzt wird alt → neu zugeordnet (Anzeige, Titel in der Warteschlange, spätere Wiedergabe)
+! Namensvorschlag mit Hausstempel („~2“) und anschließendem Verschieben in den Interpreten-Ordner nutzt den tatsächlichen neuen Dateinamen
+
 ## Update 87 · 06.12.2026
 ! Klang-IDs wirklich geteilt: Bisher legte der PC seine Klang-IDs erst am Ende in den Sync-Ordner, und vom Smartphone übernahm der PC gar keine – beide rechneten weitgehend doppelt. Jetzt legen beide alle 50 Lieder ab und übernehmen, was das andere schon hat (Smartphone von hinten, PC von vorn – sie treffen sich in der Mitte)
 * Klangprofile und Genres ebenso laufend geteilt (alle 50 bzw. 25 Lieder); neu: „gesucht, nichts gefunden“ wird mitgeteilt, damit das andere Gerät diese Lieder nicht nochmal sucht

@@ -140,6 +140,11 @@ object Library {
         val t0 = System.currentTimeMillis()
         val all = unifyArtistCase(scan(ctx))
         AppLog.i("Bibliothek", "Eingelesen: ${all.size} Lieder in ${System.currentTimeMillis() - t0} ms")
+        // umbenannte Dateien: alte Kennung → neue merken (für die laufende Warteschlange)
+        if (pendingAlias.isNotEmpty()) {
+            val byPath = all.associateBy { it.path }
+            for ((p, old) in pendingAlias.entries.toList()) byPath[p]?.let { if (it.id != old) idAlias[old] = it.id; pendingAlias.remove(p) }
+        }
         saveCache(ctx, all)
         allTracks = all
         version++
@@ -378,8 +383,34 @@ object Library {
     private fun clipConfig(t: Track): MediaItem.ClippingConfiguration? =
         Trim.clip(t)?.let { (s, e) -> MediaItem.ClippingConfiguration.Builder().setStartPositionMs(s).setEndPositionMs(e).build() }
 
+    /**
+     * Umbenannte Dateien bekommen vom Medienspeicher oft eine neue Kennung. Die laufende Warteschlange hat noch die alte –
+     * hier steht, welche alte Kennung jetzt welche neue ist (sonst zeigt der Player das Lied mit dem alten Namen, bis man wechselt).
+     */
+    private val idAlias = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+    /** Nach dem Umbenennen: neuer Pfad → alte Kennung (wird beim nächsten Einlesen in [idAlias] übertragen). */
+    private val pendingAlias = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Verschoben/umbenannt (alter → neuer Pfad): alte Kennungen für die Warteschlange vormerken. */
+    private fun noteAlias(moved: Map<String, String>) {
+        if (moved.isEmpty()) return
+        val byPath = allTracks.associateBy { it.path }
+        for ((o, nw) in moved) {
+            // schon einmal verschoben, aber noch nicht neu eingelesen (z. B. umbenennen, dann in den Interpreten-Ordner)
+            val prev = pendingAlias.remove(o)
+            if (prev != null) pendingAlias[nw] = prev else byPath[o]?.let { pendingAlias[nw] = resolveId(it.id) }
+        }
+    }
+
+    /** Aktuelle Kennung zu einer (evtl. alten) Kennung aus der Warteschlange. */
+    fun resolveId(id: Long): Long {
+        var cur = id; var n = 0
+        while (n++ < 5) cur = idAlias[cur] ?: return cur
+        return cur
+    }
+
     fun trackOf(item: MediaItem): Track? {
-        val id = item.mediaId.substringAfterLast(':').toLongOrNull() ?: return null
+        val id = item.mediaId.substringAfterLast(':').toLongOrNull()?.let { resolveId(it) } ?: return null
         // auch gesperrte Lieder (z. B. aus einer Playlist gespielt) – sonst fehlen Menü, Cover-Angaben usw.
         return tracks.firstOrNull { it.id == id } ?: allTracks.firstOrNull { it.id == id }
     }
@@ -480,6 +511,7 @@ object Library {
             else if (m.t.albumName.isNotBlank()) Store.setNoAlbum(ctx, listOf(path), true)
         }
         for (d in oldDirs) if (d.listFiles()?.isEmpty() == true) d.delete()
+        noteAlias(map)
         rescan(ctx, map.keys.toList() + map.values.toList() + applied.map { it.first })
         return OrderResult(done, taken, failed)
     }
@@ -598,6 +630,7 @@ object Library {
             if (ok) map[t.path] = target.path else failed++
         }
         Store.remapPaths(ctx, map)
+        noteAlias(map)
         rescan(ctx, map.keys.toList() + map.values.toList())
         return MoveResult(map.size, failed, map)
     }
@@ -628,6 +661,7 @@ object Library {
         for (d in dirs) if (d.listFiles()?.isEmpty() == true) d.delete()
         val paths = list.map { map[it.path] ?: it.path }
         Store.setNoAlbum(ctx, paths, true)
+        noteAlias(map)
         rescan(ctx, map.keys.toList() + map.values.toList())
         return MoveResult(map.size, failed, map)
     }
@@ -642,6 +676,7 @@ object Library {
         }
         if (back.isNotEmpty()) Store.remapPaths(ctx, back)
         Store.setNoAlbum(ctx, paths.map { back[it] ?: it }, false)
+        noteAlias(back)
         rescan(ctx, back.keys.toList() + back.values.toList())
     }
 
@@ -722,6 +757,7 @@ object Library {
         }
         progress?.invoke("Playlists und Zuordnungen werden angepasst …", items.size, items.size)
         Store.remapPaths(ctx, map)
+        noteAlias(map)
         rescan(ctx, map.keys.toList() + map.values.toList(), progress)
         return RenameResult(map.size, failed, skipped, map, taken)
     }

@@ -332,7 +332,10 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         var replacedCurrent = false
         for (i in 0 until c.mediaItemCount) {
             val item = c.getMediaItemAt(i)
-            val t = item.mediaId.substringAfterLast(':').toLongOrNull()?.let { byId[it] } ?: continue
+            val oldId = item.mediaId.substringAfterLast(':').toLongOrNull() ?: continue
+            val t = byId[Library.resolveId(oldId)] ?: continue
+            // umbenannt mit neuer Kennung: Eintrag (außer dem laufenden) auf die neue Datei umstellen, damit er später noch abspielbar ist
+            if (Library.resolveId(oldId) != oldId && i != cur) { c.replaceMediaItem(i, Library.mediaItem(t, contextOf(item) ?: "all")); continue }
             val md = item.mediaMetadata
             if (md.title?.toString() == t.title && md.artist?.toString() == t.artist) continue
             val nu = item.buildUpon()
@@ -1119,14 +1122,14 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun quickRename(t: Track, newBase: String) { if (editLocked()) return;
         val oldBase = t.fileName.substringBeforeLast('.')
         val ext = t.fileName.substringAfterLast('.', "")
-        val newName = Names.fileBaseName(newBase) + if (ext.isEmpty()) "" else ".$ext"
-        val expected = java.io.File(java.io.File(t.path).parentFile, newName).path
         val wantMove = Store.quickMove && t.artist != UNKNOWN_ARTIST && !Library.inArtistTree(t)
         viewModelScope.launch {
             var movedTo: String? = null
             val r = withContext(Dispatchers.IO) {
                 val res = Library.renameFiles(app, listOf(t to newBase))
-                if (res.renamed > 0 && wantMove) {
+                // tatsächlicher neuer Pfad (bei gleichem Namen im Ordner mit Hausstempel „~2“)
+                val expected = res.map[t.path]
+                if (expected != null && wantMove) {
                     val cur = t.copy(path = expected)
                     Library.sortIntoArtistFolders(app, listOf(cur)).map[expected]?.let { movedTo = it }
                 }
@@ -1136,7 +1139,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             refreshFromLibrary()
             if (dupes != null) dupes = withContext(Dispatchers.Default) { Dupes.find(Library.tracks) }
             if (r.renamed == 0) { message = if (r.taken > 0) "Name schon vergeben" else "Umbenennen fehlgeschlagen"; return@launch }
-            val nu = Library.tracks.firstOrNull { it.path == (movedTo ?: expected) }
+            val nu = Library.tracks.firstOrNull { it.path == (movedTo ?: r.map[t.path]) }
             message = if (movedTo != null) "Dateiname geändert, in Interpreten-Ordner verschoben" else "Dateiname geändert"
             // Rückgängig stellt nur den Namen wieder her (Verschieben bleibt)
             if (nu != null) undo = { renameFiles(listOf(nu to oldBase)) }

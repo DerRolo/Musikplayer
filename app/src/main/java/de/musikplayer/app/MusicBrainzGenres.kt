@@ -95,8 +95,50 @@ object MusicBrainzGenres {
     /** Sonderzeichen der Suchsprache (Lucene) entschärfen. */
     internal fun esc(s: String): String = s.replace(Regex("([+\\-&|!(){}\\[\\]^\"~*?:\\\\/])"), "\\\\$1")
 
+    /** Eigene Sperre nur für den Abstand zwischen Anfragen (Genres, Schlagwörter und Interpret-Prüfung teilen sie sich). */
+    private val rateLock = Any()
+    private var lastErrLogged = 0L
+
+    /**
+     * MusicBrainz zählt pro Internetanschluss (IP): höchstens 1 Anfrage je Sekunde im Schnitt, sonst lehnt es ALLE ab.
+     * Smartphone und PC im selben WLAN teilen sich also diese eine Anfrage je Sekunde. Sucht der PC gerade selbst,
+     * wartet das Smartphone (es fragt alle 20 s nach) – zusammen schneller wird es dadurch nicht, aber es kommt
+     * nichts mehr doppelt und keine Ablehnungen.
+     */
+    @Volatile var waitingForPc = false
+        private set
+    @Volatile private var peerChecked = 0L
+    @Volatile private var peerBusy = false
+
+    /** Nachfragen im Hintergrund (ist der PC aus, soll das nicht jede Anfrage um Sekunden verzögern). */
+    private fun pcBusy(): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - peerChecked > 20_000) {
+            peerChecked = now
+            Thread {
+                peerBusy = try { SyncActivity.pcWork()?.optBoolean("mb") == true } catch (e: Exception) { false }
+            }.apply { isDaemon = true; start() }
+        }
+        return peerBusy
+    }
+
+    private fun netError(msg: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastErrLogged > 60_000) { lastErrLogged = now; AppLog.w("MusicBrainz", msg) }
+    }
+
     internal fun get(url: String): JSONObject? {
-        synchronized(this) {
+        // PC sucht gerade bei MusicBrainz (gleicher Anschluss): warten, bis er fertig ist
+        if (Store.syncMode == 1) {
+            var logged = false
+            while (pcBusy()) {
+                if (!logged) { AppLog.i("MusicBrainz", "PC sucht gerade – Smartphone wartet (1 Anfrage je Sekunde pro Internetanschluss)"); logged = true }
+                waitingForPc = true
+                Thread.sleep(5_000)
+            }
+            waitingForPc = false
+        }
+        synchronized(rateLock) {
             val wait = lastCall + 1100 - System.currentTimeMillis()
             if (wait > 0) Thread.sleep(wait)
             lastCall = System.currentTimeMillis()
@@ -107,13 +149,15 @@ object MusicBrainzGenres {
             c.setRequestProperty("Accept", "application/json")
             c.connectTimeout = 8000; c.readTimeout = 12000
             try {
-                when (c.responseCode) {
+                when (val code = c.responseCode) {
                     200 -> JSONObject(c.inputStream.use { String(it.readBytes()) })
-                    503 -> { Thread.sleep(3000); null } // zu schnell – später nochmal
-                    else -> JSONObject() // nichts zu holen
+                    503, 429 -> { netError("gedrosselt (HTTP $code)"); Thread.sleep(3000); null } // zu schnell – später nochmal
+                    400, 404 -> JSONObject() // Anfrage unpassend bzw. nichts da: nichts zu holen
+                    // gesperrt oder Serverfehler: als Ausfall zählen (sonst gälte das Lied als fertig geprüft)
+                    else -> { netError("HTTP $code"); null }
                 }
             } finally { c.disconnect() }
-        } catch (e: Exception) { null }
+        } catch (e: Exception) { netError("${e.javaClass.simpleName}: ${e.message}"); null }
     }
 
     /** Schlagwort (klein) → Genre-Name. Nur echte Genres, keine „british“, „seen live“ usw. */

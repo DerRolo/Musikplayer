@@ -107,9 +107,14 @@ fun AnalysisPage(onBack: () -> Unit) {
             else null)
         AnalysisRow(
             "Genres", if (Genres.running) Genres.done else 0, if (Genres.running) Genres.total else 0,
-            when { !Store.autoGenres -> "Automatisch erkennen ist aus (Optionen › Genres)"; Genres.running -> Genres.info; else -> Genres.result ?: "Fertig" }
+            when {
+                !Store.autoGenres -> "Automatisch erkennen ist aus (Optionen › Genres)"
+                MusicBrainzGenres.waitingForPc -> "Wartet, solange der PC sucht – MusicBrainz erlaubt 1 Anfrage je Sekunde pro Internetanschluss. Ergebnisse des PCs werden übernommen."
+                Genres.running -> Genres.info
+                else -> Genres.result ?: "Fertig"
+            }
         )
-        AnalysisRow("Schlagwörter", tags.first, tags.second, Tags.info)
+        AnalysisRow("Schlagwörter", tags.first, tags.second, if (MusicBrainzGenres.waitingForPc && Tags.running) "Wartet, solange der PC sucht (gleicher Internetanschluss)" else Tags.info)
         AnalysisRow(
             "Interpret prüfen (MusicBrainz)", IdentityCheck.done, IdentityCheck.total,
             IdentityCheck.info ?: if (IdentityCheck.running) null else "Fertig – Vorschläge unter Aufräumen › Namen & Interpreten übernehmen"

@@ -503,7 +503,9 @@ fun BackgroundTasks(always: Boolean = false) {
         if (PcGenres.running) ActivityRow("Genres", "noch ${(PcGenres.batchTotal - PcGenres.batchDone).coerceAtLeast(0)} von ${PcGenres.batchTotal}$p\n" +
                 "Datei ${PcGenres.fromFile} · Netz ${PcGenres.fromWeb} · vom Smartphone ${PcGenres.fromPhone} · nichts gefunden ${PcGenres.nothing} · ohne Antwort ${PcGenres.noAnswer}" +
                 (if (PcGenres.netDown) "\nInternetsuche ausgesetzt – Server antwortet nicht (Details im Protokoll)" else "") +
-                (PcTasks.Work.of(pw?.optJSONObject("gn"))?.takeIf { it.run && PhoneLink.connected }?.let { "\nSmartphone sucht gleichzeitig (von hinten): noch ${it.rem} – Ergebnisse werden laufend getauscht" } ?: ""),
+                (PcTasks.Work.of(pw?.optJSONObject("gn"))?.takeIf { it.run && PhoneLink.connected }?.let {
+                    "\nDas Smartphone wartet, solange der PC sucht (MusicBrainz: 1 Anfrage je Sekunde pro Internetanschluss) – Ergebnisse werden getauscht"
+                } ?: ""),
             if (PcGenres.batchTotal > 0) PcGenres.batchDone.toFloat() / PcGenres.batchTotal else -1f)
         else PcGenres.result?.let { r -> Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text("Genres", style = MaterialTheme.typography.labelLarge); Text(r, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }

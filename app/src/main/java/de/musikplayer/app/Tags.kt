@@ -233,8 +233,9 @@ object Tags {
             delay(3000)
             var full = all
             while (isActive && masterOn) {
-            // erst die Genre-Suche fertig laufen lassen (teilen sich dieselbe Abfragestelle)
-            while (genresBusy()) { info = "Wartet auf die Genre-Suche …"; delay(5000) }
+            // Läuft parallel zur Genre-Suche (früher wurde gewartet – blieben dort Lieder ohne Antwort offen, wartete das ewig).
+            // Beide teilen sich dieselbe Abfragestelle mit 1 Anfrage je Sekunde; sie wechseln sich ab.
+            if (genresBusy()) AppLog.i("Schlagwörter", "startet parallel zur Genre-Suche")
             syncShared()
             val tracks = trackList().filter { it.first.isNotBlank() }
             var artists = tracks.map { it.first }.distinctBy { fold(it) }

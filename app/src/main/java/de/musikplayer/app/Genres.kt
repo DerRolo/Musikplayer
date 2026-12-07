@@ -134,6 +134,11 @@ object Genres {
             val f = java.io.File(ctx.filesDir, "genre_keys.json")
             if (f.isFile) { val o = org.json.JSONObject(f.readText()); for (k in o.keys()) webKeys[k] = o.optString(k) }
         } catch (e: Exception) { }
+        // Bis Update 88 galt eine abgelehnte Anfrage (z. B. HTTP 403) als „nichts gefunden“ – einmalig: diese Lieder wieder suchen
+        try {
+            val mark = java.io.File(ctx.filesDir, "genre_fix_88")
+            if (!mark.exists()) { Store.load(ctx); Store.dropBlankWebGenres(ctx); mark.writeText("1"); AppLog.i("Genres", "Lieder ohne Genre werden einmalig neu gesucht") }
+        } catch (e: Exception) { }
     }
 
     @Synchronized private fun noteKeys(ctx: Context, tracks: Map<String, Track>) {

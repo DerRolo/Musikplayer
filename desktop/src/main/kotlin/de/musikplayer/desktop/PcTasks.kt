@@ -34,6 +34,8 @@ object PcTasks {
                 PcSoundFeels.computedRun, PcSoundFeels.adoptedRun))
             .put("gn", o(PcGenres.running, (PcGenres.batchTotal - PcGenres.batchDone).coerceAtLeast(0), PcGenres.batchTotal,
                 PcGenres.fromWeb + PcGenres.fromFile, PcGenres.fromPhone))
+            // sucht gerade bei MusicBrainz: dann wartet das Smartphone (gleicher Internetanschluss, 1 Anfrage je Sekunde)
+            .put("mb", (PcGenres.running && !PcGenres.netDown) || PcTags.running)
     }
 
     /** Eine geteilte Aufgabe des anderen Geräts (aus [workJson]). */

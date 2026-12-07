@@ -131,7 +131,7 @@ private fun formatMinutes(m: Int): String =
 private val HEART = Color(0xFFE5486B)
 
 private fun trackOf(item: MediaItem?): Track? =
-    item?.mediaId?.substringAfterLast(':')?.toLongOrNull()?.let { id -> Library.tracks.firstOrNull { it.id == id } ?: Library.allTracks.firstOrNull { it.id == id } }
+    item?.let { Library.trackOf(it) }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -887,6 +887,9 @@ private fun RenameOverlay(vm: MusicViewModel, track: Track, modifier: Modifier) 
     val base = track.fileName.substringBeforeLast('.')
     val proposed = Names.fileBaseName(track.title)
     if (proposed == base || proposed == Names.unstamp(base) || Jam.editLocked || !Store.editMode) return
+    // nach dem Tippen auf Speichern sofort ausblenden (das Umbenennen läuft im Hintergrund; klappt es nicht, kommt eine Meldung)
+    var saved by remember(track.path, proposed) { mutableStateOf(false) }
+    if (saved) return
     val unsure = remember(track.path, proposed) { Library.proposalUnsure(track) }
     var unsureInfo by remember { mutableStateOf(false) }
     if (unsureInfo) UnsureDialog { unsureInfo = false }
@@ -900,7 +903,7 @@ private fun RenameOverlay(vm: MusicViewModel, track: Track, modifier: Modifier) 
             MarqueeText(base, MaterialTheme.typography.labelSmall, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, align = TextAlign.Start)
         }
         // Name schon vergeben? Dann bekommt die Datei den Hausstempel „~2“ – in der App unsichtbar
-        IconButton(onClick = { vm.quickRename(track, proposed) }) {
+        IconButton(onClick = { saved = true; vm.quickRename(track, proposed) }) {
             Icon(Icons.Filled.Save, "Dateinamen übernehmen", tint = ORANGE)
         }
     }

@@ -122,6 +122,8 @@ object Analysis {
             .put("sf", o(SoundFeels.running && SoundFeels.batchTotal > 0, (SoundFeels.batchTotal - SoundFeels.batchDone).coerceAtLeast(0), SoundFeels.batchTotal,
                 SoundFeels.computedRun, SoundFeels.adoptedRun))
             .put("gn", o(Genres.running && Genres.total > 0, (Genres.total - Genres.done).coerceAtLeast(0), Genres.total, 0, 0))
+            // sucht gerade bei MusicBrainz (und wartet nicht nur auf den PC)
+            .put("mb", (Genres.running || Tags.running || IdentityCheck.running) && !MusicBrainzGenres.waitingForPc)
     }
 
     /** Kurzer Stand für Anzeige und Benachrichtigung (eine Zeile je laufender Analyse). */

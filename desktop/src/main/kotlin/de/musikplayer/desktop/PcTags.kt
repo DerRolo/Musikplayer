@@ -65,7 +65,7 @@ object PcTags {
     private fun deviceId() = Prefs.pcId
     private fun trackList(): List<Pair<String, String>> = PcLibrary.tracks.map { it.artist to it.album }
     private fun mbGet(url: String) = PcGenres.get(url)
-    private fun genresBusy() = PcGenres.running || (PcGenres.autoRun && PcGenres.started && PcGenres.countNew() > 0)
+    private fun genresBusy() = PcGenres.running
     private fun mbEsc(s: String) = PcGenres.esc(s)
     init { load() }
     fun autoStart() { start() }
@@ -240,8 +240,9 @@ object PcTags {
             delay(3000)
             var full = all
             while (isActive && masterOn) {
-            // erst die Genre-Suche fertig laufen lassen (teilen sich dieselbe Abfragestelle)
-            while (genresBusy()) { info = "Wartet auf die Genre-Suche …"; delay(5000) }
+            // Läuft parallel zur Genre-Suche (früher wurde gewartet – blieben dort Lieder ohne Antwort offen, wartete das ewig).
+            // Beide teilen sich dieselbe Abfragestelle mit 1 Anfrage je Sekunde; sie wechseln sich ab.
+            if (genresBusy()) AppLog.i("Schlagwörter", "startet parallel zur Genre-Suche")
             syncShared()
             val tracks = trackList().filter { it.first.isNotBlank() }
             var artists = tracks.map { it.first }.distinctBy { fold(it) }
