@@ -76,8 +76,12 @@ object PcDupes {
     private fun kbps(t: PcTrack) = if (t.durationMs > 0) (t.size * 8 / t.durationMs).toInt() else 0
     private fun meta(t: PcTrack) = SoundId.metaScore(t.title, t.artist, t.album, "", "")
 
+    /** Syncthing-Konfliktkopie („….sync-conflict-…“): entsteht, wenn beide Geräte dieselbe Datei geändert haben – nie empfehlen. */
+    private fun conflictCopy(t: PcTrack) = t.fileName.contains(".sync-conflict-", ignoreCase = true)
+
     private fun order(g: List<PcTrack>) = g.sortedWith(
-        compareByDescending<PcTrack> { kbps(it) / 24 }.thenByDescending { meta(it) }.thenByDescending { it.size }
+        compareBy<PcTrack> { if (conflictCopy(it)) 1 else 0 }
+            .thenByDescending { kbps(it) / 24 }.thenByDescending { meta(it) }.thenByDescending { it.size }
             .thenBy { if (SUFFIX.containsMatchIn(it.fileName.substringBeforeLast('.'))) 1 else 0 }.thenBy { it.modified }
     )
 
@@ -192,6 +196,7 @@ object PcDupes {
             else -> { level = 0; conf = 60; label = "Gleicher Titel und Interpret, Länge ähnlich" }
         }
         val rec = when {
+            conflictCopy(second) && !conflictCopy(best) -> "Original statt Syncthing-Konfliktkopie"
             kbps(best) / 24 != kbps(second) / 24 && kbps(best) > 0 -> "höhere Qualität (~${kbps(best)} statt ~${kbps(second)} kbit/s)"
             meta(best) > meta(second) -> "sauberere Angaben (Titel, Interpret, Album)"
             SUFFIX.containsMatchIn(second.fileName.substringBeforeLast('.')) -> "Original statt Kopie"

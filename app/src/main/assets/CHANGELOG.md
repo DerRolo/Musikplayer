@@ -6,6 +6,9 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 91 · 07.12.2026
+! Duplikate: Syncthing-Konfliktkopien („….sync-conflict-….mp3“) werden nie mehr zum Behalten empfohlen – empfohlen wird das Original („Original statt Syncthing-Konfliktkopie“). Vorher entschied bei gleicher Qualität die ältere Datei, und das war oft die Kopie (Smartphone und PC)
+
 ## Update 90 · 07.12.2026
 + Stille & Lautstärke: Sicherheit je Vorschlag in Prozent und Filter wie bei Namen & Interpreten – Sicher / Prüfen / Alle offenen / Erledigt, „Nach Sicherheit“ sortieren, „Alle sicheren übernehmen“ (Smartphone und PC)
 + Stille & Lautstärke: je Lied ✓ übernehmen („passt so“) und ⊘ ablehnen (dieses Lied nie kürzen bzw. nie angleichen); nochmal tippen = wieder offen. Entschiedenes steht unter „Erledigt“ und taucht nicht wieder als offen auf

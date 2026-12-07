@@ -193,6 +193,7 @@ object Dupes {
         // Empfehlung: warum die erste Version
         val second = o[1]
         val rec = when {
+            conflictCopy(second) && !conflictCopy(best) -> "Original statt Syncthing-Konfliktkopie"
             kbps(best) / 24 != kbps(second) / 24 && kbps(best) > 0 -> "höhere Qualität (~${kbps(best)} statt ~${kbps(second)} kbit/s)"
             metaQuality(best) > metaQuality(second) -> "sauberere Angaben (Titel, Interpret, Album)"
             SUFFIX.containsMatchIn(second.fileName.substringBeforeLast('.')) -> "Original statt Kopie"
@@ -244,8 +245,12 @@ object Dupes {
     }
 
     /** Erster Eintrag = Vorschlag zum Behalten: beste Qualität (Bitrate), saubere Angaben, Original statt „(1)“-Kopie, ältere zuerst. */
+    /** Syncthing-Konfliktkopie („….sync-conflict-…“): entsteht, wenn beide Geräte dieselbe Datei geändert haben – nie empfehlen. */
+    private fun conflictCopy(t: Track) = t.fileName.contains(".sync-conflict-", ignoreCase = true)
+
     private fun order(g: List<Track>): List<Track> = g.sortedWith(
-        compareByDescending<Track> { kbps(it) / 24 }
+        compareBy<Track> { if (conflictCopy(it)) 1 else 0 }
+            .thenByDescending { kbps(it) / 24 }
             .thenByDescending { metaQuality(it) }
             .thenByDescending { it.size }
             .thenBy { if (SUFFIX.containsMatchIn(it.fileName.substringBeforeLast('.'))) 1 else 0 }
