@@ -36,7 +36,7 @@ object BookFolders {
         var ch = false
         for (k in o.keys()) {
             val a = o.optJSONArray(k) ?: continue
-            val key = norm(k).lowercase(); val v = a.optInt(0) == 1 to a.optLong(1)
+            val key = norm(k).lowercase(); val v: Pair<Boolean, Long> = (a.optInt(0) == 1) to a.optLong(1)
             if ((map[key]?.second ?: -1L) < v.second) { map[key] = v; names[key] = norm(k); ch = true }
         }
         return ch
