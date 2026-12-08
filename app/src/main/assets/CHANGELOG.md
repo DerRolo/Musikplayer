@@ -6,6 +6,15 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 96 · 08.12.2026
++ PC: „Interpret prüfen“ (MusicBrainz) gibt es jetzt auch am PC – Optionen › Klang & Suche › Interpret prüfen: Stand, „Fehlende prüfen“, „Alle neu prüfen“ und die Vorschläge als Tabelle (Titel, bisher, gefunden, Sicherheit) mit ✓ übernehmen, ⊘ ablehnen und „Alle sicheren übernehmen“. Läuft automatisch im Hintergrund, mit der gemeinsamen Pause; Zeile bei den Hintergrundaufgaben
++ Interpret prüfen: PC und Smartphone teilen die Ergebnisse über den Sync-Ordner („.musikplayer/<Gerät>.idcheck“) – was eines geprüft hat (auch „nichts gefunden“), übernimmt das andere. Solange der PC prüft, wartet das Smartphone (MusicBrainz: 1 Anfrage je Sekunde pro Internetanschluss)
+* Stand der Bibliothek: „Interpret prüfen“ zählt auf beiden Geräten gleich (geprüfte von allen Liedern über 30 s); Genres auf beiden gleich („gesucht oder von Hand gesetzt“ – ein Genre in der Datei allein zählt am Smartphone nicht mehr als geprüft); „Schlagwörter“ heißt jetzt „Schlagwörter (Abfragen je Interpret/Album)“, weil Abfragen gezählt werden, keine Lieder
++ Mehrere Interpreten je Lied (Smartphone und PC): „A; B“ wird immer getrennt (dazu wie bisher „feat.“ und – wenn jeder Teil auch allein vorkommt – „,“, „&“ usw.). Das Lied steht bei jedem Interpreten, Kombinationen wie „A; B“ sind kein eigener Interpret mehr. In Liedzeilen, Player und Seitenleiste ist jeder Name einzeln anklickbar
++ PC: Interpretenliste, Interpretenseite und Suche arbeiten jetzt auch mit Einzelinterpreten (wie am Smartphone)
+* Einsortieren in Interpreten-Ordner: bei mehreren Interpreten in den Ordner des ersten – die Datei liegt nur einmal auf der Platte, kein Kombi-Ordner, keine Kopien
+! Klang-IDs: werden schon seit Längerem über „.musikplayer/ids“ zwischen PC und Smartphone geteilt (meine Aussage, jedes Gerät rechne selbst, war falsch)
+
 ## Update 95 · 08.12.2026
 + Stille & Lautstärke wird jetzt zwischen PC und Smartphone geteilt: jedes Gerät legt seine Messwerte als „.musikplayer/<Gerät>.meas“ in den Sync-Ordner, das andere übernimmt sie für dieselbe Datei (gleicher Pfad und gleiche Größe), statt selbst zu messen. Nur bei gleicher Empfindlichkeit. Eigene Datei wird höchstens alle 3 Minuten neu geschrieben, Fremdes alle 30 s (PC) bzw. ~60 s (Smartphone) geprüft
 

@@ -13,5 +13,6 @@ object PcMoves {
         try { PcHistory.remap(from, to) } catch (e: Exception) { }
         try { PcAdjust.remap(from, to) } catch (e: Exception) { }
         try { AdjShared.remap(from, to) } catch (e: Exception) { }
+        try { PcIdentityCheck.moved(from, to) } catch (e: Exception) { }
     }
 }

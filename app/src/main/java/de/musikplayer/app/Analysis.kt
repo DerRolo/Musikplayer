@@ -145,7 +145,7 @@ object Analysis {
         try { o.put("feel", a(SoundFeels.knownCount(app, tr), tr.size, SoundFeels.running)) } catch (e: Exception) { }
         try { o.put("genres", a(Genres.checkedCount(app, tr), tr.size, Genres.running)) } catch (e: Exception) { }
         try { Tags.init(app); val (d, t) = Tags.progress(); o.put("tags", a(d, t, Tags.running)) } catch (e: Exception) { }
-        try { o.put("idcheck", a(IdentityCheck.done, IdentityCheck.total, IdentityCheck.running)) } catch (e: Exception) { }
+        try { IdentityCheck.load(app); val (d, t) = IdentityCheck.coverage(); o.put("idcheck", a(d, t, IdentityCheck.running)) } catch (e: Exception) { }
         try { AdjustShared.init(app); o.put("adjust", a(tr.count { Trim.known(it) && AdjustShared.lufsOf(it) != null }, tr.size, false)) } catch (e: Exception) { }
         return o.put("count", tr.size)
     }

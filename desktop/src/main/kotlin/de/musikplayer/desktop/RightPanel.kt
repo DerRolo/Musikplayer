@@ -68,7 +68,7 @@ fun RightPanel() {
                         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(t.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                if (t.artist.isNotBlank()) Text(t.artist, Modifier.clickable { Nav.toArtist(t.artist) }, style = MaterialTheme.typography.bodyLarge, textDecoration = TextDecoration.Underline, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (t.artist.isNotBlank()) ArtistLinks(t.artist, MaterialTheme.typography.bodyLarge, ORANGE) { a -> Nav.toArtist(a) }
                                 if (t.album.isNotBlank() && !t.album.equals(t.artist, true)) Text(t.album, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             IconButton(onClick = { addTo = true }) { Icon(Icons.Filled.PlaylistAdd, "Zur Playlist") }

@@ -277,7 +277,7 @@ fun SettingsPage(onPair: () -> Unit) {
                 HorizontalDivider()
                 TailscaleSection()
             }
-            3 -> { PcStatusOverview(); BackgroundTasks(always = true); HorizontalDivider(); SoundIdStatus(); HorizontalDivider(); GenreStatus(); HorizontalDivider(); TagsStatus() }
+            3 -> { PcStatusOverview(); BackgroundTasks(always = true); HorizontalDivider(); SoundIdStatus(); HorizontalDivider(); GenreStatus(); HorizontalDivider(); IdentityStatus(); HorizontalDivider(); TagsStatus() }
             else -> {
                 Text("Installiert: Version ${BuildInfo.VERSION} (Build ${BuildInfo.BUILD})")
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

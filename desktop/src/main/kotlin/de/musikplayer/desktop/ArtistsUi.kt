@@ -36,7 +36,8 @@ import androidx.compose.ui.unit.dp
 fun ArtistFolder(artist: String) {
     val lib = PhoneLink.library ?: return
     val songs = remember(lib, artist) {
-        lib.tracks.filter { it.artist == artist }.sortedWith(compareBy({ it.album.isBlank() }, { it.album.lowercase() }, { it.title.lowercase() }))
+        // auch Lieder, bei denen dieser Interpret einer von mehreren ist
+        (Names.groupByArtistOf(lib.tracks) { it.artist }[artist] ?: lib.tracks.filter { it.artist == artist }).sortedWith(compareBy({ it.album.isBlank() }, { it.album.lowercase() }, { it.title.lowercase() }))
     }
     val cur = PhoneLink.state?.track?.id
     Column(Modifier.fillMaxSize()) {

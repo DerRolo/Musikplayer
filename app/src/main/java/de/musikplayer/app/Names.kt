@@ -253,7 +253,18 @@ object Names {
      * oder „feat.“ dabeisteht – so bleiben „Simon & Garfunkel“, „AC/DC“ oder „Tyler, The Creator“ ganz.
      */
     fun artistParts(artist: String): List<String> {
-        if (artist == UNKNOWN_ARTIST || !ART_SPLIT.containsMatchIn(artist)) return listOf(artist)
+        if (artist == UNKNOWN_ARTIST) return listOf(artist)
+        // „;“ trennt immer (so schreiben Tag-Programme mehrere Interpreten), jeder Teil wird danach wie gewohnt geprüft
+        if (artist.contains(';')) {
+            val known = standalone
+            val l = artist.split(';').map { it.trim() }.filter { it.isNotEmpty() }.flatMap { splitOne(it) }.map { known[fold(it)] ?: it }.distinctBy { fold(it) }
+            return l.ifEmpty { listOf(artist) }
+        }
+        return splitOne(artist)
+    }
+
+    private fun splitOne(artist: String): List<String> {
+        if (!ART_SPLIT.containsMatchIn(artist)) return listOf(artist)
         val tokens = artist.split(ART_SPLIT).map { it.trim() }.filter { it.isNotEmpty() }
         if (tokens.size < 2) return listOf(artist)
         val known = standalone

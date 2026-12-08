@@ -156,7 +156,8 @@ object Genres {
     /** Für die Gesamtübersicht: wie viele Lieder geprüft sind (Genre aus Datei, Netz, von Hand – oder gesucht, nichts gefunden). */
     fun checkedCount(ctx: Context, tracks: List<Track>): Int {
         loadKeys(ctx.applicationContext)
-        return tracks.count { t -> t.path in Store.trackGenres || parse(Store.tagGenres[t.path]).isNotEmpty() || !needsWeb(t) }
+        // gleiche Zählweise wie am PC: von Hand gesetzt oder fertig gesucht (Genre aus der Datei allein zählt nicht als geprüft)
+        return tracks.count { t -> t.path in Store.trackGenres || !needsWeb(t) }
     }
 
     /** Lieder, die gerade laufen: werden vor allen anderen bei MusicBrainz nachgeschlagen. */

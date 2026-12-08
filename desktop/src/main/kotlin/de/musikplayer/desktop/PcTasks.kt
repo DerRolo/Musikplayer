@@ -14,7 +14,7 @@ object PcTasks {
         private set
 
     /** Läuft gerade irgendeine Hintergrundaufgabe? */
-    val running: Boolean get() = PcSoundPrints.running || PcSoundFeels.running || PcGenres.running || PcTags.running || PcAdjust.running
+    val running: Boolean get() = PcSoundPrints.running || PcSoundFeels.running || PcGenres.running || PcTags.running || PcAdjust.running || PcIdentityCheck.running
 
     fun toggle() {
         paused = !paused
@@ -35,7 +35,9 @@ object PcTasks {
             .put("gn", o(PcGenres.running, (PcGenres.batchTotal - PcGenres.batchDone).coerceAtLeast(0), PcGenres.batchTotal,
                 PcGenres.fromWeb + PcGenres.fromFile, PcGenres.fromPhone))
             // sucht gerade bei MusicBrainz: dann wartet das Smartphone (gleicher Internetanschluss, 1 Anfrage je Sekunde)
-            .put("mb", (PcGenres.running && !PcGenres.netDown) || PcTags.running)
+            .put("mb", (PcGenres.running && !PcGenres.netDown) || PcTags.running || PcIdentityCheck.running)
+            .put("id", o(PcIdentityCheck.running, (PcIdentityCheck.total - PcIdentityCheck.done).coerceAtLeast(0), PcIdentityCheck.total,
+                PcIdentityCheck.computedRun, PcIdentityCheck.adoptedRun))
     }
 
     /** Gesamtübersicht (gleicher Aufbau wie am Smartphone): je Aufgabe [fertig, gesamt, läuft]. */
@@ -47,6 +49,7 @@ object PcTasks {
         try { o.put("feel", a(tr.count { PcSoundFeels.of(it) != null }, tr.size, PcSoundFeels.running)) } catch (e: Exception) { }
         try { o.put("genres", a((tr.size - PcGenres.countNew()).coerceAtLeast(0), tr.size, PcGenres.running)) } catch (e: Exception) { }
         try { val (d, t) = PcTags.progress(); o.put("tags", a(d, t, PcTags.running)) } catch (e: Exception) { }
+        try { o.put("idcheck", a(PcIdentityCheck.checkedCount(), PcIdentityCheck.eligible().size, PcIdentityCheck.running)) } catch (e: Exception) { }
         try { o.put("adjust", a(PcAdjust.currentCount(), tr.size, PcAdjust.running)) } catch (e: Exception) { }
         return o.put("count", tr.size)
     }

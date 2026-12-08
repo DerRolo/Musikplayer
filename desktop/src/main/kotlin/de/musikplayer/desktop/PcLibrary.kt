@@ -134,6 +134,7 @@ object PcLibrary {
             PcGenres.autoStart()
             PcTags.autoStart()
             PcAdjust.autoStart()
+            PcIdentityCheck.autoStart()
             done?.invoke()
         }
     }

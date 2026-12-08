@@ -593,15 +593,19 @@ object Library {
     /** Titel, die per Zuordnung einen Interpreten haben, aber noch nicht in „<Speicher>/Music/<Interpret>“ liegen. */
     fun sortCandidates(): List<Track> = tracks.filter {
         it.manual && it.artist != UNKNOWN_ARTIST &&
-            !File(it.folder).name.equals(safeName(it.artist), ignoreCase = true)
+            !inArtistTree(it)
     }
 
     /** Liegt die Datei schon im Interpreten-Ordner (oder einem Unterordner, z. B. Album)? Dann wird sie nie verschoben. */
     fun inArtistTree(t: Track): Boolean {
         if (t.artist == UNKNOWN_ARTIST) return false
-        val seg = safeName(t.artist)
-        return File(t.path).parent.orEmpty().split('/').any { it.equals(seg, ignoreCase = true) }
+        // mehrere Interpreten: die Datei liegt einmal, im Ordner eines von ihnen (normal des ersten) – keine Kombi-Ordner, keine Kopien
+        val parts = Names.artistParts(t.artist).map { safeName(it) } + safeName(t.artist)
+        return File(t.path).parent.orEmpty().split('/').any { seg -> parts.any { it.equals(seg, ignoreCase = true) } }
     }
+
+    /** Ordnername für das Einsortieren: bei mehreren Interpreten der erste („A; B“ → „A“). */
+    fun artistFolderName(artist: String): String = safeName(Names.artistParts(artist).first())
 
     data class MoveResult(val moved: Int, val failed: Int, val map: Map<String, String>)
 
@@ -616,7 +620,7 @@ object Library {
             if (t.artist == UNKNOWN_ARTIST || inArtistTree(t)) continue
             val src = File(t.path)
             if (!src.isFile) continue
-            val dir = File(File(volumeRoot(ctx, t.path), "Music"), safeName(t.artist))
+            val dir = File(File(volumeRoot(ctx, t.path), "Music"), artistFolderName(t.artist))
             if (src.parentFile?.absolutePath == dir.absolutePath) continue
             dir.mkdirs()
             val target = uniqueTarget(dir, src.name)

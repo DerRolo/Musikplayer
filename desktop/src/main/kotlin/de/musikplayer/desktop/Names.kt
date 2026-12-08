@@ -257,7 +257,30 @@ object Names {
      * oder „feat.“ dabeisteht – so bleiben „Simon & Garfunkel“, „AC/DC“ oder „Tyler, The Creator“ ganz.
      */
     fun artistParts(artist: String): List<String> {
-        if (artist == UNKNOWN_ARTIST || !ART_SPLIT.containsMatchIn(artist)) return listOf(artist)
+        if (artist == UNKNOWN_ARTIST) return listOf(artist)
+        // „;“ trennt immer (so schreiben Tag-Programme mehrere Interpreten), jeder Teil wird danach wie gewohnt geprüft
+        if (artist.contains(';')) {
+            val known = standalone
+            val l = artist.split(';').map { it.trim() }.filter { it.isNotEmpty() }.flatMap { splitOne(it) }.map { known[fold(it)] ?: it }.distinctBy { fold(it) }
+            return l.ifEmpty { listOf(artist) }
+        }
+        return splitOne(artist)
+    }
+
+    /**
+     * Einträge je Einzelinterpret (wie am Smartphone): ein Lied mit mehreren Interpreten steht bei jedem von ihnen,
+     * die Kombination ist kein eigener Interpret. Merkt sich dabei, welche Interpreten auch allein vorkommen.
+     */
+    fun <T> groupByArtistOf(items: List<T>, artistOf: (T) -> String): java.util.SortedMap<String, List<T>> {
+        standalone = items.map(artistOf).filter { it.isNotBlank() && it != UNKNOWN_ARTIST && !ART_SPLIT.containsMatchIn(it) }.associateBy { fold(it) }
+        val out = java.util.TreeMap<String, List<T>>(String.CASE_INSENSITIVE_ORDER)
+        for (t in items) { val a = artistOf(t); if (a.isBlank()) continue
+            for (p in artistParts(a)) { @Suppress("UNCHECKED_CAST") (out.getOrPut(p) { ArrayList<T>() } as MutableList<T>).add(t) } }
+        return out
+    }
+
+    private fun splitOne(artist: String): List<String> {
+        if (!ART_SPLIT.containsMatchIn(artist)) return listOf(artist)
         val tokens = artist.split(ART_SPLIT).map { it.trim() }.filter { it.isNotEmpty() }
         if (tokens.size < 2) return listOf(artist)
         val known = standalone

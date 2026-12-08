@@ -36,7 +36,7 @@ import org.json.JSONObject
 
 /** Aufgaben der Gesamtübersicht (gleiche Schlüssel auf Smartphone und PC). */
 private val OVERVIEW_ROWS = listOf(
-    "ids" to "Klang-IDs", "feel" to "Klangprofile", "genres" to "Genres", "tags" to "Schlagwörter",
+    "ids" to "Klang-IDs", "feel" to "Klangprofile", "genres" to "Genres", "tags" to "Schlagwörter (Abfragen je Interpret/Album)",
     "idcheck" to "Interpret prüfen", "adjust" to "Stille & Lautstärke"
 )
 

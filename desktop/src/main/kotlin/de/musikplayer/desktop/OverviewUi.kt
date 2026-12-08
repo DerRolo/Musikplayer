@@ -34,7 +34,7 @@ import org.json.JSONObject
 
 /** Aufgaben der Gesamtübersicht (gleiche Schlüssel auf PC und Smartphone). */
 private val OVERVIEW_ROWS = listOf(
-    "ids" to "Klang-IDs", "feel" to "Klangprofile", "genres" to "Genres", "tags" to "Schlagwörter",
+    "ids" to "Klang-IDs", "feel" to "Klangprofile", "genres" to "Genres", "tags" to "Schlagwörter (Abfragen je Interpret/Album)",
     "idcheck" to "Interpret prüfen", "adjust" to "Stille & Lautstärke"
 )
 private val GREEN = Color(0xFF43A047)

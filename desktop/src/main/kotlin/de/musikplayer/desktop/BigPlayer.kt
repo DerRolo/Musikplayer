@@ -179,9 +179,8 @@ fun BigPlayer(onClose: () -> Unit) {
                                 Text(t?.title ?: "Nichts läuft", (if (t != null) Modifier.clickable { Nav.toTrack(t.id) } else Modifier),
                                     style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 val canArtist = t != null && t.artist.isNotBlank()
-                                Text(t?.artist ?: "", (if (canArtist) Modifier.clickable { Nav.toArtist(t!!.artist) } else Modifier),
-                                    style = MaterialTheme.typography.titleMedium.copy(textDecoration = if (canArtist) androidx.compose.ui.text.style.TextDecoration.Underline else null),
-                                    color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                // mehrere Interpreten: jeder einzeln anklickbar
+                                ArtistLinks(t?.artist ?: "", MaterialTheme.typography.titleMedium, ORANGE, onOpen = if (canArtist) { a -> Nav.toArtist(a) } else null)
                                 t?.album?.takeIf { it.isNotBlank() }?.let { al ->
                                     Text(al, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }

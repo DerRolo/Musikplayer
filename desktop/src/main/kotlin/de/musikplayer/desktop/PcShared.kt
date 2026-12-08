@@ -46,6 +46,7 @@ object PcShared {
     /** Gegenprüfung des Interpreten vom Smartphone (MusicBrainz): Pfad (klein) → (Interpret, Sicherheit). */
     @Volatile private var checked: Map<String, Pair<String, Int>> = emptyMap()
     fun checkedArtist(rel: String): Pair<String, Int>? = checked[rel.lowercase()]
+        ?: PcIdentityCheck.of(rel)?.takeIf { it.artist.isNotBlank() && !it.rejected }?.let { it.artist to it.score }
 
     /** Ändert sich, sobald irgendwo ein Interpret anders gesetzt ist (Namensvorschläge neu berechnen). */
     @Synchronized fun artistsKey(): Int = own.entries.sumOf { (k, e) -> (k + e.artist).hashCode() } + others.entries.sumOf { (k, e) -> (k + e.artist).hashCode() }

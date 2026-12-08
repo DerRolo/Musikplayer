@@ -150,11 +150,8 @@ fun TrackRow(t: RTrack, active: Boolean, highlight: Boolean = false, onClick: ()
             }
             Text(if (t.album.equals(t.artist, true)) "" else t.album, Modifier.weight(2f).padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium, color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Box(Modifier.weight(2f).padding(end = 8.dp)) {
-                if (t.artist.isNotBlank()) Text(
-                    t.artist, Modifier.clickable { Nav.toArtist(t.artist) }, style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f), textDecoration = TextDecoration.Underline,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
+                // mehrere Interpreten („A; B“): jeder einzeln anklickbar
+                if (t.artist.isNotBlank()) ArtistLinks(t.artist, MaterialTheme.typography.bodyMedium, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)) { a -> Nav.toArtist(a) }
             }
             Row(Modifier.weight(1.4f).padding(end = 8.dp)) {
                 val gl = live.genreList()

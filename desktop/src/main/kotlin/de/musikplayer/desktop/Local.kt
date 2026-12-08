@@ -520,7 +520,8 @@ object Local {
         if (base.isEmpty()) { PhoneLink.message = "Name fehlt"; return }
         // optional in den Ordner des Interpreten (unter dem Musikordner) verschieben
         val targetDir = if (moveToArtist != null) {
-            val folder = moveToArtist.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.').trim()
+            // mehrere Interpreten: Ordner des ersten („A; B“ → „A“) – die Datei liegt nur einmal, die App zeigt sie bei allen
+            val folder = Names.artistParts(moveToArtist).first().replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.').trim()
             if (folder.isEmpty()) f.parentFile else File(PcLibrary.rootOf(t) ?: f.parentFile, folder).also { it.mkdirs() }
         } else f.parentFile
         var to = File(targetDir, base + if (f.extension.isEmpty()) "" else "." + f.extension)
@@ -802,6 +803,7 @@ object Local {
                 withContext(Dispatchers.IO) { try { PcShared.reload() } catch (e: Exception) { } }
                 // Stille & Lautstärke mit dem Smartphone teilen (außerhalb der Sperre von PcShared)
                 withContext(Dispatchers.IO) { try { PcMeasShare.sync() } catch (e: Exception) { } }
+                withContext(Dispatchers.IO) { try { PcIdentityCheck.syncShared() } catch (e: Exception) { } }
                 delay(30_000)
             }
         }

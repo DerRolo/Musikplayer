@@ -88,13 +88,17 @@ object IdentityCheck {
             val todo = Library.allTracks.filter { t ->
                 t.durationMs > 30_000 && !t.manual && of(t.path)?.key != keyOf(t)
             }.sortedBy { if (it.artist == UNKNOWN_ARTIST || it.idScore < Identity.SURE) 0 else 1 }
+            try { syncShared(app) } catch (e: Exception) { }
             if (todo.isEmpty()) return@launch
             total = todo.size; done = 0
             AppLog.i("Interpret", "Gegenprüfung: ${todo.size} Lieder")
             var fails = 0; var changed = 0
-            for (t in todo) {
+            for ((i, t) in todo.withIndex()) {
                 if (!isActive) break
                 Analysis.gate()
+                // inzwischen vom PC geprüft? dann übernehmen statt selbst fragen
+                if (i % 25 == 0) try { syncShared(app) } catch (e: Exception) { }
+                if (of(t.path)?.key == keyOf(t)) { done++; continue }
                 info = "Interpret prüfen … ${done + 1}/${todo.size}"
                 val r = withContext(Dispatchers.IO) { try { check(t) } catch (e: Exception) { null } }
                 if (r == null) { if (++fails >= 3) { info = "Pausiert – keine Verbindung zu MusicBrainz"; break }; delay(10_000); continue }
@@ -107,10 +111,69 @@ object IdentityCheck {
                 if (done % 25 == 0) { save(); if (changed > 0) { changed = 0; onChanged?.invoke() } }
             }
             save()
+            try { syncShared(app, force = true) } catch (e: Exception) { }
             if (changed > 0) onChanged?.invoke()
             info = null
             AppLog.i("Interpret", "Gegenprüfung fertig: $done geprüft")
         }
+    }
+
+    /** Für „Stand der Bibliothek“: Lieder, die geprüft werden (länger als 30 s, nicht von Hand gesetzt), und davon aktuell geprüft. */
+    fun coverage(): Pair<Int, Int> {
+        val el = Library.allTracks.filter { it.durationMs > 30_000 && !it.manual }
+        return el.count { of(it.path)?.key == keyOf(it) } to el.size
+    }
+
+    // ---------- Austausch mit dem PC: „.musikplayer/<Gerät>.idcheck“ (gleiches Format wie am PC) ----------
+    private val seen = HashMap<String, Long>()
+    private var lastWrite = 0L
+    private var lastHash = 0
+    @Volatile var adopted = 0
+        private set
+
+    /** Fremde Ergebnisse übernehmen (wo hier keins ist), eigene schreiben (höchstens alle 2 Minuten, außer [force]). */
+    private val syncLock = Any()
+    fun syncShared(ctx: Context, force: Boolean = false) = synchronized(syncLock) { syncSharedLocked(ctx, force) }
+    private fun syncSharedLocked(ctx: Context, force: Boolean) {
+        load(ctx)
+        val root = try { PlaylistFiles.root() } catch (e: Exception) { return }
+        val d = File(root, ".musikplayer")
+        if (!d.isDirectory) return
+        fun rel(p: String): String? = if (p.startsWith(root.path + "/")) p.substring(root.path.length + 1) else null
+        val byRel = HashMap<String, Track>()
+        for (t in Library.allTracks) rel(t.path)?.let { byRel[it.lowercase()] = t }
+        var took = 0
+        for (f in d.listFiles { x -> x.isFile && x.name.endsWith(".idcheck") && x.name != Store.deviceId + ".idcheck" && !x.name.contains("sync-conflict") }.orEmpty()) {
+            if (seen[f.name] == f.lastModified()) continue
+            try {
+                val t = JSONObject(f.readText()).optJSONObject("t") ?: JSONObject()
+                for (r in t.keys()) {
+                    val tr = byRel[r.lowercase()] ?: continue
+                    if (tr.manual || of(tr.path)?.key == keyOf(tr)) continue
+                    val a = t.optJSONArray(r) ?: continue
+                    put(tr.path, R(a.optString(0), a.optString(1), a.optInt(2), keyOf(tr))); took++
+                }
+                seen[f.name] = f.lastModified()
+            } catch (e: Exception) { }
+        }
+        if (took > 0) { adopted += took; save(); AppLog.i("Interpret", "$took Prüfungen vom PC übernommen"); onChanged?.invoke() }
+        val now = System.currentTimeMillis()
+        if (!force && now - lastWrite < 120_000) return
+        val o = JSONObject()
+        var h = 0
+        for (t in Library.allTracks) {
+            val r = of(t.path) ?: continue
+            if (r.key != keyOf(t)) continue
+            val rp = rel(t.path) ?: continue
+            val a = org.json.JSONArray().put(r.artist).put(r.title).put(r.score)
+            o.put(rp, a); h = h * 31 + rp.hashCode() + a.toString().hashCode()
+        }
+        if (h == lastHash) return
+        try {
+            val f = File(d, Store.deviceId + ".idcheck"); val tmp = File(d, Store.deviceId + ".idcheck.tmp")
+            tmp.writeText(JSONObject().put("dev", Store.deviceId).put("t", o).toString()); if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+            lastHash = h; lastWrite = now
+        } catch (e: Exception) { AppLog.e("Interpret", "Prüfungen teilen", e) }
     }
 
     /**

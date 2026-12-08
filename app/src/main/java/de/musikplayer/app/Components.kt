@@ -369,12 +369,9 @@ fun TrackRow(
                 if (lv == 0) {
                     // Klein: zwei Ebenen – Interpret · Album
                     Row {
-                        Text(
-                            track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = subStyle,
-                            color = if (canOpen) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f) else muted,
-                            textDecoration = if (canOpen) androidx.compose.ui.text.style.TextDecoration.Underline else null,
-                            modifier = Modifier.weight(1f, fill = false).then(if (canOpen) Modifier.clickable { openArtist?.invoke(Names.artistParts(track.artist).first()) } else Modifier)
-                        )
+                        // mehrere Interpreten: jeder einzeln antippbar
+                        ArtistLinks(track.artist, subStyle, if (canOpen) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f) else muted,
+                            Modifier.weight(1f, fill = false), onOpen = if (canOpen) { a -> openArtist?.invoke(a) } else null)
                         if (showAlbum) {
                             Text("  ·  ", maxLines = 1, softWrap = false, style = subStyle, color = muted)
                             AlbumText(track.albumName, subStyle, muted, canOpen, Modifier.weight(1f, fill = false)) { openArtist?.invoke(Names.artistParts(track.artist).first() + "\u0000" + track.albumName) }
@@ -387,12 +384,8 @@ fun TrackRow(
                     // Zeile 3: Interpret · Dauer links (Dauer wird nie abgeschnitten), Schnellsymbole rechts
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = subStyle,
-                                color = if (canOpen) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f) else muted,
-                                textDecoration = if (canOpen) androidx.compose.ui.text.style.TextDecoration.Underline else null,
-                                modifier = Modifier.weight(1f, fill = false).then(if (canOpen) Modifier.clickable { openArtist?.invoke(Names.artistParts(track.artist).first()) } else Modifier)
-                            )
+                            ArtistLinks(track.artist, subStyle, if (canOpen) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f) else muted,
+                                Modifier.weight(1f, fill = false), onOpen = if (canOpen) { a -> openArtist?.invoke(a) } else null)
                             Text("  ·  " + formatDuration(track.durationMs), maxLines = 1, softWrap = false, style = subStyle, color = muted)
                         }
                         if (!selectionMode) {

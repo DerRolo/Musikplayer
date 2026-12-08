@@ -522,6 +522,8 @@ fun BackgroundTasks(always: Boolean = false) {
             TextButton(onClick = { PcGenres.result = null }) { Text("Ausblenden") }
         } }
         if (PcTags.running) ActivityRow("Schlagwörter", (PcTags.info ?: "läuft …") + p, -1f)
+        if (PcIdentityCheck.running) TeamRow("Interpret prüfen (MusicBrainz)", (PcIdentityCheck.total - PcIdentityCheck.done).coerceAtLeast(0), PcIdentityCheck.total,
+            PcIdentityCheck.computedRun, PcIdentityCheck.adoptedRun, PcTasks.Work.of(pw?.optJSONObject("id")), p + (PcIdentityCheck.info?.takeIf { it.startsWith("Pausiert") }?.let { " · $it" } ?: ""))
         if (PcAdjust.running) ActivityRow("Stille & Lautstärke", "noch ${(PcAdjust.batchTotal - PcAdjust.batchDone).coerceAtLeast(0)} von ${PcAdjust.batchTotal} messen$p",
             if (PcAdjust.batchTotal > 0) PcAdjust.batchDone.toFloat() / PcAdjust.batchTotal else -1f)
     }
