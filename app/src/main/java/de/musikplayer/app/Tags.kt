@@ -93,7 +93,8 @@ object Tags {
         setOf("video game", "videospiel", "game", "gaming", "spiel", "game music")
     )
     private val NOISE = setOf("seen live", "favorites", "favourite", "favorite", "love", "albums i own", "my music", "owned", "check out", "unknown", "spotify", "lastfm", "mix", "all")
-    private fun expand(w: String): Set<String> = SYN.firstOrNull { w in it } ?: setOf(w)
+    // Stimmungswörter („traurig“ = „sad“ …) gelten auch für Schlagwörter, deutsch und englisch
+    private fun expand(w: String): Set<String> = SYN.firstOrNull { w in it } ?: MoodWords.moodOf(w)?.words ?: setOf(w)
 
     private fun akey(artist: String, album: String) = fold(artist) + "|" + fold(album)
 

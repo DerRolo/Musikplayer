@@ -744,6 +744,8 @@ internal fun TagsStatus() {
     var keyErr by remember { mutableStateOf(false) }
     var guide by remember { mutableStateOf(false) }
     var confirmAll by remember { mutableStateOf(false) }
+    var words by remember { mutableStateOf(false) }
+    if (words) SearchWordsDialog { words = false }
     val (na, nb) = PcTags.counts()
     val (pd, po) = remember(PcTags.tick, PcTags.masterOn) { PcTags.progress() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -751,6 +753,8 @@ internal fun TagsStatus() {
             Icon(Icons.Filled.Search, null, tint = ORANGE)
             Text("Erweiterte Textsuche", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Text(PcTags.info ?: ("$na Interpreten · $nb Alben" + if (po > 0) " · $pd von $po geprüft" else ""), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Stimmungen über den Klang gehen auch ohne Schlagwörter – daher immer da
+            TextButton(onClick = { words = true }) { Text("Suchwörter ansehen") }
             androidx.compose.material3.Switch(PcTags.masterOn, { PcTags.setOn("all", it) })
             InfoButton(
                 "Erweiterte Textsuche",

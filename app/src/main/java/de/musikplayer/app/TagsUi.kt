@@ -1,6 +1,7 @@
 package de.musikplayer.app
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -34,6 +35,8 @@ fun TagsSection() {
     var confirmAll by remember { mutableStateOf(false) }
     var key by remember(Tags.lastfmKey) { mutableStateOf(Tags.lastfmKey) }
     var keyErr by remember { mutableStateOf(false) }
+    var words by remember { mutableStateOf(false) }
+    if (words) SearchWordsDialog { words = false }
     val (na, nb) = Tags.counts()
     val (pd, po) = remember(Tags.tick, Tags.masterOn) { Tags.progress() }
     Text("Erweiterte Textsuche", Modifier.padding(start = 16.dp, top = 20.dp, end = 16.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
@@ -65,6 +68,8 @@ fun TagsSection() {
             TextButton(onClick = { confirmAll = true }) { Text("Alles neu holen …") }
         }
     }
+    // Stimmungen über den Klang gehen auch ohne Schlagwörter – daher immer da
+    TextButton(onClick = { words = true }, Modifier.padding(horizontal = 8.dp)) { Text("Suchwörter ansehen") }
     if (confirmAll) AlertDialog(
         onDismissRequest = { confirmAll = false },
         title = { Text("Alles neu holen?") },
@@ -105,4 +110,76 @@ fun TagsEditDialog(t: Track, onDismiss: () -> Unit) {
         confirmButton = { Button(onClick = { Tags.setManual(t.artist, album, v.split(',', ';')); Tags.syncShared(); onDismiss() }) { Text("Speichern") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
     )
+}
+
+/** Ein gezähltes Suchwort (Wort, Anzahl Lieder). */
+private class WordCount(val word: String, val n: Int)
+private class WordStats(val moods: List<WordCount>, val genres: List<WordCount>, val tags: List<WordCount>)
+
+/** Zählt im Hintergrund: Stimmungen über den Klang, häufigste Genres und Schlagwörter. */
+private fun wordStats(): WordStats {
+    val tr = Library.tracks
+    val moods = MoodWords.MOODS.map { m -> WordCount(m.label, tr.count { t -> SoundFeels.of(t)?.let(m.test) == true }) }
+    val g = HashMap<String, Int>(); val tg = HashMap<String, Int>()
+    for (t in tr) {
+        Genres.of(t).map { it.trim() }.filter { it.isNotEmpty() }.toSet().forEach { g.merge(it, 1, Int::plus) }
+        Tags.termsOf(t.artist, t.albumName).forEach { tg.merge(it, 1, Int::plus) }
+    }
+    return WordStats(moods, g.entries.sortedByDescending { it.value }.take(40).map { WordCount(it.key, it.value) },
+        tg.entries.sortedByDescending { it.value }.take(80).map { WordCount(it.key, it.value) })
+}
+
+/** Wie oft ein Suchwort trifft – und worüber (Titel/Interpret/Album, Genre, Schlagwort, Klang). */
+private fun testWord(q: String): List<Pair<String, Int>> {
+    val w = Names.fold(q.trim())
+    if (w.length < 2) return emptyList()
+    var name = 0; var genre = 0; var tag = 0; var sound = 0; var all = 0
+    for (t in Library.tracks) {
+        val hay = t.sortKey + " " + t.artistKey + " " + Names.fold(t.albumName)
+        val a = w in hay; val b = Genres.of(t).any { w in Names.fold(it) }; val c = Tags.has(t, w)
+        val d = MoodWords.moodOf(w)?.let { m -> SoundFeels.of(t)?.let(m.test) } == true
+        if (a) name++; if (b) genre++; if (c) tag++; if (d) sound++
+        if (a || b || c || d) all++
+    }
+    return listOf("Treffer insgesamt" to all, "im Titel, Interpret oder Album" to name, "im Genre" to genre, "in Schlagwörtern" to tag, "über den Klang" to sound)
+}
+
+/**
+ * „Suchwörter ansehen“: Was die Suche außer Titel und Interpret kennt – Stimmungen über den Klang (immer da, sobald die
+ * Klangprofile berechnet sind), die häufigsten Genres und Schlagwörter, und ein Feld zum Ausprobieren eines Wortes.
+ */
+@Composable
+fun SearchWordsDialog(onClose: () -> Unit) {
+    var stats by remember { mutableStateOf<WordStats?>(null) }
+    var q by remember { mutableStateOf("") }
+    var test by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
+    LaunchedEffect(Unit) { stats = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { try { wordStats() } catch (e: Exception) { WordStats(emptyList(), emptyList(), emptyList()) } } }
+    LaunchedEffect(q) { kotlinx.coroutines.delay(250); test = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { testWord(q) } }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Suchwörter") },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Wort ausprobieren, z. B. traurig") })
+                for ((label, n) in test) Text("$label: $n", style = MaterialTheme.typography.bodySmall,
+                    color = if (label == "Treffer insgesamt") ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                val s = stats
+                if (s == null) Text("Wird gezählt …", Modifier.padding(top = 8.dp)) else {
+                    WordGroup("Stimmungen über den Klang (deutsch oder englisch, z. B. traurig = sad)", s.moods) { q = it }
+                    WordGroup("Häufigste Genres", s.genres) { q = it }
+                    WordGroup(if (s.tags.isEmpty()) "Schlagwörter: noch keine" else "Häufigste Schlagwörter", s.tags) { q = it }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Schließen") } }
+    )
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun WordGroup(title: String, words: List<WordCount>, onPick: (String) -> Unit) {
+    Text(title, Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge)
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+        for (w in words) androidx.compose.material3.SuggestionChip(onClick = { onPick(w.word) }, label = { Text("${w.word} · ${w.n}") })
+    }
 }
