@@ -717,10 +717,14 @@ object Local {
             }
             "playList" -> {
                 val a = o.optJSONArray("ids") ?: return
-                val ids = List(a.length()) { a.optLong(it) }.filter { PcLibrary.byId(it) != null }
+                val all = List(a.length()) { a.optLong(it) }
+                val ids = all.filter { PcLibrary.byId(it) != null }
                 if (ids.isEmpty()) { PhoneLink.message = "Diese Lieder liegen nicht auf diesem PC"; return }
+                // Angeklicktes Lied über seine Id suchen, nicht über die Nummer (fehlen hier Lieder, verschiebt sich sonst alles)
+                val want = all.getOrNull(o.optInt("index"))?.let { ids.indexOf(it) } ?: 0
+                if (want < 0) { PhoneLink.message = "Dieses Lied liegt (noch) nicht auf diesem PC"; return }
                 order = ids; queue = ids; shuffle = false; ctx = o.optString("ctx"); ctxLabel = ""; autoFrom = -1
-                index = o.optInt("index").coerceIn(0, ids.lastIndex)
+                index = want.coerceIn(0, ids.lastIndex)
                 if (ctx.startsWith("p:")) srcPlaylist()?.let { p -> PcHistory.started(ctx, p.name, emptyList()) }
                 // Hörbuch: dort weiter, wo man aufgehört hat (beim Start von vorn oder beim Antippen dieses Kapitels)
                 val resumeAt = bookResume(ids, o.optInt("index") == 0)

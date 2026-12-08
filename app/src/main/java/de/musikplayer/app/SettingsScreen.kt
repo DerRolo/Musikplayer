@@ -113,6 +113,8 @@ private val HUB_CHILDREN: Set<Page> = setOf(Page.Folders, Page.Sort, Page.Names,
 fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset: Int) {
     var page by rememberSaveable { mutableStateOf(Page.Menu) }
     val menuScroll = androidx.compose.foundation.rememberScrollState()
+    // In den Optionen bremst Bedienen die Hintergrund-Analyse nicht (nur Bibliothek, Player, Playlists)
+    androidx.compose.runtime.DisposableEffect(Unit) { Analysis.inOptions = true; onDispose { Analysis.inOptions = false } }
     // Zeichen am Reiter „Optionen“ angetippt: gleich zu „Abgleich & Sync“
     androidx.compose.runtime.LaunchedEffect(SyncActivity.openSync) { if (SyncActivity.openSync) { page = Page.Sync; SyncActivity.openSync = false } }
     OnReset(reset) { page = Page.Menu }

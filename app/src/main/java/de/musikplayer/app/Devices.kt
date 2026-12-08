@@ -222,6 +222,7 @@ object Devices {
         } catch (e: Exception) { }
         main.post { connect() }
         running = true
+        KeepAwake.start(app)
     }
 
     fun stop() {
@@ -792,11 +793,17 @@ object Devices {
             "playList" -> {
                 val ids = o.optJSONArray("ids") ?: return "Keine Lieder"
                 val byId = Library.tracks.associateBy { it.id }
-                val tracks = List(ids.length()) { ids.optLong(it) }.mapNotNull { byId[it] }
+                val all = List(ids.length()) { ids.optLong(it) }
+                val tracks = all.mapNotNull { byId[it] }
                 if (tracks.isEmpty()) return "Lieder nicht gefunden"
+                // Angetipptes Lied über seine Id suchen, nicht über die Nummer: fehlen hier Lieder aus der Liste,
+                // verschiebt sich sonst alles (man tippt ein Lied an und das nächste oder übernächste läuft)
+                val wantId = all.getOrNull(o.optInt("index"))
+                val want = wantId?.let { id -> tracks.indexOfFirst { it.id == id } } ?: 0
+                if (want < 0) return "Dieses Lied ist (noch) nicht auf dem Smartphone"
                 val ctxName = o.optString("ctx").ifBlank { "pc" }
                 // Hörbuch vom Anfang gestartet: beim gemerkten Kapitel weiter (die Stelle setzt die Wiedergabe)
-                val index = (if (o.optInt("index") == 0 && !o.has("pos")) BookMarks.startIndex(ctxName, tracks) else o.optInt("index")).coerceIn(0, tracks.lastIndex)
+                val index = (if (o.optInt("index") == 0 && !o.has("pos")) BookMarks.startIndex(ctxName, tracks) else want).coerceIn(0, tracks.lastIndex)
                 val items = tracks.map { Library.mediaItem(it, ctxName) }
                 // gemerkten Wiederholen-Modus dieser Liste übernehmen (wie beim Starten in der App)
                 val (_, rep) = Store.modeOf(modeKeyOf(ctxName))

@@ -1,5 +1,8 @@
 package de.musikplayer.desktop
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material3.Surface
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
@@ -325,9 +328,16 @@ private fun PcScoreChip(score: Int) {
         style = MaterialTheme.typography.labelMedium, color = c)
 }
 
+/** Pegel (dB) ↔ Amplitude (0–32767), wie die Empfindlichkeit für Stille gespeichert ist. */
+private fun ampToDb(a: Int): Double = 20 * log10(a.coerceAtLeast(1) / 32768.0)
+private fun dbToAmp(d: Double): Int = (32768.0 * Math.pow(10.0, d / 20.0)).roundToInt().coerceIn(1, 32767)
+private fun dbTxt(d: Double): String = String.format(Locale.GERMANY, "%.0f dB", d)
+
 /**
- * Anfang UND Ende eines Liedes zusammen ansehen, anhören und verschieben: je ein Ausschnitt des Lautstärke-Verlaufs,
- * „Weggeschnittenes anhören“ (mit 1 s Vor- bzw. Nachlauf), „Nachher anhören“, Verschieben in kleinen und großen Schritten.
+ * Anfang UND Ende eines Liedes zusammen ansehen, anhören und verschieben – in einem eigenen Fenster (am PC ist Platz;
+ * das alte Dialogfeld war auf ~560 px begrenzt und hat alles umgebrochen). Im Verlauf: Pegel in dB, die Grenzen für Stille
+ * und für „leise Töne“, der Pegel an der Schnittstelle und unter der Maus. „Grenze testen“ verschiebt nur die Linien;
+ * erst „Als Empfindlichkeit übernehmen“ ändert die Einstellung (dann wird neu gemessen).
  * „Übernehmen“ speichert genau die beiden gezeigten Stellen – nichts anderes.
  */
 @Composable
@@ -340,6 +350,7 @@ private fun CutPointDialog(t: PcTrack, onClose: () -> Unit) {
     var s by remember { mutableStateOf(s0) }
     var e by remember { mutableStateOf(e0) }
     var wave by remember { mutableStateOf<FloatArray?>(null) }
+    var testDb by remember { mutableStateOf(ampToDb(PcAdjust.thr).roundToInt().toDouble()) }
     val buckets = (dur / 50).toInt().coerceIn(700, 8000)
     LaunchedEffect(t) {
         val f = PcLibrary.fileOf(t)
@@ -348,77 +359,141 @@ private fun CutPointDialog(t: PcTrack, onClose: () -> Unit) {
     var now by remember { mutableStateOf(0L) }
     LaunchedEffect(Unit) { while (true) { now = AdjustPreview.position(); delay(100) } }
     DisposableEffectStop()
-    AlertDialog(
-        onDismissRequest = { AdjustPreview.stop(); onClose() },
-        title = { Text("Anfang & Ende · " + t.title.ifBlank { t.fileName }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        text = {
-            Row(Modifier.width(1000.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CutSection(t, wave, dur, true, s0, s, now) { s = it.coerceIn(0L, (e - 1000).coerceAtLeast(0L)) }
+    val close = { AdjustPreview.stop(); onClose() }
+    androidx.compose.ui.window.DialogWindow(
+        onCloseRequest = close,
+        state = androidx.compose.ui.window.rememberDialogState(size = androidx.compose.ui.unit.DpSize(1200.dp, 640.dp)),
+        title = "Anfang & Ende · " + t.title.ifBlank { t.fileName },
+        resizable = true
+    ) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(t.title.ifBlank { t.fileName } + if (t.artist.isNotBlank()) " · " + t.artist else "",
+                    style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CutSection(t, wave, dur, true, s0, s, now, testDb) { s = it.coerceIn(0L, (e - 1000).coerceAtLeast(0L)) }
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CutSection(t, wave, dur, false, e0, e, now, testDb) { e = it.coerceIn((s + 1000).coerceAtMost(dur), dur) }
+                    }
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CutSection(t, wave, dur, false, e0, e, now) { e = it.coerceIn((s + 1000).coerceAtMost(dur), dur) }
+                HorizontalDivider()
+                // Grenze ausprobieren: nur die Linien bewegen sich; übernehmen ändert die Empfindlichkeit überall
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Grenze testen: Stille unter ${dbTxt(testDb)} · leise Töne ab ${dbTxt(testDb - 9.5)} zählen zum Lied", Modifier.width(520.dp))
+                    Slider(testDb.toFloat(), { testDb = it.roundToInt().toDouble() }, valueRange = -80f..-30f, modifier = Modifier.width(280.dp))
+                    val cur = ampToDb(PcAdjust.thr).roundToInt().toDouble()
+                    if (testDb != cur) {
+                        TextButton(onClick = { testDb = cur }) { Text("Zurück auf ${dbTxt(cur)}") }
+                        TextButton(onClick = { PcAdjust.thr = dbToAmp(testDb); PcAdjust.save() }) { Text("Als Empfindlichkeit übernehmen (alle neu messen)", color = ORANGE) }
+                    } else Text("= jetzige Einstellung", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Rote Linie = Schnittstelle · weiße = Wiedergabe · gestrichelt = Grenzen · der Verlauf ist auf 50 ms gemittelt, die Messung prüft 10 ms – Werte daher ungefähr",
+                        Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = close) { Text("Abbrechen") }
+                    TextButton(onClick = {
+                        AdjustPreview.stop()
+                        PcAdjust.setCuts(t, if (s < 50) -1L else s, if (e >= dur - 100) -1L else e); onClose()
+                    }) { Text("Übernehmen", color = ORANGE) }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                AdjustPreview.stop()
-                PcAdjust.setCuts(t, if (s < 50) -1L else s, if (e >= dur - 100) -1L else e); onClose()
-            }) { Text("Übernehmen", color = ORANGE) }
-        },
-        dismissButton = { TextButton(onClick = { AdjustPreview.stop(); onClose() }) { Text("Abbrechen") } }
-    )
+        }
+    }
 }
 
-/** Eine Seite (Anfang oder Ende): Ausschnitt um die Stelle, Regler, Schritte, Hörproben. */
+/** Eine Seite (Anfang oder Ende): Ausschnitt um die Stelle mit dB-Linien, Regler, Schritte, Hörproben. */
 @Composable
-private fun CutSection(t: PcTrack, wave: FloatArray?, dur: Long, start: Boolean, initial: Long, pos: Long, now: Long, set: (Long) -> Unit) {
+private fun CutSection(t: PcTrack, wave: FloatArray?, dur: Long, start: Boolean, initial: Long, pos: Long, now: Long, thrDb: Double, set: (Long) -> Unit) {
     val span = maxOf(8_000L, if (start) initial + 4_000L else dur - initial + 4_000L).coerceAtMost(dur)
     val winFrom = if (start) 0L else (dur - span).coerceAtLeast(0L)
     val winTo = (winFrom + span).coerceAtMost(dur)
     fun put(v: Long) = set(v.coerceIn(winFrom, winTo))
+    fun levelAt(ms: Long): Double? = wave?.takeIf { it.isNotEmpty() }?.let { w -> w[(w.size * ms / dur).toInt().coerceIn(0, w.size - 1)] * 80.0 - 80.0 }
+    var hover by remember { mutableStateOf<Long?>(null) }
     Text(
         if (start) (if (pos > 0) "Anfang: weg 0,0 s bis ${secs(pos)}" else "Anfang: nichts weggeschnitten")
         else (if (pos < dur - 100) "Ende: weg ab ${secs(pos)} (${secs(dur - pos)})" else "Ende: nichts weggeschnitten"),
-        style = MaterialTheme.typography.labelLarge, color = ORANGE
+        style = MaterialTheme.typography.titleSmall, color = ORANGE
     )
-    Canvas(Modifier.fillMaxWidth().height(110.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))) {
-        val n = wave?.size ?: 0
-        if (wave != null && n > 0) {
-            val i0 = (n * winFrom / dur).toInt().coerceIn(0, n - 1)
-            val i1 = (n * winTo / dur).toInt().coerceIn(i0 + 1, n)
-            val cnt = i1 - i0
-            val bw = size.width / cnt
-            for (k in 0 until cnt) {
-                val ms = dur * (i0 + k) / n
-                val kept = if (start) ms >= pos else ms <= pos
-                val h = (wave[i0 + k] * size.height).coerceAtLeast(1f)
-                drawRect(if (kept) ORANGE else Color.Gray.copy(alpha = 0.5f), Offset(k * bw, (size.height - h) / 2), Size(bw.coerceAtLeast(1f), h))
+    Row(Modifier.fillMaxWidth().height(170.dp)) {
+        // dB-Skala links
+        Box(Modifier.width(44.dp).fillMaxHeight()) {
+            for (d in listOf(0, -20, -40, -60, -70)) {
+                val frac = (1f - ((d + 80) / 80f)) / 2f
+                Text("$d", Modifier.align(Alignment.TopEnd).offset(y = (170 * frac).dp - 7.dp).padding(end = 4.dp),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        val span2 = (winTo - winFrom).coerceAtLeast(1L).toFloat()
-        drawRect(Color.Red, Offset(size.width * ((pos - winFrom) / span2) - 1f, 0f), Size(2f, size.height))
-        if (AdjustPreview.current != null && now in winFrom..winTo) drawRect(Color.White, Offset(size.width * ((now - winFrom) / span2) - 1f, 0f), Size(2f, size.height))
+        Canvas(Modifier.weight(1f).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            .pointerInput(winFrom, winTo) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val x = ev.changes.firstOrNull()?.position?.x ?: continue
+                        val ms = winFrom + ((winTo - winFrom) * (x / size.width).coerceIn(0f, 1f)).toLong()
+                        when (ev.type) {
+                            androidx.compose.ui.input.pointer.PointerEventType.Exit -> hover = null
+                            androidx.compose.ui.input.pointer.PointerEventType.Press -> { put(ms); hover = ms }
+                            else -> hover = ms
+                        }
+                    }
+                }
+            }) {
+            val n = wave?.size ?: 0
+            val H = size.height
+            fun yOf(d: Double): Float { val v = ((d + 80) / 80).coerceIn(0.0, 1.0).toFloat(); return (H - v * H) / 2 }
+            // Hilfslinien 0/−20/−40/−60 dB
+            for (d in listOf(0.0, -20.0, -40.0, -60.0)) {
+                val y = yOf(d)
+                drawRect(Color.Gray.copy(alpha = 0.18f), Offset(0f, y), Size(size.width, 1f))
+                drawRect(Color.Gray.copy(alpha = 0.18f), Offset(0f, H - y), Size(size.width, 1f))
+            }
+            if (wave != null && n > 0) {
+                val i0 = (n * winFrom / dur).toInt().coerceIn(0, n - 1)
+                val i1 = (n * winTo / dur).toInt().coerceIn(i0 + 1, n)
+                val cnt = i1 - i0
+                val bw = size.width / cnt
+                for (k in 0 until cnt) {
+                    val ms = dur * (i0 + k) / n
+                    val kept = if (start) ms >= pos else ms <= pos
+                    val h = (wave[i0 + k] * H).coerceAtLeast(1f)
+                    drawRect(if (kept) ORANGE else Color.Gray.copy(alpha = 0.5f), Offset(k * bw, (H - h) / 2), Size(bw.coerceAtLeast(1f), h))
+                }
+            }
+            // Grenzen: Stille (rot gestrichelt) und „leise Töne gehören dazu“ (grau gestrichelt)
+            fun dashed(y: Float, c: Color) { var x = 0f; while (x < size.width) { drawRect(c, Offset(x, y), Size(6f, 1.5f)); x += 12f } }
+            for ((d, c) in listOf(thrDb to Color(0xFFE57373), (thrDb - 9.5) to Color(0xFFB0BEC5))) { val y = yOf(d); dashed(y, c); dashed(H - y, c) }
+            val span2 = (winTo - winFrom).coerceAtLeast(1L).toFloat()
+            drawRect(Color.Red, Offset(size.width * ((pos - winFrom) / span2) - 1f, 0f), Size(2f, H))
+            if (AdjustPreview.current != null && now in winFrom..winTo) drawRect(Color.White, Offset(size.width * ((now - winFrom) / span2) - 1f, 0f), Size(2f, H))
+            hover?.let { drawRect(Color.White.copy(alpha = 0.35f), Offset(size.width * ((it - winFrom) / span2), 0f), Size(1f, H)) }
+        }
     }
-    if (wave == null) Text("Verlauf wird berechnet …", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val lv = levelAt(pos)
+    Text(
+        (if (wave == null) "Verlauf wird berechnet …" else "Pegel an der Schnittstelle: " + (lv?.let { dbTxt(it) } ?: "–")) +
+            (hover?.let { h -> "   ·   Maus: ${secs(h)} · " + (levelAt(h)?.let { dbTxt(it) } ?: "–") + "  (klicken = Stelle setzen)" } ?: ""),
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1
+    )
     Slider(pos.toFloat(), { put(it.toLong()) }, valueRange = winFrom.toFloat()..winTo.toFloat())
-    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        TextButton(onClick = { put(pos - 1000) }) { Text("−1 s") }
-        TextButton(onClick = { put(pos - 100) }) { Text("−0,1 s") }
-        TextButton(onClick = { put(pos + 100) }) { Text("+0,1 s") }
-        TextButton(onClick = { put(pos + 1000) }) { Text("+1 s") }
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { put(pos - 1000) }) { Text("−1 s", maxLines = 1) }
+        TextButton(onClick = { put(pos - 100) }) { Text("−0,1 s", maxLines = 1) }
+        TextButton(onClick = { put(pos + 100) }) { Text("+0,1 s", maxLines = 1) }
+        TextButton(onClick = { put(pos + 1000) }) { Text("+1 s", maxLines = 1) }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = {
             if (start) AdjustPreview.playRaw(t, 0L, (pos + 1000).coerceAtMost(dur), 0.0)
             else AdjustPreview.playRaw(t, (pos - 1000).coerceAtLeast(0L), 0L, 0.0)
-        }) { Text("Weggeschnittenes anhören") }
+        }) { Text("Weggeschnittenes anhören", maxLines = 1) }
         TextButton(onClick = {
             if (start) AdjustPreview.playRaw(t, pos, (pos + 4000).coerceAtMost(dur), 0.0)
             else AdjustPreview.playRaw(t, (pos - 4000).coerceAtLeast(0L), pos.let { if (it >= dur - 100) 0L else it }, 0.0)
-        }) { Text("Nachher anhören") }
-        TextButton(onClick = { AdjustPreview.stop() }) { Text("Stopp") }
+        }) { Text("Nachher anhören", maxLines = 1) }
+        TextButton(onClick = { AdjustPreview.stop() }) { Text("Stopp", maxLines = 1) }
     }
 }
 

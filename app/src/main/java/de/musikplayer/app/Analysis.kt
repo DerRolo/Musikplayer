@@ -46,7 +46,12 @@ object Analysis {
     /** Jede Berührung in der App (aus MainActivity). */
     fun touched() { lastTouch = System.currentTimeMillis() }
 
-    private val userActive: Boolean get() = visible && System.currentTimeMillis() - lastTouch < 20_000
+    /** In den Optionen (Einstellungen, Prüf-Seiten …): Bedienen dort bremst die Analyse nicht – nur Bibliothek, Player, Playlists. */
+    @Volatile var inOptions = false
+    private val userActive: Boolean get() = visible && !inOptions && System.currentTimeMillis() - lastTouch < 20_000
+
+    /** Darf gerade gearbeitet werden (ohne Rücksicht aufs Bedienen)? Für [KeepAwake]. */
+    fun mayWorkInBackground(): Boolean = reason(false) == null
 
     private fun charging(): Boolean {
         val now = System.currentTimeMillis()
@@ -92,6 +97,7 @@ object Analysis {
     fun kick(ctx: Context, soundDelayMs: Long = 0L) {
         val app = ctx.applicationContext
         appCtx = app
+        KeepAwake.start(app)
         SoundPrints.start(app, soundDelayMs)
         SoundFeels.start(app, soundDelayMs)
         Genres.detect(app)

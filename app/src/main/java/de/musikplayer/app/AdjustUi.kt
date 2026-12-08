@@ -1,5 +1,7 @@
 package de.musikplayer.app
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.TaskAlt
@@ -406,7 +408,15 @@ private fun CutSection(vm: MusicViewModel, t: Track, wave: FloatArray?, dur: Lon
         style = MaterialTheme.typography.labelLarge, color = ORANGE
     )
     val dim = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-    Canvas(Modifier.fillMaxWidth().height(80.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))) {
+    // Grenze für Stille (rot gestrichelt) und „leise Töne gehören dazu“ (grau gestrichelt) in dB – wie am PC
+    val thrDb = 20 * kotlin.math.log10(Store.silenceThr.coerceAtLeast(1) / 32768.0)
+    fun levelAt(ms: Long): Double? = wave?.takeIf { it.isNotEmpty() }?.let { w -> w[(w.size * ms / dur).toInt().coerceIn(0, w.size - 1)] * 80.0 - 80.0 }
+    Canvas(Modifier.fillMaxWidth().height(110.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+        .pointerInput(winFrom, winTo) { detectTapGestures { o -> put(winFrom + ((winTo - winFrom) * (o.x / size.width).coerceIn(0f, 1f)).toLong()) } }) {
+        val H = size.height
+        fun yOf(d: Double): Float { val v = ((d + 80) / 80).coerceIn(0.0, 1.0).toFloat(); return (H - v * H) / 2 }
+        fun dashed(y: Float, c: Color) { var x = 0f; while (x < size.width) { drawRect(c, Offset(x, y), Size(6f, 2f)); x += 12f } }
+        for ((d, c) in listOf(thrDb to Color(0xFFE57373), (thrDb - 9.5) to Color(0xFFB0BEC5))) { val y = yOf(d); dashed(y, c); dashed(H - y, c) }
         val n = wave?.size ?: 0
         if (wave != null && n > 0) {
             val i0 = (n * winFrom / dur).toInt().coerceIn(0, n - 1)
@@ -423,7 +433,12 @@ private fun CutSection(vm: MusicViewModel, t: Track, wave: FloatArray?, dur: Lon
         val x = size.width * ((pos - winFrom).toFloat() / (winTo - winFrom).coerceAtLeast(1L))
         drawRect(Color.Red, Offset(x - 1f, 0f), Size(2f, size.height))
     }
-    if (wave == null) Text("Verlauf wird berechnet …", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+        if (wave == null) "Verlauf wird berechnet …"
+        else "Pegel hier: " + (levelAt(pos)?.let { String.format(java.util.Locale.GERMANY, "%.0f dB", it) } ?: "–") +
+            " · Stille unter " + String.format(java.util.Locale.GERMANY, "%.0f dB", thrDb) + " · Tippen = Stelle setzen",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
     Slider(pos.toFloat(), { put(it.toLong()) }, valueRange = winFrom.toFloat()..winTo.toFloat())
     Row(Modifier.horizontalScroll(rememberScrollState())) {
         TextButton(onClick = { put(pos - 1000) }) { Text("−1 s") }
