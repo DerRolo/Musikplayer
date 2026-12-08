@@ -7,6 +7,7 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
 ## Update 100 · 08.12.2026
+! Smartphone ließ sich nicht bauen: MoodWords.kt (Stimmungswörter, kam mit Update 25) fehlte im Projekt – erneut mitgeliefert
 + „Rolo AI“-Playlists (Smartphone und PC): im Reiter Playlists „Für dich · von Rolo AI“ – Mixe, die jede Woche neu gemischt werden: deine häufigsten Genres, nach Klang (ruhig, kraftvoll, Groove, hell/dunkel), Neuzugänge der letzten 60 Tage und „Rund um …“ deine meistgehörten Interpreten. Beim Suchen (Playlists-Reiter und „Alles suchen“) entstehen passende Playlists zum Suchwort, auch mit verwandten Wörtern (z. B. Christmas ↔ Weihnachten). Reihenfolge mit Fluss (klanglich ähnliche Lieder nacheinander), höchstens 3 Lieder je Interpret, wechselnde Namen. Auf jeder Kachel ▶ und „+“ (als normale Playlist zur Bibliothek hinzufügen – bleibt dauerhaft); geöffnet: Abspielen, Zufall, „+ Bibliothek“. Ersteller: Profilname + „AI“. Handy und PC nutzen denselben Generator – bei gleicher Bibliothek dieselben Listen. Keine echte KI: Regeln aus deinen Daten (Genres, Schlagwörter, Klangprofil, Hörverlauf)
 + Hörbuch-Ordner: ein Ordner als Hörbuch gilt für alles darin – auch für später hinzugefügte Dateien; wird eine Datei aus dem Ordner verschoben, ist sie wieder Musik. Smartphone: Aufräumen › Interpreten & Ordner › Ordner › „Ordner als Hörbuch“; PC: Menü eines Liedes › „Ordner … als Hörbuch“. Mit dem anderen Gerät geteilt (auch das Aufheben)
 
