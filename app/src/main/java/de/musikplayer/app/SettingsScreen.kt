@@ -266,7 +266,9 @@ private fun CleanupHubPage(vm: MusicViewModel, locked: Boolean, onOpen: (Page) -
     val maybe = dupes?.count { it.level < 2 } ?: 0
     val total = noArtist.coerceAtMost(1) + sortN.coerceAtMost(1) + namesN.coerceAtMost(1) + albumsN.coerceAtMost(1) + (if (sure + maybe > 0) 1 else 0)
     ScrollPage(Modifier.fillMaxSize()) {
-        PageHeader("Aufräumen", onBack, info = "Alle Werkzeuge zum Ordnen deiner Musik an einer Stelle. Die Zahl zeigt, wie viel dort zu prüfen ist. Die Prüfung läuft nur, solange diese Seite offen ist, und ändert nichts. Es wird nichts ohne deine Bestätigung geändert; Gelöschtes landet im Papierkorb.")
+        PageHeader("Aufräumen", onBack, info = "Alle Werkzeuge zum Ordnen deiner Musik an einer Stelle. Die Zahl zeigt, wie viel dort zu prüfen ist. Die Prüfung läuft nur, solange diese Seite offen ist, und ändert nichts. Es wird nichts ohne deine Bestätigung geändert; Gelöschtes landet im Papierkorb.\n\n↻ Neu prüfen: holt die gemeinsamen Daten (z. B. neue Wörter im Namen-Filter vom PC), liest die Bibliothek neu ein und rechnet alles neu.") {
+            IconButton(onClick = { vm.refreshCleanup() }) { Icon(Icons.Filled.Refresh, "Neu prüfen", tint = ORANGE) }
+        }
         Text(
             if (loading) "Bibliothek wird geprüft – Ergebnisse erscheinen nach und nach …" else if (total == 0) "Alles aufgeräumt – nichts zu tun." else "Einschätzung: In $total Bereichen gibt es etwas zu prüfen.",
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = if (total == 0 && dupes != null) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant
@@ -696,6 +698,14 @@ private fun RenameConfirmDialog(entries: List<Pair<Track, String>>, onDismiss: (
 /** Sicherheit eines Namens-Vorschlags (0–100): Erkennung des Interpreten und wie ungewöhnlich der neue Dateiname aussieht. */
 private fun nameScore(t: Track): Int = minOf(t.idScore, if (Names.unstamp(java.io.File(t.path).name) != Library.proposedFileName(t) && Library.proposalUnsure(t)) 50 else 97)
 
+/**
+ * Neuer Dateiname (ohne Endung). Gibt es nur einen Interpreten-Vorschlag (z. B. Tag „7clouds Christmas Music“, im Namen „Frank Sinatra - …“),
+ * wird der Name schon passend zu diesem Interpreten gebildet – sonst bliebe „Frank Sinatra - “ vorn stehen.
+ */
+private fun proposedBase(t: Track): String =
+    t.artistProposal?.let { a -> Names.fileBaseName(Names.clean(t.fileName.substringBeforeLast('.'), a, false)).takeIf { it.isNotBlank() } }
+        ?: Library.proposedFileName(t).substringBeforeLast('.')
+
 /** Interpret, der beim Übernehmen fest zugeordnet wird (null = bleibt). */
 private fun newArtistOf(t: Track): String? =
     t.artistProposal ?: t.artist.takeIf { !t.manual && t.idNote.isNotEmpty() && it != t.tagArtist && it != UNKNOWN_ARTIST }
@@ -706,7 +716,7 @@ private fun newArtistOf(t: Track): String? =
 @Composable
 private fun NameChange(t: Track, score: Int, clash: Boolean, centered: Boolean) {
     val align = if (centered) TextAlign.Center else TextAlign.Start
-    val proposed = Library.proposedFileName(t).substringBeforeLast('.')
+    val proposed = proposedBase(t)
     val cur = t.fileName.substringBeforeLast('.')
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ScoreChip(score, Identity.SURE)
@@ -754,7 +764,7 @@ private fun NamesPage(vm: MusicViewModel, onEdit: (Track) -> Unit, onBack: () ->
     }
     val existing = remember(vm.tracks) { vm.tracks.map { it.folder + "/" + it.fileName }.toHashSet() }
 
-    fun proposals(list: List<Track>) = list.map { Triple(it, Library.proposedFileName(it).substringBeforeLast('.'), newArtistOf(it)) }
+    fun proposals(list: List<Track>) = list.map { Triple(it, proposedBase(it), newArtistOf(it)) }
     fun sure(list: List<Track>) = list.filter { (scores[it.path] ?: 0) >= Identity.SURE }
     val shownSure = flatShown.count { (scores[it.path] ?: 0) >= Identity.SURE }
 
@@ -762,7 +772,10 @@ private fun NamesPage(vm: MusicViewModel, onEdit: (Track) -> Unit, onBack: () ->
         PageHeader("Namen & Interpreten", onBack, info = "Wie die App Lieder nennt – Dateiname ohne Nummern, Unterstriche usw. und der erkannte Interpret " +
                 "(Kanal-Namen wie „…VEVO“, „Interpret - Titel“, Schreibweisen, Gegenprüfung bei MusicBrainz). In der App gilt das schon; " +
                 "die Datei ändert sich erst, wenn du übernimmst.\n\nDie Prozentzahl sagt, wie sicher das ist. Ab 90 % gilt ein Vorschlag als sicher – " +
-                "„Alle sicheren übernehmen“ nimmt nur diese. Darunter lieber kurz ansehen.") { ViewToggle(listOf(VIEW_SINGLE, VIEW_LIST), if (single) 0 else 1) { single = it == 0 } }
+                "„Alle sicheren übernehmen“ nimmt nur diese. Darunter lieber kurz ansehen.\n\n↻ Neu prüfen: z. B. nach neuen Wörtern im Namen-Filter – holt die gemeinsamen Daten, liest neu ein und rechnet neu.") {
+            IconButton(onClick = { vm.refreshCleanup() }) { Icon(Icons.Filled.Refresh, "Neu prüfen", tint = ORANGE) }
+            ViewToggle(listOf(VIEW_SINGLE, VIEW_LIST), if (single) 0 else 1) { single = it == 0 }
+        }
         if (vm.loading) {
             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         }

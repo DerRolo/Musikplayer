@@ -524,7 +524,7 @@ object Local {
      * Interpreten-Ordner verschieben. Am Ende einmal neu einlesen (nicht nach jeder Datei). Das gerade laufende Lied wird
      * übersprungen (Windows sperrt die offene Datei) – Rückgabe: (geändert, übersprungen).
      */
-    fun bulk(items: List<Triple<Long, String?, String?>>, move: Boolean): Pair<Int, Int> {
+    suspend fun bulk(items: List<Triple<Long, String?, String?>>, move: Boolean, progress: (Int, Int) -> Unit = { _, _ -> }): Pair<Int, Int> {
         if (PcShared.dir() == null) { PhoneLink.message = "Erst einen Musikordner wählen"; return 0 to items.size }
         val playingId = if (owns) cur()?.id else null
         var done = 0; var skipped = 0
@@ -532,7 +532,10 @@ object Local {
         // Interpreten zuerst (in den gemeinsamen Daten; ziehen beim Umbenennen mit)
         val withArtist = items.filter { it.third != null }.mapNotNull { (id, _, a) -> byId[id]?.let { it.rel to a!! } }
         for ((a, l) in withArtist.groupBy({ it.second }, { it.first })) PcShared.set(l) { it.copy(artist = a) }
-        for ((id, name, artist) in items) {
+        for ((i, x) in items.withIndex()) {
+            val (id, name, artist) = x
+            // Fenster bleibt bedienbar und der Balken läuft (Umbenennen geschieht hier im Hauptfaden, wie sonst auch)
+            if (i % 5 == 0) { progress(i, items.size); kotlinx.coroutines.yield() }
             val t = byId[id]
             if (t == null) { skipped++; continue }
             val wantMove = move && (artist ?: PcShared.of(t.rel)?.artist?.ifBlank { null }) != null
@@ -541,8 +544,11 @@ object Local {
             val base = name ?: t.fileName.substringBeforeLast('.')
             if (rename(t, base, if (wantMove) (artist ?: PcShared.of(t.rel)?.artist) else null, batch = true)) done++ else skipped++
         }
-        PcLibrary.rescan { plTick++; publish() }
-        PhoneLink.message = "$done Lieder übernommen" + if (skipped > 0) " · $skipped übersprungen" else ""
+        progress(items.size, items.size)
+        // erst fertig melden, wenn die Liste neu eingelesen ist (sonst stünden die alten Namen noch da)
+        PcLibrary.rescanAwait()
+        plTick++; publish()
+        PhoneLink.message = "$done Lieder übernommen" + if (skipped > 0) " · $skipped übersprungen (läuft gerade oder Datei in Benutzung)" else ""
         return done to skipped
     }
 

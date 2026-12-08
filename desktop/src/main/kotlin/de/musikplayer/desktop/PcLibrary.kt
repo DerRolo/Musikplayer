@@ -114,11 +114,20 @@ object PcLibrary {
 
     fun start() { if (tracks.isEmpty()) rescan() }
 
+    /** Während eines Einlesens angefragt: danach gleich noch einmal einlesen und erst dann melden (sonst fehlten frische Änderungen). */
+    private var again = false
+    private val waiting = ArrayList<() -> Unit>()
+
+    /** Neu einlesen und warten, bis die Liste wirklich neu ist (für Fortschrittsanzeigen: erst dann ist „fertig“ wahr). */
+    suspend fun rescanAwait() = kotlinx.coroutines.suspendCancellableCoroutine<Unit> { c ->
+        scope.launch { rescan { if (c.isActive) c.resumeWith(Result.success(Unit)) } }
+    }
+
     /** Musikordner neu einlesen (im Hintergrund). */
     fun rescan(done: (() -> Unit)? = null) {
         val rs = roots()
         if (rs.isEmpty()) { tracks = emptyList(); scanInfo = null; done?.invoke(); return }
-        if (scanning) return
+        if (scanning) { synchronized(waiting) { again = true; done?.let { waiting += it } }; return }
         scanning = true
         scope.launch {
             val t0 = System.currentTimeMillis()
@@ -136,6 +145,9 @@ object PcLibrary {
             PcAdjust.autoStart()
             PcIdentityCheck.autoStart()
             done?.invoke()
+            // währenddessen angefragt: noch einmal einlesen, dann die Wartenden benachrichtigen
+            val next = synchronized(waiting) { if (again) { again = false; waiting.toList().also { waiting.clear() } } else null }
+            if (next != null) rescan { next.forEach { it() } }
         }
     }
 

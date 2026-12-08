@@ -226,6 +226,8 @@ fun App() {
         }
         // Meldungen schweben über allem (verschieben nichts), knapp über der Player-Leiste – mit Knöpfen wie „Rückgängig“
         MessageToast(Modifier.align(Alignment.BottomCenter).padding(bottom = if (Nav.playerOpen) 150.dp else 104.dp))
+        // längere Arbeiten (Aufräumen): großer Balken über allem, Bedienung gesperrt bis fertig und neu eingelesen
+        PcBusyOverlay()
       }
     }
     if (pairOpen) PairDialog(onClose = { pairOpen = false })

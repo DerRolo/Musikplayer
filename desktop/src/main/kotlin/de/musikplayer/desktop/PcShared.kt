@@ -39,9 +39,19 @@ object PcShared {
     private val own = HashMap<String, E>()
     private val others = HashMap<String, E>()
 
-    /** Eigene Streichwörter des Smartphones (für die Namensvorschläge am PC). */
+    /** Namen-Filter (Texte, die aus Namen entfernt werden) – geteilt mit dem Smartphone, die zuletzt geänderte Liste gilt. */
     @Volatile var strip: List<String> = emptyList()
         private set
+    @Volatile private var stripT = 0L
+
+    /** Namen-Filter am PC ändern (wird gespeichert und geteilt; das Smartphone übernimmt die neuere Liste). */
+    @Synchronized
+    fun setStrip(list: List<String>) {
+        strip = list.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        stripT = System.currentTimeMillis()
+        writeOwn()
+        tick++
+    }
     /** Am Smartphone selbst benannte Lieder (Pfade, klein geschrieben) – dafür gibt es keinen Namensvorschlag. */
     @Volatile private var named: Set<String> = emptySet()
     fun userNamed(rel: String): Boolean = rel.lowercase() in named
@@ -119,6 +129,7 @@ object PcShared {
                     o.optJSONObject("tracks")?.let { tr -> for (k in tr.keys()) own[k] = E.from(tr.getJSONObject(k)) }
                     o.optJSONArray("moves")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { moves += it } }
                     movesApplied = o.optLong("movesApplied")
+                    o.optJSONArray("strip")?.let { a -> strip = List(a.length()) { a.optString(it) }; stripT = o.optLong("stripT", 0L) }
                     readDel(o, ownDel)
                 }
             } catch (e: Exception) { }
@@ -126,7 +137,7 @@ object PcShared {
         val fresh = HashMap<String, E>()
         var newestMove = movesApplied
         val remap = HashMap<String, String>()
-        var newStrip: List<String>? = null
+        var newStrip: Pair<List<String>, Long>? = null
         val newNamed = HashSet<String>()
         val newChecked = HashMap<String, Pair<String, Int>>()
         val newDel = HashMap<String, Pair<String, Long>>()
@@ -135,7 +146,8 @@ object PcShared {
             val o = try { JSONObject(f.readText()) } catch (e: Exception) { continue }
             readDel(o, newDel)
             o.optJSONObject("books")?.let { books += it }
-            o.optJSONArray("strip")?.let { a -> newStrip = (newStrip.orEmpty() + List(a.length()) { a.optString(it) }).distinct() }
+            // Namen-Filter: die zuletzt geänderte Liste (auch Löschungen)
+            o.optJSONArray("strip")?.let { a -> val t = o.optLong("stripT", 0L); if (newStrip == null || t > newStrip!!.second) newStrip = List(a.length()) { a.optString(it) } to t }
             o.optJSONArray("named")?.let { a -> for (i in 0 until a.length()) newNamed += a.optString(i).lowercase() }
             o.optJSONObject("ids")?.let { m -> for (k in m.keys()) m.optJSONObject(k)?.let { x -> newChecked[k.lowercase()] = x.optString("a") to x.optInt("s") } }
             o.optJSONObject("tracks")?.let { tr ->
@@ -156,7 +168,14 @@ object PcShared {
         if (others.isNotEmpty()) TransferLog.add("Lied-Angaben (Namen, Genres, Cover, Sperren)", fresh.count { (k, e) -> others[k]?.t != e.t })
         TransferLog.add("Umbenannte/verschobene Dateien", remap.size)
         others.clear(); others.putAll(fresh)
-        newStrip?.let { strip = it }
+        newStrip?.let { (l, t) ->
+            val list = l.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            val adopt = t > stripT || (stripT == 0L && strip.isEmpty() && list.isNotEmpty())
+            if (adopt) {
+                if (list != strip) TransferLog.add("Namen-Filter (Wörter, die aus Namen entfernt werden)", 1)
+                strip = list; stripT = t; writeOwn()
+            }
+        }
         named = newNamed
         checked = newChecked
         othersDel = newDel
@@ -209,6 +228,7 @@ object PcShared {
             val tr = JSONObject(); for ((k, v) in own) tr.put(k, v.toJson())
             f.writeText(JSONObject().put("device", Prefs.pcId).put("name", Prefs.pcName).put("tracks", tr).put("moves", JSONArray(moves))
                 .put("movesApplied", movesApplied).put("books", PcBooks.export())
+                .put("strip", JSONArray(strip)).put("stripT", stripT)
                 .put("plDel", JSONObject().also { j -> for ((k, v) in ownDel) j.put(k, JSONObject().put("n", v.first).put("t", v.second)) }).toString())
         } catch (e: Exception) { }
     }

@@ -105,8 +105,11 @@ object SharedData {
         var newestMove = movesApplied
         val plDel = HashMap<String, Pair<String, Long>>()
         val books = ArrayList<JSONObject>()
+        var strip: Pair<List<String>, Long>? = null
         for (f in dir.listFiles { x -> x.isFile && x.name.endsWith(".json") && x.name != mine && !x.name.contains("sync-conflict") }.orEmpty()) {
             val o = try { JSONObject(f.readText()) } catch (e: Exception) { continue }
+            // Namen-Filter: die zuletzt geänderte Liste gilt (auch Löschungen)
+            o.optJSONArray("strip")?.let { a -> val t = o.optLong("stripT", 0L); if (strip == null || t > strip!!.second) strip = List(a.length()) { a.optString(it) } to t }
             // Hörbücher: wo man am anderen Gerät aufgehört hat
             o.optJSONObject("books")?.let { books += it }
             // Löschmarken für Playlists (am anderen Gerät gelöscht)
@@ -172,6 +175,15 @@ object SharedData {
         TransferLog.add("Lied-Angaben (Namen, Genres, Cover, Sperren)", trackN)
         TransferLog.add("Umbenannte/verschobene Dateien", moves.size)
         if (covers.isNotEmpty()) try { Art.invalidate() } catch (e: Exception) { }
+        // Namen-Filter vom anderen Gerät: neuer geändert (oder hier noch keiner) → übernehmen und Namen neu berechnen
+        strip?.let { (l, t) ->
+            val list = l.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            val adopt = t > Store.stripStamp || (Store.stripStamp == 0L && Store.stripStrings.isEmpty() && list.isNotEmpty())
+            if (adopt && list != Store.stripStrings) {
+                Store.setStripStrings(ctx, list, t); changed = true
+                TransferLog.add("Namen-Filter (Wörter, die aus Namen entfernt werden)", 1)
+            } else if (adopt && t > Store.stripStamp) Store.setStripStrings(ctx, list, t)
+        }
         return changed
     }
 
@@ -195,7 +207,7 @@ object SharedData {
         val root = PlaylistFiles.root()
         val named = JSONArray(Store.userNamed.mapNotNull { rel(root, it) }.sorted())
         val text = JSONObject().put("device", Store.deviceId).put("name", "Smartphone").put("tracks", tracks).put("moves", JSONArray(Store.sharedMoves))
-            .put("strip", JSONArray(Store.stripStrings)).put("named", named).put("ids", checkedIds(root))
+            .put("strip", JSONArray(Store.stripStrings)).put("stripT", Store.stripStamp).put("named", named).put("ids", checkedIds(root))
             .put("books", BookMarks.export(root))
             .put("plDel", JSONObject().also { j -> for ((k, v) in Store.plDeleted) j.put(k, JSONObject().put("n", v.first).put("t", v.second)) }).toString()
         if (text == lastWritten) return

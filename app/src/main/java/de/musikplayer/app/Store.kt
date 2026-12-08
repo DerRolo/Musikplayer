@@ -246,6 +246,8 @@ object Store {
     var silenceEndSec: Int = 6         // nur in den letzten Sekunden des Liedes
         private set
     var stripStrings: List<String> = emptyList()
+    /** Wann der Namen-Filter zuletzt geändert wurde (hier oder übernommen) – die neuere Liste gilt auf allen Geräten. */
+    var stripStamp: Long = 0L
         private set
     var recentSearches: List<String> = emptyList()
     /** Favorisierte Interpreten (Stern). */
@@ -362,6 +364,7 @@ object Store {
             softBlockedFolders = o.optJSONArray("softBlockedFolders").strings().toHashSet()
             playCounts = o.optJSONObject("playCounts").toMap().mapValues { it.value.toIntOrNull() ?: 0 }
             stripStrings = o.optJSONArray("stripStrings").strings()
+            stripStamp = o.optLong("stripStamp", 0L)
             recentSearches = o.optJSONArray("recent").strings()
             favArtists = o.optJSONArray("favArtists").strings()
             rowScale = o.optDouble("rowScale2", 1.0).toFloat()
@@ -535,6 +538,7 @@ object Store {
         o.put("softBlockedFolders", JSONArray(softBlockedFolders.toList()))
         o.put("playCounts", JSONObject(playCounts.mapValues { it.value.toString() }))
         o.put("stripStrings", JSONArray(stripStrings))
+        o.put("stripStamp", stripStamp)
         o.put("skipSilence", skipSilence)
         o.put("modes", JSONObject(modes))
         o.put("silenceThr2", silenceThr)
@@ -868,8 +872,9 @@ object Store {
         save(ctx)
     }
 
-    fun setStripStrings(ctx: Context, list: List<String>) {
+    fun setStripStrings(ctx: Context, list: List<String>, stamp: Long = System.currentTimeMillis()) {
         stripStrings = list.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        stripStamp = stamp
         Names.extraStrip = stripStrings
         save(ctx)
     }

@@ -74,23 +74,38 @@ object PcNameCheck {
         for (t in lib.tracks) {
             val pc = pcs[t.id] ?: continue
             val base = pc.fileName.substringBeforeLast('.')
-            val newName = t.proposal?.takeIf { it != base }
             val manual = !PcShared.of(pc.rel)?.artist.isNullOrBlank()
-            val newArtist = if (!manual && !isUnknown(t.artist) && !t.artist.equals(pc.artist.trim(), true)) t.artist else null
-            if (newName == null && newArtist == null) continue
-            var score = if (newName == null) 100 else if (t.proposalUnsure) 50 else 97
+            val res = if (manual) null else Identity.resolve(pc.artist.ifBlank { null }, pc.title, base, known)
+            var newArtist: String? = null
+            var artistScore = 100
             var why = ""
-            if (newArtist != null) {
-                val res = Identity.resolve(pc.artist.ifBlank { null }, pc.title, base, known)
+            var proposalOnly = false
+            if (!manual && !isUnknown(t.artist) && !t.artist.equals(pc.artist.trim(), true)) {
+                // die App zeigt schon einen anderen Interpreten (sicher erkannt) – fest übernehmen
+                newArtist = t.artist
                 val checked = PcShared.checkedArtist(pc.rel)
-                val s = when {
-                    res != null && res.artist.equals(newArtist, true) -> { why = res.reason; res.score }
-                    checked != null -> { why = "Gegenprüfung MusicBrainz"; checked.second }
+                artistScore = when {
+                    res != null && res.artist.equals(t.artist, true) -> { why = res.reason; res.score }
+                    checked != null && checked.first.equals(t.artist, true) -> { why = "Gegenprüfung MusicBrainz"; checked.second }
                     else -> 70
                 }
-                score = minOf(score, s)
+            } else if (res != null && res.score < Identity.SURE && !res.artist.equals(pc.artist.trim(), true)) {
+                // nur ein Vorschlag (z. B. Tag „7clouds Christmas Music“, im Namen „Frank Sinatra - …“): zum Prüfen
+                newArtist = res.artist; artistScore = res.score; why = res.reason; proposalOnly = true
             }
-            out += C(t, pc, newName, pc.artist, newArtist, score, why, t.proposalTaken)
+            // Name passend zum neuen Interpreten (sonst bliebe „Frank Sinatra - “ vorn stehen)
+            var taken = t.proposalTaken
+            val newName = if (proposalOnly && newArtist != null) {
+                val n = Names.fileBaseName(Names.clean(base, newArtist, false))
+                if (n.isBlank() || n == base) null else {
+                    val f = PcLibrary.fileOf(pc)
+                    taken = f?.parentFile?.let { d -> java.io.File(d, n + "." + f.extension).let { it.exists() && !it.path.equals(f.path, true) } } == true
+                    n
+                }
+            } else t.proposal?.takeIf { it != base }
+            if (newName == null && newArtist == null) continue
+            val nameScore = if (newName == null) 100 else if (Names.unsure(base, newName)) 50 else 97
+            out += C(t, pc, newName, pc.artist, newArtist, minOf(nameScore, artistScore), why, taken)
         }
         return out
     }
@@ -160,6 +175,7 @@ internal fun PcNamesSection(modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Namen & Interpreten", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = { refreshCleanup() }) { Text("Neu prüfen") }
             InfoButton("Namen & Interpreten", "Wie die App Lieder nennt – Dateiname ohne Nummern, Unterstriche usw. – und der erkannte Interpret " +
                 "(Kanal-Namen wie „…VEVO“, „Interpret - Titel“, Schreibweisen, Gegenprüfung bei MusicBrainz). In der App gilt das schon; " +
                 "die Datei ändert sich erst, wenn du übernimmst.\n\nDie Prozentzahl sagt, wie sicher das ist. Ab 90 % gilt ein Vorschlag als sicher – " +
@@ -240,8 +256,11 @@ internal fun PcNamesSection(modifier: Modifier) {
             confirmButton = {
                 TextButton(onClick = {
                     confirm = null
-                    Local.bulk(list.map { Triple(it.t.id, it.newName, it.newArtist) }, move = false)
-                    sel = sel - list.map { it.t.id }.toSet(); refresh++
+                    val items = list.map { Triple(it.t.id, it.newName, it.newArtist) }
+                    PcBusy.run(if (names > 0) "Namen übernehmen" else "Interpreten übernehmen") { p ->
+                        Local.bulk(items, move = false) { d, n -> p(if (d < n) "Dateien werden umbenannt …" else "Musikordner wird neu eingelesen …", d, n) }
+                        sel = sel - items.map { it.first }.toSet(); refresh++
+                    }
                 }) { Text("Übernehmen", color = ORANGE) }
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Abbrechen") } }
@@ -352,7 +371,77 @@ internal fun PcSortSection(modifier: Modifier) {
         onDismissRequest = { confirm = false },
         title = { Text("${chosen.size} Lieder einsortieren?") },
         text = { Text("Die Dateien werden in den Ordner ihres Interpreten verschoben (neue Ordner werden angelegt). Playlists und Einstellungen ziehen mit.") },
-        confirmButton = { TextButton(onClick = { confirm = false; Local.bulk(chosen.map { Triple(it.first.id, null, null) }, move = true); off = emptySet(); refresh++ }) { Text("Verschieben", color = ORANGE) } },
+        confirmButton = { TextButton(onClick = {
+            confirm = false
+            val items = chosen.map { Triple(it.first.id, null as String?, null as String?) }
+            PcBusy.run("Einsortieren") { p ->
+                Local.bulk(items, move = true) { d, n -> p(if (d < n) "Dateien werden verschoben …" else "Musikordner wird neu eingelesen …", d, n) }
+                off = emptySet(); refresh++
+            }
+        }) { Text("Verschieben", color = ORANGE) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Abbrechen") } }
     )
+}
+
+/** Vorlagen für den Namen-Filter (wie am Smartphone): angeboten, wenn sie in deiner Bibliothek vorkommen. */
+private val STRIP_PRESETS = listOf(
+    "(Official Video)", "[Official Video]", "(Official Music Video)", "[Official Music Video]",
+    "(Official Audio)", "[Official Audio]", "(Lyrics)", "[Lyrics]", "(Lyric Video)", "(Audio)",
+    "(HD)", "[HD]", "(HQ)", "[HQ]", "(Video)", "(Music Video)", "(Visualizer)", "(Remastered)"
+)
+
+/**
+ * Aufräumen › Namen-Filter (wie am Smartphone): Texte, die aus Titeln und Namensvorschlägen entfernt werden. Eine gemeinsame Liste
+ * für PC und Smartphone – die zuletzt geänderte gilt auf beiden (auch Löschungen). Nach einer Änderung rechnen die Vorschläge neu.
+ */
+@Composable
+internal fun PcStripSection(modifier: Modifier) {
+    @Suppress("UNUSED_VARIABLE") val tick = PcShared.tick
+    val list = PcShared.strip
+    var input by remember { mutableStateOf("") }
+    val raw = remember(PcLibrary.tracks) { PcLibrary.tracks.map { it.fileName.substringBeforeLast('.') + " " + it.title } }
+    fun hits(s: String) = raw.count { it.contains(s, ignoreCase = true) }
+    fun examples(s: String) = PcLibrary.tracks.filter { (it.fileName + " " + it.title).contains(s, ignoreCase = true) }.take(3).map { it.fileName }
+    fun add(s: String) { val t = s.trim(); if (t.isNotEmpty() && list.none { it.equals(t, true) }) PcShared.setStrip(list + t) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Namen-Filter", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            InfoButton("Namen-Filter", "Texte, die aus Titeln entfernt werden (z. B. Markierungen von YouTube-Downloads wie „(Official Video)“). " +
+                "Gilt für die Anzeige und die Namensvorschläge; die Dateien ändern sich erst, wenn du unter „Namen & Interpreten“ übernimmst.\n\n" +
+                "PC und Smartphone teilen eine Liste: die zuletzt geänderte gilt auf beiden – auch Löschungen. " +
+                "Das andere Gerät übernimmt sie beim nächsten Abgleich der gemeinsamen Daten; „Neu prüfen“ holt sie sofort.")
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(input, { input = it }, Modifier.width(360.dp), singleLine = true, label = { Text("Text entfernen") })
+            Button(onClick = { add(input); input = "" }, enabled = input.isNotBlank(), colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) { Text("Hinzufügen") }
+            if (input.isNotBlank()) Text("${hits(input.trim())} Treffer", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        LazyColumn(Modifier.weight(1f)) {
+            val found = STRIP_PRESETS.filter { p -> list.none { it.equals(p, true) } && hits(p) > 0 }
+            if (found.isNotEmpty()) {
+                item { Text("Gefunden in deiner Bibliothek", Modifier.padding(top = 8.dp, bottom = 2.dp), style = MaterialTheme.typography.titleSmall, color = ORANGE) }
+                items(found, key = { "p$it" }) { p ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(p, Modifier.weight(1f))
+                        Text("${hits(p)} Treffer", Modifier.width(120.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { add(p) }) { Text("Hinzufügen") }
+                    }
+                }
+            }
+            item { Text("Aktive Filter (${list.size})", Modifier.padding(top = 12.dp, bottom = 2.dp), style = MaterialTheme.typography.titleSmall, color = ORANGE) }
+            if (list.isEmpty()) item { Text("Noch keine.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            items(list, key = { "s$it" }) { s ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(s)
+                        val h = hits(s)
+                        Text(if (h == 0) "keine Treffer" else "$h Treffer, z. B.: " + examples(s).joinToString(" | "),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    TextButton(onClick = { PcShared.setStrip(list - s) }) { Text("Entfernen", color = MaterialTheme.colorScheme.error) }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            }
+        }
+    }
 }

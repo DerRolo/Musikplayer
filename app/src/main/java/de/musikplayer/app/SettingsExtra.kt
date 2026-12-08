@@ -154,7 +154,8 @@ internal fun StripPage(vm: MusicViewModel, onBack: () -> Unit) {
         PageHeader(
             "Namen-Filter", onBack,
             info = "Texte, die aus Titeln entfernt werden (z. B. Markierungen von YouTube-Downloads). " +
-                "Gilt nur für die Anzeige. Mit „Dateinamen übernehmen“ kannst du die Dateien danach auch so umbenennen."
+                "Gilt nur für die Anzeige. Mit „Dateinamen übernehmen“ kannst du die Dateien danach auch so umbenennen.\n\n" +
+                "PC und Smartphone teilen diese Liste (PC: Optionen › Aufräumen › Namen-Filter): die zuletzt geänderte gilt auf beiden, auch Löschungen."
         )
         ScrollColumn(Modifier.fillMaxSize()) {
             item {

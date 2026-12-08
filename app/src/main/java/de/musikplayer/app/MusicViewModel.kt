@@ -1490,16 +1490,17 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun sortCandidates(): List<Track> = Library.sortCandidates()
 
     fun sortIntoFolders(list: List<Track>) { if (editLocked()) return;
-        if (list.isEmpty()) return
-        loading = true
+        if (list.isEmpty() || busy != null) return
+        busy = Busy("Einsortieren", "Dateien werden verschoben …")
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) {
                 val res = Library.sortIntoArtistFolders(app, list)
+                busyStep("Einsortieren", "Bibliothek wird neu eingelesen …")
                 Library.load(app)
                 res
             }
             refreshFromLibrary()
-            loading = false
+            busy = null
             message = "${r.moved} Dateien einsortiert" + if (r.failed > 0) ", ${r.failed} fehlgeschlagen" else ""
         }
     }
@@ -1682,6 +1683,23 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     @Suppress("UNCHECKED_CAST")
     fun <T> cachedNow(name: String): T? = calcCache[name]?.takeIf { it.first == Library.version }?.second as T?
     /** Einmal je Stand der Bibliothek rechnen (im Hintergrund), danach sofort aus dem Speicher. */
+    /** Aufräumen › „Neu prüfen“: gemeinsame Daten (z. B. Namen-Filter vom PC) holen, Bibliothek neu einlesen, alle Prüfungen neu rechnen. */
+    fun refreshCleanup() {
+        if (busy != null) return
+        busy = Busy("Neu prüfen", "Gemeinsame Daten werden gelesen …")
+        calcCache.clear(); albumCache = null
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                try { SharedData.sync(app) } catch (e: Exception) { }
+                busyStep("Neu prüfen", "Bibliothek wird neu eingelesen …")
+                Library.load(app)
+            }
+            refreshFromLibrary()
+            if (dupes != null) dupes = withContext(Dispatchers.Default) { Dupes.find(Library.tracks) }
+            busy = null
+        }
+    }
+
     suspend fun <T> cachedCalc(name: String, calc: () -> T): T {
         cachedNow<T>(name)?.let { return it }
         val v = Library.version; val t0 = System.currentTimeMillis()
@@ -1741,11 +1759,12 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun comboCount(): Int? = cachedNow<List<Library.Combo>>("combos")?.size
     suspend fun combosCached(): List<Library.Combo> = cachedCalc("combos") { Library.comboFolders(app) }
 
-    fun mergeComboFolders(list: List<Library.Combo>, done: () -> Unit = {}) { if (editLocked() || list.isEmpty()) return
-        loading = true
+    fun mergeComboFolders(list: List<Library.Combo>, done: () -> Unit = {}) { if (editLocked() || list.isEmpty() || busy != null) return
+        // großer Balken, Bedienung gesperrt, bis verschoben UND neu eingelesen (sonst stehen die Ordner noch kurz da)
+        busy = Busy("Kombi-Ordner auflösen", "Dateien werden verschoben …")
         viewModelScope.launch {
-            val r = withContext(Dispatchers.IO) { val r = Library.mergeComboFolders(app, list); Library.load(app); r }
-            refreshFromLibrary(); loading = false
+            val r = withContext(Dispatchers.IO) { val r = Library.mergeComboFolders(app, list); busyStep("Kombi-Ordner auflösen", "Bibliothek wird neu eingelesen …"); Library.load(app); r }
+            refreshFromLibrary(); busy = null
             message = "${r.moved} Dateien verschoben" + if (r.failed > 0) " · ${r.failed} nicht möglich" else ""
             undo = { viewModelScope.launch { withContext(Dispatchers.IO) { Library.moveBack(app, r.map); Library.load(app) }; refreshFromLibrary(); message = "Zurückverschoben" } }
             done()

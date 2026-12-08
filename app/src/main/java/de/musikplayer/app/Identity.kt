@@ -17,6 +17,14 @@ object Identity {
 
     /** Kanal-Zusätze am Ende eines Interpreten-Tags. */
     private val CHANNEL = Regex("(?i)(?:\\s*-\\s*topic|\\s*vevo|\\s*official(?:\\s*(?:music|channel|video|tv))?|\\s*music\\s*official|\\s*-\\s*official)\\s*$")
+    /** Tags, die eher Uploader/Kanal/Sammlung sind als ein Interpret („7clouds Christmas Music“, „Lyrics Channel“, „Trap Nation“). */
+    private val CHANNELISH = Regex("(?i)\\b(music|musik|records?|recordings|lyrics?|channel|tv|hits|playlists?|radio|media|entertainment|official|songs|vibes|sounds|nation|network|studios?|label|uploads?|archive|collection|mixes|compilation|various)\\b")
+    /** Gast-Interpreten im Titel: „… feat. X“, „ft. X“, „(with X)“. */
+    private val FEAT = Regex("(?i)\\b(?:feat\\.?|ft\\.?|featuring|with)\\s+(.+)$")
+
+    /** „Titel - Remastered 2011“, „Titel - Live“: kein Interpret hinter dem Strich, sondern ein Fassungs-Vermerk. */
+    private val VERSION = Regex("(?i)\\b(remaster(ed)?|remix|edit|live|version|mix|acoustic|instrumental|mono|stereo|demo|bonus|extended|unplugged|reprise|interlude|intro|outro|karaoke|cover)\\b")
+
     /** „Interpret - Titel“ (Interpret 2–40 Zeichen, kein Strich in Klammern). */
     private val DASH = Regex("^(?:\\d{1,3}\\s*[.\\-_ ]+\\s*)?(.{2,40}?)\\s+[-–—]\\s+(\\S.*)$")
 
@@ -75,9 +83,41 @@ object Identity {
             for (d in dashes) known[compact(d.first)]?.let { k -> return Result(k, d.second, 90, "Interpret aus dem Namen „${d.first}“") }
             return null
         }
+        // Im Namen steht vorn ein anderer Interpret als im Tag („Frank Sinatra - Santa Claus …“, Tag „7clouds Christmas Music“)
+        conflict(tag, dashes, known)?.let { return it }
         // gleicher Interpret, andere Schreibweise („johnlegend“ → „John Legend“)
         val k = known[compact(tag)]
         if (k != null && k != tag) return Result(k, null, 92, "Schreibweise „$tag“ → $k")
         return null
+    }
+
+    /**
+     * Name „X - Y“ passt nicht zum Tag-Interpreten. Sicher (ab [SURE]) nur, wenn X ein Interpret deiner Bibliothek ist UND der Tag
+     * nach Kanal/Sammlung aussieht oder im Namen nur als Gast vorkommt. Sonst ein Vorschlag zum Prüfen (unter [SURE], ändert nichts von selbst).
+     * Kein Widerspruch: X oder Y ist der Tag-Interpret (auch einer von mehreren), oder X enthält ihn („A & B“).
+     */
+    private fun conflict(tag: String, dashes: List<Pair<String, String>>, known: Known): Result? {
+        val parts = Names.artistParts(tag).map { compact(it) }.filter { it.length >= 2 }
+        if (parts.isEmpty()) return null
+        fun isTag(x: String): Boolean { val c = compact(x); return c.isNotEmpty() && parts.any { p -> p == c || (p.length >= 4 && c.contains(p)) || (c.length >= 4 && p.contains(c)) } }
+        val d = dashes.firstOrNull() ?: return null
+        if (dashes.any { isTag(it.first) || compact(it.second) in parts }) return null
+        val x = d.first; val y = d.second
+        val xKnown = known[compact(x)]
+        val yKnown = known[compact(y)]
+        if (xKnown == null && yKnown == null && VERSION.containsMatchIn(y)) return null
+        // „Album - 01 - Titel“: vorn steht ein Album, kein Interpret
+        if (xKnown == null && Regex("^\\d{1,3}\\s*[-.]").containsMatchIn(y)) return null
+        val guest = FEAT.find(Names.fold(y))?.let { m -> val g = compact(m.groupValues[1]); parts.any { it.length >= 3 && g.contains(it) } } == true
+        val channel = CHANNELISH.containsMatchIn(tag)
+        return when {
+            xKnown != null && guest -> Result(xKnown, y, 93, "„$tag“ ist im Namen nur Gast, vorn steht „$x“")
+            xKnown != null && channel -> Result(xKnown, y, 93, "Tag „$tag“ ist ein Kanal/eine Sammlung, im Namen steht „$x“")
+            xKnown != null -> Result(xKnown, y, 80, "Im Namen steht „$x“, im Tag „$tag“ – welcher stimmt?")
+            yKnown != null -> Result(yKnown, x, 70, "Name wie „Titel - Interpret“? „$y“ ist ein Interpret deiner Bibliothek")
+            guest -> Result(x, y, 85, "„$tag“ ist im Namen nur Gast, vorn steht „$x“")
+            channel -> Result(x, y, 80, "Tag „$tag“ sieht nach Kanal/Sammlung aus, im Namen steht „$x“")
+            else -> Result(x, y, 60, "Im Namen steht „$x“, im Tag „$tag“ – bitte prüfen")
+        }
     }
 }

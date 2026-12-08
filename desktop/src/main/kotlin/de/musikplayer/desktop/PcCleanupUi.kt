@@ -22,6 +22,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderCopy
+import androidx.compose.material.icons.filled.FilterAlt
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.PersonOff
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material3.CircularProgressIndicator
@@ -88,10 +90,12 @@ object PcCombos {
     }
 
     /** Verschieben; Rückgabe: alt → neu (rel). */
-    fun merge(list: List<Combo>): Map<String, String> {
+    suspend fun merge(list: List<Combo>, progress: (Int, Int) -> Unit = { _, _ -> }): Map<String, String> {
         Preview.release()
         val done = LinkedHashMap<String, String>()
+        val total = list.sumOf { it.tracks.size }; var i = 0
         for (c in list) for (t in c.tracks) {
+            if (i++ % 5 == 0) { progress(i, total); kotlinx.coroutines.yield() }
             val f = PcLibrary.fileOf(t) ?: continue
             val sub = f.parentFile.path.removePrefix(c.dir.path).trimStart('/', '\\')
             val dir = if (sub.isEmpty()) c.target else File(c.target, sub)
@@ -105,19 +109,22 @@ object PcCombos {
             done[t.rel] = newRel
         }
         for (c in list) deleteEmpty(c.dir)
-        PcLibrary.rescan { }
+        progress(total, total)
+        PcLibrary.rescanAwait()
         return done
     }
 
-    fun moveBack(map: Map<String, String>) {
+    suspend fun moveBack(map: Map<String, String>, progress: (Int, Int) -> Unit = { _, _ -> }) {
         val root = PcLibrary.dir ?: return
+        var i = 0
         for ((from, to) in map) {
+            if (i++ % 5 == 0) { progress(i, map.size); kotlinx.coroutines.yield() }
             val src = File(root, to); val dst = File(root, from)
             if (!src.isFile || dst.exists()) continue
             dst.parentFile?.mkdirs()
             if (src.renameTo(dst)) { PcShared.recordMove(to, from); PcMoves.moved(to, from); LocalPlays.rekey(to, from) }
         }
-        PcLibrary.rescan { }
+        PcLibrary.rescanAwait()
     }
 
     private fun deleteEmpty(d: File) {
@@ -138,7 +145,17 @@ private val CLEAN_AREAS = listOf(
     CleanArea(Icons.Filled.FolderCopy, "Kombi-Ordner", "Ordner wie „A; B“ auflösen"),
     CleanArea(Icons.Filled.Album, "Alben prüfen", "Ähnliche Alben zusammenführen, Alben mit einem Titel"),
     CleanArea(Icons.Filled.ContentCopy, "Duplikate", "Doppelte Lieder finden und aufräumen"),
+    CleanArea(Icons.Filled.FilterAlt, "Namen-Filter", "Texte, die aus Namen entfernt werden (mit dem Smartphone geteilt)"),
 )
+
+/** „Neu prüfen“: gemeinsame Daten (auch vom Smartphone, z. B. neue Filter-Wörter) und Musikordner neu lesen; danach rechnet alles neu. */
+internal fun refreshCleanup() = PcBusy.run("Neu prüfen") { p ->
+    p("Gemeinsame Daten werden gelesen …", 0, 0)
+    withContext(Dispatchers.IO) { PcShared.reload() }
+    p("Musikordner wird neu eingelesen …", 0, 0)
+    PcLibrary.rescanAwait()
+    PcDupes.scan()
+}
 
 /**
  * Optionen › „Aufräumen“: alle Ordnungs-Werkzeuge an einer Stelle (wie am Smartphone unter „Aufräumen“) – links die Bereiche
@@ -160,10 +177,13 @@ fun PcCleanupPage(modifier: Modifier = Modifier) {
     }
     @Suppress("UNUSED_VARIABLE") val dTick = PcDupes.ignoreTick
     val dupesN = PcDupes.groups?.count { !PcDupes.ignored(it) }
-    val counts = listOf(namesN, idN, unknownN, sortN, combosN, albumsN, dupesN)
+    val counts = listOf(namesN, idN, unknownN, sortN, combosN, albumsN, dupesN, PcShared.strip.size)
     Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.width(250.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val open = counts.count { (it ?: 0) > 0 }
+            val open = counts.take(7).count { (it ?: 0) > 0 }
+            OutlinedButton(onClick = { refreshCleanup() }, Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Neu prüfen")
+            }
             Text(
                 if (counts.take(6).any { it == null }) "Wird geprüft …" else if (open == 0) "Alles aufgeräumt ✓" else "In $open Bereichen gibt es etwas zu prüfen",
                 Modifier.padding(start = 8.dp, bottom = 6.dp), style = MaterialTheme.typography.bodySmall,
@@ -184,6 +204,7 @@ fun PcCleanupPage(modifier: Modifier = Modifier) {
                         Text(a.tip, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                     }
                     when {
+                        i == 7 -> Text("${n ?: 0}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         n == null && i != 6 -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = ORANGE)
                         n == null -> Text("–", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         n == 0 -> Icon(Icons.Filled.Check, "nichts zu tun", Modifier.size(18.dp), tint = Color(0xFF66BB6A))
@@ -201,7 +222,8 @@ fun PcCleanupPage(modifier: Modifier = Modifier) {
                 3 -> PcSortSection(Modifier.fillMaxSize())
                 4 -> PcCombosSection(Modifier.fillMaxSize())
                 5 -> PcAlbumsSection(Modifier.fillMaxSize())
-                else -> PcDupesPage(Modifier.fillMaxSize())
+                6 -> PcDupesPage(Modifier.fillMaxSize())
+                else -> PcStripSection(Modifier.fillMaxSize())
             }
         }
     }
@@ -345,7 +367,7 @@ private fun PcCombosSection(modifier: Modifier) {
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         last?.let { m -> Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${m.size} Dateien verschoben", Modifier.weight(1f), color = ORANGE)
-            TextButton(onClick = { PcCombos.moveBack(m); last = null; refresh++ }) { Text("Rückgängig") }
+            TextButton(onClick = { PcBusy.run("Kombi-Ordner zurückverschieben") { p -> PcCombos.moveBack(m) { d, n -> p("Dateien werden zurückverschoben …", d, n) }; last = null; refresh++ } }) { Text("Rückgängig") }
         } }
         if (combos == null) { Text("Wird gesucht …", color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
         if (list.isEmpty()) { Text("Keine Kombi-Ordner – alles sauber.", color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
@@ -369,7 +391,14 @@ private fun PcCombosSection(modifier: Modifier) {
         onDismissRequest = { confirm = false },
         title = { Text("${chosen.size} Kombi-Ordner auflösen?") },
         text = { Text("${chosen.sumOf { it.tracks.size }} Lieder werden in den Ordner des ersten Interpreten verschoben. Rückgängig ist danach möglich.") },
-        confirmButton = { TextButton(onClick = { confirm = false; last = PcCombos.merge(chosen); refresh++ }) { Text("Auflösen", color = ORANGE) } },
+        confirmButton = { TextButton(onClick = {
+            confirm = false
+            val sel = chosen
+            PcBusy.run("Kombi-Ordner auflösen") { p ->
+                last = PcCombos.merge(sel) { d, n -> p(if (d < n) "Dateien werden verschoben …" else "Musikordner wird neu eingelesen …", d, n) }
+                refresh++
+            }
+        }) { Text("Auflösen", color = ORANGE) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Abbrechen") } }
     )
 }
