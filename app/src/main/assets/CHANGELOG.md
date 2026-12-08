@@ -6,6 +6,14 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 101 · 08.12.2026
++ PC: Optionen › Aufräumen ist jetzt der Sammelplatz für alle Ordnungs-Werkzeuge (wie am Smartphone): links die Bereiche mit der Zahl, wie viel dort zu prüfen ist (✓ = nichts zu tun), rechts der Bereich als Tabelle – Namen & Interpreten, Interpret prüfen, Ohne Interpret, Einsortieren, Kombi-Ordner, Alben prüfen, Duplikate
++ PC: Namen & Interpreten – jetzt Dateiname, neuer Name, Interpret (bisher → erkannt, mit Grund) und Sicherheit in %. Filter Sicher / Prüfen / Alle, Suche, Sortieren über die Spaltenköpfe, ▶ reinhören, ✎ volle Bearbeitung, ✓ einzeln übernehmen, Häkchen für „Auswahl übernehmen“ und „Alle sicheren übernehmen“. Umbenannt wird in einem Rutsch (einmal neu einlesen statt nach jeder Datei); das gerade laufende Lied wird übersprungen und gemeldet
++ PC: Ohne Interpret – Ordner mit Liedern ohne Interpret, aufklappbar, reinhören, einen Interpreten (mit Vorschlägen aus deinen Interpreten) für den ganzen Ordner oder die angehakten Lieder setzen – mit dem Smartphone geteilt
++ PC: Einsortieren – Lieder mit zugeordnetem Interpret, die nicht in dessen Ordner liegen, in „Musikordner\<Interpret>“ verschieben (abwählbar, mit Bestätigung); gleiche Regel wie am Smartphone
+* PC: Alben prüfen zeigt jetzt Cover; ähnliche Alben stehen als Karten nebeneinander (Cover, Name, Interpret, Zahl und Länge der Lieder), Klick wählt den Namen, der bleibt; „Titel zeigen“ klappt die Lieder jedes Albums mit ▶ zum Reinhören auf. „Ein Titel“ mit Cover, Lied, Länge, Playlists, in denen es steht, und ✎ Bearbeiten
+* PC: Verschiebungen für das Smartphone (welche Datei wohin) werden jetzt bis zu 5000 gemerkt statt 500 – damit bei „alle übernehmen“ nichts verloren geht, bevor das Smartphone es liest
+
 ## Update 100 · 08.12.2026
 ! Smartphone und PC ließen sich nicht bauen: Hörbuch-Ordner (BookFolders) verglich wegen fehlender Klammern eine Zahl mit einem Paar – behoben
 ! Smartphone ließ sich nicht bauen: MoodWords.kt (Stimmungswörter, kam mit Update 25) fehlte im Projekt – erneut mitgeliefert

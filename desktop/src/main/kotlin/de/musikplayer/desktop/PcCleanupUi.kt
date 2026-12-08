@@ -3,6 +3,31 @@ package de.musikplayer.desktop
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FolderCopy
+import androidx.compose.material.icons.filled.PersonOff
+import androidx.compose.material.icons.filled.PersonSearch
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -102,19 +127,101 @@ object PcCombos {
     }
 }
 
-/** Optionen › „Aufräumen“: Alben prüfen und Kombi-Ordner – wie am Smartphone, als Tabellen. */
+/** Ein Bereich im Aufräumen: Symbol, Name, Kurzbeschreibung. */
+private class CleanArea(val icon: androidx.compose.ui.graphics.vector.ImageVector, val label: String, val tip: String)
+
+private val CLEAN_AREAS = listOf(
+    CleanArea(Icons.Filled.DriveFileRenameOutline, "Namen & Interpreten", "Dateinamen bereinigen, erkannten Interpreten fest übernehmen"),
+    CleanArea(Icons.Filled.PersonSearch, "Interpret prüfen", "Interpreten bei MusicBrainz gegenprüfen"),
+    CleanArea(Icons.Filled.PersonOff, "Ohne Interpret", "Ordner mit Liedern ohne Interpret zuordnen"),
+    CleanArea(Icons.Filled.DriveFileMove, "Einsortieren", "Lieder in den Ordner ihres Interpreten verschieben"),
+    CleanArea(Icons.Filled.FolderCopy, "Kombi-Ordner", "Ordner wie „A; B“ auflösen"),
+    CleanArea(Icons.Filled.Album, "Alben prüfen", "Ähnliche Alben zusammenführen, Alben mit einem Titel"),
+    CleanArea(Icons.Filled.ContentCopy, "Duplikate", "Doppelte Lieder finden und aufräumen"),
+)
+
+/**
+ * Optionen › „Aufräumen“: alle Ordnungs-Werkzeuge an einer Stelle (wie am Smartphone unter „Aufräumen“) – links die Bereiche
+ * mit der Zahl, wie viel dort zu prüfen ist, rechts der Bereich als Tabelle. Geändert wird nur auf Klick.
+ */
 @Composable
 fun PcCleanupPage(modifier: Modifier = Modifier) {
-    var tab by remember { mutableStateOf(0) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(tab == 0, { tab = 0 }, { Text("Alben prüfen") })
-            FilterChip(tab == 1, { tab = 1 }, { Text("Kombi-Ordner") })
+    var area by remember { mutableStateOf(Prefs.ui("pc.clean", 0).coerceIn(0, CLEAN_AREAS.size - 1)) }
+    val lib = PhoneLink.library
+    @Suppress("UNUSED_VARIABLE") val okTick = AlbumOk.tick
+    // Zahlen je Bereich – im Hintergrund, erscheinen einzeln (null = wird berechnet)
+    val namesN by produceState<Int?>(null, lib, PcShared.tick) { value = lib?.let { l -> withContext(Dispatchers.Default) { PcNameCheck.find(l).size } } }
+    val idN = remember(PcLibrary.tracks, PcIdentityCheck.tick, PcShared.tick) { PcIdentityCheck.suggestions().size }
+    val unknownN by produceState<Int?>(null, lib) { value = lib?.let { l -> withContext(Dispatchers.Default) { PcNameCheck.unknown(l).size } } }
+    val sortN by produceState<Int?>(null, PcLibrary.tracks, PcShared.tick) { value = withContext(Dispatchers.Default) { PcNameCheck.sortCandidates().size } }
+    val combosN by produceState<Int?>(null, PcLibrary.tracks) { value = withContext(Dispatchers.Default) { PcCombos.find().size } }
+    val albumsN by produceState<Int?>(null, lib, AlbumOk.tick) {
+        value = lib?.let { l -> withContext(Dispatchers.Default) { PcAlbumCheck.similarGroups(PcAlbumCheck.mergedAlbums(l.tracks)).count { g -> !AlbumOk.isOk(AlbumOk.group(g.map { it.artist to it.name })) } } }
+    }
+    @Suppress("UNUSED_VARIABLE") val dTick = PcDupes.ignoreTick
+    val dupesN = PcDupes.groups?.count { !PcDupes.ignored(it) }
+    val counts = listOf(namesN, idN, unknownN, sortN, combosN, albumsN, dupesN)
+    Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.width(250.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val open = counts.count { (it ?: 0) > 0 }
+            Text(
+                if (counts.take(6).any { it == null }) "Wird geprüft …" else if (open == 0) "Alles aufgeräumt ✓" else "In $open Bereichen gibt es etwas zu prüfen",
+                Modifier.padding(start = 8.dp, bottom = 6.dp), style = MaterialTheme.typography.bodySmall,
+                color = if (open == 0) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            for ((i, a) in CLEAN_AREAS.withIndex()) {
+                val on = i == area
+                val n = counts[i]
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                        .background(if (on) ORANGE.copy(alpha = 0.18f) else Color.Transparent)
+                        .clickable { area = i; Prefs.setUi("pc.clean", i) }.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(a.icon, null, tint = if (on) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.weight(1f)) {
+                        Text(a.label, color = if (on) ORANGE else MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                        Text(a.tip, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                    }
+                    when {
+                        n == null && i != 6 -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = ORANGE)
+                        n == null -> Text("–", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        n == 0 -> Icon(Icons.Filled.Check, "nichts zu tun", Modifier.size(18.dp), tint = Color(0xFF66BB6A))
+                        else -> Text(n.toString(), Modifier.clip(RoundedCornerShape(50)).background(ORANGE).padding(horizontal = 8.dp, vertical = 1.dp),
+                            color = Color.Black, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
         }
-        if (tab == 0) PcAlbumsSection(Modifier.weight(1f)) else PcCombosSection(Modifier.weight(1f))
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            when (area) {
+                0 -> PcNamesSection(Modifier.fillMaxSize())
+                1 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { IdentityStatus() }
+                2 -> PcUnknownSection(Modifier.fillMaxSize())
+                3 -> PcSortSection(Modifier.fillMaxSize())
+                4 -> PcCombosSection(Modifier.fillMaxSize())
+                5 -> PcAlbumsSection(Modifier.fillMaxSize())
+                else -> PcDupesPage(Modifier.fillMaxSize())
+            }
+        }
     }
 }
 
+internal fun mmss(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "%d:%02d".format(s / 60, s % 60) }
+
+/** ▶/■ zum Reinhören (am PC oder vom Handy). */
+@Composable
+internal fun PreviewButton(id: Long, durationMs: Long) {
+    val playing = Preview.playing?.endsWith(":$id") == true
+    IconButton(onClick = { Preview.toggle(id, PcLibrary.byId(id) != null, durationMs) }, Modifier.size(32.dp)) {
+        Icon(if (playing) Icons.Filled.Stop else Icons.Filled.PlayArrow, "Reinhören", tint = ORANGE)
+    }
+}
+
+/** Großer Dialog „Lied bearbeiten“ für ein Lied öffnen (schaltet Bearbeiten ein). */
+internal fun openEdit(t: RTrack) { if (!Edit.on) Edit.set(true); Edit.dialog = Edit.Dialog.Track(t) }
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun PcAlbumsSection(modifier: Modifier) {
     @Suppress("UNUSED_VARIABLE") val okTick = AlbumOk.tick
@@ -128,53 +235,100 @@ private fun PcAlbumsSection(modifier: Modifier) {
     val similar = data?.second.orEmpty().filter { !AlbumOk.isOk(gKey(it)) }
     val singles = data?.first.orEmpty().filter { it.tracks.size == 1 && !AlbumOk.isOk(sKey(it)) }.sortedWith(compareBy({ Names.fold(it.artist) }, { Names.fold(it.name) }))
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Ähnlich geschriebene Alben zusammenführen und Alben mit nur einem Titel lösen oder behalten. Entscheidungen werden gemerkt und mit dem Smartphone geteilt.",
+        Text("Identische Alben (gleicher Name, gemeinsamer Interpret) zeigt die App schon als eines. Hier stehen die unsicheren Fälle: ähnlich geschriebene Namen " +
+            "und Alben mit nur einem Titel. Entscheidungen werden gemerkt und mit dem Smartphone geteilt.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (data == null) { Text("Alben werden verglichen …", color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
+        if (data == null) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = ORANGE); Text("Alben werden verglichen …", color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             FilterChip(sub == 0, { sub = 0 }, { Text("Ähnlich · ${similar.size}") })
             FilterChip(sub == 1, { sub = 1 }, { Text("Ein Titel · ${singles.size}") })
+            Text("${data?.first?.size ?: 0} Alben insgesamt", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
             if (sub == 0 && similar.isNotEmpty()) TextButton(onClick = { AlbumOk.mark(similar.map { gKey(it) }) }) { Text("Alle so lassen") }
             if (sub == 1 && singles.isNotEmpty()) TextButton(onClick = { AlbumOk.mark(singles.map { sKey(it) }) }) { Text("Alle behalten") }
         }
-        if (sub == 0) LazyColumn(Modifier.weight(1f)) {
-            items(similar, key = { g -> g.joinToString("|") { it.artist + "\u0000" + it.name } }) { g ->
-                var keep by remember(g) { mutableStateOf(g.indices.maxByOrNull { g[it].tracks.size } ?: 0) }
-                val m = remember(g) { PcAlbumCheck.groupMatch(g) }
-                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Übereinstimmung ${m.percent} % · Name ${m.name} % · gleiche Titel ${m.titles} %", style = MaterialTheme.typography.labelMedium,
-                        color = if (m.percent >= 80) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
-                    for ((i, a) in g.withIndex()) Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(i == keep, { keep = i })
-                        Text(a.name, Modifier.weight(2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(a.artist, Modifier.weight(1.5f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${a.tracks.size} Lieder", Modifier.width(90.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { PhoneLink.edit("album", g.flatMap { it.tracks }.map { it.id }, g[keep].name) }) { Text("Zu „${g[keep].name}“ zusammenführen", maxLines = 1) }
-                        TextButton(onClick = { AlbumOk.mark(listOf(gKey(g))) }) { Text("Getrennt lassen") }
+        if (sub == 0) {
+            if (similar.isEmpty()) Text("Keine auffälligen Alben ✓", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(similar, key = { g -> g.joinToString("|") { it.artist + "\u0000" + it.name } }) { g ->
+                    var keep by remember(g) { mutableStateOf(g.indices.maxByOrNull { g[it].tracks.size } ?: 0) }
+                    var open by remember(g) { mutableStateOf(false) }
+                    val m = remember(g) { PcAlbumCheck.groupMatch(g) }
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)).padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Übereinstimmung ${m.percent} % · Name ${m.name} % · gleiche Titel ${m.titles} %", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
+                                color = if (m.percent >= 80) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = { open = !open }) {
+                                Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null)
+                                Text(if (open) "Titel ausblenden" else "Titel zeigen")
+                            }
+                        }
+                        // die Alben nebeneinander: Cover, Name, Interpret, Titel – das gewählte bleibt
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            for ((i, a) in g.withIndex()) {
+                                val on = i == keep
+                                Column(
+                                    Modifier.width(280.dp).clip(RoundedCornerShape(10.dp))
+                                        .background(if (on) ORANGE.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface)
+                                        .then(if (on) Modifier.border(2.dp, ORANGE, RoundedCornerShape(10.dp)) else Modifier)
+                                        .clickable { keep = i }.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Cover(a.tracks.firstOrNull()?.id, 72)
+                                        Column(Modifier.weight(1f)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                RadioButton(on, { keep = i }, Modifier.size(28.dp))
+                                                Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            Text(a.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("${a.tracks.size} Lieder · ${mmss(a.tracks.sumOf { it.durationMs })}" + if (on) " · dieser Name bleibt" else "",
+                                                style = MaterialTheme.typography.labelSmall, color = if (on) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    if (open) for (t in a.tracks.sortedBy { it.title.lowercase() }) Row(verticalAlignment = Alignment.CenterVertically) {
+                                        PreviewButton(t.id, t.durationMs)
+                                        Text(t.title, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(mmss(t.durationMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { PhoneLink.edit("album", g.flatMap { it.tracks }.map { it.id }, g[keep].name) },
+                                colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) { Text("Zu „${g[keep].name}“ zusammenführen", maxLines = 1) }
+                            OutlinedButton(onClick = { AlbumOk.mark(listOf(gKey(g))) }) { Text("Getrennt lassen") }
+                        }
                     }
                 }
-                HorizontalDivider()
             }
-        } else LazyColumn(Modifier.weight(1f)) {
-            items(singles, key = { it.artist + "\u0000" + it.name }) { a ->
-                val t = a.tracks[0]
-                Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.IconButton(onClick = { Preview.toggle(t.id, PcLibrary.byId(t.id) != null, t.durationMs) }) {
-                        androidx.compose.material3.Icon(if (Preview.playing?.endsWith(":${t.id}") == true) androidx.compose.material.icons.Icons.Filled.Stop else androidx.compose.material.icons.Icons.Filled.PlayArrow, "Reinhören", tint = ORANGE)
+        } else {
+            if (singles.isEmpty()) Text("Keine Alben mit nur einem Titel ✓", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyColumn(Modifier.weight(1f)) {
+                items(singles, key = { it.artist + "\u0000" + it.name }) { a ->
+                    val t = a.tracks[0]
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Cover(t.id, 48)
+                        PreviewButton(t.id, t.durationMs)
+                        Column(Modifier.weight(1f)) {
+                            Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${a.artist} · ${t.title} · ${mmss(t.durationMs)}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val lists = lib?.playlists?.filter { p -> t.id in p.trackIds && !p.favorites }?.map { it.name }.orEmpty()
+                            if (lists.isNotEmpty()) Text("In: " + lists.take(3).joinToString(", ") + if (lists.size > 3) " +${lists.size - 3}" else "",
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                        IconButton(onClick = { openEdit(t) }) { Icon(Icons.Filled.Edit, "Bearbeiten …", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        OutlinedButton(onClick = { PhoneLink.edit("album", listOf(t.id), "") }) { Text("Album lösen") }
+                        TextButton(onClick = { AlbumOk.mark(listOf(sKey(a))) }) { Text("Behalten") }
                     }
-                    Text(a.name, Modifier.weight(2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${a.artist} · ${t.title}", Modifier.weight(2f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { PhoneLink.edit("album", listOf(t.id), "") }) { Text("Album lösen") }
-                    TextButton(onClick = { AlbumOk.mark(listOf(sKey(a))) }) { Text("Behalten") }
+                    HorizontalDivider()
                 }
-                HorizontalDivider()
             }
         }
     }
 }
+
 
 @Composable
 private fun PcCombosSection(modifier: Modifier) {

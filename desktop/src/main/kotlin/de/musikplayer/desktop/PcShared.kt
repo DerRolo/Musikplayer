@@ -196,7 +196,8 @@ object PcShared {
     @Synchronized
     fun recordMove(fromRel: String, toRel: String) {
         moves += JSONObject().put("from", fromRel).put("to", toRel).put("t", System.currentTimeMillis())
-        while (moves.size > 500) moves.removeAt(0)
+        // groß genug für „alle übernehmen“ im Aufräumen (sonst fielen alte Verschiebungen raus, bevor das Handy sie liest)
+        while (moves.size > 5000) moves.removeAt(0)
         own.remove(fromRel)?.let { own[toRel] = it }
         writeOwn()
     }

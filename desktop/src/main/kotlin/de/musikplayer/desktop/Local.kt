@@ -519,10 +519,37 @@ object Local {
     }
 
     /** Dateiname ändern (wie am Handy „Name übernehmen“); Playlists, Höranzahl und gemeinsame Daten ziehen mit. */
-    private fun rename(t: PcTrack, value: String, moveToArtist: String? = null) {
-        val f = PcLibrary.fileOf(t) ?: run { PhoneLink.message = "Datei fehlt"; return }
+    /**
+     * Aufräumen in einem Rutsch: je Lied neuer Name (null = bleibt), Interpret fest zuordnen (null = bleibt), optional in den
+     * Interpreten-Ordner verschieben. Am Ende einmal neu einlesen (nicht nach jeder Datei). Das gerade laufende Lied wird
+     * übersprungen (Windows sperrt die offene Datei) – Rückgabe: (geändert, übersprungen).
+     */
+    fun bulk(items: List<Triple<Long, String?, String?>>, move: Boolean): Pair<Int, Int> {
+        if (PcShared.dir() == null) { PhoneLink.message = "Erst einen Musikordner wählen"; return 0 to items.size }
+        val playingId = if (owns) cur()?.id else null
+        var done = 0; var skipped = 0
+        val byId = PcLibrary.tracks.associateBy { it.id }
+        // Interpreten zuerst (in den gemeinsamen Daten; ziehen beim Umbenennen mit)
+        val withArtist = items.filter { it.third != null }.mapNotNull { (id, _, a) -> byId[id]?.let { it.rel to a!! } }
+        for ((a, l) in withArtist.groupBy({ it.second }, { it.first })) PcShared.set(l) { it.copy(artist = a) }
+        for ((id, name, artist) in items) {
+            val t = byId[id]
+            if (t == null) { skipped++; continue }
+            val wantMove = move && (artist ?: PcShared.of(t.rel)?.artist?.ifBlank { null }) != null
+            if (name == null && !wantMove) { if (artist != null) done++; continue }
+            if (id == playingId) { skipped++; continue }
+            val base = name ?: t.fileName.substringBeforeLast('.')
+            if (rename(t, base, if (wantMove) (artist ?: PcShared.of(t.rel)?.artist) else null, batch = true)) done++ else skipped++
+        }
+        PcLibrary.rescan { plTick++; publish() }
+        PhoneLink.message = "$done Lieder übernommen" + if (skipped > 0) " · $skipped übersprungen" else ""
+        return done to skipped
+    }
+
+    private fun rename(t: PcTrack, value: String, moveToArtist: String? = null, batch: Boolean = false): Boolean {
+        val f = PcLibrary.fileOf(t) ?: run { if (!batch) PhoneLink.message = "Datei fehlt"; return false }
         val base = value.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.').trim()
-        if (base.isEmpty()) { PhoneLink.message = "Name fehlt"; return }
+        if (base.isEmpty()) { if (!batch) PhoneLink.message = "Name fehlt"; return false }
         // optional in den Ordner des Interpreten (unter dem Musikordner) verschieben
         val targetDir = if (moveToArtist != null) {
             // mehrere Interpreten: Ordner des ersten („A; B“ → „A“) – die Datei liegt nur einmal, die App zeigt sie bei allen
@@ -530,18 +557,18 @@ object Local {
             if (folder.isEmpty()) f.parentFile else File(PcLibrary.rootOf(t) ?: f.parentFile, folder).also { it.mkdirs() }
         } else f.parentFile
         var to = File(targetDir, base + if (f.extension.isEmpty()) "" else "." + f.extension)
-        if (to.path == f.path) return
+        if (to.path == f.path) return batch
         val caseOnly = to.path.equals(f.path, true)
         // Name schon vergeben (anderer Interpret, gleicher Titel): Hausstempel „~2“, in der App unsichtbar
         if (to.exists() && !caseOnly) {
             var n = 2
             while (n < 1000) {
                 val c = File(targetDir, Names.stamped(Names.fileBaseName(base), f.extension, n))
-                if (c.path.equals(f.path, true)) return
+                if (c.path.equals(f.path, true)) return batch
                 if (!c.exists()) { to = c; break }
                 n++
             }
-            if (to.exists()) { PhoneLink.message = "Umbenennen ging nicht"; return }
+            if (to.exists()) { if (!batch) PhoneLink.message = "Umbenennen ging nicht"; return false }
         }
         // läuft das Lied gerade hier: kurz loslassen (Windows sperrt offene Dateien), danach an derselben Stelle weiter
         val isCur = owns && cur()?.id == t.id
@@ -553,13 +580,13 @@ object Local {
             f.renameTo(tmp) && tmp.renameTo(to)
         } else f.renameTo(to)
         if (!ok) {
-            PhoneLink.message = "Umbenennen ging nicht (Datei in Benutzung?)"
+            if (!batch) PhoneLink.message = "Umbenennen ging nicht (Datei in Benutzung?)"
             if (isCur) load(wasPlaying, pos)
-            return
+            return false
         }
         // Songtext daneben mitnehmen
         File(f.parentFile, f.nameWithoutExtension + ".lrc").takeIf { it.isFile }?.renameTo(File(targetDir, to.nameWithoutExtension + ".lrc"))
-        val newRel = PcLibrary.relOf(to) ?: return
+        val newRel = PcLibrary.relOf(to) ?: return false
         PcShared.recordMove(t.rel, newRel)
         PcMoves.moved(t.rel, newRel)
         LocalPlays.rekey(t.rel, newRel)
@@ -567,11 +594,13 @@ object Local {
         val newId = PcLibrary.idFor(newRel)
         queue = queue.map { if (it == t.id) newId else it }
         order = order.map { if (it == t.id) newId else it }
+        if (batch) return true
         PcLibrary.rescan {
             plTick++
             if (isCur) load(wasPlaying, pos) else publish()
         }
         PhoneLink.message = if (moveToArtist != null && targetDir != f.parentFile) "Datei verschoben und gespeichert" else "Dateiname geändert"
+        return true
     }
 
     /** Playlist, aus der gerade gespielt wird (für „Ähnlich wie …“ und „+ zur Playlist“). */
