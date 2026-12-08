@@ -245,7 +245,7 @@ private fun CoverEditDialog(t: RTrack, onClose: () -> Unit = { Edit.dialog = nul
 /** Kachelraster mit Scrollbalken für die Cover-Treffer (ohne Lazy-Liste – im Dialog sicher). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> ScrollGridDesktop(list: List<T>, cell: @Composable (T) -> Unit) {
+internal fun <T> ScrollGridDesktop(list: List<T>, cell: @Composable (T) -> Unit) {
     val st = androidx.compose.foundation.rememberScrollState()
     Box(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
         Column(Modifier.fillMaxWidth().verticalScroll(st).padding(end = 12.dp)) {

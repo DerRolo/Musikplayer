@@ -2,6 +2,11 @@
 
 package de.musikplayer.desktop
 
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -357,6 +362,8 @@ private fun PlayerBar(onOpen: () -> Unit) {
     LaunchedEffect(Unit) { while (true) { delay(250); tick = System.currentTimeMillis() } }
     var dragging by remember { mutableStateOf<Float?>(null) }
     val enabled = PhoneLink.ready && s?.ready == true
+    var addTo by remember { mutableStateOf(false) }
+    if (addTo && t != null) AddToPlaylistDialog(listOf(t)) { addTo = false }
 
     Row(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -374,6 +381,13 @@ private fun PlayerBar(onOpen: () -> Unit) {
                 Text(t?.artist ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (s?.auto == true) Text(s?.autoFrom?.let { "✨ Ähnlich wie „$it“" } ?: "✨ Ähnliche Musik", style = MaterialTheme.typography.labelSmall, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
+        // Herz und „Zu Playlist“ direkt im Mini-Player (wie am Handy)
+        if (t != null) {
+            IconButton(onClick = { PhoneLink.toggleFavorite() }, enabled = enabled) {
+                Icon(if (s?.fav == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Lieblingssong", tint = if (s?.fav == true) HEART else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = { addTo = true }, enabled = enabled) { Icon(Icons.Filled.PlaylistAdd, "Zu Playlist / Hörbuch") }
         }
         // Steuerung + Fortschritt
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -416,7 +430,15 @@ private fun PlayerBar(onOpen: () -> Unit) {
         }
         // Ausgabe + Lautstärke
         Column(Modifier.width(260.dp), horizontalAlignment = Alignment.End) {
-            OutputButton(enabled)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Songtext: großen Player öffnen und den Songtext gleich ausklappen
+                TextButton(onClick = { Nav.lyricsRequest++; Nav.playerOpen = true }, enabled = t != null, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Icon(Icons.Filled.MusicNote, null, Modifier.size(16.dp), tint = ORANGE)
+                    Text(" Songtext", style = MaterialTheme.typography.labelMedium, color = ORANGE)
+                    Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(16.dp), tint = ORANGE)
+                }
+                OutputButton(enabled)
+            }
             VolumeControl(Modifier.width(170.dp))
         }
     }

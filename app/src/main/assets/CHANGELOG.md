@@ -6,6 +6,12 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 94 · 08.12.2026
+! PC gibt aus, Smartphone führt: nach Pause ein anderes Lied gewählt → das alte lief noch ~1 s weiter („Nachlauf“). Das Handy meldete „spielt“ schon, bevor es das neue Lied meldete; der PC hob die Pause des alten auf. Jetzt wartet der PC nach einem Liedwechsel auf das neue Lied (höchstens 3 s)
++ Mini-Player (PC und Smartphone): Knopf „Songtext“ – öffnet den großen Player und klappt den Songtext gleich aus (auch wenn der Songtext im Player sonst aus ist)
++ PC Mini-Player: Herz (Lieblingssong) und „Zu Playlist / Hörbuch“ direkt unten
++ PC: Cover von Playlists und Hörbüchern ändern (⋮ › „Cover ändern …“, mit Bildsuche) und eigenes Cover entfernen – wie am Smartphone. Das Smartphone speichert das Cover, daher nur bei Verbindung
+
 ## Update 93 · 07.12.2026
 * Stille prüfen (Smartphone und PC): Anfang und Ende stehen jetzt zusammen in einem Fenster – beide ansehen, anhören und verschieben
 ! „Übernehmen“ beim Anfang hat auch das vorgeschlagene Ende fest übernommen (und umgekehrt) – jetzt wird genau das gespeichert, was im Fenster steht

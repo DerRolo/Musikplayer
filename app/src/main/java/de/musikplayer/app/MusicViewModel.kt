@@ -469,6 +469,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             "plNew" -> { val n = o.optString("name").trim(); if (n.isEmpty()) return "Name fehlt"; createPlaylist(n, audio = o.optBoolean("audio")) }
             "plPin" -> setPinned(o.optString("pl"), o.optBoolean("on"))
             "plRename" -> { val n = o.optString("name").trim(); if (n.isEmpty()) return "Name fehlt"; renamePlaylist(o.optString("pl"), n) }
+            // Cover einer Playlist/eines Hörbuchs vom PC aus (Bild aus der Cover-Suche); leer = eigenes Cover entfernen
+            "plCover" -> { val pl = o.optString("pl"); val u = o.optString("url"); if (u.isBlank()) removeCover(pl) else setCover(pl, url = u) }
             "plDelete" -> deletePlaylist(o.optString("pl"))
             "bookRestart" -> Store.playlists.firstOrNull { it.id == o.optString("pl") }?.let { restartBook(it) }
             "plAudio" -> setAudio(o.optString("pl"), o.optBoolean("on"))
@@ -1839,6 +1841,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Vergleichs-Hörprobe läuft: (Pfad, Änderung in dB; null = wird noch gemessen). */
     var compareDb by mutableStateOf<Pair<String, Double?>?>(null)
         private set
+    /** Mini-Player „Songtext“: großer Player soll den Songtext gleich ausgeklappt zeigen (hochzählen = Wunsch). */
+    var lyricsRequest by mutableStateOf(0)
 
     /**
      * Hörprobe zum Vergleichen (Duplikate): gleiche Lautheit für alle Fassungen, nur für diese Hörprobe.

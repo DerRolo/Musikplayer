@@ -107,9 +107,11 @@ fun BigPlayer(onClose: () -> Unit) {
     // Songtext (Optionen › Songtext im Player): 1 Cover anklicken, 2 Karte unter dem Player, 3 beides
     val lmode = Prefs.lyricsMode
     var lyrRetry by remember { mutableStateOf(0) }
-    val lyr = rememberLyrics(if (lmode != 0) t else null, lyrRetry)
-    var lyricsOnCover by remember { mutableStateOf(false) }
     var lyricsFull by remember { mutableStateOf(false) }
+    // aus dem Mini-Player „Songtext“ geöffnet: gleich ausklappen (auch wenn der Songtext im Player sonst aus ist)
+    LaunchedEffect(Nav.lyricsRequest) { if (Nav.lyricsRequest > 0) { lyricsFull = true; Nav.lyricsRequest = 0 } }
+    val lyr = rememberLyrics(if (lmode != 0 || lyricsFull) t else null, lyrRetry)
+    var lyricsOnCover by remember { mutableStateOf(false) }
     var addTo by remember { mutableStateOf(false) }
     if (addTo && t != null) AddToPlaylistDialog(listOf(t)) { addTo = false }
     var menu by remember { mutableStateOf(false) }

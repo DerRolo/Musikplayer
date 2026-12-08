@@ -1,5 +1,7 @@
 package de.musikplayer.desktop
 
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.HideImage
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.foundation.Image
@@ -671,7 +673,9 @@ private fun PlaylistMenu(expanded: Boolean, onDismiss: () -> Unit, lib: RLibrary
     var rename by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf(false) }
     var addTo by remember { mutableStateOf(false) }
+    var cover by remember { mutableStateOf(false) }
     val tracks = remember(lib, p) { tracksOf(lib, p) }
+    if (cover) PlaylistCoverDialog(p) { cover = false }
     if (rename) NameDialog("Umbenennen", p.name, "Speichern", { rename = false }) { n -> rename = false; PhoneLink.act("plRename") { put("pl", p.id); put("name", n) } }
     if (addTo) AddToPlaylistDialog(tracks) { addTo = false }
     if (delete) AlertDialog(
@@ -691,12 +695,49 @@ private fun PlaylistMenu(expanded: Boolean, onDismiss: () -> Unit, lib: RLibrary
         if (!p.favorites) {
             Item(if (p.pinned) "Fixierung lösen" else "Fixieren", Icons.Filled.PushPin) { onDismiss(); PhoneLink.act("plPin") { put("pl", p.id); put("on", !p.pinned) } }
             Item("Umbenennen …", Icons.Filled.Edit) { onDismiss(); rename = true }
+            Item("Cover ändern …", Icons.Filled.Image) { onDismiss(); cover = true }
+            if (p.coverStamp > 0) Item("Eigenes Cover entfernen", Icons.Filled.HideImage) { onDismiss(); PhoneLink.act("plCover") { put("pl", p.id); put("url", "") } }
             Item(if (p.audio) "Zu Playlist umwandeln" else "Zu Hörbuch/Podcast umwandeln", if (p.audio) Icons.Filled.PlaylistPlay else Icons.Filled.Headphones) {
                 onDismiss(); PhoneLink.act("plAudio") { put("pl", p.id); put("on", !p.audio) }
             }
             Item("Playlist löschen …", Icons.Filled.Delete, danger = true) { onDismiss(); delete = true }
         }
     }
+}
+
+/** Cover für Playlist/Hörbuch suchen und setzen (wie am Handy) – das Smartphone speichert es, daher nur mit Verbindung. */
+@Composable
+private fun PlaylistCoverDialog(p: RPlaylist, onClose: () -> Unit) {
+    var q by remember(p) { mutableStateOf(p.name) }
+    var search by remember(p) { mutableStateOf(p.name) }
+    var results by remember { mutableStateOf<List<Triple<String, String, String>>?>(null) }
+    LaunchedEffect(search) {
+        results = null
+        kotlinx.coroutines.delay(250)
+        results = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PhoneLink.coverSearch(search) }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Cover · ${p.name}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(Modifier.width(620.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!PhoneLink.connected) Text("Das Cover speichert das Smartphone – bitte verbinden.", color = MaterialTheme.colorScheme.error)
+                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    trailingIcon = { TextButton(onClick = { search = q }) { Text("Suchen") } })
+                val r = results
+                if (r == null) Text("Suche …", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else if (r.isEmpty()) Text("Nichts gefunden", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else ScrollGridDesktop(r) { (thumb, full, label) ->
+                    Column(Modifier.width(140.dp).clickable { onClose(); PhoneLink.act("plCover") { put("pl", p.id); put("url", full) } }.padding(4.dp)) {
+                        WebImage(thumb, Modifier.size(132.dp).clip(RoundedCornerShape(8.dp)))
+                        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onClose) { Text("Abbrechen") } }
+    )
 }
 
 @Composable

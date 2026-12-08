@@ -210,6 +210,8 @@ fun MiniPlayer(vm: MusicViewModel, onAddToPlaylist: (Track) -> Unit, onEdit: (Tr
                         Icon(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Lieblingssong", tint = if (fav) HEART else LocalContentColor.current)
                     }
                     IconButton(onClick = { onAddToPlaylist(track) }, Modifier.size(36.dp)) { Icon(Icons.Filled.Add, "Zu Playlist") }
+                    // Songtext: großen Player öffnen und den Songtext gleich ausklappen (wie am PC)
+                    IconButton(onClick = { vm.lyricsRequest++; onOpen() }, Modifier.size(36.dp)) { Icon(Icons.Filled.MusicNote, "Songtext", tint = ORANGE) }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
@@ -416,9 +418,11 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
     // Songtext (Optionen › Songtext im Player): 1 Cover antippen, 2 Karte unter dem Player, 3 beides
     val lmode = Store.lyricsMode
     var lyrRetry by remember { mutableIntStateOf(0) }
-    val lyr = rememberLyrics(if (lmode != 0) track else null, lyrRetry)
-    var lyricsOnCover by remember { mutableStateOf(false) }
     var lyricsFull by remember { mutableStateOf(false) }
+    // aus dem Mini-Player „Songtext“ geöffnet: gleich ausklappen (auch wenn der Songtext im Player sonst aus ist)
+    LaunchedEffect(vm.lyricsRequest) { if (vm.lyricsRequest > 0) { lyricsFull = true; vm.lyricsRequest = 0 } }
+    val lyr = rememberLyrics(if (lmode != 0 || lyricsFull) track else null, lyrRetry)
+    var lyricsOnCover by remember { mutableStateOf(false) }
     val clipStart = item?.clippingConfiguration?.startPositionMs ?: 0L
     // Zeitversatz je Lied (Text zu schnell/langsam): + = Text später
     val lyrKey = track?.let { Lyrics.keyOf(it) }

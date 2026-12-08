@@ -466,6 +466,8 @@ object PhoneLink {
     fun cmd(o: JSONObject) {
         Previews.onCommand(o.optString("cmd"))
         if (Local.on) { Local.cmd(o); return }
+        // Liedwechsel: bis das Handy das neue Lied meldet, das alte hier nicht wieder anlaufen lassen (sonst „Nachlauf“ ~1 s)
+        if (o.optString("cmd") in SWITCH) { holdSeq = loadedSeq; holdUntil = System.currentTimeMillis() + 3000 }
         // Herz beim laufenden Lied: das Smartphone entscheidet (es führt die Lieblingssongs und zeigt das Herz) –
         // seine Playlist-Datei kommt danach per Syncthing auch hierher
         if (o.optString("cmd") == "fav") {
@@ -596,7 +598,7 @@ object PhoneLink {
         val o = JSONObject().put("cmd", "act").put("a", a).put("ids", JSONArray(ids)).apply(extra)
         val local = a == "fav" || a.startsWith("pl")
         // „remap“ und „fastsync“ gehen immer ans Handy
-        val toPhoneOnly = a == "remap" || a == "bookRestart" || a == "fastsync" || a == "syncnow" || a == "syncask" || a == "syncyes" || a == "syncno"
+        val toPhoneOnly = a == "remap" || a == "plCover" || a == "bookRestart" || a == "fastsync" || a == "syncnow" || a == "syncask" || a == "syncyes" || a == "syncno"
         if (!toPhoneOnly && (Local.on || local)) { Local.cmd(o); return }
         val p = phone() ?: return
         val addr = address ?: run { if (!toPhoneOnly) message = "Smartphone nicht verbunden"; return }
@@ -763,6 +765,10 @@ object PhoneLink {
     // ---------- Ausgabe auf diesem PC ----------
 
     private var loadedSeq = -1L
+    /** Nach einem Liedwechsel-Befehl: dieses alte Lied (seq) nicht fortsetzen, bis das neue gemeldet wird (höchstens 3 s). */
+    @Volatile private var holdSeq = -2L
+    @Volatile private var holdUntil = 0L
+    private val SWITCH = setOf("playList", "next", "prev", "jump", "radio", "dislike")
     private var loadedTrack = -1L
     private var endedSent = -1L
 
@@ -857,7 +863,10 @@ object PhoneLink {
             }
             loadedSeq = s.seq; loadedTrack = t.id
         }
-        if (engine.paused == s.playing) engine.setPaused(!s.playing)
+        val holding = s.seq == holdSeq && System.currentTimeMillis() < holdUntil
+        if (s.seq != holdSeq) holdSeq = -2L
+        if (holding) { if (!engine.paused) engine.setPaused(true) }
+        else if (engine.paused == s.playing) engine.setPaused(!s.playing)
         // Lautstärke vom Handy übernehmen (z. B. Lautstärketasten am Handy), außer ich habe gerade selbst geregelt
         if (System.currentTimeMillis() - volAt > 1500) {
             localVolume = null

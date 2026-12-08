@@ -13,6 +13,8 @@ object Nav {
     /** Suche oben im Fenster: gilt für Bibliothek, Playlists und Hörbücher gleichermaßen. */
     var search by mutableStateOf("")
     var playerOpen by mutableStateOf(true)
+    /** Mini-Player „Songtext“: großer Player soll den Songtext gleich ausgeklappt zeigen (hochzählen = Wunsch). */
+    var lyricsRequest by mutableStateOf(0)
     /** Echter Vollbildmodus (ohne Titelleiste). */
     var fullscreen by mutableStateOf(false)
     /** Großer Player ohne Seitenleisten. */
