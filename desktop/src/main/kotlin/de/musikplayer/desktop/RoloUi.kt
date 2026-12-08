@@ -1,5 +1,7 @@
 package de.musikplayer.desktop
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -96,10 +98,16 @@ fun RoloStrip(lib: RLibrary, query: String) {
             items(list, key = { it.id }) { m ->
                 val hue = Math.floorMod(m.name.hashCode(), 360).toFloat()
                 val c1 = Color.hsv(hue, 0.55f, 0.55f); val c2 = Color.hsv((hue + 40f) % 360f, 0.65f, 0.30f)
+                // Bild: Cover von bis zu vier verschiedenen Alben aus dem Mix, darüber eine Farbe für den Namen
+                val pics = remember(m, lib) { PcRolo.tracks(lib, m).distinctBy { it.artist.lowercase() + "|" + it.album.lowercase() }.take(4) }
                 Column(Modifier.width(170.dp).clickable { open = m }) {
-                    Box(Modifier.size(170.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(c1, c2))).padding(12.dp)) {
-                        Text(m.name, Modifier.align(Alignment.TopStart), style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        Row(Modifier.align(Alignment.BottomEnd), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(170.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(c1, c2)))) {
+                        if (pics.size >= 4) Column(Modifier.fillMaxSize()) {
+                            for (r in 0..1) Row(Modifier.weight(1f)) { for (c in 0..1) MixPic(pics[r * 2 + c].id, Modifier.weight(1f).fillMaxHeight()) }
+                        } else if (pics.isNotEmpty()) MixPic(pics[0].id, Modifier.fillMaxSize())
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c2.copy(alpha = 0.92f), c1.copy(alpha = 0.35f), Color.Transparent, Color.Black.copy(alpha = 0.45f)))))
+                        Text(m.name, Modifier.align(Alignment.TopStart).padding(12.dp), style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Row(Modifier.align(Alignment.BottomEnd).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Box(Modifier.size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).clickable { PcRolo.save(lib, m) }, contentAlignment = Alignment.Center) {
                                 Icon(Icons.Filled.Add, "Zur Bibliothek hinzufügen", tint = Color.White)
                             }
@@ -140,4 +148,11 @@ fun RoloStrip(lib: RLibrary, query: String) {
             confirmButton = { TextButton(onClick = { open = null }) { Text("Schließen") } }
         )
     }
+}
+
+/** Ein Feld im Mix-Bild: Cover des Liedes, ohne Cover bleibt die Farbe darunter sichtbar. */
+@Composable
+private fun MixPic(id: Long, modifier: Modifier) {
+    val b = rememberCover(id, 200)
+    Box(modifier) { if (b != null) androidx.compose.foundation.Image(b, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }
 }

@@ -975,8 +975,9 @@ fun PlaylistsTab(
                     Icon(if (grid) Icons.Filled.ViewList else Icons.Filled.GridView, if (grid) "Listenansicht" else "Kachelansicht")
                 }
             }
-            // „Rolo AI“: nur beim Suchen, ganz unten unter deinen eigenen Playlists, scrollt mit
+            // „Rolo AI“: ohne Suche die Wochen-Mixe als erste Zeile der Liste (scrollen mit weg), beim Suchen ganz unten
             val rolo = !audio && query.isNotBlank()
+            val roloTop = !audio && query.isBlank() && letter.isEmpty()
             if (ordered.isEmpty() && (fq.isNotEmpty() || letter.isNotEmpty())) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     Text("Keine eigene Playlist gefunden", Modifier.fillMaxWidth().padding(24.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -992,6 +993,7 @@ fun PlaylistsTab(
             } else if (if (audio) vm.audiobookGrid else vm.playlistGrid) {
                 Box(Modifier.fillMaxSize()) {
                     LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), state = plGridState, contentPadding = PaddingValues(6.dp)) {
+                        if (roloTop) item(key = "rolo_w", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { RoloStrip(vm, "") }
                         items(ordered, key = { it.id }) { p ->
                             PlaylistTile(vm, p, onOpen = { openId = p.id }, onEdit = { onRename(p) }, onDelete = { onDeleteList(p) })
                         }
@@ -1002,6 +1004,7 @@ fun PlaylistsTab(
             } else {
                 Box(Modifier.fillMaxSize()) {
                     LazyColumn(Modifier.fillMaxSize(), state = plListState) {
+                        if (roloTop) item(key = "rolo_w") { RoloStrip(vm, "") }
                         items(ordered, key = { it.id }) { p ->
                             PlaylistRow(vm, p, onOpen = { openId = p.id }, onEdit = { onRename(p) }, onDelete = { onDeleteList(p) })
                         }

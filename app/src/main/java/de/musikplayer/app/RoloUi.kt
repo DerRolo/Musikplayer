@@ -1,5 +1,6 @@
 package de.musikplayer.app
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -80,10 +81,16 @@ fun RoloStrip(vm: MusicViewModel, query: String) {
 private fun RoloCard(vm: MusicViewModel, m: RoloMix.Mix, onOpen: () -> Unit) {
     val hue = Math.floorMod(m.name.hashCode(), 360).toFloat()
     val c1 = Color.hsv(hue, 0.55f, 0.55f); val c2 = Color.hsv((hue + 40f) % 360f, 0.65f, 0.30f)
+    // Bild: Cover von bis zu vier verschiedenen Alben aus dem Mix (wie bei Streaming-Diensten), darüber eine Farbe für den Namen
+    val pics = remember(m, vm.tracks) { vm.roloTracks(m).distinctBy { Names.fold(it.artist) + "|" + Names.fold(it.albumName) }.take(4) }
     Column(Modifier.width(150.dp).clickable { onOpen() }) {
-        Box(Modifier.size(150.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(c1, c2))).padding(10.dp)) {
-            Text(m.name, Modifier.align(Alignment.TopStart), style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.align(Alignment.BottomEnd), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(150.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(c1, c2)))) {
+            if (pics.size >= 4) Column(Modifier.fillMaxSize()) {
+                for (r in 0..1) Row(Modifier.weight(1f)) { for (c in 0..1) Cover(listOf(pics[r * 2 + c]), m.name, Modifier.weight(1f).fillMaxHeight(), 200) }
+            } else if (pics.isNotEmpty()) Cover(listOf(pics[0]), m.name, Modifier.fillMaxSize(), 300)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c2.copy(alpha = 0.92f), c1.copy(alpha = 0.35f), Color.Transparent, Color.Black.copy(alpha = 0.45f)))))
+            Text(m.name, Modifier.align(Alignment.TopStart).padding(10.dp), style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.align(Alignment.BottomEnd).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).clickable { vm.roloSave(m) }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.Add, "Zur Bibliothek hinzufügen", tint = Color.White)
                 }

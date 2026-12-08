@@ -372,10 +372,11 @@ private fun SongsList(lib: RLibrary, q: String) {
 
 /** Kachelraster mit Scrollbalken (Interpreten, Alben, Genres, Playlists). */
 @Composable
-fun <T> TileGrid(list: List<T>, minSize: Dp, key: (T) -> Any, footer: (@Composable () -> Unit)? = null, cell: @Composable (T) -> Unit) {
+fun <T> TileGrid(list: List<T>, minSize: Dp, key: (T) -> Any, footer: (@Composable () -> Unit)? = null, header: (@Composable () -> Unit)? = null, cell: @Composable (T) -> Unit) {
     val st = rememberLazyGridState()
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(GridCells.Adaptive(minSize), Modifier.fillMaxSize().padding(end = 10.dp), state = st, contentPadding = PaddingValues(10.dp)) {
+            if (header != null) item(key = "__header", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { header() }
             items(list.size, key = { key(list[it]) }) { cell(list[it]) }
             // ganze Breite unter den Kacheln (scrollt mit), z. B. „Rolo AI“ beim Suchen
             if (footer != null) item(key = "__footer", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { footer() }
@@ -592,16 +593,18 @@ fun PlaylistsScreen(audio: Boolean) {
                 Icon(if (grid) Icons.Filled.ViewList else Icons.Filled.GridView, if (grid) "Listenansicht" else "Kachelansicht")
             }
         }
-        // „Rolo AI“: nur beim Suchen, ganz unten unter deinen eigenen Playlists, scrollt mit
+        // „Rolo AI“: ohne Suche die Wochen-Mixe als erste Zeile der Liste (scrollen mit weg), beim Suchen ganz unten
         val rolo: (@Composable () -> Unit)? = if (!audio && query.isNotBlank()) ({ RoloStrip(lib, query) }) else null
+        val roloTop: (@Composable () -> Unit)? = if (!audio && query.isBlank()) ({ RoloStrip(lib, "") }) else null
         if (shown.isEmpty()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 Text(if (query.isNotBlank()) "Keine eigene Playlist gefunden" else if (audio) "Noch keine Hörbücher" else "Noch keine Playlists",
                     Modifier.fillMaxWidth().padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 rolo?.invoke()
             }
-        } else if (grid) TileGrid(shown, 170.dp, { it.id }, rolo) { p -> PlaylistTile(lib, p) { openId = p.id } }
+        } else if (grid) TileGrid(shown, 170.dp, { it.id }, rolo, roloTop) { p -> PlaylistTile(lib, p) { openId = p.id } }
         else ScrollColumn(Modifier.fillMaxSize()) {
+            if (roloTop != null) item(key = "__rolo_w") { roloTop() }
             items(shown, key = { it.id }) { p -> PlaylistRow(lib, p) { openId = p.id } }
             if (rolo != null) item(key = "__rolo") { rolo() }
         }
