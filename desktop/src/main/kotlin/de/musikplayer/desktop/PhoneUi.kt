@@ -299,8 +299,6 @@ fun LibraryScreen() {
         ) { mode = it; Prefs.setUi("lib.mode", it) }
         val q = query.trim().lowercase()
         if (q.isNotEmpty()) SearchHits(lib, q)
-        // „Rolo AI“: passende Playlists zum Suchwort (z. B. „Christmas“)
-        if (q.length >= 3) RoloStrip(lib, query)
         when (mode) {
             1 -> ArtistsGrid(lib, q)
             2 -> AlbumsGrid(lib, q) { name, list -> group = name to list }
@@ -374,11 +372,13 @@ private fun SongsList(lib: RLibrary, q: String) {
 
 /** Kachelraster mit Scrollbalken (Interpreten, Alben, Genres, Playlists). */
 @Composable
-fun <T> TileGrid(list: List<T>, minSize: Dp, key: (T) -> Any, cell: @Composable (T) -> Unit) {
+fun <T> TileGrid(list: List<T>, minSize: Dp, key: (T) -> Any, footer: (@Composable () -> Unit)? = null, cell: @Composable (T) -> Unit) {
     val st = rememberLazyGridState()
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(GridCells.Adaptive(minSize), Modifier.fillMaxSize().padding(end = 10.dp), state = st, contentPadding = PaddingValues(10.dp)) {
             items(list.size, key = { key(list[it]) }) { cell(list[it]) }
+            // ganze Breite unter den Kacheln (scrollt mit), z. B. „Rolo AI“ beim Suchen
+            if (footer != null) item(key = "__footer", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { footer() }
         }
         androidx.compose.foundation.VerticalScrollbar(rememberScrollbarAdapter(st), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
     }
@@ -587,19 +587,24 @@ fun PlaylistsScreen(audio: Boolean) {
     val shown = run { val byId = ordered.associateBy { it.id }; ordered.filter { it.id !in frozen } + frozen.mapNotNull { byId[it] } }
     Column(Modifier.fillMaxSize()) {
         if (query.isBlank()) RecentStrip(lib, audio, { openHistory(it, false) }) { history = "__all__" }
-        // „Rolo AI“: wöchentliche Mixe bzw. passende Mixe zum Suchwort
-        if (!audio) RoloStrip(lib, query)
         ListToolbar("${shown.size} " + if (audio) "Listen" else "Playlists", sort = { SortMenu(opts, sort) }) {
             IconButton(onClick = { grid = !grid; Prefs.setUi("$key.grid", if (grid) 1 else 0) }) {
                 Icon(if (grid) Icons.Filled.ViewList else Icons.Filled.GridView, if (grid) "Listenansicht" else "Kachelansicht")
             }
         }
+        // „Rolo AI“: nur beim Suchen, ganz unten unter deinen eigenen Playlists, scrollt mit
+        val rolo: (@Composable () -> Unit)? = if (!audio && query.isNotBlank()) ({ RoloStrip(lib, query) }) else null
         if (shown.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(if (query.isNotBlank()) "Nichts gefunden" else if (audio) "Noch keine Hörbücher" else "Noch keine Playlists", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Text(if (query.isNotBlank()) "Keine eigene Playlist gefunden" else if (audio) "Noch keine Hörbücher" else "Noch keine Playlists",
+                    Modifier.fillMaxWidth().padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                rolo?.invoke()
             }
-        } else if (grid) TileGrid(shown, 170.dp, { it.id }) { p -> PlaylistTile(lib, p) { openId = p.id } }
-        else ScrollColumn(Modifier.fillMaxSize()) { items(shown, key = { it.id }) { p -> PlaylistRow(lib, p) { openId = p.id } } }
+        } else if (grid) TileGrid(shown, 170.dp, { it.id }, rolo) { p -> PlaylistTile(lib, p) { openId = p.id } }
+        else ScrollColumn(Modifier.fillMaxSize()) {
+            items(shown, key = { it.id }) { p -> PlaylistRow(lib, p) { openId = p.id } }
+            if (rolo != null) item(key = "__rolo") { rolo() }
+        }
     }
 }
 

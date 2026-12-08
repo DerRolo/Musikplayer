@@ -43,6 +43,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.filled.Delete
@@ -953,8 +954,6 @@ fun PlaylistsTab(
                 // Gleicher Aufbau wie Bibliothek/Interpreten/Alben: Suche (nur in diesem Reiter), oranger Knopf, Buchstaben, Ansicht + Sortierung
                 SearchField(query, { query = it }, if (audio) "Hörbücher & Podcasts suchen" else "Playlists suchen")
                 NewListButton(if (audio) "Neues Hörbuch / Podcast" else "Neue Playlist", onNew)
-                // „Rolo AI“: wöchentliche Mixe bzw. passende Mixe zum Suchwort
-                if (!audio) RoloStrip(vm, query)
                 // Zuletzt gehört: Playlists, Songradios, Alben … – Antippen öffnet, „Alle“ zeigt den ganzen Verlauf
                 if (query.isBlank()) RecentStrip(vm, audio, onOpen = { openHistoryCtx(it, false) }, onAll = { historyOpen = "__all__" })
                 LetterBar(letter.ifEmpty { null }, available) { letter = it ?: "" }
@@ -976,8 +975,13 @@ fun PlaylistsTab(
                     Icon(if (grid) Icons.Filled.ViewList else Icons.Filled.GridView, if (grid) "Listenansicht" else "Kachelansicht")
                 }
             }
+            // „Rolo AI“: nur beim Suchen, ganz unten unter deinen eigenen Playlists, scrollt mit
+            val rolo = !audio && query.isNotBlank()
             if (ordered.isEmpty() && (fq.isNotEmpty() || letter.isNotEmpty())) {
-                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Text("Nichts gefunden") }
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    Text("Keine eigene Playlist gefunden", Modifier.fillMaxWidth().padding(24.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    if (rolo) RoloStrip(vm, query)
+                }
             } else if (ordered.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                     Text(
@@ -991,6 +995,7 @@ fun PlaylistsTab(
                         items(ordered, key = { it.id }) { p ->
                             PlaylistTile(vm, p, onOpen = { openId = p.id }, onEdit = { onRename(p) }, onDelete = { onDeleteList(p) })
                         }
+                        if (rolo) item(key = "rolo", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { RoloStrip(vm, query) }
                     }
                     GridScrollbar(plGridState, Modifier.align(Alignment.CenterEnd))
                 }
@@ -1000,6 +1005,7 @@ fun PlaylistsTab(
                         items(ordered, key = { it.id }) { p ->
                             PlaylistRow(vm, p, onOpen = { openId = p.id }, onEdit = { onRename(p) }, onDelete = { onDeleteList(p) })
                         }
+                        if (rolo) item(key = "rolo") { RoloStrip(vm, query) }
                     }
                     ListScrollbar(plListState, Modifier.align(Alignment.CenterEnd))
                 }

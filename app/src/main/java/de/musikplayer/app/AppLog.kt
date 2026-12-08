@@ -42,6 +42,63 @@ object AppLog {
         }
         val pending = synchronized(early) { early.toList().also { early.clear() } }
         if (pending.isNotEmpty()) io.execute { pending.forEach { append(it) } }
+        val app = ctx.applicationContext
+        io.execute { try { logPastAnrs(app) } catch (x: Throwable) { } }
+        startHangWatch()
+    }
+
+    /**
+     * „App reagiert nicht“ (ANR) beim letzten Mal: Android hebt den Grund auf (ab Android 11). Beim Start ins Protokoll schreiben –
+     * mit der Stelle, an der der Hauptfaden hing. Jede Meldung nur einmal.
+     */
+    private fun logPastAnrs(ctx: Context) {
+        if (Build.VERSION.SDK_INT < 30) return
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return
+        val seenFile = File(dir ?: return, "anr_seen")
+        val seen = try { seenFile.readText().trim().toLong() } catch (x: Exception) { 0L }
+        var newest = seen
+        for (info in am.getHistoricalProcessExitReasons(ctx.packageName, 0, 10)) {
+            if (info.reason != android.app.ApplicationExitInfo.REASON_ANR || info.timestamp <= seen) continue
+            newest = maxOf(newest, info.timestamp)
+            val trace = try { info.traceInputStream?.bufferedReader()?.use { it.readText() } } catch (x: Exception) { null }
+            // nur der Hauptfaden („main“) – der Rest ist für die Ursache meist unwichtig
+            val main = trace?.let { t ->
+                val i = t.indexOf("\"main\""); if (i < 0) null else t.substring(i).substringBefore("\n\n").lines().take(60).joinToString("\n")
+            }
+            append(line("E", "Hänger", "App reagierte nicht (ANR) um ${synchronized(fmt) { fmt.format(Date(info.timestamp)) }}: ${info.description ?: ""}\n${main ?: "(keine Ablaufspur)"}", null))
+        }
+        if (newest > seen) try { seenFile.writeText(newest.toString()) } catch (x: Exception) { }
+    }
+
+    /**
+     * Wächter: Hängt der Hauptfaden länger als 3 s (Android meldet ab 5 s „reagiert nicht“), wird festgehalten, wo –
+     * einmal je Hänger, dazu wie lange es insgesamt dauerte. Kostet praktisch nichts (ein kurzer Auftrag alle 1,5 s). Gemessen in „Laufzeit ohne Tiefschlaf“, damit ein schlafendes Handy nicht als Hänger zählt.
+     */
+    private fun startHangWatch() {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        Thread({
+            val answered = java.util.concurrent.atomic.AtomicLong(0L)
+            var asked = 0L
+            var reportedFor = -1L
+            while (true) {
+                try {
+                    val a = answered.get()
+                    if (a >= asked) {
+                        if (reportedFor == asked) append(line("W", "Hänger", "Hauptfaden wieder frei nach ${(a - asked) / 1000.0} s", null))
+                        asked = android.os.SystemClock.uptimeMillis()
+                        main.post { answered.set(android.os.SystemClock.uptimeMillis()) }
+                    } else {
+                        val waiting = android.os.SystemClock.uptimeMillis() - asked
+                        if (waiting > 3000 && reportedFor != asked) {
+                            reportedFor = asked
+                            val st = android.os.Looper.getMainLooper().thread.stackTrace.take(40).joinToString("\n") { "    at $it" }
+                            append(line("W", "Hänger", "Hauptfaden reagiert seit ${waiting / 1000} s nicht – hier hängt er:\n$st", null))
+                        }
+                    }
+                    Thread.sleep(1500)
+                } catch (x: Throwable) { }
+            }
+        }, "HangWatch").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
     }
 
     fun i(tag: String, msg: String) = write("I", tag, msg, null)
