@@ -121,33 +121,37 @@ fun RoloStrip(lib: RLibrary, query: String) {
             }
         }
     }
-    open?.let { m ->
-        val tr = remember(m, lib) { PcRolo.tracks(lib, m) }
-        AlertDialog(
-            onDismissRequest = { open = null },
-            title = { Column { Text(m.name); Text("${PcRolo.creator} · ${m.about} · ${tr.size} Lieder", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
-            text = {
-                Column(Modifier.width(620.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { PcRolo.play(lib, m); open = null }) { Icon(Icons.Filled.PlayArrow, null, tint = ORANGE); Text(" Abspielen", color = ORANGE) }
-                        TextButton(onClick = { PcRolo.play(lib, m, shuffle = true); open = null }) { Icon(Icons.Filled.Shuffle, null); Text(" Zufall") }
-                        TextButton(onClick = { PcRolo.save(lib, m) }) { Icon(Icons.Filled.Add, null); Text(" Zur Bibliothek") }
-                    }
-                    HorizontalDivider()
-                    LazyColumn(Modifier.heightIn(max = 480.dp)) {
-                        itemsIndexed(tr, key = { _, t -> t.id }) { i, t ->
-                            Row(Modifier.fillMaxWidth().clickable { PcRolo.play(lib, m, i); open = null }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("${i + 1}", Modifier.width(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(t.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(t.artist, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+    open?.let { m -> RoloMixDialog(lib, m) { open = null } }
+}
+
+/** Mix öffnen: Abspielen, Zufall, zur Bibliothek, Liederliste (auch aus der Suche). */
+@Composable
+internal fun RoloMixDialog(lib: RLibrary, m: RoloMix.Mix, onClose: () -> Unit) {
+    val tr = remember(m, lib) { PcRolo.tracks(lib, m) }
+    AlertDialog(
+        onDismissRequest = { onClose() },
+        title = { Column { Text(m.name); Text("${PcRolo.creator} · ${m.about} · ${tr.size} Lieder", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+        text = {
+            Column(Modifier.width(620.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { PcRolo.play(lib, m); onClose() }) { Icon(Icons.Filled.PlayArrow, null, tint = ORANGE); Text(" Abspielen", color = ORANGE) }
+                    TextButton(onClick = { PcRolo.play(lib, m, shuffle = true); onClose() }) { Icon(Icons.Filled.Shuffle, null); Text(" Zufall") }
+                    TextButton(onClick = { PcRolo.save(lib, m) }) { Icon(Icons.Filled.Add, null); Text(" Zur Bibliothek") }
+                }
+                HorizontalDivider()
+                LazyColumn(Modifier.heightIn(max = 480.dp)) {
+                    itemsIndexed(tr, key = { _, t -> t.id }) { i, t ->
+                        Row(Modifier.fillMaxWidth().clickable { PcRolo.play(lib, m, i); onClose() }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${i + 1}", Modifier.width(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(t.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(t.artist, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { open = null }) { Text("Schließen") } }
-        )
-    }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onClose() }) { Text("Schließen") } }
+    )
 }
 
 /** Ein Feld im Mix-Bild: Cover des Liedes, ohne Cover bleibt die Farbe darunter sichtbar. */

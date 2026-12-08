@@ -27,7 +27,37 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     var tracks by mutableStateOf<List<Track>>(emptyList())
         private set
     /** Suche zeigt Mediathek-Sperren weiterhin, aber vollständige Sperren bleiben ausgeblendet. */
-    val searchableTracks: List<Track> get() = Library.allTracks.filter { !Store.isBlocked(it) && !Store.isBook(it) }
+    /**
+     * Alle Lieder ohne gesperrte und Hörbücher. Zwischengespeichert: vorher wurde bei JEDEM Zugriff (in der Suche mehrmals je Tastendruck)
+     * die ganze Bibliothek neu gefiltert – ein Hauptgrund, warum das Tippen am Smartphone so zäh war.
+     */
+    val searchableTracks: List<Track> get() {
+        val k = "${System.identityHashCode(Library.allTracks)}|$blockTick|${BookFolders.tick}|${System.identityHashCode(Store.playlists)}|${System.identityHashCode(Store.bookTracks)}|${Library.version}"
+        synchronized(searchLock) {
+            if (k != searchKey) { searchList = Library.allTracks.filter { !Store.isBlocked(it) && !Store.isBook(it) }; searchKey = k }
+            return searchList
+        }
+    }
+    private val searchLock = Any()
+    private var searchKey = ""
+    private var searchList: List<Track> = emptyList()
+
+    /** Such-Index (alles Durchsuchbare vorbereitet) – im Hintergrund, nur nach Änderungen neu. */
+    suspend fun searchIndex(): List<SearchEngine.Item> {
+        val src = searchableTracks; val pls = playlists
+        return cachedCalc("search:index:${System.identityHashCode(src)}:${Genres.tick}:${System.identityHashCode(pls)}") {
+            val out = ArrayList<SearchEngine.Item>(src.size + 2000)
+            for (t in src) out += SearchEngine.Item(SearchEngine.SONG, t.title, t.artist, t.sortKey, t.artistKey + " " + Names.fold(t.albumName),
+                minOf(Store.playCounts[t.path] ?: 0, 20) / 2, t)
+            for ((n, l) in Names.groupByArtist(src)) if (n != UNKNOWN_ARTIST)
+                out += SearchEngine.Item(SearchEngine.ARTIST, n, "${l.size} Titel", Names.fold(n), "", minOf(l.size, 30) / 3, n to l.sortedBy { it.sortKey })
+            for ((k, l) in src.filter { it.albumName.isNotBlank() }.groupBy { it.artist to it.albumName })
+                out += SearchEngine.Item(SearchEngine.ALBUM, k.second, k.first, Names.fold(k.second), Names.fold(k.first), minOf(l.size, 10), Triple(k.first, k.second, l.sortedBy { it.sortKey }))
+            for ((g, l) in Genres.all(src)) out += SearchEngine.Item(SearchEngine.GENRE, g, "${l.size} Titel", Names.fold(g), "", minOf(l.size, 20) / 4, g to l)
+            for (p in pls) out += SearchEngine.Item(if (p.audio) SearchEngine.BOOK else SearchEngine.PLAYLIST, p.name, "${p.trackPaths.size} Titel", Names.fold(p.name), "", 5, p)
+            out
+        }
+    }
     var loading by mutableStateOf(false)
         private set
 

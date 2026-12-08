@@ -274,14 +274,11 @@ private fun TopBar(onPair: () -> Unit) {
             }
         }
         // Mitte: Suche – springt zur Bibliothek (Titel, Interpreten, Alben); in Playlists und Hörbüchern filtert sie dort
-        OutlinedTextField(
-            Nav.search, { Nav.search = it; if (it.isNotBlank()) { Nav.playerOpen = false; if (Nav.page != Page.Library && Nav.page != Page.Playlists && Nav.page != Page.Audio && Nav.page != Page.New) Nav.page = Page.Library } },
-            Modifier.align(Alignment.Center).width(520.dp), singleLine = true,
-            placeholder = { Text(when (Nav.page) { Page.Playlists -> "Playlists suchen"; Page.Audio -> "Hörbücher & Podcasts suchen"; Page.New -> "Neue Lieder suchen"; else -> "Alles suchen: Titel, Interpreten, Alben, Playlists, Hörbücher" }, maxLines = 1) },
-            leadingIcon = { Icon(Icons.Filled.Search, null) },
-            trailingIcon = { if (Nav.search.isNotEmpty()) IconButton(onClick = { Nav.search = "" }) { Icon(Icons.Filled.Close, "Leeren") } },
-            shape = RoundedCornerShape(24.dp)
-        )
+        // mit Vorschlagsliste beim Tippen (wie Spotify): Suchbegriffe und Top-Treffer – gleiche Regeln wie am Smartphone
+        SearchBox(
+            Modifier.align(Alignment.Center).width(520.dp),
+            when (Nav.page) { Page.Playlists -> "Playlists suchen"; Page.Audio -> "Hörbücher & Podcasts suchen"; Page.New -> "Neue Lieder suchen"; else -> "Alles suchen: Titel, Interpreten, Alben, Playlists, Hörbücher" }
+        ) { Nav.search = it; if (it.isNotBlank()) { Nav.playerOpen = false; if (Nav.page != Page.Library && Nav.page != Page.Playlists && Nav.page != Page.Audio && Nav.page != Page.New) Nav.page = Page.Library } }
         // rechts: Glocke (was läuft; Zahl = offene Entscheidungen), Sync, Profil
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Tip(if (Edit.on) "Bearbeitungsmodus (aktiv)" else "Bearbeitungsmodus") {

@@ -274,6 +274,8 @@ fun LibraryScreen() {
     var group by remember { mutableStateOf<Pair<String, List<RTrack>>?>(null) }
     // Titel im Player angeklickt: zur Liederliste
     LaunchedEffect(Nav.locate) { if (Nav.locate != null) { mode = 0; query = ""; group = null } }
+    // Album in der Suche gewählt: Album-Ordner öffnen
+    LaunchedEffect(Nav.openGroup) { Nav.openGroup?.let { group = it; Nav.openGroup = null } }
     // Genre in der Liste angeklickt: Genre-Ordner öffnen
     LaunchedEffect(Nav.genre) {
         val gn = Nav.genre

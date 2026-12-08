@@ -350,7 +350,7 @@ fun SongsTab(
         }
     }) {
         if (query.isNotBlank()) {
-            GlobalSearchBody(vm, actions, query, { query = it }, picked, ssel, onOpenArtist, onOpenPlaylist, searchState)
+            GlobalSearchBody(vm, actions, query, { query = it }, picked, ssel, onOpenArtist, onOpenPlaylist, searchState, onPick = { picked = it })
         } else if (vm.loading && all.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         } else {

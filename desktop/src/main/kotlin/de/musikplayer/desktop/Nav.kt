@@ -23,6 +23,8 @@ object Nav {
     var artist by mutableStateOf<String?>(null)
     /** Genre, das die Bibliothek öffnen soll (Klick auf ein Genre in der Liste). */
     var genre by mutableStateOf<String?>(null)
+    /** Album (Name, Lieder), das die Bibliothek als Ordner öffnen soll – aus der Suche. */
+    var openGroup by mutableStateOf<Pair<String, List<RTrack>>?>(null)
     /** Lied, das die Bibliothek zeigen und markieren soll. */
     var locate by mutableStateOf<Long?>(null)
     /** Playlist, die die Playlist-Seite öffnen soll. */

@@ -53,13 +53,20 @@ fun SearchTab(
     val q = Names.fold(query.trim())
     Column(Modifier.fillMaxSize(), verticalArrangement = if (q.isEmpty()) Arrangement.Center else Arrangement.Top) {
         SearchField(query, { query = it }, "Titel, Interpreten, Alben, Playlists", onSubmit = { picked = query; vm.addRecentSearch(query) })
-        GlobalSearchBody(vm, actions, query, { query = it }, picked, ssel, onOpenArtist, onOpenPlaylist)
+        GlobalSearchBody(vm, actions, query, { query = it }, picked, ssel, onOpenArtist, onOpenPlaylist, onPick = { picked = it })
     }
 }
+
+/** Ergebnis einer Suche (im Hintergrund berechnet). */
+private class SearchRes(val q: String, val hits: List<SearchEngine.Hit>, val comps: List<String>, val tracks: List<Track>)
 
 /**
  * Inhalt der globalen Suche (ohne Suchfeld). Wird vom Such-Reiter UND vom Suchfeld oben in der Bibliothek benutzt,
  * damit beide genau dasselbe finden und anzeigen. [onOpenArtist] bekommt „Interpret“ oder „Interpret\u0000album:Album“.
+ *
+ * Wie bei Spotify (gleich am PC): beim Tippen oben „Vorschläge“ – Suchbegriffe zum Vervollständigen und gemischte Top-Treffer
+ * (Titel, Interpreten, Alben, Playlists, Mixe, höchstens 3 je Art). Darunter die Abschnitte, die Art mit dem besten Treffer zuerst,
+ * je 3 Einträge mit „Alle anzeigen“. Gerechnet wird im Hintergrund – das Tippen bleibt flüssig.
  */
 @Composable
 fun GlobalSearchBody(
@@ -71,48 +78,37 @@ fun GlobalSearchBody(
     ssel: Selection,
     onOpenArtist: (String) -> Unit,
     onOpenPlaylist: (String) -> Unit,
-    listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
+    onPick: (String) -> Unit = {}
 ) {
     val q = Names.fold(query.trim())
-
-    val artistHits = remember(vm.searchableTracks, vm.blockTick, q) {
-        if (q.isEmpty()) emptyList()
-        else Names.groupByArtist(vm.searchableTracks)
-            .filterKeys { q in Names.fold(it) }
-            .toSortedMap(String.CASE_INSENSITIVE_ORDER)
-            .map { (name, list) -> name to list.sortedBy { it.sortKey } }
-            .take(20)
+    val index by androidx.compose.runtime.produceState<List<SearchEngine.Item>?>(null, System.identityHashCode(vm.searchableTracks), System.identityHashCode(vm.playlists), Genres.tick) { value = vm.searchIndex() }
+    // kurz warten, bis das Tippen pausiert, dann im Hintergrund suchen; bis dahin bleibt das alte Ergebnis stehen
+    val res by androidx.compose.runtime.produceState<SearchRes?>(null, q, index) {
+        val idx = index
+        if (q.isEmpty() || idx == null) { if (q.isEmpty()) value = null; return@produceState }
+        kotlinx.coroutines.delay(120)
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val hits = SearchEngine.hits(idx, q)
+            val songHits = hits.filter { it.item.kind == SearchEngine.SONG }.map { it.item.ref as Track }
+            val seen = songHits.mapTo(HashSet()) { it.id }
+            // dazu Lieder, die nur über Schlagwort, Genre oder Klang passen (nach Titel)
+            val more = Library.sorted(filterTracks(vm.searchableTracks, query).filter { it.id !in seen }, SortBy.Title)
+            SearchRes(q, hits, SearchEngine.completions(idx, q), songHits + more)
+        }
     }
-    val albumHits = remember(vm.searchableTracks, vm.blockTick, q) {
-        if (q.isEmpty()) emptyList()
-        else vm.searchableTracks.filter { it.albumName.isNotBlank() && q in Names.fold(it.albumName) }
-            .groupBy { it.artist to it.albumName }
-            .map { (k, l) -> Triple(k.first, k.second, l.sortedBy { it.sortKey }) }
-            .sortedBy { Names.fold(it.second) }.take(20)
+    val mixes by androidx.compose.runtime.produceState<List<RoloMix.Mix>>(emptyList(), q) {
+        if (q.length < 3) { value = emptyList(); return@produceState }
+        kotlinx.coroutines.delay(300)
+        value = vm.roloForQuery(query.trim())
     }
-    val genreHits = remember(vm.searchableTracks, vm.blockTick, Genres.tick, q) {
-        if (q.isEmpty()) emptyList() else Genres.all(vm.searchableTracks).filter { q in Names.fold(it.first) }.take(10)
-    }
-    val playlistHits = remember(vm.playlists, q) {
-        if (q.isEmpty()) emptyList() else vm.playlists.filter { q in Names.fold(it.name) }
-    }
-    val trackHits = remember(vm.searchableTracks, vm.blockTick, query) {
-        if (q.isEmpty()) emptyList() else Library.sorted(filterTracks(vm.searchableTracks, query), SortBy.Title).take(150)
-    }
+    var openMix by remember { mutableStateOf<RoloMix.Mix?>(null) }
+    var expanded by remember(q) { mutableStateOf(setOf<Int>()) }
 
     LaunchedEffect(vm.blockTick) { ssel.clear() }
     Column(Modifier.fillMaxWidth()) {
-        val sugs = remember(vm.searchableTracks, vm.blockTick, albumHits, q) {
-            if (q.isEmpty()) emptyList()
-            else {
-                val out = ArrayList<Sug>()
-                for ((n, l) in Names.groupByArtist(vm.searchableTracks)) if (n != UNKNOWN_ARTIST && q in Names.fold(n)) out += Sug(0, n, "", l.sortedBy { it.sortKey }.take(4))
-                for ((ar, al, l) in albumHits) out += Sug(1, al, ar, l)
-                for (t in vm.searchableTracks) if (q in t.sortKey) out += Sug(2, t.title, t.artist, listOf(t))
-                out.sortedWith(compareBy({ if (Names.fold(it.name).startsWith(q)) 0 else 1 }, { it.kind })).take(5)
-            }
-        }
         val showSug = query != picked
+        val r = res
         if (q.isEmpty()) {
             val recent = vm.blockTick.let { Store.recentSearches }
             if (recent.isEmpty()) {
@@ -122,80 +118,113 @@ fun GlobalSearchBody(
                 )
             } else {
                 Header("Zuletzt gesucht")
-                for (r in recent) {
-                    Row(Modifier.fillMaxWidth().clickable { setQuery(r) }.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                for (rs in recent) {
+                    Row(Modifier.fillMaxWidth().clickable { setQuery(rs); onPick(rs) }.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.History, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(r, Modifier.weight(1f).padding(start = 16.dp), maxLines = 1)
-                        IconButton(onClick = { vm.removeRecentSearch(r) }) { Icon(Icons.Filled.Close, "Entfernen") }
+                        Text(rs, Modifier.weight(1f).padding(start = 16.dp), maxLines = 1)
+                        IconButton(onClick = { vm.removeRecentSearch(rs) }) { Icon(Icons.Filled.Close, "Entfernen") }
                     }
                 }
             }
-        } else if (artistHits.isEmpty() && albumHits.isEmpty() && genreHits.isEmpty() && playlistHits.isEmpty() && trackHits.isEmpty() && sugs.isEmpty()) {
+        } else if (r == null) {
+            androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), color = ORANGE)
+        } else if (r.hits.isEmpty() && r.tracks.isEmpty() && mixes.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Nichts gefunden") }
         } else {
             val playingId = vm.current?.mediaId?.substringAfterLast(':')?.toLongOrNull()
+            val mixHits = mixes.map { SearchEngine.Hit(SearchEngine.Item(SearchEngine.MIX, it.name, "Mix · von ${vm.roloCreator}", Names.fold(it.name), "", 0, it), 60) }
+            val top = SearchEngine.top((r.hits + mixHits).sortedByDescending { it.score })
+            val byKind = SearchEngine.byKind(r.hits.filter { it.item.kind != SearchEngine.SONG })
+            // Abschnitte: die Art mit dem besten Treffer zuerst (Titel nur über Schlagwort/Genre/Klang zählen wenig)
+            val best = HashMap<Int, Int>()
+            for ((k, l) in byKind) best[k] = l.first().score
+            if (r.tracks.isNotEmpty()) best[SearchEngine.SONG] = r.hits.firstOrNull { it.item.kind == SearchEngine.SONG }?.score ?: 30
+            val order = best.keys.sortedWith(compareByDescending<Int> { best[it] ?: 0 }.thenBy { it })
+            fun openHit(h: SearchEngine.Hit) {
+                vm.addRecentSearch(query)
+                val it = h.item
+                when (it.kind) {
+                    SearchEngine.SONG -> { val t = it.ref as Track; val i = r.tracks.indexOfFirst { x -> x.id == t.id }; if (i >= 0) vm.play(r.tracks, i, "s") else vm.play(listOf(t), 0, "s") }
+                    SearchEngine.ARTIST -> onOpenArtist(it.name)
+                    SearchEngine.ALBUM -> { @Suppress("UNCHECKED_CAST") val a = it.ref as Triple<String, String, List<Track>>; onOpenArtist(a.first + "\u0000album:" + a.second) }
+                    SearchEngine.GENRE -> onOpenArtist(GENRE_REQ + it.name)
+                    SearchEngine.PLAYLIST, SearchEngine.BOOK -> onOpenPlaylist((it.ref as Playlist).id)
+                    SearchEngine.MIX -> openMix = it.ref as RoloMix.Mix
+                }
+            }
             ScrollColumn(Modifier.fillMaxSize(), state = listState) {
-                if (showSug && sugs.isNotEmpty()) {
-                    item(key = "h_s") { Header("Vorschläge") }
-                    items(sugs, key = { "s_" + it.kind + "_" + it.name + "_" + it.artist }) { sg ->
-                        SuggestRow(sg) {
-                            vm.addRecentSearch(sg.name)
-                            when (sg.kind) {
-                                0 -> onOpenArtist(sg.name)
-                                1 -> onOpenArtist(sg.artist + "\u0000album:" + sg.name)
-                                else -> vm.play(sg.tracks, 0, "s")
-                            }
+                if (showSug) {
+                    // Suchbegriffe zum Vervollständigen (antippen = so suchen)
+                    items(r.comps, key = { "c_$it" }) { c ->
+                        Row(Modifier.fillMaxWidth().clickable { setQuery(c); onPick(c); vm.addRecentSearch(c) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(boldPrefix(c, q), Modifier.weight(1f).padding(start = 16.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                    // gemischte Top-Treffer
+                    items(top, key = { "s_" + it.item.kind + "_" + it.item.name + "_" + it.item.sub }) { h -> SuggestRow(vm, h) { openHit(h) } }
+                    item(key = "sug_end") { androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 6.dp)) }
                 }
-                if (artistHits.isNotEmpty()) {
-                    item(key = "h_a") { Header("Interpreten") }
-                    itemsIndexed(artistHits, key = { _, h -> "a_" + h.first }) { _, (name, list) ->
-                        GroupRow(name, list, list.size, true, groupActions(vm, list, "a:$name", actions), artistCoverName = name) { onOpenArtist(name) }
-                    }
-                }
-                if (albumHits.isNotEmpty()) {
-                    item(key = "h_al") { Header("Alben") }
-                    itemsIndexed(albumHits, key = { _, h -> "al_" + h.first + "|" + h.second }) { _, (artistName, albumName, list) ->
-                        // direkt ins Album (Zurück führt wieder hierher)
-                        GroupRow(albumName + "  ·  " + artistName, list, list.size, false, groupActions(vm, list, "album:$artistName:$albumName", actions)) { onOpenArtist(artistName + "\u0000album:" + albumName) }
-                    }
-                }
-                if (genreHits.isNotEmpty()) {
-                    item(key = "h_g") { Header("Genres") }
-                    itemsIndexed(genreHits, key = { _, h -> "g_" + h.first }) { _, (name, list) ->
-                        GroupRow(name, list, list.size, false, groupActions(vm, list, "g:$name", actions)) { onOpenArtist(GENRE_REQ + name) }
-                    }
-                }
-                // Playlists und Hörbücher getrennt, wie die beiden Reiter
-                for ((audio, title) in listOf(false to "Playlists", true to "Hörbücher & Podcasts")) {
-                    val hits = playlistHits.filter { it.audio == audio }
-                    if (hits.isEmpty()) continue
-                    item(key = "h_p$audio") { Header(title) }
-                    itemsIndexed(hits, key = { _, p -> "p_" + p.id }) { _, p ->
-                        val list = vm.playlistEntries(p.id).map { it.second }
-                        GroupRow(p.name, list, p.trackPaths.size, false, groupActions(vm, list, "p:${p.id}", null)) { onOpenPlaylist(p.id) }
-                    }
-                }
-                if (trackHits.isNotEmpty()) {
-                    if (ssel.active) item(key = "selection_t") { TrackSelectionBar(vm, trackHits, actions, ssel) }
-                    item(key = "h_t") { Header("Titel") }
-                    itemsIndexed(trackHits, key = { _, t -> "t_" + t.id }) { i, t ->
-                        TrackRow(
-                            t, actions, playing = t.id == playingId, modifier = Modifier.fillMaxWidth(),
-                            selectionMode = ssel.active, selected = t.id in ssel.ids, onLongClick = { ssel.toggle(t.id) }
-                        ) {
-                            if (ssel.active) ssel.toggle(t.id) else {
-                                vm.addRecentSearch(query)
-                                vm.play(trackHits, i, "s")
+                for (kind in order) {
+                    if (kind == SearchEngine.SONG) {
+                        val n = if (SearchEngine.SONG in expanded) r.tracks.size else minOf(5, r.tracks.size)
+                        if (ssel.active) item(key = "selection_t") { TrackSelectionBar(vm, r.tracks, actions, ssel) }
+                        item(key = "h_t") { Header("Titel · ${r.tracks.size}") }
+                        itemsIndexed(r.tracks.take(n), key = { _, t -> "t_" + t.id }) { i, t ->
+                            TrackRow(
+                                t, actions, playing = t.id == playingId, modifier = Modifier.fillMaxWidth(),
+                                selectionMode = ssel.active, selected = t.id in ssel.ids, onLongClick = { ssel.toggle(t.id) }
+                            ) {
+                                if (ssel.active) ssel.toggle(t.id) else { vm.addRecentSearch(query); vm.play(r.tracks, i, "s") }
                             }
                         }
+                        if (r.tracks.size > 5) item(key = "m_t") { MoreRow(SearchEngine.SONG in expanded, "Alle ${r.tracks.size} Titel anzeigen") { expanded = expanded xor SearchEngine.SONG } }
+                        continue
                     }
+                    val list = byKind[kind].orEmpty()
+                    if (list.isEmpty()) continue
+                    // Playlists: eigene und Hörbücher getrennt wie die Reiter
+                    val title = when (kind) { SearchEngine.ARTIST -> "Interpreten"; SearchEngine.ALBUM -> "Alben"; SearchEngine.GENRE -> "Genres"; SearchEngine.BOOK -> "Hörbücher & Podcasts"; else -> "Playlists" }
+                    val n = if (kind in expanded) list.size else minOf(3, list.size)
+                    item(key = "h_$kind") { Header("$title · ${list.size}") }
+                    items(list.take(n), key = { "k${kind}_" + it.item.name + "|" + it.item.sub }) { h -> SectionRow(vm, h, actions) { openHit(h) } }
+                    if (list.size > 3) item(key = "m_$kind") { MoreRow(kind in expanded, "Alle ${list.size} anzeigen") { expanded = expanded xor kind } }
                 }
                 // „Rolo AI“: passende Mixe zum Suchwort – ganz unten, nach deinen eigenen Treffern, scrollt mit
                 item(key = "rolo") { RoloStrip(vm, query) }
             }
         }
+    }
+    openMix?.let { m -> RoloMixDialog(vm, m) { openMix = null } }
+}
+
+private infix fun Set<Int>.xor(k: Int): Set<Int> = if (k in this) this - k else this + k
+
+/** Eingabe fett, der vervollständigte Rest normal (wie bei Spotify). */
+private fun boldPrefix(c: String, q: String): androidx.compose.ui.text.AnnotatedString = androidx.compose.ui.text.buildAnnotatedString {
+    val i = c.indexOf(q)
+    if (i < 0) { append(c); return@buildAnnotatedString }
+    append(c.substring(0, i))
+    pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)); append(c.substring(i, i + q.length)); pop()
+    append(c.substring(i + q.length))
+}
+
+@Composable
+private fun MoreRow(open: Boolean, label: String, onClick: () -> Unit) {
+    Text(if (open) "Weniger anzeigen" else label, Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        style = MaterialTheme.typography.labelLarge, color = ORANGE)
+}
+
+/** Ein Eintrag in einem Abschnitt (Interpret, Album, Genre, Playlist) – mit Menü wie bisher. */
+@Composable
+private fun SectionRow(vm: MusicViewModel, h: SearchEngine.Hit, actions: TrackActions, onOpen: () -> Unit) {
+    val it = h.item
+    @Suppress("UNCHECKED_CAST")
+    when (it.kind) {
+        SearchEngine.ARTIST -> { val (name, list) = it.ref as Pair<String, List<Track>>; GroupRow(name, list, list.size, true, groupActions(vm, list, "a:$name", actions), artistCoverName = name, onClick = onOpen) }
+        SearchEngine.ALBUM -> { val (ar, al, list) = it.ref as Triple<String, String, List<Track>>; GroupRow("$al  ·  $ar", list, list.size, false, groupActions(vm, list, "album:$ar:$al", actions), onClick = onOpen) }
+        SearchEngine.GENRE -> { val (name, list) = it.ref as Pair<String, List<Track>>; GroupRow(name, list, list.size, false, groupActions(vm, list, "g:$name", actions), onClick = onOpen) }
+        else -> { val p = it.ref as Playlist; val list = vm.playlistEntries(p.id).map { e -> e.second }; GroupRow(p.name, list, p.trackPaths.size, false, groupActions(vm, list, "p:${p.id}", null), onClick = onOpen) }
     }
 }
 
@@ -207,19 +236,35 @@ private fun Header(text: String) {
     )
 }
 
-/** Vorschlag: kind 0 = Interpret, 1 = Album, 2 = Song. */
-private data class Sug(val kind: Int, val name: String, val artist: String, val tracks: List<Track>)
-
+/** Vorschlag in der gemischten Liste: Bild (rund bei Interpreten), Name, Art · Interpret. */
 @Composable
-private fun SuggestRow(s: Sug, onClick: () -> Unit) {
+private fun SuggestRow(vm: MusicViewModel, h: SearchEngine.Hit, onClick: () -> Unit) {
+    val it = h.item
+    @Suppress("UNCHECKED_CAST")
+    val pics: List<Track> = remember(it) {
+        when (it.kind) {
+            SearchEngine.SONG -> listOf(it.ref as Track)
+            SearchEngine.ARTIST -> (it.ref as Pair<String, List<Track>>).second.take(4)
+            SearchEngine.ALBUM -> (it.ref as Triple<String, String, List<Track>>).third.take(1)
+            SearchEngine.GENRE -> (it.ref as Pair<String, List<Track>>).second.take(4)
+            SearchEngine.MIX -> vm.roloTracks(it.ref as RoloMix.Mix).take(4)
+            else -> vm.playlistEntries((it.ref as Playlist).id).map { e -> e.second }.take(4)
+        }
+    }
+    val label = when (it.kind) {
+        SearchEngine.SONG -> "Titel · " + it.sub
+        SearchEngine.ARTIST -> "Interpret"
+        SearchEngine.ALBUM -> "Album · " + it.sub
+        SearchEngine.GENRE -> "Genre"
+        SearchEngine.MIX -> it.sub
+        SearchEngine.BOOK -> "Hörbuch · " + it.sub
+        else -> "Playlist · " + it.sub
+    }
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Cover(s.tracks, s.name, Modifier.size(48.dp).clip(RoundedCornerShape(if (s.kind == 0) 24.dp else 8.dp)), 128)
+        Cover(pics, it.name, Modifier.size(48.dp).clip(RoundedCornerShape(if (it.kind == SearchEngine.ARTIST) 24.dp else 8.dp)), 128)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.basicMarquee(iterations = 1, initialDelayMillis = 1000, velocity = 40.dp))
-            Text(
-                when (s.kind) { 0 -> "Interpret"; 1 -> "Album · " + s.artist; else -> "Song · " + s.artist },
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
+            Text(it.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.basicMarquee(iterations = 1, initialDelayMillis = 1000, velocity = 40.dp))
+            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
