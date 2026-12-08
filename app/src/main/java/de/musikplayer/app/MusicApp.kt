@@ -137,6 +137,8 @@ fun MusicApp(vm: MusicViewModel) {
         onBlock = { vm.blockTracks(listOf(it)) },
         onShowFile = { vm.showInFolder(it) },
         onBlockMany = { vm.blockTracks(it) },
+        onBook = { list, on -> vm.markBooks(list, on) },
+        isBook = { @Suppress("UNUSED_VARIABLE") val tick = vm.blockTick; Store.isBook(it) },
         onAssignMany = { assignMany = it },
         onCover = { coverFor = it },
         onOpenArtist = { backTo = tab to showPlayer; artistToOpen = it; tab = 0; showPlayer = false },
@@ -330,11 +332,12 @@ fun MusicApp(vm: MusicViewModel) {
         val t = vm.tracks.firstOrNull { it.id == t0.id } ?: vm.tracks.firstOrNull { it.path == Store.resolve(t0.path) } ?: t0
         EditTrackDialog(
             t, remember(vm.tracks) { vm.existingArtists().sortedBy { Names.fold(it) } },
-            onDismiss = { renameTrack = null; stagedCoverUri = null; stagedCoverUrl = null; stagedCoverReset = false },
+            onDismiss = { renameTrack = null; stagedCoverUri = null; stagedCoverUrl = null; stagedCoverReset = false; vm.editWithProposal = false },
             onConfirm = { n, a, mv ->
                 vm.editTrack(t, n, a, mv, stagedCoverUri, stagedCoverUrl, coverSelected = stagedCoverReset || stagedCoverUri != null || stagedCoverUrl != null, coverReset = stagedCoverReset)
-                renameTrack = null; stagedCoverUri = null; stagedCoverUrl = null; stagedCoverReset = false
+                renameTrack = null; stagedCoverUri = null; stagedCoverUrl = null; stagedCoverReset = false; vm.editWithProposal = false
             },
+            startWithProposal = vm.editWithProposal,
             onCover = { q -> coverQuery = q; coverFor = t }, coverUri = stagedCoverUri, coverUrl = stagedCoverUrl, coverResetPending = stagedCoverReset,
             onAlbum = { al -> if (al.isEmpty()) vm.removeAlbum(listOf(t)) else vm.renameAlbum(listOf(t), al) },
             onGenres = { genresFor = listOf(t) }

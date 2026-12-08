@@ -2,6 +2,8 @@
 
 package de.musikplayer.app
 
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.KeyboardTab
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
@@ -109,6 +111,9 @@ data class TrackActions(
     /** Gesperrtes Lied wieder freigeben (im Menü statt „Sperren“). */
     val onUnblock: (Track) -> Unit = {},
     val isBlocked: (Track) -> Boolean = { false },
+    /** Hörbuch statt Musik markieren (true) bzw. Markierung entfernen (false); null = nicht anbieten. */
+    val onBook: ((List<Track>, Boolean) -> Unit)? = null,
+    val isBook: (Track) -> Boolean = { false },
     val onShowFile: (Track) -> Unit = {},
     val onBlockMany: (List<Track>) -> Unit = {},
     val onAssignMany: (List<Track>) -> Unit = {},
@@ -183,6 +188,10 @@ fun TrackActionMenu(expanded: Boolean, onDismiss: () -> Unit, track: Track, acti
                 if (!locked) {
                     HorizontalDivider()
                     // Schon gesperrt (z. B. aus der Suche geöffnet): Entsperren statt nochmal Sperren
+                    actions.onBook?.let { b ->
+                        if (actions.isBook(track)) MenuItem("Kein Hörbuch (wieder Musik)", Icons.Filled.MusicNote) { close(); b(listOf(track), false) }
+                        else MenuItem("Als Hörbuch markieren", Icons.Filled.MenuBook) { close(); b(listOf(track), true) }
+                    }
                     if (actions.isBlocked(track)) MenuItem("Entsperren", Icons.Filled.LockOpen) { close(); actions.onUnblock(track) }
                     else MenuItem("Sperren", Icons.Filled.Lock, warn = true) { close(); actions.onBlock(track) }
                     MenuItem("Löschen …", Icons.Filled.Delete, danger = true) { close(); actions.onDelete(track) }
@@ -561,13 +570,15 @@ fun ArtistField(value: String, onChange: (String) -> Unit, artists: List<String>
 fun EditTrackDialog(
     track: Track, artists: List<String>, onDismiss: () -> Unit, onConfirm: (name: String, artist: String, move: Boolean) -> Unit,
     onCover: ((String) -> Unit)? = null, coverUri: android.net.Uri? = null, coverUrl: String? = null, coverResetPending: Boolean = false,
-    onAlbum: ((String) -> Unit)? = null, onGenres: (() -> Unit)? = null
+    onAlbum: ((String) -> Unit)? = null, onGenres: (() -> Unit)? = null,
+    /** aus „Namen & Interpreten“: Namensvorschlag schon eingetragen (du kannst ihn ändern oder den alten Namen zurückholen) */
+    startWithProposal: Boolean = false
 ) {
     val current = track.fileName.substringBeforeLast('.')
     var album by remember(track.path) { mutableStateOf(track.albumName) }
     var tagDlg by remember(track.path) { mutableStateOf(false) }
     if (tagDlg) TagsEditDialog(track) { tagDlg = false }
-    var name by remember(track.path) { mutableStateOf(current) }
+    var name by remember(track.path) { mutableStateOf(if (startWithProposal) Library.proposedFileName(track).substringBeforeLast('.') else current) }
     var artist by remember(track.path) { mutableStateOf(if (track.artist == UNKNOWN_ARTIST) "" else track.artist) }
     val proposal = Library.proposedFileName(track).substringBeforeLast('.')
     var move by remember { mutableStateOf(Store.moveOnAssign) }

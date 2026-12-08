@@ -101,6 +101,9 @@ object Local {
         val favIds = pls.filter { it.favorites }.flatMap { it.trackIds }.toHashSet()
         val out = ArrayList<RTrack>(src.size)
         val bl = ArrayList<RTrack>()
+        val bk = ArrayList<RTrack>()
+        // Hörbuch statt Musik: von Hand markiert oder steckt in einem Hörbuch (wie am Smartphone)
+        val inBooks = pls.filter { it.audio }.flatMap { it.trackIds }.toHashSet()
         // Namensvorschläge: vom Smartphone, wenn verbunden; sonst am PC selbst berechnet (gleiche Logik)
         PcProposals.update(src)
         // Interpret sicherer bestimmen (wie am Smartphone, siehe Identity): Kanal-Namen („johnlegendVEVO“), „Interpret - Titel“,
@@ -131,10 +134,10 @@ object Local {
                 ph?.proposal ?: own?.name, ph?.proposalUnsure ?: own?.unsure ?: false, ph?.proposalTaken ?: own?.taken ?: false, p.id in favIds, genres,
                 sh?.genres != null || ph?.genresManual == true, p.rel, sh?.more.orEmpty()
             )
-            if ((sh?.blocked ?: 0) != 0) bl += t else out += t
+            if ((sh?.blocked ?: 0) != 0) bl += t else if (sh?.book == true || p.id in inBooks) bk += t else out += t
         }
         blocked = bl
-        return RLibrary(out, pls)
+        return RLibrary(out, pls, bk)
     }
 
     /**
@@ -481,6 +484,8 @@ object Local {
             // ohne Liste = wieder automatisch
             "genres" -> { PcShared.set(rels) { it.copy(genres = values?.filter { g -> g.isNotBlank() }) }; PhoneLink.message = "Genres gesetzt" }
             "block" -> { PcShared.set(rels) { it.copy(blocked = 2) }; PhoneLink.message = if (tracks.size == 1) "Gesperrt: ${tracks[0].title}" else "${tracks.size} Lieder gesperrt" }
+            "book" -> { PcShared.set(rels) { it.copy(book = true) }; PhoneLink.message = (if (tracks.size == 1) "Als Hörbuch markiert: ${tracks[0].title}" else "${tracks.size} als Hörbuch markiert") + " – nur noch bei den Hörbüchern" }
+            "unbook" -> { PcShared.set(rels) { it.copy(book = false) }; PhoneLink.message = "Wieder Musik: ${tracks.size}" }
             "unblock" -> { PcShared.set(rels) { it.copy(blocked = 0) }; PhoneLink.message = "Entsperrt" }
             "fav" -> toggleFav(ids)
             "cover" -> setCover(rels, v)
@@ -804,6 +809,7 @@ object Local {
                 // Stille & Lautstärke mit dem Smartphone teilen (außerhalb der Sperre von PcShared)
                 withContext(Dispatchers.IO) { try { PcMeasShare.sync() } catch (e: Exception) { } }
                 withContext(Dispatchers.IO) { try { PcIdentityCheck.syncShared() } catch (e: Exception) { } }
+                withContext(Dispatchers.IO) { try { AlbumOk.syncShared() } catch (e: Exception) { } }
                 delay(30_000)
             }
         }

@@ -100,6 +100,13 @@ object PcIdentityCheck {
         }.sortedByDescending { it.second.score }
     }
 
+    /** Abgelehnte Vorschläge (für „Erledigt“), mit „Wieder prüfen“. */
+    fun rejectedList(): List<Pair<PcTrack, R>> { load(); return eligible().mapNotNull { t -> of(t.rel)?.takeIf { it.rejected }?.let { t to it } } }
+    fun unreject(t: PcTrack) {
+        synchronized(this) { map[k(t.rel)]?.let { r -> map[k(t.rel)] = R(r.artist, r.title, r.score, r.key, r.shared, false) } }
+        save(); tick++
+    }
+
     /** Vorschlag übernehmen: Interpret gemeinsam setzen (geht übers Sync auch ans Smartphone). */
     fun accept(list: List<Pair<PcTrack, R>>) {
         for ((t, r) in list) PhoneLink.edit("artist", listOf(t.id), r.artist)

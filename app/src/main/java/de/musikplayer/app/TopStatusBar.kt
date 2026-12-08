@@ -1,5 +1,6 @@
 package de.musikplayer.app
 
+import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -85,6 +86,23 @@ private fun SyncBellDialog(onClose: () -> Unit, onSyncSettings: () -> Unit, exac
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val up = SyncActivity.linkUp
+    var showLog by remember { mutableStateOf(false) }
+    if (showLog) AlertDialog(
+        onDismissRequest = { showLog = false },
+        title = { Text("Verlauf") },
+        text = {
+            // Übernommenes und Sync-Ereignisse zusammen, neueste zuerst
+            val f = remember { java.text.SimpleDateFormat("dd.MM. HH:mm", java.util.Locale.GERMANY) }
+            val all = remember(TransferLog.entries.size, SyncActivity.log.size) {
+                (TransferLog.all().map { it.time to TransferLog.line(it) } + SyncActivity.log.map { it.time to "${f.format(java.util.Date(it.time))}  ${it.text}" })
+                    .sortedByDescending { it.first }.map { it.second }
+            }
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 520.dp)) {
+                items(all.size) { i -> Text(all[i], style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp)) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { showLog = false }) { Text("Schließen") } }
+    )
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Benachrichtigungen") },
@@ -92,19 +110,16 @@ private fun SyncBellDialog(onClose: () -> Unit, onSyncSettings: () -> Unit, exac
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
                 StatusCard(
                     if (up) androidx.compose.ui.graphics.Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
-                    if (up) "Verbunden" else "Nicht verbunden",
-                    if (up) "PC „${SyncActivity.pcName ?: "PC"}“ antwortet"
-                    else "Der PC antwortet nicht."
+                    if (up) "Verbunden · ${SyncActivity.pcName ?: "PC"}" else "Nicht verbunden", null
                 )
                 // Synchronisation ist eine eigene Aussage und gibt es nur mit Verbindung
-                if (up && !SyncActivity.available) StatusCard(androidx.compose.ui.graphics.Color(0xFF2E7D32), "Synchronisation bereit", "Es gibt nichts abzugleichen oder es läuft automatisch.")
+                if (up && !SyncActivity.available) StatusCard(androidx.compose.ui.graphics.Color(0xFF2E7D32), "Synchronisation bereit", null)
                 SyncActivity.step?.let { Section("Läuft gerade", it + (SyncActivity.progressText()?.let { p -> "\n$p" } ?: "")) }
                     ?: SyncActivity.progressText()?.let { Section("Überträgt", it) }
                 if (SyncActivity.askFromPc) StatusCard(ORANGE, "Anfrage vom PC", "Der PC möchte synchronisieren und wartet auf deine Antwort.")
                 if (SyncActivity.available) Column {
                     StatusCard(ORANGE, "Synchronisation verfügbar",
-                        "Änderungen auf " + (if (SyncActivity.availOwn && SyncActivity.availPeer) "Smartphone und PC" else if (SyncActivity.availOwn) "dem Smartphone" else "dem PC") +
-                            ". Abgeglichen werden Lieder und Playlists.")
+                        "Neues auf " + (if (SyncActivity.availOwn && SyncActivity.availPeer) "Smartphone und PC" else if (SyncActivity.availOwn) "dem Smartphone" else "dem PC"))
                     Row {
                         TextButton(onClick = { onClose(); scope.launch { SyncActivity.syncNow() } }) { Text("Jetzt synchronisieren", color = ORANGE) }
                         TextButton(onClick = { SyncActivity.dismissAvail(ctx) }) { Text("Ausblenden") }
@@ -117,19 +132,17 @@ private fun SyncBellDialog(onClose: () -> Unit, onSyncSettings: () -> Unit, exac
                     }
                 }
                 if (exactDupes > 0) Column {
-                    StatusCard(ORANGE, if (exactDupes == 1) "1 Lied ist doppelt" else "$exactDupes Lieder sind doppelt",
-                        "Eindeutig gleich – gleicher Klang. Behalte eine Version oder markiere „Passt so“.")
+                    StatusCard(ORANGE, if (exactDupes == 1) "1 Lied ist doppelt" else "$exactDupes Lieder sind doppelt", "gleicher Klang")
                     TextButton(onClick = onDupes) { Text("Ansehen", color = ORANGE) }
                 }
-                if (SyncActivity.pending > 0) Section("Eingang am PC", "${SyncActivity.pending} Lieder warten auf deine Entscheidung (Synchronisations-Einstellungen).")
-                if (TransferLog.entries.isNotEmpty()) {
-                    Text("Zuletzt übertragen", style = MaterialTheme.typography.labelLarge)
-                    for (e in TransferLog.entries.take(8)) Text(TransferLog.line(e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (SyncActivity.log.isNotEmpty()) {
-                    Text("Verlauf (letzte 12)", style = MaterialTheme.typography.labelLarge)
-                    val f = remember { java.text.SimpleDateFormat("dd.MM. HH:mm", java.util.Locale.GERMANY) }
-                    for (e in SyncActivity.log.take(12)) Text("${f.format(java.util.Date(e.time))}  ${e.text}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (SyncActivity.pending > 0) Section("Eingang am PC", "${SyncActivity.pending} Lieder warten auf dich")
+                val log = TransferLog.all()
+                if (log.isNotEmpty() || SyncActivity.log.isNotEmpty()) Column {
+                    Text("Zuletzt", style = MaterialTheme.typography.labelLarge)
+                    for (e in log.take(3)) Text(TransferLog.line(e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text("Verlauf", Modifier.clickable { showLog = true }.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = ORANGE,
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
                 }
             }
         },
@@ -148,7 +161,7 @@ private fun Section(title: String, text: String) {
 
 /** Farbige Statuskarte ganz oben in der Glocke: auf einen Blick, wie es um Verbindung und Synchronisation steht. */
 @Composable
-private fun StatusCard(color: androidx.compose.ui.graphics.Color, title: String, text: String) {
+private fun StatusCard(color: androidx.compose.ui.graphics.Color, title: String, text: String?) {
     androidx.compose.foundation.layout.Row(
         Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.16f)).padding(12.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
@@ -157,7 +170,7 @@ private fun StatusCard(color: androidx.compose.ui.graphics.Color, title: String,
         androidx.compose.foundation.layout.Box(Modifier.size(12.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
         Column {
             Text(title, style = MaterialTheme.typography.labelLarge, color = color)
-            Text(text, style = MaterialTheme.typography.bodyMedium)
+            if (!text.isNullOrBlank()) Text(text, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

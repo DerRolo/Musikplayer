@@ -2,6 +2,7 @@
 
 package de.musikplayer.desktop
 
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -214,9 +215,9 @@ fun SettingsPage(onPair: () -> Unit) {
         HorizontalDivider()
     }
     // „Stille & Lautstärke“ nutzt das ganze Fenster (Liste füllt den Rest, nichts davor scrollt weg)
-    if (tab == 4 || tab == 5) Column(Modifier.fillMaxSize().padding(start = 24.dp, top = 16.dp, end = 24.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (tab == 4 || tab == 5 || tab == 7) Column(Modifier.fillMaxSize().padding(start = 24.dp, top = 16.dp, end = 24.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         head()
-        if (tab == 4) AdjustPage(Modifier.weight(1f)) else PcDupesPage(Modifier.weight(1f))
+        when (tab) { 4 -> AdjustPage(Modifier.weight(1f)); 5 -> PcDupesPage(Modifier.weight(1f)); else -> PcCleanupPage(Modifier.weight(1f)) }
     } else ScrollPage(spacing = 10.dp) {
         head()
         when (tab) {
@@ -416,7 +417,8 @@ private fun OptionTiles(selected: Int, onSelect: (Int) -> Unit) {
         OptTab(Icons.Filled.GraphicEq, "Klang & Suche", "Hintergrundaufgaben, Klang-IDs, Genres, erweiterte Textsuche"),
         OptTab(Icons.Filled.VolumeUp, "Stille und Lautstärke", "Stille überspringen, Lautstärke angleichen"),
         OptTab(Icons.Filled.ContentCopy, "Duplikate", "Doppelte Lieder finden und aufräumen"),
-        OptTab(Icons.Filled.SystemUpdate, "Update", "Version prüfen und installieren, Protokoll")
+        OptTab(Icons.Filled.SystemUpdate, "Update", "Version prüfen und installieren, Protokoll"),
+        OptTab(Icons.Filled.CleaningServices, "Aufräumen", "Alben prüfen, Kombi-Ordner")
     )
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         for ((i, t) in tabs.withIndex()) {

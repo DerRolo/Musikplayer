@@ -14,9 +14,9 @@ import java.io.File
 object SharedData {
     private const val DIR = ".musikplayer"
 
-    private class E(val artist: String?, val album: String?, val genres: List<String>?, val blocked: Int, val plays: Int, val cover: String?) {
+    private class E(val artist: String?, val album: String?, val genres: List<String>?, val blocked: Int, val plays: Int, val cover: String?, val book: Boolean = false) {
         /** nur was „gemeinsam“ ist – Höranzahl ändert den Zeitpunkt nicht */
-        fun key() = listOf(artist, album, genres?.joinToString("\u0001"), blocked, cover).joinToString("\u0002")
+        fun key() = listOf(artist, album, genres?.joinToString("\u0001"), blocked, cover).let { if (book) it + "bk" else it }.joinToString("\u0002")
     }
 
     /** rel → (Inhalt-Schlüssel, Zeitpunkt) – was zuletzt geschrieben bzw. übernommen wurde */
@@ -53,8 +53,8 @@ object SharedData {
         for (t in Library.allTracks) {
             val r = rel(root, t.path) ?: continue
             val b = if (t.path in Store.blockedTracks) 1 else if (t.path in Store.softBlockedTracks) 2 else 0
-            val e = E(Store.trackArtists[t.path], Store.trackAlbums[t.path], Store.trackGenres[t.path], b, Store.playCounts[t.path] ?: 0, Store.trackCovers[t.path])
-            if (e.artist != null || e.album != null || e.genres != null || e.blocked != 0 || e.plays > 0 || e.cover != null || stamps.containsKey(r)) out[r] = e
+            val e = E(Store.trackArtists[t.path], Store.trackAlbums[t.path], Store.trackGenres[t.path], b, Store.playCounts[t.path] ?: 0, Store.trackCovers[t.path], t.path in Store.bookTracks)
+            if (e.artist != null || e.album != null || e.genres != null || e.blocked != 0 || e.plays > 0 || e.cover != null || e.book || stamps.containsKey(r)) out[r] = e
         }
         return out
     }
@@ -84,6 +84,8 @@ object SharedData {
         try { MeasShare.sync(ctx) } catch (e: Exception) { }
         // Interpret prüfen: Ergebnisse mit dem PC teilen („.idcheck“)
         try { IdentityCheck.syncShared(ctx) } catch (e: Exception) { }
+        // Album prüfen: Entscheidungen („Getrennt lassen“, „Album behalten“) mit dem PC teilen
+        try { AlbumOk.syncShared() } catch (e: Exception) { }
         return changed || adj
     }
 
@@ -94,7 +96,9 @@ object SharedData {
         var trackN = 0
         val artists = HashMap<String, String?>(); val albums = HashMap<String, String?>(); val genres = HashMap<String, List<String>?>()
         val block = ArrayList<String>(); val soft = ArrayList<String>(); val unblock = ArrayList<String>()
+        val bookOn = ArrayList<String>(); val bookOff = ArrayList<String>()
         val moves = HashMap<String, String>()
+        val merges = HashMap<String, String?>()
         val covers = HashMap<String, String?>()
         var newestMove = movesApplied
         val plDel = HashMap<String, Pair<String, Long>>()
@@ -114,7 +118,9 @@ object SharedData {
                 for (i in 0 until a.length()) {
                     val m = a.optJSONObject(i) ?: continue
                     val t = m.optLong("t"); if (t <= movesApplied) continue
-                    moves[File(root, m.optString("from")).path] = File(root, m.optString("to")).path
+                    // Duplikat gelöscht (am anderen Gerät): Zuordnungen aufs behaltene Lied übertragen statt Pfade umschreiben
+                    if (m.optBoolean("merge")) merges[File(root, m.optString("from")).path] = m.optString("to").ifBlank { null }?.let { File(root, it).path }
+                    else moves[File(root, m.optString("from")).path] = File(root, m.optString("to")).path
                     if (t > newestMove) newestMove = t
                 }
             }
@@ -127,13 +133,14 @@ object SharedData {
                 val path = File(root, r).path
                 val e = E(x.optString("a").takeIf { x.has("a") && !x.isNull("a") }, x.optString("al").takeIf { x.has("al") && !x.isNull("al") },
                     x.optJSONArray("g")?.let { g -> List(g.length()) { g.optString(it) } }, x.optInt("b"), 0,
-                    x.optString("cv").takeIf { x.has("cv") && !x.isNull("cv") })
+                    x.optString("cv").takeIf { x.has("cv") && !x.isNull("cv") }, x.optBoolean("bk"))
                 val cur = now[r]
                 if (cur == null || cur.key() != e.key()) {
                     if (cur?.artist != e.artist) artists[path] = e.artist
                     if (cur?.album != e.album) albums[path] = e.album
                     if (cur?.genres != e.genres) genres[path] = e.genres
                     if ((cur?.blocked ?: 0) != e.blocked) when (e.blocked) { 1 -> block += path; 2 -> soft += path; else -> unblock += path }
+                    if ((cur?.book ?: false) != e.book) (if (e.book) bookOn else bookOff) += path
                     // Cover vom anderen Gerät: Bild aus „.musikplayer/covers“ zu den eigenen Covers kopieren
                     if (cur?.cover != e.cover) covers[path] = e.cover?.let { n ->
                         val src = File(dir, "covers/$n"); val dst = File(File(ctx.filesDir, "trackcovers").apply { mkdirs() }, n)
@@ -149,10 +156,13 @@ object SharedData {
         if (plDel.isNotEmpty() && PlaylistFiles.applyRemoteDeletions(ctx)) changed = true
         // übernommene Verschiebungen nicht selbst wieder melden (sonst hin und her)
         if (moves.isNotEmpty()) { Store.remapPaths(ctx, moves, record = false); changed = true }
+        if (merges.isNotEmpty()) { Store.transferAssignments(ctx, merges); changed = true; AppLog.i("Duplikate", "Vom PC gelöscht: ${merges.size} – Zuordnungen aufs behaltene Lied übertragen") }
         movesApplied = newestMove
         for ((p, a) in artists) Store.setTrackArtist(ctx, p, a)
         for ((p, a) in albums) if (a == null) Store.setAlbum(ctx, listOf(p), null) else if (a.isEmpty()) Store.setNoAlbum(ctx, listOf(p), true) else Store.setAlbum(ctx, listOf(p), a)
         if (genres.isNotEmpty()) Store.setTrackGenres(ctx, genres)
+        if (bookOn.isNotEmpty()) Store.markBooks(ctx, bookOn, true)
+        if (bookOff.isNotEmpty()) Store.markBooks(ctx, bookOff, false)
         if (unblock.isNotEmpty()) Store.unblockTracks(ctx, unblock)
         if (block.isNotEmpty()) Store.blockTracks(ctx, block)
         if (soft.isNotEmpty()) Store.softBlockTracks(ctx, soft)
@@ -177,7 +187,7 @@ object SharedData {
             }
             tracks.put(r, JSONObject().put("a", e.artist ?: JSONObject.NULL).put("al", e.album ?: JSONObject.NULL)
                 .put("g", e.genres?.let { JSONArray(it) } ?: JSONObject.NULL).put("b", e.blocked).put("p", e.plays)
-                .put("cv", e.cover ?: JSONObject.NULL).put("t", t))
+                .put("cv", e.cover ?: JSONObject.NULL).put("bk", e.book).put("t", t))
         }
         // Für die Namensvorschläge am PC: eigene Streichwörter und selbst benannte Lieder (dort dann kein Vorschlag)
         val root = PlaylistFiles.root()

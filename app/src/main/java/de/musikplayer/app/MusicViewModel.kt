@@ -27,7 +27,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     var tracks by mutableStateOf<List<Track>>(emptyList())
         private set
     /** Suche zeigt Mediathek-Sperren weiterhin, aber vollständige Sperren bleiben ausgeblendet. */
-    val searchableTracks: List<Track> get() = Library.allTracks.filter { !Store.isBlocked(it) }
+    val searchableTracks: List<Track> get() = Library.allTracks.filter { !Store.isBlocked(it) && !Store.isBook(it) }
     var loading by mutableStateOf(false)
         private set
 
@@ -334,6 +334,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     private fun refreshFromLibrary() {
+        Library.refilter()   // Hörbücher/Sperren können sich geändert haben (z. B. Lied in ein Hörbuch gelegt)
         tracks = Library.tracks
         syncPlaylists()
         folders = Library.folders()
@@ -542,6 +543,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 message = "Genres gesetzt"
             }
             "block" -> blockTracks(list)
+            "book" -> markBooks(list, true)
+            "unbook" -> markBooks(list, false)
             "unblock" -> unblockTracks(list.map { it.path })
             "fav" -> list.forEach { toggleFavorite(it.path) }
             "cover" -> { if (v.isEmpty()) return "Bild fehlt"; setTrackCover(list, url = v) }
@@ -1655,6 +1658,83 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Als Hörbuch markieren / Markierung entfernen: verschwindet aus Bibliothek, Suche, Songradio und Mixen, bleibt im Hörbuch-Bereich.
+     * Unabhängig vom Sperren; über den Sync auch am PC. (Was in einem Hörbuch steckt, gilt ohnehin als Hörbuch.)
+     */
+    fun markBooks(list: List<Track>, on: Boolean) { if (editLocked()) return
+        if (list.isEmpty()) return
+        val paths = list.map { it.path }
+        Store.markBooks(app, paths, on)
+        blockTick++; refreshFromLibrary()
+        message = if (on) (if (list.size == 1) "Als Hörbuch markiert: ${list[0].title}" else "${list.size} als Hörbuch markiert") +
+            " – erscheint nur noch bei den Hörbüchern" else "Wieder Musik: ${list.size}"
+        undo = { Store.markBooks(app, paths, !on); blockTick++; refreshFromLibrary() }
+    }
+
+    /**
+     * Zwischenspeicher der Prüfseiten (Album prüfen, Duplikate-Zahl …): beim Zurückgehen sofort da, neu gerechnet nur,
+     * wenn sich die Bibliothek geändert hat (Library.version).
+     */
+    private var albumCache: Triple<Long, List<AlbumCheck.Alb>, List<List<AlbumCheck.Alb>>>? = null
+    private val calcCache = HashMap<String, Pair<Long, Any?>>()
+    /** Schon berechnet (für diesen Stand der Bibliothek)? Sonst null. */
+    @Suppress("UNCHECKED_CAST")
+    fun <T> cachedNow(name: String): T? = calcCache[name]?.takeIf { it.first == Library.version }?.second as T?
+    /** Einmal je Stand der Bibliothek rechnen (im Hintergrund), danach sofort aus dem Speicher. */
+    suspend fun <T> cachedCalc(name: String, calc: () -> T): T {
+        cachedNow<T>(name)?.let { return it }
+        val v = Library.version; val t0 = System.currentTimeMillis()
+        val r = withContext(Dispatchers.Default) { calc() }
+        AppLog.i("Aufräumen", "$name berechnet in ${System.currentTimeMillis() - t0} ms")
+        calcCache[name] = v to r
+        return r
+    }
+    suspend fun albumCheckData(): Pair<List<AlbumCheck.Alb>, List<List<AlbumCheck.Alb>>> {
+        val v = Library.version
+        albumCache?.takeIf { it.first == v }?.let { return it.second to it.third }
+        val t0 = System.currentTimeMillis()
+        val r = withContext(Dispatchers.Default) { val a = AlbumCheck.mergedAlbums(tracks); a to AlbumCheck.similarGroups(a) }
+        AppLog.i("Album prüfen", "berechnet in ${System.currentTimeMillis() - t0} ms (${r.first.size} Alben)")
+        albumCache = Triple(v, r.first, r.second)
+        return r
+    }
+    fun albumCheckCached(): Pair<List<AlbumCheck.Alb>, List<List<AlbumCheck.Alb>>>? = albumCache?.takeIf { it.first == Library.version }?.let { it.second to it.third }
+
+    /** Kombi-Ordner („A; B“) für „Aufräumen › Kombi-Ordner“. */
+    suspend fun comboFolders(): List<Library.Combo> = withContext(Dispatchers.IO) { Library.comboFolders(app) }
+
+    /** Kombi-Ordner auflösen (in den Ordner des ersten Interpreten), mit Rückgängig. */
+    fun comboCount(): Int? = cachedNow<List<Library.Combo>>("combos")?.size
+    suspend fun combosCached(): List<Library.Combo> = cachedCalc("combos") { Library.comboFolders(app) }
+
+    fun mergeComboFolders(list: List<Library.Combo>, done: () -> Unit = {}) { if (editLocked() || list.isEmpty()) return
+        loading = true
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { val r = Library.mergeComboFolders(app, list); Library.load(app); r }
+            refreshFromLibrary(); loading = false
+            message = "${r.moved} Dateien verschoben" + if (r.failed > 0) " · ${r.failed} nicht möglich" else ""
+            undo = { viewModelScope.launch { withContext(Dispatchers.IO) { Library.moveBack(app, r.map); Library.load(app) }; refreshFromLibrary(); message = "Zurückverschoben" } }
+            done()
+        }
+    }
+
+    /** Gesperrte Dateien, die in einem Hörbuch stecken (früher nötig, damit sie nicht in der Bibliothek auftauchen). */
+    fun blockedInBooks(): List<String> {
+        val inBooks = Store.playlists.filter { it.audio }.flatMap { it.trackPaths }.toHashSet()
+        return (Store.blockedTracks + Store.softBlockedTracks).filter { it in inBooks }
+    }
+
+    /** Diese Sperren aufheben – sie bleiben als Hörbuch aus der Bibliothek heraus. Rückgängig möglich. */
+    fun unblockBooks(paths: List<String>) { if (editLocked()) return
+        if (paths.isEmpty()) return
+        val hard = paths.filter { it in Store.blockedTracks }; val soft = paths.filter { it in Store.softBlockedTracks }
+        Store.unblockTracks(app, paths)
+        blockTick++; refreshFromLibrary()
+        message = "${paths.size} Dateien sind jetzt Hörbuch statt gesperrt"
+        undo = { Store.blockTracks(app, hard); Store.softBlockTracks(app, soft); blockTick++; refreshFromLibrary() }
+    }
+
     fun blockArtist(name: String) { if (editLocked()) return;
         val affected = tracks.filter { it.artist == name }
         Store.softBlockArtist(app, name)
@@ -1832,7 +1912,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Hörprobe in Aufräum-Listen: ein Tipp startet das Lied, der nächste hält es an. */
     fun previewToggle(t: Track) {
         if (jamRemote || Jam.active) { message = "Im Jam nicht möglich"; return }
-        if (Devices.outIsRemote) { message = "Hörprobe geht nur, wenn das Smartphone spielt – erst die Ausgabe aufs Smartphone legen"; return }
+        previewHere()
         val c = controller ?: return
         val same = playingTrackId == t.id
         if (same && isPlaying) { c.pause(); return }
@@ -1847,11 +1927,25 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         c.prepare(); c.play()
     }
 
+    /**
+     * Hörproben (Duplikate, Stille, Aufräumen) laufen immer am Smartphone: liegt die Ausgabe gerade am PC, wird sie dort
+     * angehalten und still ans Handy geholt – ohne Rückfrage. Sie springt danach nicht von selbst zurück (das war verwirrend);
+     * der PC übernimmt Hörproben auch nicht (Kennung „prev“ im Stand).
+     */
+    private fun previewHere() {
+        if (!Devices.outIsRemote) return
+        Devices.setPlaying(false)
+        Devices.backToPhone(play = false)
+        message = "Hörprobe am Smartphone – die Musik am PC ist angehalten"
+    }
+
     /** Vergleichs-Hörprobe läuft: (Pfad, Änderung in dB; null = wird noch gemessen). */
     var compareDb by mutableStateOf<Pair<String, Double?>?>(null)
         private set
     /** Mini-Player „Songtext“: großer Player soll den Songtext gleich ausgeklappt zeigen (hochzählen = Wunsch). */
     var lyricsRequest by mutableStateOf(0)
+    /** „Datei bearbeiten“ aus „Namen & Interpreten“ geöffnet: Namensvorschlag gleich eintragen. */
+    var editWithProposal by mutableStateOf(false)
 
     /**
      * Hörprobe zum Vergleichen (Duplikate): gleiche Lautheit für alle Fassungen, nur für diese Hörprobe.
@@ -1859,7 +1953,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
      */
     fun comparePlay(t: Track) {
         if (jamRemote || Jam.active) { message = "Im Jam nicht möglich"; return }
-        if (Devices.outIsRemote) { message = "Hörprobe geht nur, wenn das Smartphone spielt – erst die Ausgabe aufs Smartphone legen"; return }
+        previewHere()
         val c = controller ?: return
         if (playingTrackId == t.id && compareDb?.first == t.path) { if (isPlaying) c.pause() else c.play(); return }
         AdjustShared.previewMode = 0
@@ -1903,7 +1997,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun adjustPlay(list: List<Track>, index: Int, mode: Int) {
         if (list.isEmpty()) return
         if (jamRemote || Jam.active) { message = "Im Jam nicht möglich"; return }
-        if (Devices.outIsRemote) { message = "Hörprobe geht nur, wenn das Smartphone spielt – erst die Ausgabe aufs Smartphone legen"; return }
+        previewHere()
         val c = controller ?: return
         Normalize.previewPath = null; Normalize.previewDb = null; Normalize.comparePath = null; compareDb = null
         AdjustShared.previewMode = mode
@@ -1927,7 +2021,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Feinschnitt: ein Lied von [from] bis [to] (0 = Ende) mit [gainDb] anhören, ohne etwas zu speichern. */
     fun adjustPlayRaw(t: Track, from: Long, to: Long, gainDb: Double) {
         if (jamRemote || Jam.active) { message = "Im Jam nicht möglich"; return }
-        if (Devices.outIsRemote) { message = "Hörprobe geht nur, wenn das Smartphone spielt – erst die Ausgabe aufs Smartphone legen"; return }
+        previewHere()
         val c = controller ?: return
         AdjustShared.previewMode = 0
         Normalize.previewPath = t.path; Normalize.previewDb = gainDb
@@ -2023,7 +2117,25 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     // ---------- Löschen (immer nach Bestätigung in der Oberfläche) ----------
 
-    fun deleteTracks(list: List<Track>) { if (editLocked()) return;
+    /**
+     * Duplikate löschen: vorher Playlists, Hörbücher, Lieblingssongs und Höranzahl auf die behaltene Fassung der Gruppe übertragen
+     * (bleibt keine, wird der Eintrag entfernen – nie ein toter Eintrag). „Rückgängig“ holt Dateien und Zuordnungen zurück.
+     */
+    fun deleteDupes(list: List<Track>, groups: List<DupGroup>) { if (editLocked()) return
+        if (list.isEmpty()) return
+        val gone = list.map { it.path }.toHashSet()
+        val map = HashMap<String, String?>()
+        for (t in list) {
+            val g = groups.firstOrNull { gr -> gr.tracks.any { it.path == t.path } }
+            map[t.path] = g?.tracks?.firstOrNull { it.path !in gone }?.path
+        }
+        val before = Store.transferAssignments(app, map)
+        syncPlaylists()
+        AppLog.i("Duplikate", "Zuordnungen übertragen: ${map.count { it.value != null }} auf behaltene Fassung, ${map.count { it.value == null }} ohne Ersatz entfernt")
+        deleteTracks(list) { Store.restoreAssignments(app, before); syncPlaylists() }
+    }
+
+    fun deleteTracks(list: List<Track>, onUndo: (() -> Unit)? = null) { if (editLocked()) return;
         if (list.isEmpty()) return
         loading = true
         viewModelScope.launch {
@@ -2038,7 +2150,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             loading = false
             trashTick++
             message = if (moved.size == 1) "In den Papierkorb verschoben" else "${moved.size} Dateien in den Papierkorb verschoben"
-            undo = { restoreTrash(moved) }
+            undo = { restoreTrash(moved); onUndo?.invoke() }
         }
     }
 

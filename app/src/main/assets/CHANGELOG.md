@@ -6,6 +6,18 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 99 · 08.12.2026
++ Hörbücher sind jetzt eine eigene Art (Smartphone und PC): was in einem Hörbuch steckt, gilt automatisch als Hörbuch; dazu im Menü eines Liedes bzw. in der Auswahl „Als Hörbuch markieren“ (und „Kein Hörbuch“). Hörbücher erscheinen nicht mehr in Bibliothek, Suche, Songradio und Mixen – nur bei den Hörbüchern (mit gemerkter Stelle). Sperren bleibt davon getrennt. Die Markierung wird zwischen den Geräten geteilt. Im Reiter Hörbücher: einmaliges Angebot, bisher gesperrte Hörbuch-Dateien als Hörbuch statt gesperrt zu führen
++ Duplikate löschen (Smartphone und PC): Playlists, Hörbücher, Lieblingssongs und Höranzahl gehen auf die behaltene Fassung über (an derselben Stelle; steht sie schon drin, fällt nur der alte Eintrag weg; bleibt keine Fassung, wird der Eintrag entfernt – nie ein toter Eintrag). Löscht der PC, erledigt das Smartphone die Übernahme beim nächsten Abgleich. Rückgängig stellt auch die Zuordnungen wieder her
++ Hörproben am Smartphone (Duplikate, Stille, Aufräumen), während die Ausgabe am PC liegt: laufen jetzt ohne Rückfrage am Smartphone, die Musik am PC wird angehalten. Der PC übernimmt Hörproben nicht mehr und holt die Ausgabe nicht zurück
+* Duplikate am Smartphone neu gestaltet: eine Karte je Gruppe mit Stufe und Sicherheit, Cover mit ▶, empfohlene Version orange umrandet, kurze Angaben (Format · Größe · Länge), „Empfohlene behalten“ und „Passt so“
++ Kombi-Ordner aufräumen (Smartphone: Aufräumen › „Kombi-Ordner aufräumen“, PC: Optionen › Aufräumen): Ordner wie „A; B“ – Lieder samt Album-Unterordnern in den Ordner des ersten Interpreten, Playlists und Einstellungen ziehen mit, leere Ordner werden entfernt, Rückgängig möglich. „Nach Interpret einsortieren“ zählt Kombi-Ordner nicht mehr als einsortiert
++ Alben prüfen: „Alle so lassen“ / „Alle behalten“ und die Entscheidungen werden dauerhaft gespeichert und mit dem anderen Gerät geteilt (kommen nicht wieder). Neu auch am PC (Optionen › Aufräumen › Alben prüfen)
+* Aufräumen am Smartphone: Zahlen und Listen (Einsortieren, Namen, Alben, Kombi-Ordner) werden zwischengespeichert – beim Zurückgehen sofort da, neu gerechnet nur nach Änderungen an der Bibliothek; „Nach Interpret einsortieren“ rechnete vorher bei jedem Neuzeichnen
++ Namen & Interpreten: „Ändern …“ öffnet die volle Bearbeitung (Name, Interpret, Album, Cover, Genres) mit dem Namensvorschlag schon eingetragen. Am PC: Bearbeiten-Knopf in jeder Zeile von „Interpret prüfen“
+* Interpret prüfen am PC: Vorschläge ausklappbar mit eigener Scrollfläche, Filter Sicher / Prüfen / Erledigt (abgelehnte, mit „Wieder prüfen“), Sortieren über die Spaltenköpfe, ▶ reinhören, nur noch eine Fortschrittszahl, kurze Erklärung im ⓘ
+* Glocke entschlackt (PC und Smartphone): Statuskarten nur noch mit Überschrift; Ergebnis von „Jetzt synchronisieren“ neutral („Abgeglichen ✓“, „Geprüft“) und nur bei echtem Fehler rot – nicht mehr „nicht abgeschlossen“, wenn der Dateiabgleich nur ruht; „Zuletzt“ mit den letzten 3 Einträgen und „Verlauf“ zum Durchscrollen (bleibt über Neustarts erhalten)
+
 ## Update 98 · 08.12.2026
 ! Update 97 ließ sich am Smartphone nicht bauen (SyncActivity: „private set“ an falscher Stelle eingefügt) – behoben
 ! Smartphone: lief die App im Hintergrund weiter (z. B. Musik über Nacht), wartete die Bibliothek beim Öffnen auf das komplette Neueinlesen aller Lieder (Ladekreis). Jetzt erscheint sie sofort aus dem Speicher, eingelesen wird im Hintergrund

@@ -1,5 +1,6 @@
 package de.musikplayer.desktop
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -335,6 +336,8 @@ object Activity {
     var result: String?
         get() = resultState
         set(v) { if (v != null && v != resultState) AppLog.i("Sync", "Ergebnis: $v"); resultState = v }
+    /** Ergebnis ist ein echter Fehler (rot) – sonst neutral. */
+    var resultBad by mutableStateOf(false)
     /** Sync wird noch vorbereitet (Ordner prüfen) – das Handy wartet damit. */
     @Volatile var prep = false
     /** Klang-IDs, die das Handy gerade noch berechnet: (offen, gesamt). */
@@ -400,6 +403,18 @@ object Activity {
 @Composable
 fun ActivityBell() {
     var open by remember { mutableStateOf(false) }
+    var showLog by remember { mutableStateOf(false) }
+    if (showLog) AlertDialog(
+        onDismissRequest = { showLog = false },
+        title = { Text("Verlauf") },
+        text = {
+            val all = TransferLog.all()
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.width(520.dp).heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(all.size) { i -> Text(TransferLog.line(all[i]), style = MaterialTheme.typography.bodyMedium) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { showLog = false }) { Text("Schließen") } }
+    )
     LaunchedEffect(Unit) { Activity.poll() }
     // Roter Punkt blinkt nur bei echter Arbeit mit dem Smartphone (Synchronisation, Übertragung, Eingang);
     // eigene Hintergrundarbeit (Einlesen, Klang-IDs, Genres, Anpassungen) zeigt nur ein kleines Drehsymbol
@@ -430,23 +445,22 @@ fun ActivityBell() {
                 // Auf einen Blick: Geräteverbindung und Synchronisation (farbig), Protokoll darunter
                 StatusCard(
                     if (PhoneLink.connected) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
-                    if (PhoneLink.connected) "Verbunden" else "Nicht verbunden",
-                    if (PhoneLink.connected) "Smartphone „${PhoneLink.phoneName ?: "Smartphone"}“ antwortet"
-                    else "Das Smartphone antwortet nicht."
+                    if (PhoneLink.connected) "Verbunden · ${PhoneLink.phoneName ?: "Smartphone"}" else "Nicht verbunden", null
                 )
                 // Synchronisation ist eine eigene Aussage und gibt es nur mit Verbindung
                 if (PhoneLink.connected && !(SyncAuto.available && Activity.step == null)) {
                     val blocked = PhoneLink.syncBlock()
                     StatusCard(if (blocked == null) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
-                        if (blocked == null) "Synchronisation bereit" else "Synchronisation gesperrt", blocked ?: "Es gibt nichts abzugleichen oder es läuft automatisch.")
+                        if (blocked == null) "Synchronisation bereit" else "Synchronisation gesperrt", blocked)
                 }
                 if (SyncAuto.available && Activity.step == null) StatusCard(
                     ORANGE, "Synchronisation verfügbar",
-                    "Änderungen auf " + (if (SyncAuto.availOwn && SyncAuto.availPeer) "PC und Smartphone" else if (SyncAuto.availOwn) "dem PC" else "dem Smartphone") + ". Abgeglichen werden Lieder und Playlists."
+                    "Neues auf " + (if (SyncAuto.availOwn && SyncAuto.availPeer) "PC und Smartphone" else if (SyncAuto.availOwn) "dem PC" else "dem Smartphone")
                 )
                 // „Jetzt abgleichen“: Schritt bzw. Ergebnis
                 Activity.step?.let { ActivityRow("Jetzt synchronisieren", it, -1f) }
-                if (Activity.step == null) Activity.result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF66BB6A)) }
+                if (Activity.step == null) Activity.result?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                    color = if (Activity.resultBad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
                 // Abgleich mit dem Handy – nur „abgeglichen“, wenn das auch gerade stimmt
                 val l = Activity.live
                 if (Prefs.syncMode == 1) ActivityRow(
@@ -468,7 +482,7 @@ fun ActivityBell() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(if (n == 1) "1 Lied ist doppelt" else "$n Lieder sind doppelt", style = MaterialTheme.typography.labelLarge)
-                            Text("Eindeutig gleich – gleicher Klang. Behalte eine Version oder markiere „Passt so“.", style = MaterialTheme.typography.bodySmall, color = ORANGE)
+                            Text("gleicher Klang", style = MaterialTheme.typography.bodySmall, color = ORANGE)
                         }
                         TextButton(onClick = { open = false; Nav.dupesRequest = true; Nav.page = Page.Settings; Nav.playerOpen = false }) { Text("Ansehen", color = ORANGE) }
                     }
@@ -482,9 +496,12 @@ fun ActivityBell() {
                     }
                     TextButton(onClick = { open = false; Nav.page = Page.Inbox; Nav.playerOpen = false }) { Text("Prüfen", color = ORANGE) }
                 }
-                if (TransferLog.entries.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Zuletzt übertragen", style = MaterialTheme.typography.labelLarge)
-                    for (e in TransferLog.entries.take(8)) Text(TransferLog.line(e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val log = TransferLog.all()
+                if (log.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Zuletzt", style = MaterialTheme.typography.labelLarge)
+                    for (e in log.take(3)) Text(TransferLog.line(e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Verlauf", Modifier.clickable { showLog = true }.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = ORANGE,
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
                 }
                 // läuft es auch am PC, steht der gemeinsame Stand schon oben bei den Hintergrundaufgaben
                 Activity.phoneKlang.let { (r, t) -> if (r > 0 && !PcSoundPrints.running) ActivityRow("Klang-IDs am Smartphone", "noch $r von $t", if (t > 0) (t - r).toFloat() / t else -1f) }
@@ -664,7 +681,7 @@ fun AutoSyncRow() {
 
 /** Farbige Statuskarte oben in der Aktivität. */
 @Composable
-private fun StatusCard(color: Color, title: String, text: String) {
+private fun StatusCard(color: Color, title: String, text: String?) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.16f)).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -672,7 +689,7 @@ private fun StatusCard(color: Color, title: String, text: String) {
         Box(Modifier.size(12.dp).clip(CircleShape).background(color))
         Column {
             Text(title, style = MaterialTheme.typography.labelLarge, color = color)
-            Text(text, style = MaterialTheme.typography.bodyMedium)
+            if (!text.isNullOrBlank()) Text(text, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

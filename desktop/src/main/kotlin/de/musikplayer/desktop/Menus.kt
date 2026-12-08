@@ -1,5 +1,7 @@
 package de.musikplayer.desktop
 
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -80,6 +82,12 @@ fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onAddToPl
         if (PcLibrary.byId(t.id) != null) MenuEntry("Bearbeiten …", Icons.Filled.Edit, warn = true) { close(); if (!Edit.on) Edit.set(true); Edit.dialog = Edit.Dialog.Track(t) }
         MenuEntry("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { close(); showInFolder(t) }
         HorizontalDivider()
+        // Hörbuch statt Musik (verschwindet aus Bibliothek/Suche/Mixen, bleibt bei den Hörbüchern) – unabhängig vom Sperren
+        if (Edit.usable) {
+            val isBook = PhoneLink.library?.books?.any { it.id == t.id } == true
+            if (isBook) MenuEntry("Kein Hörbuch (wieder Musik)", Icons.Filled.MusicNote) { close(); PhoneLink.edit("unbook", listOf(t.id)) }
+            else MenuEntry("Als Hörbuch markieren", Icons.Filled.MenuBook) { close(); PhoneLink.edit("book", listOf(t.id)) }
+        }
         if (Edit.usable) MenuEntry("Sperren", Icons.Filled.Lock, warn = true) { close(); PhoneLink.edit("block", listOf(t.id)) }
         MenuEntry("Löschen …", Icons.Filled.Delete, warn = true) { close(); confirmDel = true }
     }

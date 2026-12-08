@@ -58,8 +58,9 @@ data class RPlaylist(
     val markId: String = ""
 )
 
-data class RLibrary(val tracks: List<RTrack>, val playlists: List<RPlaylist>) {
-    val byId: Map<Long, RTrack> by lazy { tracks.associateBy { it.id } }
+/** [tracks] = Musik (Bibliothek), [books] = Dateien, die Hörbuch sind – nur in den Hörbüchern zu sehen, aber über [byId] auflösbar. */
+data class RLibrary(val tracks: List<RTrack>, val playlists: List<RPlaylist>, val books: List<RTrack> = emptyList()) {
+    val byId: Map<Long, RTrack> by lazy { (tracks + books).associateBy { it.id } }
 }
 
 /** Stand auf dem Handy. Positionen im ganzen Lied (ohne Stille-Schnitt). */
@@ -111,7 +112,9 @@ data class PState(
     /** Zähler der Handy-Bibliothek: ändert er sich, holt der PC sie neu (z. B. neue Lieder vom PC eingelesen). */
     val libV: Long = -1L,
     /** Schalter „Automatisch synchronisieren“ des Smartphones (fehlt bei älterer App = an). */
-    val autoSync: Boolean = true
+    val autoSync: Boolean = true,
+    /** Am Handy läuft gerade nur eine Hörprobe (Duplikate, Stille, Aufräumen): nicht übernehmen, nicht mitspielen. */
+    val prev: Boolean = false
 ) {
     companion object {
         fun from(o: JSONObject): PState {
@@ -130,7 +133,7 @@ data class PState(
                 o.optString("autoFrom").takeIf { it.isNotEmpty() && !o.isNull("autoFrom") },
                 if (o.has("sm")) o.optInt("sm") else null,
                 o.optLong("sleep"), o.optLong("fade"), o.optInt("fv", 100), o.optInt("proto"),
-                o.optString("ctx"), o.optString("ctxN"), o.optLong("libV", -1L), o.optBoolean("asy", true)
+                o.optString("ctx"), o.optString("ctxN"), o.optLong("libV", -1L), o.optBoolean("asy", true), o.optBoolean("prev")
             )
         }
     }
@@ -729,7 +732,8 @@ object PhoneLink {
                             val x = pl.getJSONObject(i); val ids = x.optJSONArray("t") ?: JSONArray()
                             RPlaylist(x.optString("id"), x.optString("n"), x.optBoolean("au"), x.optBoolean("fav"), List(ids.length()) { ids.optLong(it) },
                                 x.optBoolean("pin"), x.optLong("cs"), x.optInt("use", i), lastPlayed = x.optLong("lp"), lastAdded = x.optLong("la"))
-                        }
+                        },
+                        (o.optJSONArray("books") ?: JSONArray()).let { b -> List(b.length()) { RTrack.from(b.getJSONObject(it)) } }
                     )
                 } catch (e: Exception) { null }
             }
@@ -797,6 +801,12 @@ object PhoneLink {
     private fun arbitrate(s: PState) {
         val phonePl = s.playing && s.out == "phone"
         val pcPl = Local.owns && Local.isPlaying
+        // Hörprobe am Handy: nur die eigene Musik anhalten (nie zwei Töne), aber nichts übernehmen, nichts umschalten
+        if (s.prev) {
+            if (s.playing && pcPl) Local.cmd(JSONObject().put("cmd", "pause"))
+            prevPhonePlaying = false; prevPcPlaying = false
+            return
+        }
         if (!contactDone) {
             contactTries++
             contactDone = when {

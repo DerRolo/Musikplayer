@@ -52,12 +52,19 @@ private fun sizeText(b: Long) = String.format(java.util.Locale.GERMANY, "%.1f MB
 private fun clockText(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "%d:%02d".format(s / 60, s % 60) }
 private val LOSSLESS = setOf("flac", "wav", "alac", "aiff", "ape")
 
-/** Dateien in den Papierkorb, danach Liste und Bibliothek aktualisieren. */
-private fun deleteTracks(list: List<PcTrack>) {
+/**
+ * Dateien in den Papierkorb, danach Liste und Bibliothek aktualisieren. [gone] = (gelöscht, behaltene Fassung):
+ * Playlists, Hörbücher, Lieblingssongs und Höranzahl gehen aufs behaltene Lied über (das Smartphone erledigt das beim
+ * nächsten Abgleich – Eintrag „zusammenführen“; bleibt keine Fassung, wird der Eintrag entfernt, nie ein toter Eintrag).
+ */
+private fun deleteTracks(gone: List<Pair<PcTrack, PcTrack?>>) {
     Preview.release()
+    val list = gone.map { it.first }
+    val keepOf = gone.associate { it.first.rel to it.second?.rel }
     val pairs = list.mapNotNull { t -> PcLibrary.fileOf(t)?.let { t to it } }
     val failed = Recycle.send(pairs.map { it.second })
     val done = pairs.filter { it.second !in failed }.map { it.first.rel }.toSet()
+    for (rel in done) PcShared.recordMerge(rel, keepOf[rel])
     PcDupes.drop(done)
     PcLibrary.rescan { }
 }
@@ -134,7 +141,7 @@ fun PcDupesPage(modifier: Modifier = Modifier) {
                     Text("Per Sync verschwinden sie auch auf dem Smartphone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            confirmButton = { TextButton(onClick = { deleteTracks(list.flatMap { it.tracks.drop(1) }); confirm = null }) { Text("Übernehmen", color = ORANGE) } },
+            confirmButton = { TextButton(onClick = { deleteTracks(list.flatMap { g -> g.tracks.drop(1).map { it to g.tracks.first() } }); confirm = null }) { Text("Übernehmen", color = ORANGE) } },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Abbrechen") } }
         )
     }
@@ -190,7 +197,7 @@ private fun DupeCard(g: PcDupes.Group, ignoredView: Boolean, onDelete: () -> Uni
             onDismissRequest = { confirmKeep = false },
             title = { Text("${keep.size} behalten, ${gone.size} löschen?") },
             text = { Text("In den Papierkorb:\n" + gone.joinToString("\n") { "• " + it.fileName } + "\n\nPer Sync verschwinden sie auch auf dem Smartphone.") },
-            confirmButton = { TextButton(onClick = { deleteTracks(gone); confirmKeep = false }) { Text("Löschen", color = MaterialTheme.colorScheme.error) } },
+            confirmButton = { TextButton(onClick = { deleteTracks(gone.map { it to g.tracks.firstOrNull { k -> k.rel in keep } }); confirmKeep = false }) { Text("Löschen", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { confirmKeep = false }) { Text("Abbrechen") } }
         )
     }

@@ -530,8 +530,12 @@ object Devices {
                     // Pfad im gemeinsamen Ordner: so findet der PC dasselbe Lied in seiner eigenen Bibliothek
                     if (t.path.startsWith(root)) x.put("rp", t.path.removePrefix(root))
                 } } }
+                // Hörbuch-Dateien (nicht in der Bibliothek): für die Hörbücher am PC mitgeben, dort nicht als Musik zeigen
+                val books = Library.allTracks.filter { Store.isBook(it) && !Store.isBlocked(it) }
+                o.put("books", JSONArray().also { arr -> for (t in books) arr.put(RemoteTrack.of(t).toJson().also { x ->
+                    if (t.path.startsWith(root)) x.put("rp", t.path.removePrefix(root)) }) })
                 // Playlists für den PC wie am Handy: alle (auch leere), Reihenfolge wie dort, fixiert, eigenes Bild, Nutzung
-                val byPath = Library.tracks.associateBy { it.path }
+                val byPath = (Library.tracks + books).associateBy { it.path }
                 val use = Store.orderedByUse(Store.playlists).map { it.id }
                 o.put("playlists", JSONArray().also { arr ->
                     for (pl in Store.ordered(Store.playlists)) arr.put(
@@ -699,6 +703,8 @@ object Devices {
             .put("moreAuto", (start + 1 until c.mediaItemCount).any { Autoplay.isAuto(c.getMediaItemAt(it)) })
             .put("repeat", if (PlayOnce.on) 3 else c.repeatMode)
             .put("out", outTarget ?: "phone")
+            // nur eine Hörprobe (Duplikate, Stille, Aufräumen): der PC soll sie weder übernehmen noch mitspielen
+            .put("prev", item?.mediaId?.startsWith("t:adj:") == true)
             .put("outName", outName ?: Jam.myName)
             .put("jam", Jam.active)
             .put("queue", q)

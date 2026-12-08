@@ -208,8 +208,13 @@ object Inbox {
                     },
                     if (pending.isNotEmpty()) "${pending.size} im Eingang warten auf dich" else null
                 )
-                Activity.result = (if (Prefs.syncMode != 1) "Fertig " else if (syncOk) "Synchronisation erfolgreich ✓ " else "Synchronisation nicht abgeschlossen – ") +
-                    Activity.clock(System.currentTimeMillis()) + ": " + parts.joinToString(" · ")
+                // Ruht Syncthing nur (nicht verbunden, Smartphone aber da), ist das kein Fehlschlag – neutral melden, nicht doppelt
+                val rests = Prefs.syncMode == 1 && l != null && !l.connected && PhoneLink.connected
+                val head = when { Prefs.syncMode != 1 -> "Fertig"; syncOk -> "Abgeglichen ✓"; rests -> "Geprüft"; else -> "Nicht fertig geworden" }
+                Activity.resultBad = Prefs.syncMode == 1 && !syncOk && !rests
+                Activity.result = head + " · " + Activity.clock(System.currentTimeMillis()) + ": " +
+                    parts.filter { !(rests && it.startsWith("Dateiabgleich ruht")) }.joinToString(" · ")
+                TransferLog.note("Synchronisieren: " + Activity.result)
                 Activity.step = null
                 PhoneLink.message = Activity.result
             }

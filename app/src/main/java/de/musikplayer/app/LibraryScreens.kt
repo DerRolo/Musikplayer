@@ -128,14 +128,26 @@ class Selection {
     fun clear() = ids.clear()
 }
 
-/** Alle Wörter der Suche müssen in Titel, Interpret, Album oder den unsichtbaren Schlagwörtern ([Tags]) vorkommen (ohne Akzente, Groß-/Kleinschreibung egal). */
+/**
+ * Alle Wörter der Suche müssen in Titel, Interpret, Album, Genre, den unsichtbaren Schlagwörtern ([Tags]) vorkommen –
+ * oder als Stimmung zum Klang passen („traurig“, „ruhig“, „tanzbar“ …, siehe [MoodWords]). Ohne Akzente, Groß-/Kleinschreibung egal.
+ */
 fun filterTracks(all: List<Track>, query: String): List<Track> {
     val words = Names.fold(query.trim()).split(' ').filter { it.isNotEmpty() }
     if (words.isEmpty()) return all
     return all.filter { t ->
         val hay = t.sortKey + " " + t.artistKey + " " + Names.fold(t.albumName)
-        words.all { it in hay || Tags.has(t, it) }
+        words.all { w -> w in hay || Tags.has(t, w) || searchHit(t, w) != null }
     }
+}
+
+/** Worüber ein Suchwort (ohne Akzente) dieses Lied außerhalb von Titel/Interpret/Album/Schlagwort findet: "genre", "klang" oder null. */
+fun searchHit(t: Track, w: String): String? {
+    if (w.length < 3) return null
+    if (Genres.of(t).any { w in Names.fold(it) }) return "genre"
+    val m = MoodWords.moodOf(w) ?: return null
+    val f = SoundFeels.of(t) ?: return null
+    return if (m.test(f)) "klang" else null
 }
 
 fun groupActions(vm: MusicViewModel, list: List<Track>, context: String, actions: TrackActions?, onBlock: (() -> Unit)? = null): GroupActions {
@@ -178,6 +190,7 @@ fun TrackSelectionBar(vm: MusicViewModel, list: List<Track>, actions: TrackActio
         onPlayNext = { vm.playNext(chosen()); done() },
         onDelete = { actions.onDeleteMany(chosen()) },
         onBlock = { actions.onBlockMany(chosen()); done() },
+        onBook = actions.onBook?.let { b -> { b(chosen(), true); done() } },
         onAssign = { actions.onAssignMany(chosen()) },
         onCover = { actions.onCoverMany(chosen()) },
         onNormalize = actions.onNormalize?.let { nz -> { nz(chosen()) } },
@@ -945,6 +958,17 @@ fun PlaylistsTab(
                 LetterBar(letter.ifEmpty { null }, available) { letter = it ?: "" }
             }
         }) {
+            // Umstellen: gesperrte Dateien, die in Hörbüchern stecken, brauchen die Sperre nicht mehr (Hörbücher sind jetzt eigene Art)
+            if (audio) {
+                @Suppress("UNUSED_VARIABLE") val tick = vm.blockTick
+                val lockedBooks = remember(vm.playlists, vm.blockTick) { vm.blockedInBooks() }
+                if (lockedBooks.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(12.dp)).background(ORANGE.copy(alpha = 0.14f)).padding(12.dp)) {
+                    Text("${lockedBooks.size} Dateien in Hörbüchern sind gesperrt", style = MaterialTheme.typography.labelLarge, color = ORANGE)
+                    Text("Hörbücher sind jetzt eine eigene Art: sie erscheinen ohne Sperre nicht mehr in der Bibliothek.", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { vm.unblockBooks(lockedBooks) }) { Text("Als Hörbuch führen statt sperren", color = ORANGE) }
+                }
+            }
             ListToolbar("${ordered.size} " + if (audio) "Listen" else "Playlists", sort = { SortMenu(sorts, sort) }) {
                 IconButton(onClick = { vm.showPlaylistsAsGrid(!grid, audio) }) {
                     Icon(if (grid) Icons.Filled.ViewList else Icons.Filled.GridView, if (grid) "Listenansicht" else "Kachelansicht")

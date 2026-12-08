@@ -14,17 +14,20 @@ import java.io.File
  * und was am PC bearbeitet wird, kommt per Syncthing aufs Handy.
  */
 object PcShared {
-    class E(val artist: String?, val album: String?, val genres: List<String>?, val blocked: Int, val cover: String?, val t: Long, val plays: Int = 0, val more: List<String>? = null) {
+    class E(val artist: String?, val album: String?, val genres: List<String>?, val blocked: Int, val cover: String?, val t: Long, val plays: Int = 0, val more: List<String>? = null,
+            /** von Hand als Hörbuch markiert (statt Musik) – unabhängig vom Sperren */
+            val book: Boolean = false) {
         fun toJson(): JSONObject = JSONObject().put("a", artist ?: JSONObject.NULL).put("al", album ?: JSONObject.NULL)
             .put("g", genres?.let { JSONArray(it) } ?: JSONObject.NULL).put("b", blocked).put("cv", cover ?: JSONObject.NULL).put("p", plays).put("t", t).put("al2", more?.let { JSONArray(it) } ?: JSONObject.NULL)
-        fun copy(artist: String? = this.artist, album: String? = this.album, genres: List<String>? = this.genres, blocked: Int = this.blocked, cover: String? = this.cover, more: List<String>? = this.more) =
-            E(artist, album, genres, blocked, cover, System.currentTimeMillis(), plays, more)
+            .put("bk", book)
+        fun copy(artist: String? = this.artist, album: String? = this.album, genres: List<String>? = this.genres, blocked: Int = this.blocked, cover: String? = this.cover, more: List<String>? = this.more, book: Boolean = this.book) =
+            E(artist, album, genres, blocked, cover, System.currentTimeMillis(), plays, more, book)
         companion object {
             fun from(x: JSONObject) = E(
                 x.optString("a").takeIf { x.has("a") && !x.isNull("a") }, x.optString("al").takeIf { x.has("al") && !x.isNull("al") },
                 x.optJSONArray("g")?.let { g -> List(g.length()) { g.optString(it) } }, x.optInt("b"),
                 x.optString("cv").takeIf { x.has("cv") && !x.isNull("cv") }, x.optLong("t"), x.optInt("p"),
-                x.optJSONArray("al2")?.let { a -> List(a.length()) { a.optString(it) } }
+                x.optJSONArray("al2")?.let { a -> List(a.length()) { a.optString(it) } }, x.optBoolean("bk")
             )
         }
     }
@@ -140,7 +143,7 @@ object PcShared {
             }
             o.optJSONArray("moves")?.let { a ->
                 for (i in 0 until a.length()) { val m = a.optJSONObject(i) ?: continue; val t = m.optLong("t")
-                    if (t > movesApplied) { remap[m.optString("from")] = m.optString("to"); if (t > newestMove) newestMove = t } }
+                    if (t > movesApplied) { if (!m.optBoolean("merge")) remap[m.optString("from")] = m.optString("to"); if (t > newestMove) newestMove = t } }
             }
         }
         // Umbenennungen am Handy: eigene Angaben und Höranzahl mitnehmen
@@ -179,6 +182,15 @@ object PcShared {
         for (r in rels) { val cur = of(r) ?: E(null, null, null, 0, null, 0L); own[r] = change(cur) }
         writeOwn()
         tick++
+    }
+
+    /** Duplikat gelöscht: dem Smartphone sagen, dass Playlists/Lieblingssongs/Höranzahl aufs behaltene Lied übergehen ([toRel] null = Eintrag entfernen). */
+    @Synchronized
+    fun recordMerge(fromRel: String, toRel: String?) {
+        moves += JSONObject().put("from", fromRel).put("to", toRel ?: "").put("merge", true).put("t", System.currentTimeMillis())
+        while (moves.size > 500) moves.removeAt(0)
+        own.remove(fromRel)
+        writeOwn()
     }
 
     @Synchronized

@@ -131,6 +131,8 @@ object Store {
     var showAlbum: Boolean = false
         private set
     var blockedTracks: Set<String> = emptySet()
+    /** Von Hand als Hörbuch markierte Dateien (zusätzlich gilt automatisch alles, was in einem Hörbuch steckt). */
+    var bookTracks: Set<String> = emptySet()
         private set
     var blockedArtists: Set<String> = emptySet()
         private set
@@ -352,6 +354,7 @@ object Store {
             audiobookGrid = o.optBoolean("audiobookGrid", false)
             showAlbum = o.optBoolean("showAlbum", false)
             blockedTracks = o.optJSONArray("blockedTracks").strings().toHashSet()
+            bookTracks = o.optJSONArray("bookTracks").strings().toHashSet()
             blockedArtists = o.optJSONArray("blockedArtists").strings().toHashSet()
             blockedFolders = o.optJSONArray("blockedFolders").strings().toHashSet()
             softBlockedTracks = o.optJSONArray("softBlockedTracks").strings().toHashSet()
@@ -524,6 +527,7 @@ object Store {
         o.put("audiobookGrid", audiobookGrid)
         o.put("showAlbum", showAlbum)
         o.put("blockedTracks", JSONArray(blockedTracks.toList()))
+        o.put("bookTracks", JSONArray(bookTracks.toList()))
         o.put("blockedArtists", JSONArray(blockedArtists.toList()))
         o.put("blockedFolders", JSONArray(blockedFolders.toList()))
         o.put("softBlockedTracks", JSONArray(softBlockedTracks.toList()))
@@ -639,6 +643,23 @@ object Store {
 
     fun isBlocked(t: Track): Boolean =
         t.path in blockedTracks || t.folder in blockedFolders || (t.artist != UNKNOWN_ARTIST && t.artist in blockedArtists)
+
+    /**
+     * Hörbuch statt Musik: von Hand markiert oder steckt in einem Hörbuch. Erscheint nicht in Bibliothek, Suche, Playlists-Vorschlägen,
+     * Songradio und Mixen – nur im Hörbuch-Bereich (mit gemerkter Stelle). Unabhängig vom Sperren.
+     */
+    fun isBook(t: Track): Boolean = t.path in bookTracks || t.path in audioPaths()
+    private var audioSrc: List<Playlist>? = null
+    private var audioSet: Set<String> = emptySet()
+    @Synchronized private fun audioPaths(): Set<String> {
+        val p = playlists
+        if (p !== audioSrc) { audioSet = p.filter { it.audio }.flatMap { it.trackPaths }.toHashSet(); audioSrc = p }
+        return audioSet
+    }
+    fun markBooks(ctx: Context, paths: Collection<String>, on: Boolean) {
+        bookTracks = if (on) bookTracks + paths else bookTracks - paths.toSet()
+        save(ctx)
+    }
 
     fun isSoftBlocked(t: Track): Boolean =
         t.path in softBlockedTracks || t.folder in softBlockedFolders || (t.artist != UNKNOWN_ARTIST && t.artist in softBlockedArtists)
@@ -798,6 +819,40 @@ object Store {
         save(ctx)
     }
 
+    /**
+     * Duplikat gelöscht: eigene Zuordnungen auf das behaltene Lied übertragen – Playlists und Hörbücher (an derselben Stelle;
+     * steht es dort schon, fällt nur der alte Eintrag weg), Lieblingssongs (sind eine Playlist), Höranzahl.
+     * [map] gelöscht → behalten (null = nichts behalten: Eintrag entfernen, damit kein toter Eintrag bleibt).
+     * Rückgabe: alter Stand (Playlists, Höranzahl) für „Rückgängig“.
+     */
+    fun transferAssignments(ctx: Context, map: Map<String, String?>): Pair<List<Playlist>, Map<String, Int>> {
+        val before = playlists to playCounts
+        if (map.isEmpty()) return before
+        playlists = playlists.map { p ->
+            if (p.trackPaths.none { it in map }) p else {
+                val out = ArrayList<String>(p.trackPaths.size)
+                val have = p.trackPaths.filter { it !in map }.toHashSet()
+                for (x in p.trackPaths) {
+                    if (x !in map) { out += x; continue }
+                    val k = map[x] ?: continue            // nichts behalten → Eintrag weg
+                    if (have.add(k)) out += k              // behaltenes Lied an dieselbe Stelle (nur einmal)
+                }
+                p.copy(trackPaths = out)
+            }
+        }
+        val m = playCounts.toMutableMap()
+        for ((from, to) in map) { val n = m.remove(from) ?: 0; if (to != null && n > 0) m[to] = (m[to] ?: 0) + n }
+        playCounts = m
+        save(ctx)
+        return before
+    }
+
+    /** „Rückgängig“ zu [transferAssignments]. */
+    fun restoreAssignments(ctx: Context, before: Pair<List<Playlist>, Map<String, Int>>) {
+        playlists = before.first; playCounts = before.second
+        save(ctx)
+    }
+
     /** Höranzahl vom PC dazurechnen (dort ohne Handy gehört). */
     fun addPlays(ctx: Context, add: Map<String, Int>) {
         if (add.isEmpty()) return
@@ -917,6 +972,7 @@ object Store {
         trackArtists = trackArtists.mapKeys { map[it.key] ?: it.key }
         knownPaths = knownPaths.map { map[it] ?: it }.toHashSet()
         blockedTracks = blockedTracks.map { map[it] ?: it }.toHashSet()
+        bookTracks = bookTracks.map { map[it] ?: it }.toHashSet()
         softBlockedTracks = softBlockedTracks.map { map[it] ?: it }.toHashSet()
         trackAlbums = trackAlbums.mapKeys { map[it.key] ?: it.key }
         trackCovers = trackCovers.mapKeys { map[it.key] ?: it.key }

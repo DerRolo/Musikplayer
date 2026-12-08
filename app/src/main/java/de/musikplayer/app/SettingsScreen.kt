@@ -2,6 +2,7 @@
 
 package de.musikplayer.app
 
+import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -106,7 +107,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-private enum class Page { Menu, CleanupHub, New, Folders, Sort, Names, Dupes, Cleanup, Silence, Strip, Albums, Blocked, Developer, DeveloperPreview, Genres, Playback, Trash, Profile, Update, Backup, Theme, Download, Devices, Sync, Analysis }
+private enum class Page { Menu, CleanupHub, Combos, New, Folders, Sort, Names, Dupes, Cleanup, Silence, Strip, Albums, Blocked, Developer, DeveloperPreview, Genres, Playback, Trash, Profile, Update, Backup, Theme, Download, Devices, Sync, Analysis }
 private val HUB_CHILDREN: Set<Page> = setOf(Page.Folders, Page.Sort, Page.Names, Page.Dupes, Page.Albums, Page.Cleanup)
 
 @Composable
@@ -203,9 +204,10 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
         Page.Folders -> FoldersPage(vm, actions) { page = Page.CleanupHub }
         Page.Sort -> SortPage(vm) { page = Page.CleanupHub }
         Page.New -> NewSongsPage(vm, actions, onDownload = { page = Page.Download }) { leaveNew() }
-        Page.Names -> NamesPage(vm) { page = Page.CleanupHub }
+        Page.Names -> NamesPage(vm, onEdit = { t -> vm.editWithProposal = true; actions.onRename(t) }) { page = Page.CleanupHub }
         Page.Dupes -> DupesPage(vm) { page = Page.CleanupHub }
         Page.Albums -> AlbumCheckPage(vm) { page = Page.CleanupHub }
+        Page.Combos -> ComboFoldersPage(vm) { page = Page.CleanupHub }
         Page.CleanupHub -> CleanupHubPage(vm, locked = Jam.editLocked || !Store.editMode, onOpen = { page = it }, onBack = { page = Page.Menu })
         Page.Cleanup -> CleanupPage(vm) { page = Page.CleanupHub }
         Page.Silence -> AdjustPage(vm) { page = Page.Menu }
@@ -251,9 +253,12 @@ private fun CleanupHubPage(vm: MusicViewModel, locked: Boolean, onOpen: (Page) -
     LaunchedEffect(Unit) { if (vm.dupes == null) vm.scanDupes() }
     val noArtist = remember(vm.tracks) { vm.tracks.count { it.artist == UNKNOWN_ARTIST } }
     // Die Prüfungen laufen im Hintergrund und erscheinen einzeln, sobald sie fertig sind (kein Einfrieren der Seite)
-    val sortV by androidx.compose.runtime.produceState<Int?>(null, vm.tracks) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { vm.sortCandidates().size } }
-    val namesV by androidx.compose.runtime.produceState<Int?>(null, vm.tracks) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { vm.renameCandidates().size } }
-    val albumsV by androidx.compose.runtime.produceState<Int?>(null, vm.tracks) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { AlbumCheck.similarGroups(AlbumCheck.mergedAlbums(vm.tracks)).size } }
+    // Zwischengespeichert je Stand der Bibliothek: beim Zurückgehen sofort da, neu gerechnet nur nach Änderungen
+    val sortV by androidx.compose.runtime.produceState(vm.cachedNow<List<Track>>("sort")?.size, vm.tracks) { value = vm.cachedCalc("sort") { vm.sortCandidates() }.size }
+    val namesV by androidx.compose.runtime.produceState(vm.cachedNow<List<Track>>("names")?.size, vm.tracks) { value = vm.cachedCalc("names") { vm.renameCandidates() }.size }
+    val combosV by androidx.compose.runtime.produceState(vm.comboCount(), vm.tracks) { value = vm.combosCached().size }
+    val albumsV by androidx.compose.runtime.produceState<Int?>(vm.albumCheckCached()?.second?.count { g -> !AlbumOk.isOk(AlbumOk.group(g.map { it.artist to it.name })) }, vm.tracks, AlbumOk.tick) {
+        value = vm.albumCheckData().second.count { g -> !AlbumOk.isOk(AlbumOk.group(g.map { it.artist to it.name })) } }
     val sortN = sortV ?: 0; val namesN = namesV ?: 0; val albumsN = albumsV ?: 0
     val loading = sortV == null || namesV == null || albumsV == null || vm.dupes == null
     val dupes = vm.visibleDupes()
@@ -271,6 +276,8 @@ private fun CleanupHubPage(vm: MusicViewModel, locked: Boolean, onOpen: (Page) -
         MenuEntry(Icons.Filled.Person, "Interpreten & Ordner", if (noArtist == 0) "Alle Lieder haben einen Interpreten" else "$noArtist Lieder ohne Interpret – Ordner prüfen", enabled = !locked, badge = noArtist) { onOpen(Page.Folders) }
         MenuEntry(Icons.Filled.DriveFileMove, "Nach Interpret einsortieren", if (sortV == null) "Wird berechnet …" else if (sortN == 0) "Nichts einzusortieren" else "$sortN Lieder in Musik/<Interpret> verschieben", enabled = !locked, badge = sortN) { onOpen(Page.Sort) }
         MenuEntry(Icons.Filled.Edit, "Namen & Interpreten übernehmen", if (namesV == null) "Wird berechnet …" else if (namesN == 0) "Alle Namen passen" else "$namesN Lieder – mit Sicherheit in %", enabled = !locked, badge = namesN) { onOpen(Page.Names) }
+        MenuEntry(Icons.Filled.FolderCopy, "Kombi-Ordner aufräumen", when (combosV) { null -> "Wird berechnet …"; 0 -> "Keine Ordner wie „A; B“"; else -> "$combosV Ordner mit mehreren Interpreten" },
+            enabled = !locked, badge = combosV ?: 0) { onOpen(Page.Combos) }
         MenuEntry(Icons.Filled.Album, "Alben prüfen", if (albumsV == null) "Wird berechnet …" else if (albumsN == 0) "Keine auffälligen Alben" else "$albumsN ähnliche Alben zum Vergleichen", enabled = !locked, badge = albumsN) { onOpen(Page.Albums) }
         MenuEntry(
             Icons.Filled.ContentCopy, "Duplikate",
@@ -479,7 +486,8 @@ internal fun PageHeader(title: String, onBack: () -> Unit, info: String? = null,
 @Composable
 private fun SortPage(vm: MusicViewModel, onBack: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
-    val cands = vm.sortCandidates()
+    // zwischengespeichert (wurde bisher bei jedem Neuzeichnen neu gerechnet)
+    val cands = androidx.compose.runtime.produceState(vm.cachedNow<List<Track>>("sort") ?: emptyList(), vm.tracks) { value = vm.cachedCalc("sort") { vm.sortCandidates() } }.value
     Column(Modifier.fillMaxSize()) {
         PageHeader("Nach Interpret einsortieren", onBack, info = "Verschiebt Lieder mit zugeordnetem Interpret nach „<Speicher>/Music/<Interpret>“. " + 
                 "Liegt ein Lied auf der SD-Karte, bleibt es auf der SD-Karte. Playlists bleiben erhalten.")
@@ -565,66 +573,10 @@ private fun DupesPage(vm: MusicViewModel, onBack: () -> Unit) {
         if (groups != null && groups.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Keine Duplikate gefunden") }
         }
+        // Eine Karte je Gruppe (wie am PC): Stufe + Sicherheit, empfohlene Version orange umrandet, kurze Angaben statt Textblöcken
         ScrollColumn(Modifier.fillMaxSize()) {
             groups?.forEachIndexed { gi, g ->
-                item(key = "h$gi") {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "${g.tracks.size} Versionen" + (if (g.sameSize) " · gleiche Größe" else "") +
-                                (if (g.reason.isNotEmpty()) "\n" + g.reason else ""),
-                            style = MaterialTheme.typography.titleSmall, color = if (g.level == 2) ORANGE else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Column(horizontalAlignment = Alignment.End) {
-                            TextButton(onClick = {
-                                for (t in g.tracks.drop(1)) if (t.path !in marked) marked.add(t.path)
-                                marked.remove(g.tracks[0].path)
-                            }) { Text("Rest markieren") }
-                            TextButton(onClick = { g.tracks.forEach { marked.remove(it.path) }; vm.dupeOk(g) }) { Text("Passt so – alle behalten") }
-                        }
-                    }
-                }
-                items(g.tracks, key = { "d${gi}_${it.path}" }) { t ->
-                    val checked = t.path in marked
-                    Row(
-                        Modifier.fillMaxWidth().clickable { vm.comparePlay(t) }.padding(start = 8.dp, end = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(checked = checked, onCheckedChange = { if (it) marked.add(t.path) else marked.remove(t.path) })
-                        Column(Modifier.weight(1f)) {
-                            Text(t.fileName)
-                            Text(
-                                formatSize(t.size) + " · " + formatDuration(t.durationMs) + " · " + t.folder.substringAfterLast('/'),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis
-                            )
-                            vm.compareDb?.takeIf { it.first == t.path && vm.playingTrackId == t.id }?.let { (_, db) ->
-                                Text(
-                                    if (db == null) "▶ Hörprobe · Lautstärke wird gemessen …"
-                                    else "▶ Hörprobe · angeglichen " + (if (kotlin.math.abs(db) < 0.05) "±0,0 dB" else String.format(java.util.Locale.GERMANY, "%+.1f dB", db)),
-                                    style = MaterialTheme.typography.labelSmall, color = ORANGE
-                                )
-                            }
-                            g.notes[t.path]?.takeIf { it.isNotBlank() }?.let { n ->
-                                Text(n, style = MaterialTheme.typography.bodySmall, color = if (t == g.tracks[0]) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            val proposed = Library.proposedFileName(t)
-                            if (proposed != t.fileName) {
-                                var unsureInfo by remember { mutableStateOf(false) }
-                                if (unsureInfo) UnsureDialog { unsureInfo = false }
-                                Text(
-                                    (if (Library.proposalUnsure(t)) "⚠ Prüfen · " else "") + "In der App: $proposed",
-                                    modifier = if (Library.proposalUnsure(t)) Modifier.clickable { unsureInfo = true } else Modifier,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (Library.proposalUnsure(t)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                                )
-                                TextButton(onClick = { renameConfirm = listOf(t to proposed.substringBeforeLast('.')) }) { Text("Dateinamen übernehmen", color = ORANGE) }
-                            }
-                        }
-                        if (t == g.tracks[0]) Text("behalten?", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
+                item(key = "g$gi") { DupeCard(vm, g, marked, onRename = { t, n -> renameConfirm = listOf(t to n) }) }
             }
         }
     }
@@ -635,8 +587,76 @@ private fun DupesPage(vm: MusicViewModel, onBack: () -> Unit) {
         DeleteDialog(
             tracks = toDelete,
             onDismiss = { showDelete = false },
-            onConfirm = { showDelete = false; vm.deleteTracks(toDelete); marked.clear() }
+            onConfirm = { showDelete = false; vm.deleteDupes(toDelete, vm.visibleDupes().orEmpty()); marked.clear() }
         )
+    }
+}
+
+/** Duplikat-Gruppe als Karte: Kopf (Stufe, Sicherheit, Grund), Versionen mit Cover und kurzen Angaben, unten die Knöpfe. */
+@Composable
+private fun DupeCard(vm: MusicViewModel, g: DupGroup, marked: SnapshotStateList<String>, onRename: (Track, String) -> Unit) {
+    val best = g.tracks[0]
+    val levelColor = if (g.level == 2) androidx.compose.ui.graphics.Color(0xFF66BB6A) else if (g.level == 1) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                when (g.level) { 2 -> "Eindeutig gleich"; 1 -> "Sehr wahrscheinlich"; else -> "Ähnlich" } + if (g.confidence > 0) " · ${g.confidence} %" else "",
+                Modifier.clip(RoundedCornerShape(50)).background(levelColor.copy(alpha = 0.18f)).padding(horizontal = 10.dp, vertical = 3.dp),
+                style = MaterialTheme.typography.labelMedium, color = levelColor
+            )
+            Text("${g.tracks.size} Versionen", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (g.reason.isNotEmpty()) Text(g.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        for (t in g.tracks) {
+            val rec = t == best
+            val checked = t.path in marked
+            val playing = vm.playingTrackId == t.id && vm.compareDb?.first == t.path
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .then(if (rec) Modifier.border(1.5.dp, ORANGE, RoundedCornerShape(12.dp)) else Modifier)
+                    .background(if (checked) MaterialTheme.colorScheme.error.copy(alpha = 0.10f) else MaterialTheme.colorScheme.background.copy(alpha = 0.5f))
+                    .clickable { vm.comparePlay(t) }.padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(Modifier.size(52.dp).clip(RoundedCornerShape(8.dp))) {
+                    Cover(listOf(t), t.title, Modifier.fillMaxSize(), sizePx = 128)
+                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = if (playing) 0.45f else 0.2f)), contentAlignment = Alignment.Center) {
+                        Icon(if (playing && vm.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Anhören", tint = androidx.compose.ui.graphics.Color.White)
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(t.title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (rec) Text(" Empfohlen", style = MaterialTheme.typography.labelSmall, color = ORANGE)
+                    }
+                    Text(
+                        listOf(t.fileName.substringAfterLast('.', "").uppercase(), formatSize(t.size), formatDuration(t.durationMs)).filter { it.isNotEmpty() }.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1
+                    )
+                    // kurzer Hinweis (Bitrate/Klang) oder, während der Hörprobe, die Angleichung
+                    val db = vm.compareDb?.takeIf { playing }?.second
+                    val hint = if (playing) (if (db == null) "Lautstärke wird gemessen …" else "gleich laut: " + String.format(java.util.Locale.GERMANY, "%+.1f dB", db))
+                        else g.notes[t.path]?.takeIf { it.isNotBlank() } ?: t.folder.substringAfterLast('/')
+                    Text(hint, style = MaterialTheme.typography.labelSmall, color = if (playing || rec) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val proposed = Library.proposedFileName(t)
+                    if (proposed != t.fileName && !Library.proposalUnsure(t)) Text("Name übernehmen", Modifier.clickable { onRename(t, proposed.substringBeforeLast('.')) },
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+                }
+                Checkbox(checked = checked, onCheckedChange = { if (it) marked.add(t.path) else marked.remove(t.path) })
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                for (t in g.tracks.drop(1)) if (t.path !in marked) marked.add(t.path)
+                marked.remove(best.path)
+            }) { Text("Empfohlene behalten") }
+            TextButton(onClick = { g.tracks.forEach { marked.remove(it.path) }; vm.dupeOk(g) }) { Text("Passt so") }
+        }
     }
 }
 
@@ -710,7 +730,7 @@ private fun NameChange(t: Track, score: Int, clash: Boolean, centered: Boolean) 
  * Filter „Sicher“ (ab 90 %) / „Prüfen“ / „Alle“, sortierbar nach Interpret oder Sicherheit; „Alle sicheren übernehmen“.
  */
 @Composable
-private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
+private fun NamesPage(vm: MusicViewModel, onEdit: (Track) -> Unit, onBack: () -> Unit) {
     var letter by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<List<Triple<Track, String, String?>>?>(null) }
     var manual by remember { mutableStateOf<Track?>(null) }
@@ -718,7 +738,7 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
     var filter by remember { mutableStateOf(0) }       // 0 sicher, 1 prüfen, 2 alle
     var byScore by remember { mutableStateOf(false) }
 
-    val cands = remember(vm.tracks) { vm.renameCandidates() }
+    val cands = androidx.compose.runtime.produceState(vm.cachedNow<List<Track>>("names") ?: emptyList(), vm.tracks) { value = vm.cachedCalc("names") { vm.renameCandidates() } }.value
     val scores = remember(cands) { cands.associate { it.path to nameScore(it) } }
     val sureCount = remember(scores) { scores.values.count { it >= Identity.SURE } }
     val filtered = remember(cands, filter) {
@@ -792,7 +812,7 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
                             colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = androidx.compose.ui.graphics.Color.Black),
                             modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
                         ) { Text("Übernehmen") }
-                        OutlinedButton(onClick = { manual = t }, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = ORANGE)) { Text("Ändern …") }
+                        OutlinedButton(onClick = { onEdit(t) }, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = ORANGE)) { Text("Ändern …") }
                     }
                 }
             }
@@ -814,7 +834,7 @@ private fun NamesPage(vm: MusicViewModel, onBack: () -> Unit) {
                         CleanupTrackHead(vm, t)
                         NameChange(t, scores[t.path] ?: 0, clash, centered = false)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = { manual = t }) { Text("Ändern …", color = ORANGE) }
+                            TextButton(onClick = { onEdit(t) }) { Text("Ändern …", color = ORANGE) }
                             TextButton(onClick = { confirm = proposals(listOf(t)) }) { Text("Übernehmen", color = ORANGE) }
                         }
                     }

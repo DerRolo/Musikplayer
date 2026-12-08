@@ -2,6 +2,7 @@
 
 package de.musikplayer.app
 
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -247,7 +248,8 @@ fun SelectionBar(
     removeLabel: String? = null,
     onRemove: () -> Unit = {},
     onNormalize: (() -> Unit)? = null,
-    onGenres: (() -> Unit)? = null
+    onGenres: (() -> Unit)? = null,
+    onBook: (() -> Unit)? = null
 ) {
     var more by remember { mutableStateOf(false) }
     val jamLocked = Jam.editLocked
@@ -270,6 +272,7 @@ fun SelectionBar(
                         if (onCover != null) MenuItem("Cover ändern …", Icons.Filled.Image) { more = false; onCover() }
                         if (onGenres != null) MenuItem("Genres …", Icons.Filled.Category) { more = false; onGenres() }
                         if (onNormalize != null) MenuItem("Lautstärke angleichen …", Icons.Filled.GraphicEq, warn = true) { more = false; onNormalize() }
+                        if (onBook != null) MenuItem("Als Hörbuch markieren", Icons.Filled.MenuBook) { more = false; onBook() }
                         MenuItem("Sperren", Icons.Filled.Lock, warn = true) { more = false; onBlock() }
                         MenuItem(if (removeLabel != null) "Datei löschen …" else "Löschen …", Icons.Filled.Delete, danger = true) { more = false; onDelete() }
                     }

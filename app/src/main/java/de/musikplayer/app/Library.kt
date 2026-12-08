@@ -127,7 +127,7 @@ object Library {
             }
             if (list.isEmpty()) return false
             allTracks = list
-            tracks = list.filter { !Store.isBlocked(it) && !Store.isSoftBlocked(it) }
+            tracks = list.filter { !Store.isBlocked(it) && !Store.isSoftBlocked(it) && !Store.isBook(it) }
             blocked = list.filter { Store.isBlocked(it) || Store.isSoftBlocked(it) }
             true
         } catch (e: Exception) { false }
@@ -148,9 +148,17 @@ object Library {
         saveCache(ctx, all)
         allTracks = all
         version++
-        tracks = all.filter { !Store.isBlocked(it) && !Store.isSoftBlocked(it) }
+        tracks = all.filter { !Store.isBlocked(it) && !Store.isSoftBlocked(it) && !Store.isBook(it) }
         blocked = all.filter { Store.isBlocked(it) || Store.isSoftBlocked(it) }
         return tracks
+    }
+
+    /** Nach Sperren/Hörbuch-Markierung oder geänderten Hörbüchern: Bibliothek neu filtern (ohne neu einzulesen). */
+    @Synchronized fun refilter() {
+        val all = allTracks
+        tracks = all.filter { !Store.isBlocked(it) && !Store.isSoftBlocked(it) && !Store.isBook(it) }
+        blocked = all.filter { Store.isBlocked(it) || Store.isSoftBlocked(it) }
+        version++
     }
 
     fun ensureLoaded(ctx: Context): List<Track> = if (tracks.isEmpty()) load(ctx) else tracks
@@ -600,7 +608,7 @@ object Library {
     fun inArtistTree(t: Track): Boolean {
         if (t.artist == UNKNOWN_ARTIST) return false
         // mehrere Interpreten: die Datei liegt einmal, im Ordner eines von ihnen (normal des ersten) – keine Kombi-Ordner, keine Kopien
-        val parts = Names.artistParts(t.artist).map { safeName(it) } + safeName(t.artist)
+        val parts = Names.artistParts(t.artist).map { safeName(it) }   // ein Kombi-Ordner „A; B“ zählt nicht als einsortiert
         return File(t.path).parent.orEmpty().split('/').any { seg -> parts.any { it.equals(seg, ignoreCase = true) } }
     }
 
@@ -637,6 +645,71 @@ object Library {
         noteAlias(map)
         rescan(ctx, map.keys.toList() + map.values.toList())
         return MoveResult(map.size, failed, map)
+    }
+
+    /** Ein Kombi-Ordner im Musikordner („A; B“, „A feat. B“ …) und wohin seine Lieder sollen (Ordner des ersten Interpreten). */
+    class Combo(val dir: File, val target: File, val tracks: List<Track>)
+
+    /** Kombi-Ordner finden: Interpreten-Ordner direkt unter „Music“, deren Name mehrere Interpreten enthält. */
+    fun comboFolders(ctx: Context): List<Combo> {
+        Names.groupByArtist(allTracks)   // Einzelinterpreten bekannt machen (für „&“, „,“ …)
+        val out = LinkedHashMap<String, Triple<File, File, MutableList<Track>>>()
+        for (t in allTracks) {
+            val music = File(volumeRoot(ctx, t.path), "Music")
+            val rel = t.path.removePrefix(music.path + "/").takeIf { it != t.path } ?: continue
+            val seg = rel.substringBefore('/', "").takeIf { it.isNotEmpty() && rel.contains('/') } ?: continue
+            val parts = Names.artistParts(seg)
+            if (parts.size < 2) continue
+            val target = File(music, safeName(parts.first()))
+            out.getOrPut(File(music, seg).path) { Triple(File(music, seg), target, ArrayList()) }.third += t
+        }
+        return out.values.map { Combo(it.first, it.second, it.third) }.sortedByDescending { it.tracks.size }
+    }
+
+    /**
+     * Kombi-Ordner auflösen: Dateien samt Unterordnern (Alben) in den Ordner des ersten Interpreten verschieben. Playlists, Höranzahl,
+     * Messwerte, Schnitte … ziehen mit (remapPaths, auch für den PC). Belegte Namen bekommen einen freien Namen. Leere Ordner werden entfernt.
+     */
+    fun mergeComboFolders(ctx: Context, list: List<Combo>): MoveResult {
+        val map = LinkedHashMap<String, String>()
+        var failed = 0
+        for (c in list) for (t in c.tracks) {
+            val src = File(t.path)
+            if (!src.isFile) continue
+            val sub = src.parentFile!!.path.removePrefix(c.dir.path).trimStart('/')
+            val dir = if (sub.isEmpty()) c.target else File(c.target, sub)
+            dir.mkdirs()
+            val target = uniqueTarget(dir, src.name)
+            val ok = src.renameTo(target) || try { src.copyTo(target); src.delete() } catch (e: Exception) { target.delete(); false }
+            if (ok) map[t.path] = target.path else failed++
+        }
+        for (c in list) deleteEmptyDirs(c.dir)
+        Store.remapPaths(ctx, map)
+        noteAlias(map)
+        rescan(ctx, map.keys.toList() + map.values.toList())
+        return MoveResult(map.size, failed, map)
+    }
+
+    /** Rückgängig: Dateien an ihren alten Ort zurück (Ordner werden wieder angelegt). */
+    fun moveBack(ctx: Context, map: Map<String, String>): Int {
+        val back = LinkedHashMap<String, String>()
+        for ((from, to) in map) {
+            val src = File(to); val dst = File(from)
+            if (!src.isFile || dst.exists()) continue
+            dst.parentFile?.mkdirs()
+            if (src.renameTo(dst) || try { src.copyTo(dst); src.delete() } catch (e: Exception) { false }) back[to] = from
+        }
+        for (to in map.values) File(to).parentFile?.let { deleteEmptyDirs(it) }
+        Store.remapPaths(ctx, back)
+        noteAlias(back)
+        rescan(ctx, back.keys.toList() + back.values.toList())
+        return back.size
+    }
+
+    private fun deleteEmptyDirs(d: File) {
+        if (!d.isDirectory) return
+        d.listFiles()?.filter { it.isDirectory }?.forEach { deleteEmptyDirs(it) }
+        if (d.listFiles()?.isEmpty() == true) d.delete()
     }
 
     /**
