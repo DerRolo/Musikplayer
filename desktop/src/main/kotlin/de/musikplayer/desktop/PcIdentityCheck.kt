@@ -55,7 +55,8 @@ object PcIdentityCheck {
 
     /** Interpret, wie er ohne Prüfung gilt (gemeinsam gesetzt oder aus der Datei) – Grundlage des Prüfschlüssels. */
     private fun baseArtist(t: PcTrack): String = PcShared.of(t.rel)?.artist?.ifBlank { null } ?: t.artist
-    fun keyOf(t: PcTrack): String = Identity.compact(baseArtist(t)) + "|" + Identity.compact(cleanTitle(t.title)) + "|" + (t.durationMs / 5000)
+    // „v2“: Prüfung mit allen Mitwirkenden und Ordner-Hinweis (alte Ergebnisse werden neu geprüft)
+    fun keyOf(t: PcTrack): String = "v2|" + Identity.compact(baseArtist(t)) + "|" + Identity.compact(cleanTitle(t.title)) + "|" + (t.durationMs / 5000)
 
     @Synchronized
     private fun load() {
@@ -95,7 +96,8 @@ object PcIdentityCheck {
         load()
         return eligible().mapNotNull { t ->
             val r = of(t.rel) ?: return@mapNotNull null
-            if (r.rejected || r.artist.isBlank() || r.score < 60 || r.key != keyOf(t)) return@mapNotNull null
+            // ab 80 % wie am Smartphone – darunter ist es meist nur ein anderes Lied mit gleichem Titel
+            if (r.rejected || r.artist.isBlank() || r.score < 80 || r.key != keyOf(t)) return@mapNotNull null
             if (Identity.compact(r.artist) == Identity.compact(baseArtist(t))) null else t to r
         }.sortedByDescending { it.second.score }
     }
@@ -165,6 +167,7 @@ object PcIdentityCheck {
         val arr = js.optJSONArray("recordings") ?: return R("", "", 0, key)
         val want = Identity.compact(title)
         val byArtist = HashMap<String, Double>(); val names = HashMap<String, String>(); val titles = HashMap<String, String>()
+        val everyone = HashSet<String>()   // alle Mitwirkenden aller passenden Aufnahmen, auch „genannt als“ (Makaveli = 2Pac)
         for (i in 0 until arr.length()) {
             val r = arr.optJSONObject(i) ?: continue
             val rt = r.optString("title")
@@ -172,8 +175,13 @@ object PcIdentityCheck {
             val len = r.optLong("length", 0L) / 1000
             val durOk = if (len <= 0) 0.6 else if (kotlin.math.abs(len - sec) <= 3) 1.0 else 0.7
             val credits = r.optJSONArray("artist-credit") ?: continue
+            for (j in 0 until credits.length()) credits.optJSONObject(j)?.let { cr ->
+                Identity.compact(cr.optString("name")).takeIf { it.length >= 2 }?.let { everyone += it }
+                Identity.compact(cr.optJSONObject("artist")?.optString("name").orEmpty()).takeIf { it.length >= 2 }?.let { everyone += it }
+            }
             val first = credits.optJSONObject(0) ?: continue
-            val a = first.optString("name").ifEmpty { first.optJSONObject("artist")?.optString("name").orEmpty() }
+            // eigentlicher Interpret (nicht der „genannt als“-Name), damit Aliasse zusammenfallen
+            val a = first.optJSONObject("artist")?.optString("name").orEmpty().ifEmpty { first.optString("name") }
             if (a.isBlank()) continue
             val c = Identity.compact(a)
             byArtist.merge(c, r.optInt("score") / 100.0 * durOk, Double::plus)
@@ -184,11 +192,15 @@ object PcIdentityCheck {
         val best = sorted[0]
         val second = sorted.getOrNull(1)?.value ?: 0.0
         val share = best.value / (best.value + second)
-        val score = (100 * kotlin.math.min(1.0, best.value / 1.5) * share).toInt().coerceIn(0, 99)
-        val cur = Identity.compact(baseArtist(t))
-        val match = byArtist.keys.firstOrNull { it == cur || (cur.length >= 4 && (it.contains(cur) || cur.contains(it))) }
-        if (match != null) return R(names[match]!!, titles[match]!!, 99, key)
-        return R(names[best.key]!!, titles[best.key]!!, score, key)
+        var score = (100 * kotlin.math.min(1.0, best.value / 1.5) * share).toInt().coerceIn(0, 99)
+        // bisheriger Interpret (oder einer von mehreren) wirkt bei einer passenden Aufnahme mit → bestätigt, Interpret bleibt
+        val cur = baseArtist(t)
+        val parts = (Names.artistParts(cur) + cur).map { Identity.compact(it) }.filter { it.length >= 2 }.distinct()
+        if (parts.any { p -> everyone.any { it == p || (p.length >= 4 && it.length >= 4 && (it.contains(p) || p.contains(it))) } }) return R(cur, titles[best.key]!!, 99, key)
+        // liegt im Ordner des bisherigen Interpreten („HipHop/2Pac/…“): das hast du so einsortiert – Gegenvorschlag deutlich schwächer
+        val segs = t.rel.replace('\\', '/').split('/').dropLast(1).map { Identity.compact(it) }
+        if (parts.any { p -> p in segs }) score -= 30
+        return R(names[best.key]!!, titles[best.key]!!, score.coerceAtLeast(0), key)
     }
 
     // ---------- Austausch mit dem Smartphone: „.musikplayer/<Gerät>.idcheck“ ----------

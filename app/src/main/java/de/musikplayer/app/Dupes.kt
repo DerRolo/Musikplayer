@@ -36,6 +36,22 @@ object Dupes {
         return base.lowercase().filter { it.isLetterOrDigit() }
     }
 
+    /** Zahlen im Namen („szene 5“ → [5]) – unterschiedliche Nummern sind verschiedene Stücke. */
+    private fun digitsOf(s: String): List<String> = Regex("\\d+").findAll(s).map { it.value.trimStart('0') }.toList()
+    /** Beide enden auf eine Nummer und die ist verschieden („Szene 1“ / „Szene 5“). Nur eine Nummer („Lied 2“ neben „Lied“) = eher Kopie. */
+    private fun endNumbersDiffer(a: String, b: String): Boolean {
+        val r = Regex("(\\d{1,3})\\D*$")
+        val x = r.find(a.substringBeforeLast('.'))?.groupValues?.get(1)?.trimStart('0') ?: return false
+        val y = r.find(b.substringBeforeLast('.'))?.groupValues?.get(1)?.trimStart('0') ?: return false
+        return x != y
+    }
+    /** Beide Interpreten bekannt und keiner steckt im anderen („Louis Armstrong“ / „Van Morrison“). */
+    private fun otherArtists(a: String, b: String): Boolean {
+        fun c(x: String) = x.lowercase().filter { it.isLetterOrDigit() }
+        val x = c(a); val y = c(b)
+        if (x.length < 2 || y.length < 2 || x == "unbekannt" || y == "unbekannt" || x == "unknown" || y == "unknown") return false
+        return !x.contains(y) && !y.contains(x)
+    }
     private fun similarity(a: String, b: String): Double {
         if (a == b) return 1.0
         val m = max(a.length, b.length)
@@ -94,7 +110,8 @@ object Dupes {
             if (a != null && b != null) return diffCache.getOrPut((i.toLong() shl 32) or j.toLong()) {
                 try { val m = SoundId.Index(listOf(a)).best(b); m == null || (m.overlap >= SoundId.MIN_OVERLAP / 2 && m.ber > SoundId.LIKELY_BER) } catch (e: Exception) { false }
             }
-            return sig[i] != sig[j]
+            // ohne Klang-ID: andere Nummer im Namen („Szene 1“ / „Szene 5“) oder ganz andere Interpreten (Cover) = verschieden
+            return sig[i] != sig[j] || digitsOf(names[i]) != digitsOf(names[j]) || endNumbersDiffer(list[i].fileName, list[j].fileName) || otherArtists(list[i].artist, list[j].artist)
         }
         fun root(x: Int): Int {
             var r = x

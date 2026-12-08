@@ -73,6 +73,8 @@ object PcNameCheck {
         val out = ArrayList<C>()
         for (t in lib.tracks) {
             val pc = pcs[t.id] ?: continue
+            // Syncthing-Konfliktkopien nicht umbenennen – die gehören unter „Duplikate“ aufgeräumt
+            if (pc.fileName.contains(".sync-conflict-", ignoreCase = true)) continue
             val base = pc.fileName.substringBeforeLast('.')
             val manual = !PcShared.of(pc.rel)?.artist.isNullOrBlank()
             val res = if (manual) null else Identity.resolve(pc.artist.ifBlank { null }, pc.title, base, known)
@@ -95,8 +97,10 @@ object PcNameCheck {
             }
             // Name passend zum neuen Interpreten (sonst bliebe „Frank Sinatra - “ vorn stehen)
             var taken = t.proposalTaken
-            val newName = if (proposalOnly && newArtist != null) {
-                val n = Names.fileBaseName(Names.clean(base, newArtist, false))
+            // Titel zum neuen Interpreten: aus der Erkennung, sonst „X - Y“ mit dem Interpreten auf einer Seite („Mr. Sandman - The Chordettes“)
+            val titleFor = newArtist?.let { a -> res?.takeIf { it.artist.equals(a, true) }?.title ?: Identity.titleFor(base, a) }
+            val newName = if (newArtist != null && (titleFor != null || proposalOnly)) {
+                val n = Names.fileBaseName(Names.clean(titleFor ?: base, newArtist, false))
                 if (n.isBlank() || n == base) null else {
                     val f = PcLibrary.fileOf(pc)
                     taken = f?.parentFile?.let { d -> java.io.File(d, n + "." + f.extension).let { it.exists() && !it.path.equals(f.path, true) } } == true

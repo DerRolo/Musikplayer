@@ -163,6 +163,8 @@ object Names {
             if (k.length >= ak.length) { if (k == ak) end = i; break }
         }
         if (end < 0) return s
+        // Satzzeichen am Ende des Interpreten mitnehmen („Wham! - Last Christmas“, „P.O.D. - Alive“)
+        while (end < s.length && s[end] in "!?.'’") end++
         val rest = s.substring(end)
         val m = ARTIST_SEP.find(rest) ?: return s
         val r2 = rest.substring(m.value.length).trim()

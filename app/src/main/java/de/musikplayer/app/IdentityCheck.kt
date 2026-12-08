@@ -46,7 +46,8 @@ object IdentityCheck {
 
     val running: Boolean get() = job?.isActive == true
 
-    fun keyOf(t: Track): String = Identity.compact(t.artist) + "|" + Identity.compact(MusicBrainzGenres.cleanTitle(t.title)) + "|" + (t.durationMs / 5000)
+    // „v2“: Prüfung mit allen Mitwirkenden und Ordner-Hinweis (alte Ergebnisse werden neu geprüft)
+    fun keyOf(t: Track): String = "v2|" + Identity.compact(t.artist) + "|" + Identity.compact(MusicBrainzGenres.cleanTitle(t.title)) + "|" + (t.durationMs / 5000)
 
     @Synchronized
     fun load(ctx: Context) {
@@ -194,6 +195,7 @@ object IdentityCheck {
         val arr = js.optJSONArray("recordings") ?: return R("", "", 0, keyOf(t))
         val want = Identity.compact(title)
         val byArtist = HashMap<String, Double>(); val names = HashMap<String, String>(); val titles = HashMap<String, String>()
+        val everyone = HashSet<String>()   // alle Mitwirkenden aller passenden Aufnahmen, auch „genannt als“ (Makaveli = 2Pac)
         for (i in 0 until arr.length()) {
             val r = arr.optJSONObject(i) ?: continue
             val rt = r.optString("title")
@@ -201,9 +203,13 @@ object IdentityCheck {
             val len = r.optLong("length", 0L) / 1000
             val durOk = if (len <= 0) 0.6 else if (kotlin.math.abs(len - sec) <= 3) 1.0 else 0.7
             val credits = r.optJSONArray("artist-credit") ?: continue
-            // Hauptinterpret = erster Name der Angabe
+            for (j in 0 until credits.length()) credits.optJSONObject(j)?.let { cr ->
+                Identity.compact(cr.optString("name")).takeIf { it.length >= 2 }?.let { everyone += it }
+                Identity.compact(cr.optJSONObject("artist")?.optString("name").orEmpty()).takeIf { it.length >= 2 }?.let { everyone += it }
+            }
+            // Hauptinterpret = erster Name der Angabe (der eigentliche Interpret, nicht der „genannt als“-Name)
             val first = credits.optJSONObject(0) ?: continue
-            val a = first.optString("name").ifEmpty { first.optJSONObject("artist")?.optString("name").orEmpty() }
+            val a = first.optJSONObject("artist")?.optString("name").orEmpty().ifEmpty { first.optString("name") }
             if (a.isBlank()) continue
             val c = Identity.compact(a)
             byArtist.merge(c, r.optInt("score") / 100.0 * durOk, Double::plus)
@@ -215,11 +221,13 @@ object IdentityCheck {
         val second = sorted.getOrNull(1)?.value ?: 0.0
         // eindeutig, wenn deutlich vor dem nächsten; mehrere Treffer bestätigen
         val share = best.value / (best.value + second)
-        val score = (100 * kotlin.math.min(1.0, best.value / 1.5) * share).toInt().coerceIn(0, 99)
-        // passt der bisherige Interpret schon zu einem Treffer → bestätigt
-        val cur = Identity.compact(t.artist)
-        val match = byArtist.keys.firstOrNull { it == cur || (cur.length >= 4 && (it.contains(cur) || cur.contains(it))) }
-        if (match != null) return R(names[match]!!, titles[match]!!, 99, keyOf(t))
-        return R(names[best.key]!!, titles[best.key]!!, score, keyOf(t))
+        var score = (100 * kotlin.math.min(1.0, best.value / 1.5) * share).toInt().coerceIn(0, 99)
+        // bisheriger Interpret (oder einer von mehreren) wirkt bei einer passenden Aufnahme mit → bestätigt, Interpret bleibt
+        val parts = (Names.artistParts(t.artist) + t.artist).map { Identity.compact(it) }.filter { it.length >= 2 }.distinct()
+        if (parts.any { p -> everyone.any { it == p || (p.length >= 4 && it.length >= 4 && (it.contains(p) || p.contains(it))) } }) return R(t.artist, titles[best.key]!!, 99, keyOf(t))
+        // liegt im Ordner des bisherigen Interpreten („HipHop/2Pac/…“): so einsortiert – Gegenvorschlag deutlich schwächer
+        val segs = t.path.split('/').dropLast(1).map { Identity.compact(it) }
+        if (parts.any { p -> p in segs }) score -= 30
+        return R(names[best.key]!!, titles[best.key]!!, score.coerceAtLeast(0), keyOf(t))
     }
 }

@@ -223,7 +223,7 @@ object SharedData {
         val o = JSONObject()
         for (t in Library.allTracks) {
             val r = IdentityCheck.of(t.path) ?: continue
-            if (r.artist.isEmpty() || r.score < 60) continue
+            if (r.artist.isEmpty() || r.score < 60 || !r.key.startsWith("v2|")) continue
             val rp = rel(root, t.path) ?: continue
             o.put(rp, JSONObject().put("a", r.artist).put("s", r.score))
         }

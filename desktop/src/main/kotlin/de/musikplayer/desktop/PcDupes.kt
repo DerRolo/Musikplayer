@@ -72,6 +72,22 @@ object PcDupes {
         return 1.0 - lev(a, b).toDouble() / m
     }
 
+    /** Zahlen im Namen („szene 5“ → [5]) – unterschiedliche Nummern sind verschiedene Stücke. */
+    private fun digitsOf(s: String): List<String> = Regex("\\d+").findAll(s).map { it.value.trimStart('0') }.toList()
+    /** Beide enden auf eine Nummer und die ist verschieden („Szene 1“ / „Szene 5“). Nur eine Nummer („Lied 2“ neben „Lied“) = eher Kopie. */
+    private fun endNumbersDiffer(a: String, b: String): Boolean {
+        val r = Regex("(\\d{1,3})\\D*$")
+        val x = r.find(a.substringBeforeLast('.'))?.groupValues?.get(1)?.trimStart('0') ?: return false
+        val y = r.find(b.substringBeforeLast('.'))?.groupValues?.get(1)?.trimStart('0') ?: return false
+        return x != y
+    }
+    /** Beide Interpreten bekannt und keiner steckt im anderen („Louis Armstrong“ / „Van Morrison“). */
+    private fun otherArtists(a: String, b: String): Boolean {
+        fun c(x: String) = x.lowercase().filter { it.isLetterOrDigit() }
+        val x = c(a); val y = c(b)
+        if (x.length < 2 || y.length < 2 || x == "unbekannt" || y == "unbekannt" || x == "unknown" || y == "unknown") return false
+        return !x.contains(y) && !y.contains(x)
+    }
     private fun sizeClose(a: Long, b: Long): Boolean { if (a == b) return true; val m = max(a, b).toDouble(); return m > 0 && abs(a - b) / m <= 0.10 }
     private fun kbps(t: PcTrack) = if (t.durationMs > 0) (t.size * 8 / t.durationMs).toInt() else 0
     private fun meta(t: PcTrack) = SoundId.metaScore(t.title, t.artist, t.album, "", "")
@@ -128,7 +144,8 @@ object PcDupes {
             if (a != null && b != null) return diffCache.getOrPut((i.toLong() shl 32) or j.toLong()) {
                 try { val m = SoundId.Index(listOf(a)).best(b); m == null || (m.overlap >= SoundId.MIN_OVERLAP / 2 && m.ber > SoundId.LIKELY_BER) } catch (e: Exception) { false }
             }
-            return sig[i] != sig[j]
+            // ohne Klang-ID: andere Nummer im Namen („Szene 1“ / „Szene 5“) oder ganz andere Interpreten (Cover) = verschieden
+            return sig[i] != sig[j] || digitsOf(names[i]) != digitsOf(names[j]) || endNumbersDiffer(list[i].fileName, list[j].fileName) || otherArtists(list[i].artist, list[j].artist)
         }
         fun root(x: Int): Int { var r = x; while (parent[r] != r) r = parent[r]; var c = x; while (parent[c] != r) { val n = parent[c]; parent[c] = r; c = n }; return r }
         for (i in list.indices) {

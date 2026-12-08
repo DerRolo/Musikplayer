@@ -253,7 +253,8 @@ object Library {
             var note = res?.reason.orEmpty()
             var proposal: String? = if (res != null && res.score < Identity.SURE) res.artist else null
             val weak = tag == null || (res != null && res.score < Identity.SURE)
-            val mb = IdentityCheck.of(r.path)?.takeIf { it.artist.isNotEmpty() }
+            // nur Ergebnisse der neuen Prüfung („v2“: alle Mitwirkenden, Ordner-Hinweis) – alte werden neu geprüft
+            val mb = IdentityCheck.of(r.path)?.takeIf { it.artist.isNotEmpty() && it.key.startsWith("v2|") }
             if (mb != null) {
                 val same = Identity.compact(mb.artist).let { m -> val c = Identity.compact(tag.orEmpty()); m == c || (c.length >= 4 && (m.contains(c) || c.contains(m))) }
                 when {
@@ -772,6 +773,8 @@ object Library {
 
     fun renameCandidates(): List<Track> = tracks.filter {
         val f = File(it.path)
+        // Syncthing-Konfliktkopien nicht umbenennen – die gehören unter „Duplikate“ aufgeräumt
+        if (f.name.contains(".sync-conflict-", ignoreCase = true)) return@filter false
         val plain = Names.unstamp(f.name)
         // Hausstempel „~2“ zählt nicht als Unterschied – außer der Name ohne Stempel ist inzwischen frei
         plain != proposedFileName(it) || (plain != f.name && !File(f.parentFile, plain).exists())
