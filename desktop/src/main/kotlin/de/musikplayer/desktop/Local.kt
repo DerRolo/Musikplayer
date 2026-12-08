@@ -766,6 +766,8 @@ object Local {
                 if (want < 0) { PhoneLink.message = "Dieses Lied liegt (noch) nicht auf diesem PC"; return }
                 order = ids; queue = ids; shuffle = false; ctx = o.optString("ctx"); ctxLabel = ""; autoFrom = -1
                 index = want.coerceIn(0, ids.lastIndex)
+                // ▶ mit Zufall-Schalter: das Startlied vorn, der Rest gemischt
+                if (o.optBoolean("sh")) { val now = ids[index]; shuffle = true; queue = listOf(now) + ids.filter { it != now }.shuffled(); index = 0 }
                 if (ctx.startsWith("p:")) srcPlaylist()?.let { p -> PcHistory.started(ctx, p.name, emptyList()) }
                 // Hörbuch: dort weiter, wo man aufgehört hat (beim Start von vorn oder beim Antippen dieses Kapitels)
                 val resumeAt = bookResume(ids, o.optInt("index") == 0)
@@ -846,6 +848,8 @@ object Local {
                 withContext(Dispatchers.IO) { try { PcIdentityCheck.syncShared() } catch (e: Exception) { } }
                 withContext(Dispatchers.IO) { try { AlbumOk.syncShared() } catch (e: Exception) { } }
                 withContext(Dispatchers.IO) { try { BookFolders.syncShared() } catch (e: Exception) { } }
+                // Geschmack (ausgeschlossen, „passt hier nicht rein“, Stimmungs-Einschätzung) mit dem Smartphone teilen
+                withContext(Dispatchers.IO) { try { Taste.syncShared() } catch (e: Exception) { } }
                 delay(30_000)
             }
         }

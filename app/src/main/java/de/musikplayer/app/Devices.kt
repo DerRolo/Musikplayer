@@ -817,7 +817,11 @@ object Devices {
                 PlayOnce.on = rep == 3
                 val playNow = o.optBoolean("play", true)
                 if (h != null) h.jamPlay(items, index)
-                else { c.setMediaItems(items, index, 0L); c.prepare(); if (playNow) c.play() }
+                else {
+                    c.setMediaItems(items, index, 0L); c.prepare(); if (playNow) c.play()
+                    // PC-Kopf: ▶ mit Zufall-Schalter – Zufall dieser Liste so setzen (mischt den Rest, das Startlied bleibt)
+                    if (o.has("sh")) onShuffleSet?.invoke(ctxName, o.optBoolean("sh"))
+                }
                 if (remote) { virtualPlaying = playNow; pcAt = System.currentTimeMillis() }
                 // Der PC spielt schon und gibt das Handy an sich ab: Ausgabe bleibt der PC, gleiche Stelle (kein Neustart, kein Ton am Handy)
                 else if (o.optBoolean("toPc") && !Jam.active) {
@@ -849,6 +853,8 @@ object Devices {
     @Volatile var onRepeat: (() -> Unit)? = null
     /** Vom ViewModel gesetzt: Zufall wie in der App. */
     @Volatile var onShuffle: (() -> Unit)? = null
+    /** Vom PC: Liste mit diesem Zufall-Zustand starten (Kontext, an/aus). */
+    @Volatile var onShuffleSet: ((String, Boolean) -> Unit)? = null
     private var lastPrevAt = 0L
     /** Vorschläge: „Gefällt mir nicht“ bzw. „+ zur Playlist, aus der sie kommen“ vom PC (über die App). */
     @Volatile var onDislike: (() -> Unit)? = null

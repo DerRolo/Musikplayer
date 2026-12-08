@@ -653,7 +653,8 @@ object PhoneLink {
         cmd(JSONObject().put("cmd", "seek").put("ms", ms))
     }
     fun jump(offset: Int): Unit = cmd(JSONObject().put("cmd", "jump").put("i", offset))
-    fun playList(ids: List<Long>, index: Int, ctx: String = ""): Unit = cmd(JSONObject().put("cmd", "playList").put("ids", JSONArray(ids)).put("index", index).put("ctx", ctx))
+    fun playList(ids: List<Long>, index: Int, ctx: String = "", sh: Boolean? = null): Unit =
+        cmd(JSONObject().put("cmd", "playList").put("ids", JSONArray(ids)).put("index", index).put("ctx", ctx).also { if (sh != null) it.put("sh", sh) })
 
     /** Pegel fürs Equalizer-Symbol: spielt der PC, direkt aus der Wiedergabe; spielt das Handy, die vorab ausgewerteten Pegel des Liedes. */
     fun levels(): Pair<Float, Float>? {

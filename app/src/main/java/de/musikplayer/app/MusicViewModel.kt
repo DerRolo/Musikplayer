@@ -216,6 +216,14 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         // PC-App: Wiederholen-Knopf schaltet genauso weiter wie hier (inkl. „Nur dieses Lied“)
         Devices.onRepeat = { cycleRepeat() }
         Devices.onShuffle = { toggleShuffle() }
+        Devices.onShuffleSet = { ctx, on ->
+            viewModelScope.launch {
+                kotlinx.coroutines.delay(300)   // erst wenn die neue Liste als „laufend“ gilt
+                val k = modeKeyOf(ctx)
+                Store.setMode(app, k, !on, Store.modeOf(k).second)
+                toggleShuffle(k)                 // → an/aus, mischt die laufende Liste passend
+            }
+        }
         Devices.onDislike = { dislikeAuto() }
         Devices.onPlaylistsChanged = { syncPlaylists() }
         Devices.onEdit = { o -> remoteEdit(o) }
@@ -604,6 +612,9 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun shuffleFor(key: String): Boolean { modeVersion; return Store.modeOf(key).first }
+    /** Zufall-Schalter einer Liste (Kontext wie beim Abspielen): an/aus – spielt NICHT los. */
+    fun shuffleOn(context: String): Boolean = shuffleFor(modeKeyOf(context))
+    fun toggleShuffleOf(context: String) = toggleShuffle(modeKeyOf(context))
     fun repeatFor(key: String): RepeatMode {
         modeVersion
         return repeatModeOf(Store.modeOf(key).second)
@@ -1713,6 +1724,34 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     @Suppress("UNCHECKED_CAST")
     fun <T> cachedNow(name: String): T? = calcCache[name]?.takeIf { it.first == Library.version }?.second as T?
     /** Einmal je Stand der Bibliothek rechnen (im Hintergrund), danach sofort aus dem Speicher. */
+    /**
+     * Läuft ein Songradio oder Rolo-Mix: seine gerätübergreifende Kennung („radio:<Pfad des Startlieds>“, „rolo:<Mix>“), sonst null.
+     */
+    fun generatedCtx(): String? {
+        val c = playingContext ?: return null
+        return when {
+            c.startsWith("rolo:") -> c
+            c.startsWith("radio:") -> c.substring(6).toLongOrNull()?.let { id -> Library.allTracks.firstOrNull { it.id == id } }?.let { "radio:" + Taste.relOf(it.path).lowercase() }
+            else -> null
+        }
+    }
+    private fun isCurrent(t: Track) = current?.mediaId?.substringAfterLast(':')?.toLongOrNull() == t.id
+
+    /** „Passt hier nicht rein“: in diesem Songradio / Mix nie mehr; läuft es gerade, gleich weiter. */
+    fun notFitHere(t: Track) {
+        val c = generatedCtx() ?: return
+        Taste.setNotFit(c, Taste.relOf(t.path), true)
+        message = "„${t.title}“ kommt hier nicht mehr"
+        if (isCurrent(t)) next()
+    }
+
+    /** „Aus Geschmacksprofil ausschließen“: nie mehr in Songradio, Vorschlägen und Mixen (an/aus). */
+    fun setTasteExcluded(t: Track, on: Boolean) {
+        Taste.setExcluded(Taste.relOf(t.path), on)
+        message = if (on) "Aus dem Geschmacksprofil ausgeschlossen – kommt in Songradio, Vorschlägen und Mixen nicht mehr" else "Wieder im Geschmacksprofil"
+        if (on && isCurrent(t) && (generatedCtx() != null || autoMode)) next()
+    }
+
     /** Aufräumen › „Prüfdaten exportieren“: alles aus Aufräumen und Erkennung als JSON in „Downloads“ (wie am PC). */
     fun exportAnalysis() {
         if (busy != null) return
@@ -1779,7 +1818,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private fun roloItems(): List<RoloMix.Item> {
         val root = try { PlaylistFiles.root().path + "/" } catch (e: Exception) { "" }
-        return tracks.map { t ->
+        // aus dem Geschmacksprofil Ausgeschlossenes kommt in keinen Mix
+        return tracks.filter { !Taste.isExcluded(Taste.relOf(it.path)) }.map { t ->
             RoloMix.Item(if (root.isNotEmpty() && t.path.startsWith(root)) t.path.removePrefix(root) else t.path, t.title, t.artist, t.albumName,
                 Genres.of(t), t.modified, Store.playCounts[t.path] ?: 0, SoundFeels.of(t), Tags.termsOf(t.artist, t.albumName))
         }
@@ -1787,7 +1827,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun roloResolve(m: RoloMix.Mix): List<Track> {
         val root = try { PlaylistFiles.root().path + "/" } catch (e: Exception) { "" }
         val byKey = tracks.associateBy { if (root.isNotEmpty() && it.path.startsWith(root)) it.path.removePrefix(root) else it.path }
-        return m.keys.mapNotNull { byKey[it] }
+        // „Passt hier nicht rein“ und Ausgeschlossenes weglassen
+        return m.keys.filter { !Taste.isExcluded(it) && !Taste.notFit("rolo:${m.id}", it) }.mapNotNull { byKey[it] }
     }
     /** Wöchentliche Mixe (einmal je Woche und Stand der Bibliothek gerechnet). */
     fun roloWeeklyNow(): List<RoloMix.Mix>? = cachedNow("rolo:w:${RoloMix.weekSeed()}")
@@ -2451,6 +2492,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         // sonst schaltet der PC-Knopf über ein beendetes ViewModel (ohne Player) – dann greift die Ersatzlogik in Devices
         Devices.onRepeat = null
         Devices.onShuffle = null
+        Devices.onShuffleSet = null
         Devices.onDislike = null
         Devices.onPlaylistsChanged = null
         Devices.onEdit = null

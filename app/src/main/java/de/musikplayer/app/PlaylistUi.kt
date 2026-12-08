@@ -2,6 +2,8 @@
 
 package de.musikplayer.app
 
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.AddCircleOutline
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -143,8 +145,12 @@ fun PlayOverlay(playingNow: Boolean, modifier: Modifier, size: Dp, onClick: () -
 @Composable
 fun PlaylistMenu(expanded: Boolean, onDismiss: () -> Unit, vm: MusicViewModel, p: Playlist, onEdit: () -> Unit, onDelete: () -> Unit) {
     val thisPlaying = vm.playingContext == "p:${p.id}"
+    var add by remember { mutableStateOf(false) }
+    if (add) AddSongsDialog(vm, p) { add = false }
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         MenuItem(if (thisPlaying && vm.isPlaying) "Pause" else "Abspielen", if (thisPlaying && vm.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow) { onDismiss(); vm.togglePlaylistPlay(p) }
+        // wie bei Spotify: direkt aus der Bibliothek suchen und hinzufügen
+        MenuItem(if (p.audio) "Kapitel/Folgen hinzufügen …" else "Lieder hinzufügen …", Icons.Filled.Add) { onDismiss(); add = true }
         if (p.audio && BookMarks.resumable(p.id) != null) MenuItem("Von vorne hören", Icons.Filled.Replay) { onDismiss(); vm.restartBook(p) }
         MenuItem("Zufällig abspielen", Icons.Filled.Shuffle) { onDismiss(); vm.playShuffled(vm.playlistTracks(p.id), "p:${p.id}") }
         MenuItem("Als Nächstes spielen", Icons.Filled.PlaylistPlay) { onDismiss(); vm.playNext(vm.playlistTracks(p.id)) }
@@ -441,5 +447,56 @@ fun AddToPlaylistDialog(vm: MusicViewModel, tracks: List<Track>, onDismiss: () -
             onDismiss = { creating = false },
             onConfirm = { n -> vm.createPlaylist(n, audio = showAudio)?.let { checked.add(it) }; creating = false }
         )
+    }
+}
+
+
+/**
+ * „Lieder hinzufügen“ (wie bei Spotify): in der Bibliothek suchen und mit + direkt in diese Playlist bzw. dieses Hörbuch.
+ * Ohne Suchwort: die zuletzt neu hinzugekommenen Lieder. Bei Hörbüchern werden auch Hörbuch-Dateien gefunden.
+ */
+@Composable
+fun AddSongsDialog(vm: MusicViewModel, p: Playlist, onClose: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val inList = vm.playlists.firstOrNull { it.id == p.id }?.trackPaths?.toHashSet() ?: emptySet()
+    val q = query.trim()
+    val res by androidx.compose.runtime.produceState<List<Track>?>(null, q) {
+        if (q.isNotEmpty()) kotlinx.coroutines.delay(150)
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val src = if (p.audio) Library.allTracks.filter { !Store.isBlocked(it) } else vm.searchableTracks
+            if (q.isEmpty()) src.sortedByDescending { it.modified }.take(40) else Library.sorted(filterTracks(src, q), SortBy.Title).take(300)
+        }
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                        Text(if (p.audio) "Kapitel/Folgen hinzufügen" else "Lieder hinzufügen", style = MaterialTheme.typography.titleMedium)
+                        Text("zu „${p.name}“ · ${inList.size} drin", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    androidx.compose.material3.TextButton(onClick = onClose) { Text("Fertig", color = ORANGE) }
+                }
+                SearchField(query, { query = it }, "In der Bibliothek suchen")
+                if (q.isEmpty()) Text("Zuletzt neu in der Bibliothek", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                val list = res
+                if (list == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp), color = ORANGE)
+                else if (list.isEmpty()) Text("Nichts gefunden", Modifier.padding(16.dp))
+                else androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize()) {
+                    items(list, key = { it.id }) { t ->
+                        val has = t.path in inList
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Cover(listOf(t), t.title, Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)), 96)
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(t.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (has) Icon(Icons.Filled.CheckCircle, "Schon drin", tint = ORANGE, modifier = Modifier.padding(12.dp))
+                            else IconButton(onClick = { vm.addToPlaylist(p.id, listOf(t)) }) { Icon(Icons.Filled.AddCircleOutline, "Hinzufügen") }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

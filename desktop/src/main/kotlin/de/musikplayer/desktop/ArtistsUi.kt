@@ -48,8 +48,8 @@ fun ArtistFolder(artist: String) {
                 Text(artist, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${songs.size} Lieder", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = { play(songs, 0) }, enabled = songs.isNotEmpty()) { Icon(Icons.Filled.PlayArrow, "Abspielen", tint = ORANGE) }
-            IconButton(onClick = { play(songs.shuffled(), 0) }, enabled = songs.isNotEmpty()) { Icon(Icons.Filled.Shuffle, "Zufällig", tint = ORANGE) }
+            IconButton(onClick = { playButton(songs) }, enabled = songs.isNotEmpty()) { Icon(Icons.Filled.PlayArrow, "Abspielen", tint = ORANGE) }
+            ShuffleToggle("")
             TextButton(onClick = { PhoneLink.act("aradio") { put("artist", artist) } }, enabled = songs.isNotEmpty()) {
                 Icon(Icons.Filled.Radio, null); Spacer(Modifier.width(6.dp)); Text("Interpreten-Radio")
             }

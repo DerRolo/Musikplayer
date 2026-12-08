@@ -88,6 +88,8 @@ object SharedData {
         try { AlbumOk.syncShared() } catch (e: Exception) { }
         // Hörbuch-Ordner mit dem PC teilen; geändert → Bibliothek neu filtern
         val books = try { BookFolders.syncShared() } catch (e: Exception) { false }
+        // Geschmack (ausgeschlossen, „passt hier nicht rein“, Stimmungs-Einschätzung) mit dem PC teilen
+        try { Taste.syncShared() } catch (e: Exception) { }
         return changed || adj || books
     }
 

@@ -150,12 +150,46 @@ private fun NotConnected() {
     }
 }
 
-/** Eine Liste abspielen: höchstens 1000 Lieder rund um das angeklickte schicken. */
-internal fun play(list: List<RTrack>, index: Int, ctx: String = "") {
+/** Eine Liste abspielen: höchstens 1000 Lieder rund um das angeklickte schicken. [sh] = Zufall dieser Liste setzen (null = wie gespeichert). */
+internal fun play(list: List<RTrack>, index: Int, ctx: String = "", sh: Boolean? = null) {
     if (list.isEmpty()) return
     val from = (index - 200).coerceAtLeast(0)
     val to = (from + 1000).coerceAtMost(list.size)
-    PhoneLink.playList(list.subList(from, to).map { it.id }, index - from, ctx)
+    PhoneLink.playList(list.subList(from, to).map { it.id }, index - from, ctx, sh)
+}
+
+/**
+ * Zufall-Schalter für Listen (wie bei Spotify und am Smartphone): je Playlist eigener Zustand, sonst einer für die Bibliothek.
+ * Schaltet nur um – ▶ startet dann zufällig (zufälliges erstes Lied, Rest gemischt) oder der Reihe nach.
+ */
+object PcShuffle {
+    var tick by androidx.compose.runtime.mutableStateOf(0)
+        private set
+    private fun key(ctx: String) = "shuffle." + (if (ctx.startsWith("p:")) ctx else "all")
+    fun on(ctx: String): Boolean { tick; return Prefs.ui(key(ctx), 0) == 1 }
+    fun toggle(ctx: String) {
+        val now = !on(ctx)
+        Prefs.setUi(key(ctx), if (now) 1 else 0); tick++
+        PhoneLink.message = if (now) "Zufall an" else "Zufall aus"
+        // läuft diese Liste gerade: auch die Wiedergabe umschalten
+        val s = PhoneLink.state
+        if (s != null && ctx.isNotEmpty() && s.ctx == ctx && s.shuffle != now) PhoneLink.shuffle()
+    }
+}
+
+/** ▶ einer Liste: mit dem Zufall-Schalter dieser Liste. */
+internal fun playButton(list: List<RTrack>, ctx: String = "") {
+    if (list.isEmpty()) return
+    val sh = PcShuffle.on(ctx)
+    play(list, if (sh) list.indices.random() else 0, ctx, sh)
+}
+
+@Composable
+internal fun ShuffleToggle(ctx: String, size: androidx.compose.ui.unit.Dp = 24.dp) {
+    val on = PcShuffle.on(ctx)
+    Tip(if (on) "Zufall aus (spielt nicht los)" else "Zufall an (spielt nicht los)") {
+        IconButton(onClick = { PcShuffle.toggle(ctx) }) { Icon(Icons.Filled.Shuffle, if (on) "Zufall aus" else "Zufall an", Modifier.size(size), tint = if (on) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
 }
 
 // ---------- Läuft gerade ----------

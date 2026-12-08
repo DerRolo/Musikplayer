@@ -30,7 +30,11 @@ object Suggest {
         val all = Library.tracks
         if (all.isEmpty() || seeds.isEmpty()) return emptyList()
         val audiobook = Store.playlists.filter { it.audio }.flatMap { it.trackPaths }.toHashSet()
-        val pool = all.filter { it.id !in exclude && it.path !in audiobook && it.durationMs in 30_000L..1_200_000L }
+        // Dein Geschmack ([Taste]): Ausgeschlossenes nie, „passt hier nicht rein“ nie in diesem Songradio
+        val root = try { PlaylistFiles.root().path + "/" } catch (e: Exception) { "" }
+        fun rel(p: String) = if (root.isNotEmpty() && p.startsWith(root)) p.removePrefix(root) else p
+        val srcKey = if (source.startsWith("radio:")) source.substring(6).toLongOrNull()?.let { id -> all.firstOrNull { it.id == id } }?.let { "radio:" + rel(it.path).lowercase() } ?: source else source
+        val pool = all.filter { it.id !in exclude && it.path !in audiobook && it.durationMs in 30_000L..1_200_000L && !Taste.isExcluded(rel(it.path)) && !Taste.notFit(srcKey, rel(it.path)) }
         if (pool.isEmpty()) return emptyList()
 
         // ---- Merkmale aller Lieder (einmal je Aufruf) ----
@@ -53,6 +57,8 @@ object Suggest {
             termsOf[s.path].orEmpty().forEach { seedT.merge(it, w, Double::plus) }
         }
         val seedArtists = seeds.map { it.artist }.filter { it != UNKNOWN_ARTIST && it.isNotBlank() }.toHashSet()
+        // deine Stimmungs-Einschätzung der Startlieder (Richtwert)
+        val seedMoods = seeds.flatMap { Taste.moods(rel(it.path)) }.toHashSet()
 
         // ---- Gepasste Vorschläge (nicht übersprungen): schwach mit ins Profil ----
         val liked = History.likedSuggestions()
@@ -116,6 +122,11 @@ object Suggest {
             sound(t)?.let { snd -> s += 4.0 * (snd - 0.55) }
             liked[t.path]?.let { s += 0.6 * ln(1.0 + it) }
             if (t.artist in seedArtists) s += 1.2
+            // gleiche Stimmung (deine Einschätzung) passt, Gegensatz (ruhig ↔ kraftvoll …) nicht
+            if (seedMoods.isNotEmpty()) {
+                val m = Taste.moods(rel(t.path))
+                if (m.isNotEmpty()) { s += 1.5 * m.count { it in seedMoods }; s -= 2.5 * m.count { x -> seedMoods.any { Taste.OPPOSITE[it] == x } } }
+            }
             if (t.path in fav) s += 0.5
             s += 0.25 * ln(1.0 + (Store.playCounts[t.path] ?: 0))
             val sk = skips[t.path] ?: 0

@@ -1,5 +1,12 @@
 package de.musikplayer.desktop
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.produceState
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.HideImage
 import androidx.compose.material.icons.filled.Bookmark
@@ -365,8 +372,8 @@ private fun SongsList(lib: RLibrary, q: String) {
         if (i >= 0) { listState.scrollToItem((i - 3).coerceAtLeast(0)); highlight = id; kotlinx.coroutines.delay(2500); highlight = null }
     }
     ListToolbar("${list.size} Lieder", sort = { SortMenu(opts, sort) }) {
-        IconButton(onClick = { play(list, 0) }, enabled = list.isNotEmpty()) { Icon(Icons.Filled.PlayArrow, "Alle abspielen", tint = ORANGE) }
-        IconButton(onClick = { if (list.isNotEmpty()) play(list.shuffled(), 0) }, enabled = list.isNotEmpty()) { Icon(Icons.Filled.Shuffle, "Zufällig", tint = ORANGE) }
+        IconButton(onClick = { playButton(list) }, enabled = list.isNotEmpty()) { Icon(Icons.Filled.PlayArrow, "Abspielen", tint = ORANGE) }
+        ShuffleToggle("")
     }
     val cur = PhoneLink.state?.track?.id
     TrackTable(list, cur, Modifier.fillMaxSize(), highlight, listState) { l, i -> play(l, i) }
@@ -403,10 +410,18 @@ private fun <T> GroupView(
             Icon(if (grid) Icons.Filled.ViewList else Icons.Filled.GridView, if (grid) "Listenansicht" else "Kachelansicht")
         }
     }
-    if (grid) TileGrid(list, minSize, id) { x -> PickBox(ids(x), Modifier.padding(6.dp), { onOpen(x) }) { Box(Modifier.padding(4.dp)) { tile(x) } } }
+    if (grid) TileGrid(list, minSize, id) { x ->
+        var menu by remember { mutableStateOf(false) }
+        PickBox(ids(x), Modifier.padding(6.dp), { onOpen(x) }, onSecondary = { menu = true }) {
+            Box(Modifier.padding(4.dp)) { tile(x) }
+            GroupMenu(menu, { menu = false }, title(x), ids(x), { onPlay(x) })
+        }
+    }
     else ScrollColumn(Modifier.fillMaxSize()) {
         items(list, key = { id(it) }) { x ->
-            PickBox(ids(x), Modifier.fillMaxWidth(), { onOpen(x) }) {
+            var menu by remember { mutableStateOf(false) }
+            PickBox(ids(x), Modifier.fillMaxWidth(), { onOpen(x) }, onSecondary = { menu = true }) {
+                GroupMenu(menu, { menu = false }, title(x), ids(x), { onPlay(x) })
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(64.dp)) {
                         GroupCover(ids(x), title(x), Modifier.fillMaxSize().clip(if (round) CircleShape else RoundedCornerShape(8.dp)), 160)
@@ -437,11 +452,11 @@ private fun ArtistsGrid(lib: RLibrary, q: String) {
         sort.apply(asc)
     }
     GroupView("artists", "${artists.size} Interpreten", { SortMenu(opts, sort) }, artists, { it.first }, { e -> e.second.map { it.id } }, { it.first }, { "${it.second.size} Lieder" },
-        round = true, onOpen = { Nav.toArtist(it.first) }, onPlay = { play(it.second.shuffled(), 0) }) { (a, l) ->
+        round = true, onOpen = { Nav.toArtist(it.first) }, onPlay = { playButton(it.second) }) { (a, l) ->
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                 GroupCover(l.map { it.id }, a, Modifier.fillMaxSize().clip(CircleShape))
-                PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(4.dp), 36.dp) { play(l.shuffled(), 0) }
+                PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(4.dp), 36.dp) { playButton(l) }
             }
             Text(a, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${l.size} Lieder", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -466,11 +481,11 @@ private fun AlbumsGrid(lib: RLibrary, q: String, onOpen: (String, List<RTrack>) 
         sort.apply(asc)
     }
     GroupView("albums", "${albums.size} Alben", { SortMenu(opts, sort) }, albums, { it[0].artist + "\u0000" + it[0].album }, { l -> l.map { it.id } }, { it[0].album }, { it[0].artist + " · ${it.size} Lieder" },
-        onOpen = { onOpen(it[0].album, it) }, onPlay = { play(it, 0) }) { l ->
+        onOpen = { onOpen(it[0].album, it) }, onPlay = { playButton(it) }) { l ->
         Column {
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                 GroupCover(l.map { it.id }, l[0].album, Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)))
-                PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(7.dp), 36.dp) { play(l, 0) }
+                PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(7.dp), 36.dp) { playButton(l) }
             }
             Text(l[0].album, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(l[0].artist + " · ${l.size} Lieder", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -491,13 +506,13 @@ private fun GenresGrid(lib: RLibrary, q: String, onOpen: (String, List<RTrack>) 
     if (genres.isEmpty()) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Noch keine Genres", color = MaterialTheme.colorScheme.onSurfaceVariant) }; return }
     // doppelt so große Kacheln, Hintergrund = Cover eines Liedes des Genres (leicht in der Genre-Farbe getönt)
     GroupView("genres", "${genres.size} Genres", { SortMenu(opts, sort) }, genres, { it.first }, { e -> e.second.map { it.id } }, { it.first }, { "${it.second.size} Lieder" },
-        minSize = 340.dp, onOpen = { onOpen(it.first, it.second) }, onPlay = { play(it.second.shuffled(), 0) }) { (g, l) ->
+        minSize = 340.dp, onOpen = { onOpen(it.first, it.second) }, onPlay = { playButton(it.second) }) { (g, l) ->
         Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp))) {
             GroupCover(l.map { it.id }, g, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(genreColor(g).copy(alpha = 0.55f)))
             Text(g, Modifier.padding(16.dp), style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("${l.size} Lieder", Modifier.align(Alignment.BottomStart).padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
-            PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(12.dp), 44.dp) { play(l.shuffled(), 0) }
+            PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(12.dp), 44.dp) { playButton(l) }
         }
     }
 }
@@ -524,14 +539,15 @@ private fun BigHeader(title: String, sub: String, cover: @Composable (Modifier) 
             Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
-                    Modifier.size(56.dp).clip(CircleShape).background(ORANGE).clickable(enabled = tracks.isNotEmpty()) { if (playingHere) PhoneLink.togglePlay() else play(tracks, 0, ctx) },
+                    Modifier.size(56.dp).clip(CircleShape).background(ORANGE).clickable(enabled = tracks.isNotEmpty()) { if (playingHere) PhoneLink.togglePlay() else playButton(tracks, ctx) },
                     contentAlignment = Alignment.Center
                 ) {
                     // läuft diese Liste: Pause statt ▶ (wie am Handy)
                     if (playingHere && PhoneLink.state?.playing == true) Icon(Icons.Filled.Pause, "Pause", Modifier.size(34.dp), tint = Color.Black)
                     else Icon(Icons.Filled.PlayArrow, "Abspielen", Modifier.size(36.dp), tint = Color.Black)
                 }
-                IconButton(onClick = { play(tracks.shuffled(), 0, ctx) }, enabled = tracks.isNotEmpty()) { Icon(Icons.Filled.Shuffle, "Zufällig", Modifier.size(28.dp)) }
+                // Zufall an/aus (spielt nicht los) – ▶ startet dann zufällig
+                ShuffleToggle(ctx, 28.dp)
                 menu()
             }
         }
@@ -619,11 +635,11 @@ private fun tracksOf(lib: RLibrary, p: RPlaylist) = p.trackIds.mapNotNull { lib.
 private fun PlaylistTile(lib: RLibrary, p: RPlaylist, onOpen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val now = PhoneLink.state?.ctx == "p:" + p.id
-    PickBox(p.trackIds, Modifier.padding(6.dp), onOpen) {
+    PickBox(p.trackIds, Modifier.padding(6.dp), onOpen, onSecondary = { menu = true }) {
         Column(Modifier.padding(4.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                 PlaylistCover(p, Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)))
-                PlayOverlay(now, Modifier.align(Alignment.BottomEnd).padding(8.dp), 40.dp) { if (now) PhoneLink.togglePlay() else play(tracksOf(lib, p), 0, "p:" + p.id) }
+                PlayOverlay(now, Modifier.align(Alignment.BottomEnd).padding(8.dp), 40.dp) { if (now) PhoneLink.togglePlay() else playButton(tracksOf(lib, p), "p:" + p.id) }
                 if (p.pinned) Icon(Icons.Filled.PushPin, "Fixiert", Modifier.align(Alignment.TopStart).padding(8.dp).size(18.dp), tint = Color.White)
                 Box(Modifier.align(Alignment.TopEnd)) {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Menü", tint = Color.White) }
@@ -661,11 +677,11 @@ internal fun restartBook(lib: RLibrary, p: RPlaylist) {
 private fun PlaylistRow(lib: RLibrary, p: RPlaylist, onOpen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val now = PhoneLink.state?.ctx == "p:" + p.id
-    PickBox(p.trackIds, Modifier.fillMaxWidth(), onOpen) {
+    PickBox(p.trackIds, Modifier.fillMaxWidth(), onOpen, onSecondary = { menu = true }) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(64.dp)) {
             PlaylistCover(p, Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)), 160)
-            PlayOverlay(now, Modifier.align(Alignment.Center), 34.dp) { if (now) PhoneLink.togglePlay() else play(tracksOf(lib, p), 0, "p:" + p.id) }
+            PlayOverlay(now, Modifier.align(Alignment.Center), 34.dp) { if (now) PhoneLink.togglePlay() else playButton(tracksOf(lib, p), "p:" + p.id) }
         }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (now) ORANGE else Color.Unspecified)
@@ -689,6 +705,8 @@ private fun PlaylistMenu(expanded: Boolean, onDismiss: () -> Unit, lib: RLibrary
     var delete by remember { mutableStateOf(false) }
     var addTo by remember { mutableStateOf(false) }
     var cover by remember { mutableStateOf(false) }
+    var addSongs by remember { mutableStateOf(false) }
+    if (addSongs) AddSongsDialog(lib, p) { addSongs = false }
     val tracks = remember(lib, p) { tracksOf(lib, p) }
     if (cover) PlaylistCoverDialog(p) { cover = false }
     if (rename) NameDialog("Umbenennen", p.name, "Speichern", { rename = false }) { n -> rename = false; PhoneLink.act("plRename") { put("pl", p.id); put("name", n) } }
@@ -701,7 +719,9 @@ private fun PlaylistMenu(expanded: Boolean, onDismiss: () -> Unit, lib: RLibrary
         dismissButton = { TextButton(onClick = { delete = false }) { Text("Abbrechen") } }
     )
     DropdownMenu(expanded, onDismiss) {
-        Item("Abspielen", Icons.Filled.PlayArrow) { onDismiss(); play(tracks, 0, "p:" + p.id) }
+        Item("Abspielen", Icons.Filled.PlayArrow) { onDismiss(); playButton(tracks, "p:" + p.id) }
+        // wie bei Spotify: direkt aus der Bibliothek suchen und hinzufügen
+        Item(if (p.audio) "Kapitel/Folgen hinzufügen …" else "Lieder hinzufügen …", Icons.Filled.Add) { onDismiss(); addSongs = true }
         if (p.audio && PcBooks.resumable(PcBooks.keyOf(p)) != null) Item("Von vorne hören", Icons.Filled.Replay) { onDismiss(); restartBook(lib, p) }
         Item("Zufällig abspielen", Icons.Filled.Shuffle) { onDismiss(); play(tracks.shuffled(), 0, "p:" + p.id) }
         Item("Als Nächstes spielen", Icons.Filled.PlaylistPlay) { onDismiss(); PhoneLink.act("next", tracks.map { it.id }) }
@@ -766,12 +786,15 @@ private fun PlaylistDetail(lib: RLibrary, p: RPlaylist, onBack: () -> Unit) {
     val tracks = remember(lib, p) { tracksOf(lib, p) }
     val cur = PhoneLink.state?.track?.id
     var menu by remember { mutableStateOf(false) }
+    var addSongs by remember { mutableStateOf(false) }
+    if (addSongs) AddSongsDialog(lib, p) { addSongs = false }
     Column(Modifier.fillMaxSize()) {
         TextButton(onClick = onBack, Modifier.padding(start = 8.dp, top = 4.dp)) { Text("‹ Zurück") }
         BigHeader(
             p.name, "${tracks.size} ${if (p.audio) "Kapitel" else "Songs"} · " + lengthText(tracks.sumOf { it.durationMs }),
             { PlaylistCover(p, it, 480) }, tracks, "p:" + p.id
         ) {
+            OutlinedButton(onClick = { addSongs = true }) { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Text(" Hinzufügen") }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Menü") }
                 PlaylistMenu(menu, { menu = false }, lib, p)
@@ -1071,4 +1094,71 @@ private fun RecentPage(lib: RLibrary, audio: Boolean, onOpen: (PcHistory.Ctx) ->
         }
         if (lists.isEmpty() && songs.isEmpty()) Text("Noch nichts gehört", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+
+/** Aktionsmenü einer Gruppe (Interpret, Album, Genre) – per Rechtsklick: abspielen, als Nächstes, Warteschlange, zu Playlist. */
+@Composable
+private fun GroupMenu(expanded: Boolean, onDismiss: () -> Unit, title: String, ids: List<Long>, onPlay: () -> Unit) {
+    var addTo by remember { mutableStateOf(false) }
+    val lib = PhoneLink.library
+    if (addTo && lib != null) AddToPlaylistDialog(ids.mapNotNull { lib.byId[it] }) { addTo = false }
+    DropdownMenu(expanded, onDismiss) {
+        Text(title, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        HorizontalDivider()
+        Item("Abspielen", Icons.Filled.PlayArrow) { onDismiss(); onPlay() }
+        Item("Als Nächstes spielen", Icons.Filled.PlaylistPlay) { onDismiss(); PhoneLink.act("next", ids) }
+        Item("Zur Warteschlange", Icons.Filled.QueueMusic) { onDismiss(); PhoneLink.act("queue", ids) }
+        Item("Zu Playlist / Hörbuch …", Icons.Filled.PlaylistAdd) { onDismiss(); addTo = true }
+    }
+}
+
+
+/**
+ * „Lieder hinzufügen“ (wie bei Spotify, gleich am Smartphone): in der Bibliothek suchen, mit + direkt in diese Playlist bzw.
+ * dieses Hörbuch. Ohne Suchwort: zuletzt neu hinzugekommene Lieder. Bei Hörbüchern auch Hörbuch-Dateien.
+ */
+@Composable
+private fun AddSongsDialog(lib: RLibrary, p: RPlaylist, onClose: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val live = PhoneLink.library?.playlists?.firstOrNull { it.id == p.id } ?: p
+    val inList = live.trackIds.toHashSet()
+    val q = query.trim()
+    val res by produceState<List<RTrack>?>(null, q, lib) {
+        if (q.isNotEmpty()) kotlinx.coroutines.delay(120)
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val src = if (p.audio) lib.tracks + lib.books else lib.tracks
+            if (q.isEmpty()) src.sortedByDescending { it.added }.take(40)
+            else src.filter { PcTags.matches(it, q) }.sortedBy { it.title.lowercase() }.take(300)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Column { Text(if (p.audio) "Kapitel/Folgen hinzufügen" else "Lieder hinzufügen"); Text("zu „${p.name}“ · ${inList.size} drin", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+        text = {
+            Column(Modifier.width(640.dp)) {
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("In der Bibliothek suchen") },
+                    leadingIcon = { Icon(Icons.Filled.Search, null) })
+                if (q.isEmpty()) Text("Zuletzt neu in der Bibliothek", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall, color = ORANGE)
+                val list = res
+                if (list == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 12.dp), color = ORANGE)
+                else if (list.isEmpty()) Text("Nichts gefunden", Modifier.padding(vertical = 12.dp))
+                else LazyColumn(Modifier.heightIn(max = 520.dp)) {
+                    items(list, key = { it.id }) { t ->
+                        val has = t.id in inList
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Cover(t.id, 40)
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(t.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (has) Icon(Icons.Filled.CheckCircle, "Schon drin", Modifier.padding(12.dp), tint = ORANGE)
+                            else IconButton(onClick = { PhoneLink.addToPlaylists(listOf(t.id), listOf(p.id), null) }) { Icon(Icons.Filled.AddCircleOutline, "Hinzufügen") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Fertig", color = ORANGE) } }
+    )
 }

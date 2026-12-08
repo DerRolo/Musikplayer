@@ -2,6 +2,7 @@
 
 package de.musikplayer.desktop
 
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -54,7 +55,7 @@ object Pick {
 
 /** Auswahlfähiger Bereich: Klick = [onClick], mit Strg/Umschalt oder bei aktiver Auswahl = auswählen. */
 @Composable
-fun PickBox(ids: List<Long>, modifier: Modifier = Modifier, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit) {
+fun PickBox(ids: List<Long>, modifier: Modifier = Modifier, onClick: () -> Unit, onSecondary: (() -> Unit)? = null, content: @Composable BoxScope.() -> Unit) {
     var ctrl by remember { mutableStateOf(false) }
     var hover by remember { mutableStateOf(false) }
     val sel = Pick.has(ids)
@@ -62,7 +63,11 @@ fun PickBox(ids: List<Long>, modifier: Modifier = Modifier, onClick: () -> Unit,
         modifier.clip(RoundedCornerShape(8.dp))
             .onPointerEvent(PointerEventType.Enter) { hover = true }
             .onPointerEvent(PointerEventType.Exit) { hover = false }
-            .onPointerEvent(PointerEventType.Press) { ctrl = it.keyboardModifiers.isCtrlPressed || it.keyboardModifiers.isShiftPressed }
+            .onPointerEvent(PointerEventType.Press) {
+                ctrl = it.keyboardModifiers.isCtrlPressed || it.keyboardModifiers.isShiftPressed
+                // Rechtsklick: Aktionsmenü (wo es eins gibt)
+                if (it.buttons.isSecondaryPressed) onSecondary?.invoke()
+            }
             .background(if (sel) ORANGE.copy(alpha = 0.18f) else Color.Transparent)
             .clickable { if (ctrl || Pick.active) Pick.toggle(ids) else onClick() }
     ) {

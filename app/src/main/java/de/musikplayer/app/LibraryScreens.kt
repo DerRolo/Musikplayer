@@ -147,6 +147,8 @@ fun searchHit(t: Track, w: String): String? {
     if (w.length < 3) return null
     if (Genres.of(t).any { w in Names.fold(it) }) return "genre"
     val m = MoodWords.moodOf(w) ?: return null
+    // deine eigene Einschätzung („Wie fühlt sich das an?“) zählt zuerst
+    if (m.label in Taste.moods(Taste.relOf(t.path))) return "klang"
     val f = SoundFeels.of(t) ?: return null
     return if (m.test(f)) "klang" else null
 }
@@ -385,8 +387,9 @@ fun SongsTab(
                 IconButton(onClick = { vm.onlyFavSongs = !vm.onlyFavSongs }) {
                     Icon(if (vm.onlyFavSongs) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Nur Lieblingssongs", tint = if (vm.onlyFavSongs) HEART_PINK else LocalContentColor.current)
                 }
-                IconButton(onClick = { vm.playInOrder(shownList, ctx) }, enabled = shownList.isNotEmpty()) { Icon(Icons.Filled.PlayArrow, "Der Reihe nach abspielen") }
-                IconButton(onClick = { vm.playShuffled(shownList, ctx) }, enabled = shownList.isNotEmpty()) { Icon(Icons.Filled.Shuffle, "Zufällig abspielen") }
+                // ▶ spielt (zufällig, wenn der Zufall-Schalter an ist); der Schalter daneben spielt nicht los
+                IconButton(onClick = { vm.playContext(shownList, ctx) }, enabled = shownList.isNotEmpty()) { Icon(Icons.Filled.PlayArrow, "Abspielen") }
+                ShuffleToggle(vm, ctx)
                 IconButton(onClick = { vm.showSongsAsGrid(!vm.songGrid) }) {
                     Icon(if (vm.songGrid) Icons.Filled.ViewList else Icons.Filled.GridView, if (vm.songGrid) "Listenansicht" else "Kachelansicht")
                 }
@@ -705,7 +708,7 @@ fun ArtistsTab(
                     val on = artist in vm.favArtists
                     Icon(if (on) Icons.Filled.Star else Icons.Filled.StarBorder, "Favoriten-Interpret", tint = if (on) ORANGE else LocalContentColor.current)
                 }
-                if (v != "" && !albumDetail) IconButton(onClick = { vm.playShuffled(shown, ctx) }) { Icon(Icons.Filled.Shuffle, "Zufällig") }
+                if (v != "" && !albumDetail) ShuffleToggle(vm, ctx)
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Alle Lieder …") }
                     GroupMenu(
@@ -729,8 +732,8 @@ fun ArtistsTab(
                         header = {
                             AlbumDetailHeader(
                                 artist = artist, album = detailAlbumName, tracks = shown,
-                                onPlay = { if (shown.isNotEmpty()) vm.play(shown, 0, ctx) },
-                                onShuffle = { if (shown.isNotEmpty()) vm.playShuffled(shown, ctx) }
+                                onPlay = { if (shown.isNotEmpty()) vm.playContext(shown, ctx) },
+                                shuffle = { ShuffleToggle(vm, ctx) }
                             )
                         }
                     ) {
@@ -760,10 +763,10 @@ fun ArtistsTab(
                                     }
                                 }
                                 Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    androidx.compose.material3.Button(onClick = { vm.play(fullList, 0, ctx) }, Modifier.weight(1f)) {
+                                    androidx.compose.material3.Button(onClick = { vm.playContext(fullList, ctx) }, Modifier.weight(1f)) {
                                         Icon(Icons.Filled.PlayArrow, null); Text("  Alle Songs abspielen")
                                     }
-                                    androidx.compose.material3.FilledTonalIconButton(onClick = { vm.playShuffled(fullList, ctx) }) { Icon(Icons.Filled.Shuffle, "Zufällig") }
+                                    ShuffleToggle(vm, ctx)
                                 }
                             }
                         }
@@ -802,7 +805,7 @@ fun ArtistsTab(
                                             groupActions(vm, l, albumCtx, actions) { vm.blockTracks(l) }
                                                 .copy(onEdit = { editAlbumFor = name }, onDelete = { actions.onDeleteMany(l) }),
                                             playingNow = vm.playingContext == albumCtx && vm.isPlaying,
-                                            onShuffle = { vm.playShuffled(l, albumCtx) },
+                                            onShuffle = { vm.playContext(l, albumCtx) },
                                             onClick = { view = "album:$name" }
                                         )
                                     }
@@ -829,7 +832,7 @@ fun ArtistsTab(
 }
 
 @Composable
-private fun AlbumDetailHeader(artist: String, album: String, tracks: List<Track>, onPlay: () -> Unit, onShuffle: () -> Unit) {
+private fun AlbumDetailHeader(artist: String, album: String, tracks: List<Track>, onPlay: () -> Unit, shuffle: @Composable () -> Unit) {
     val total = tracks.sumOf { it.durationMs }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -845,9 +848,7 @@ private fun AlbumDetailHeader(artist: String, album: String, tracks: List<Track>
             androidx.compose.material3.Button(onClick = onPlay, enabled = tracks.isNotEmpty()) {
                 Icon(Icons.Filled.PlayArrow, null); Text("  Play")
             }
-            androidx.compose.material3.FilledTonalIconButton(onClick = onShuffle, enabled = tracks.isNotEmpty()) {
-                Icon(Icons.Filled.Shuffle, "Shuffle")
-            }
+            shuffle()
         }
     }
 }

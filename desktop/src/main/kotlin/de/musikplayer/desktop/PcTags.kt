@@ -76,7 +76,16 @@ object PcTags {
         val words = fold(q).split(' ').filter { it.isNotEmpty() }
         if (words.isEmpty()) return true
         val hay = fold(t.title + " " + t.artist + " " + t.album + " " + t.genre + " " + t.genres.joinToString(" "))
-        return words.all { it in hay || has(t, it) }
+        return words.all { it in hay || has(t, it) || moodHit(t, it) }
+    }
+
+    /** Stimmungswort („traurig“, „ruhig“ …) passt zum Klang dieses Liedes (Klangprofil, [MoodWords]). */
+    fun moodHit(t: RTrack, w: String): Boolean {
+        val m = MoodWords.moodOf(w) ?: return false
+        // deine eigene Einschätzung („Wie fühlt sich das an?“) zählt zuerst
+        if (t.rel.isNotEmpty() && m.label in Taste.moods(t.rel)) return true
+        val f = (if (t.rel.isNotEmpty()) PcSoundFeels.of(t.rel, t.size) else null) ?: return false
+        return m.test(f)
     }
 
 
@@ -100,7 +109,8 @@ object PcTags {
         setOf("video game", "videospiel", "game", "gaming", "spiel", "game music")
     )
     private val NOISE = setOf("seen live", "favorites", "favourite", "favorite", "love", "albums i own", "my music", "owned", "check out", "unknown", "spotify", "lastfm", "mix", "all")
-    private fun expand(w: String): Set<String> = SYN.firstOrNull { w in it } ?: setOf(w)
+    // Stimmungswörter („traurig“ = „sad“ …) gelten auch für Schlagwörter, deutsch und englisch
+    private fun expand(w: String): Set<String> = SYN.firstOrNull { w in it } ?: MoodWords.moodOf(w)?.words ?: setOf(w)
 
     private fun akey(artist: String, album: String) = fold(artist) + "|" + fold(album)
 

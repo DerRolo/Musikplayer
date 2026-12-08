@@ -2,6 +2,10 @@
 
 package de.musikplayer.app
 
+import androidx.compose.material.icons.filled.Mood
+import androidx.compose.material.icons.filled.DoNotDisturbOn
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.KeyboardTab
@@ -131,7 +135,13 @@ data class TrackActions(
     /** Genres bearbeiten (ein oder mehrere Lieder); null = nicht angeboten. */
     val onGenres: ((List<Track>) -> Unit)? = null,
     /** Songradio: dieses Lied + ähnliche (wie bei Spotify). */
-    val onRadio: ((Track) -> Unit)? = null
+    val onRadio: ((Track) -> Unit)? = null,
+    /** Läuft gerade ein Songradio oder Rolo-Mix: seine Kennung (für „Passt hier nicht rein“), sonst null. */
+    val generatedCtx: () -> String? = { null },
+    /** „Passt hier nicht rein“ (nur für das laufende Songradio / den laufenden Mix). */
+    val onNotFit: ((Track) -> Unit)? = null,
+    /** „Aus Geschmacksprofil ausschließen“ an/aus. */
+    val onTasteExclude: ((Track, Boolean) -> Unit)? = null
 )
 
 /** Ein Symbol mit kleiner Beschriftung – für die Schnellreihe oben in Menüs. */
@@ -166,6 +176,9 @@ fun TrackActionMenu(expanded: Boolean, onDismiss: () -> Unit, track: Track, acti
     var section by remember(expanded) { mutableStateOf(0) } // 0 = Übersicht, sonst „Dieses Lied“
     val locked = Jam.editLocked
     val close = onDismiss
+    var feel by remember { mutableStateOf(false) }
+    if (feel) FeelDialog(track) { feel = false }
+    @Suppress("UNUSED_VARIABLE") val tt = Taste.tick
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         when (section) {
             0 -> {
@@ -180,6 +193,8 @@ fun TrackActionMenu(expanded: Boolean, onDismiss: () -> Unit, track: Track, acti
                 }
                 HorizontalDivider()
                 actions.onRadio?.let { r -> MenuItem("Songradio", Icons.Filled.Radio) { close(); r(track) } }
+                // Songradio / Rolo-Mix läuft: dieses Lied passt nicht hinein → kommt dort nicht mehr
+                if (actions.onNotFit != null && actions.generatedCtx() != null) MenuItem("Passt hier nicht rein", Icons.Filled.DoNotDisturbOn) { close(); actions.onNotFit.invoke(track) }
                 actions.onRemoveFromPlaylist?.let { rm -> MenuItem(actions.removeLabel, Icons.Filled.RemoveCircleOutline) { close(); rm(track) } }
                 // Bearbeiten = eine Ansicht mit allem (Cover, Name, Interpret, Album, Genres, Schlagwörter) – keine Einzelpunkte mehr
                 if (!locked && Store.editMode) MenuItem("Bearbeiten …", Icons.Filled.Edit, warn = true) { close(); actions.onRename(track) }
@@ -202,6 +217,11 @@ fun TrackActionMenu(expanded: Boolean, onDismiss: () -> Unit, track: Track, acti
             }
             else -> {
                 MenuBack("Dieses Lied") { section = 0 }
+                MenuItem("Wie fühlt sich das an? …", Icons.Filled.Mood) { close(); feel = true }
+                actions.onTasteExclude?.let { ex ->
+                    val off = Taste.isExcluded(Taste.relOf(track.path))
+                    MenuItem(if (off) "Wieder ins Geschmacksprofil" else "Aus Geschmacksprofil ausschließen", if (off) Icons.Filled.ThumbUp else Icons.Filled.ThumbDown) { close(); ex(track, !off) }
+                }
                 if (!locked && Store.editMode) actions.onNormalize?.let { nz -> MenuItem("Lautstärke angleichen …", Icons.Filled.GraphicEq, warn = true) { close(); nz(listOf(track)) } }
                 TrimMenuItem(track, actions, close)
                 JamHideMenuItem(track, actions, close)
@@ -723,4 +743,37 @@ private fun AlbumText(text: String, style: androidx.compose.ui.text.TextStyle, c
         Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style, color = color)
         if (canOpen) Box(Modifier.matchParentSize()) { Box(Modifier.width(44.dp).fillMaxHeight().clickable(onClick = onOpen)) }
     }
+}
+
+
+/**
+ * „Wie fühlt sich das an?“: deine Einschätzung, mehrere Stimmungen möglich – nur ein Richtwert neben der Klang-Analyse.
+ * Gespeichert und mit dem PC geteilt ([Taste]); die Suche findet das Lied auch über diese Wörter, Songradio und Vorschläge
+ * bevorzugen Lieder mit ähnlicher Stimmung (und meiden Gegensätze wie ruhig ↔ kraftvoll).
+ */
+@Composable
+fun FeelDialog(t: Track, onClose: () -> Unit) {
+    val rel = Taste.relOf(t.path)
+    var sel by remember(t.path) { mutableStateOf(Taste.moods(rel)) }
+    val auto = remember(t.path) { SoundFeels.of(t)?.let { f -> MoodWords.MOODS.filter { it.test(f) }.map { it.label } }.orEmpty() }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Wie fühlt sich das an?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(t.title + " · " + t.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                Text("Kreuze an, was für dich passt (mehrere möglich). Das ist nur ein Richtwert neben der Klang-Analyse.", style = MaterialTheme.typography.bodySmall)
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (m in MoodWords.MOODS) {
+                        val on = m.label in sel
+                        androidx.compose.material3.FilterChip(on, { sel = if (on) sel - m.label else sel + m.label }, { Text(m.label) })
+                    }
+                }
+                if (auto.isNotEmpty()) Text("Klang-Analyse meint: " + auto.joinToString(", "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { Taste.setMoods(rel, sel); onClose() }) { Text("Speichern", color = ORANGE) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text("Abbrechen") } }
+    )
 }

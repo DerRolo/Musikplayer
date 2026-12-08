@@ -185,7 +185,8 @@ fun GenresTab(vm: MusicViewModel, actions: TrackActions, switch: @Composable () 
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = close) { Text("‹ Zurück") }
                 Text("$g · ${list.size} Lieder", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                IconButton(onClick = { vm.playShuffled(list, "g:$g") }, enabled = list.isNotEmpty()) { Icon(Icons.Filled.Shuffle, "Zufällig") }
+                IconButton(onClick = { vm.playContext(list, "g:$g") }, enabled = list.isNotEmpty()) { Icon(Icons.Filled.PlayArrow, "Abspielen") }
+                ShuffleToggle(vm, "g:$g")
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Alle Lieder …") }
                     GroupMenu(menu, { menu = false }, groupActions(vm, list, "g:$g", actions))

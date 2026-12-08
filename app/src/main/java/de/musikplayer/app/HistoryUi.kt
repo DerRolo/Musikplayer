@@ -172,10 +172,10 @@ fun HistoryListPage(vm: MusicViewModel, actions: TrackActions, sel: Selection, c
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
-                            .clickable { if (playing) vm.togglePlay() else vm.play(tracks, 0, ctx) },
+                            .clickable { if (playing) vm.togglePlay() else vm.playContext(tracks, ctx) },
                         contentAlignment = Alignment.Center
                     ) { if (playing && vm.isPlaying) MiniEq(Color.Black) else Icon(Icons.Filled.PlayArrow, "Abspielen", tint = Color.Black) }
-                    IconButton(onClick = { vm.playShuffled(tracks, ctx) }) { Icon(Icons.Filled.Shuffle, "Zufällig") }
+                    ShuffleToggle(vm, ctx)
                     if (c.kind == "radio") IconButton(onClick = {
                         Library.tracks.firstOrNull { it.id == ctx.removePrefix("radio:").toLongOrNull() }?.let { vm.startSongRadio(it, show = false) }
                     }) { Icon(Icons.Filled.Refresh, "Neu erzeugen") }

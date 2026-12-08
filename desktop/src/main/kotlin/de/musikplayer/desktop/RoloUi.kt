@@ -55,7 +55,8 @@ object PcRolo {
 
     @Synchronized fun items(lib: RLibrary): List<RoloMix.Item> {
         if (cacheKey === lib) return cache
-        cache = lib.tracks.map { t ->
+        // aus dem Geschmacksprofil Ausgeschlossenes kommt in keinen Mix
+        cache = lib.tracks.filter { it.rel.isBlank() || !Taste.isExcluded(it.rel) }.map { t ->
             RoloMix.Item(t.rel.ifBlank { t.id.toString() }, t.title, t.artist, t.album, t.genres.ifEmpty { t.genre.split(" · ").filter { it.isNotBlank() } },
                 t.added, t.plays, PcSoundFeels.of(t.rel, t.size), PcTags.termsOf(t.artist, t.album))
         }
@@ -64,7 +65,8 @@ object PcRolo {
     }
     fun tracks(lib: RLibrary, m: RoloMix.Mix): List<RTrack> {
         val byKey = lib.tracks.associateBy { it.rel.ifBlank { it.id.toString() } }
-        return m.keys.mapNotNull { byKey[it] }
+        // „Passt hier nicht rein“ und Ausgeschlossenes weglassen
+        return m.keys.filter { !Taste.isExcluded(it) && !Taste.notFit("rolo:${m.id}", it) }.mapNotNull { byKey[it] }
     }
     fun play(lib: RLibrary, m: RoloMix.Mix, index: Int = 0, shuffle: Boolean = false) {
         val l = tracks(lib, m).let { if (shuffle) it.shuffled() else it }

@@ -347,3 +347,16 @@ fun LetterChip(text: String, active: Boolean, enabled: Boolean, onClick: () -> U
         Text(text, color = fg.copy(alpha = if (enabled) 1f else 0.4f), style = MaterialTheme.typography.labelLarge)
     }
 }
+
+
+/**
+ * Zufall an/aus für eine Liste (wie bei Spotify): schaltet nur um, spielt nicht los – ▶ startet dann zufällig oder der Reihe nach.
+ * Orange = an.
+ */
+@Composable
+fun ShuffleToggle(vm: MusicViewModel, context: String, modifier: Modifier = Modifier) {
+    val on = vm.shuffleOn(context)
+    IconButton(onClick = { vm.toggleShuffleOf(context) }, modifier) {
+        Icon(Icons.Filled.Shuffle, if (on) "Zufall aus" else "Zufall an", tint = if (on) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

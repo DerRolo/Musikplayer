@@ -1,5 +1,9 @@
 package de.musikplayer.desktop
 
+import androidx.compose.material.icons.filled.Mood
+import androidx.compose.material.icons.filled.DoNotDisturbOn
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.foundation.clickable
@@ -59,6 +63,8 @@ fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onAddToPl
     val t = PhoneLink.library?.byId?.get(track.id) ?: track
     val close = onDismiss
     var confirmDel by remember { mutableStateOf(false) }
+    var feel by remember { mutableStateOf(false) }
+    if (feel) FeelDialog(t) { feel = false }
     if (confirmDel) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmDel = false },
         title = { Text("Lied löschen?") },
@@ -77,6 +83,22 @@ fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onAddToPl
         }
         HorizontalDivider()
         MenuEntry("Songradio", Icons.Filled.Radio) { close(); PhoneLink.radio(t.id) }
+        // Songradio / Rolo-Mix läuft: dieses Lied passt nicht hinein → kommt dort nicht mehr
+        val gen = generatedCtx()
+        if (gen != null && t.rel.isNotBlank()) MenuEntry("Passt hier nicht rein", Icons.Filled.DoNotDisturbOn) {
+            close(); Taste.setNotFit(gen, t.rel, true); PhoneLink.message = "„${t.title}“ kommt hier nicht mehr"
+            if (PhoneLink.state?.track?.id == t.id) PhoneLink.next()
+        }
+        if (t.rel.isNotBlank()) {
+            MenuEntry("Wie fühlt sich das an? …", Icons.Filled.Mood) { close(); feel = true }
+            @Suppress("UNUSED_VARIABLE") val tt = Taste.tick
+            val off = Taste.isExcluded(t.rel)
+            MenuEntry(if (off) "Wieder ins Geschmacksprofil" else "Aus Geschmacksprofil ausschließen", if (off) Icons.Filled.ThumbUp else Icons.Filled.ThumbDown) {
+                close(); Taste.setExcluded(t.rel, !off)
+                PhoneLink.message = if (!off) "Aus dem Geschmacksprofil ausgeschlossen – kommt in Songradio, Vorschlägen und Mixen nicht mehr" else "Wieder im Geschmacksprofil"
+                if (!off && gen != null && PhoneLink.state?.track?.id == t.id) PhoneLink.next()
+            }
+        }
         if (t.artist.isNotBlank()) MenuEntry("Zum Interpreten", Icons.Filled.Person) { close(); Nav.toArtist(t.artist) }
         // Bearbeiten = ein Dialog mit allem (Cover, Name, Interpret, Album, Genres, Schlagwörter) – keine Einzelpunkte mehr
         if (PcLibrary.byId(t.id) != null) MenuEntry("Bearbeiten …", Icons.Filled.Edit, warn = true) { close(); if (!Edit.on) Edit.set(true); Edit.dialog = Edit.Dialog.Track(t) }
@@ -146,4 +168,45 @@ fun deleteFromPc(t: RTrack) {
     Preview.release()
     if (Recycle.sendOne(f)) { PhoneLink.message = "„${t.title}“ in den Papierkorb gelegt"; PcLibrary.rescan { } }
     else PhoneLink.message = "Löschen fehlgeschlagen (Datei in Benutzung?)"
+}
+
+
+/** Läuft ein Songradio oder Rolo-Mix: seine gerätübergreifende Kennung („radio:<Pfad des Startlieds>“, „rolo:<Mix>“), sonst null. */
+fun generatedCtx(): String? {
+    val c = PhoneLink.state?.ctx ?: return null
+    return when {
+        c.startsWith("rolo:") -> c
+        c.startsWith("radio:") -> c.substring(6).toLongOrNull()?.let { id -> PhoneLink.library?.byId?.get(id) }?.rel?.takeIf { it.isNotBlank() }?.let { "radio:" + it.replace('\\', '/').lowercase() }
+        else -> null
+    }
+}
+
+/**
+ * „Wie fühlt sich das an?“ (wie am Smartphone): deine Einschätzung, mehrere Stimmungen möglich – nur ein Richtwert neben der Klang-Analyse.
+ * Mit dem Smartphone geteilt ([Taste]); Suche, Songradio und Vorschläge nutzen sie.
+ */
+@Composable
+fun FeelDialog(t: RTrack, onClose: () -> Unit) {
+    var sel by remember(t.rel) { mutableStateOf(Taste.moods(t.rel)) }
+    val auto = remember(t.rel) { PcSoundFeels.of(t.rel, t.size)?.let { f -> MoodWords.MOODS.filter { it.test(f) }.map { it.label } }.orEmpty() }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Wie fühlt sich das an?") },
+        text = {
+            Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                Text(t.title + " · " + t.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                Text("Kreuze an, was für dich passt (mehrere möglich). Das ist nur ein Richtwert neben der Klang-Analyse.", style = MaterialTheme.typography.bodySmall)
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    for (m in MoodWords.MOODS) {
+                        val on = m.label in sel
+                        androidx.compose.material3.FilterChip(on, { sel = if (on) sel - m.label else sel + m.label }, { Text(m.label) })
+                    }
+                }
+                if (auto.isNotEmpty()) Text("Klang-Analyse meint: " + auto.joinToString(", "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { Taste.setMoods(t.rel, sel); onClose() }) { Text("Speichern", color = ORANGE) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text("Abbrechen") } }
+    )
 }
