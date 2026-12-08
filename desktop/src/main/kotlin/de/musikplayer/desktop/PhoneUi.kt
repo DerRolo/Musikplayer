@@ -299,6 +299,8 @@ fun LibraryScreen() {
         ) { mode = it; Prefs.setUi("lib.mode", it) }
         val q = query.trim().lowercase()
         if (q.isNotEmpty()) SearchHits(lib, q)
+        // „Rolo AI“: passende Playlists zum Suchwort (z. B. „Christmas“)
+        if (q.length >= 3) RoloStrip(lib, query)
         when (mode) {
             1 -> ArtistsGrid(lib, q)
             2 -> AlbumsGrid(lib, q) { name, list -> group = name to list }
@@ -585,6 +587,8 @@ fun PlaylistsScreen(audio: Boolean) {
     val shown = run { val byId = ordered.associateBy { it.id }; ordered.filter { it.id !in frozen } + frozen.mapNotNull { byId[it] } }
     Column(Modifier.fillMaxSize()) {
         if (query.isBlank()) RecentStrip(lib, audio, { openHistory(it, false) }) { history = "__all__" }
+        // „Rolo AI“: wöchentliche Mixe bzw. passende Mixe zum Suchwort
+        if (!audio) RoloStrip(lib, query)
         ListToolbar("${shown.size} " + if (audio) "Listen" else "Playlists", sort = { SortMenu(opts, sort) }) {
             IconButton(onClick = { grid = !grid; Prefs.setUi("$key.grid", if (grid) 1 else 0) }) {
                 Icon(if (grid) Icons.Filled.ViewList else Icons.Filled.GridView, if (grid) "Listenansicht" else "Kachelansicht")

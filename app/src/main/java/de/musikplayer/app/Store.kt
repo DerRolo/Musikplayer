@@ -648,7 +648,8 @@ object Store {
      * Hörbuch statt Musik: von Hand markiert oder steckt in einem Hörbuch. Erscheint nicht in Bibliothek, Suche, Playlists-Vorschlägen,
      * Songradio und Mixen – nur im Hörbuch-Bereich (mit gemerkter Stelle). Unabhängig vom Sperren.
      */
-    fun isBook(t: Track): Boolean = t.path in bookTracks || t.path in audioPaths()
+    fun isBook(t: Track): Boolean = t.path in bookTracks || t.path in audioPaths() || BookFolders.covers(relOf(t.path))
+    private fun relOf(path: String): String = try { val r = PlaylistFiles.root().path + "/"; if (path.startsWith(r)) path.removePrefix(r) else path } catch (e: Exception) { path }
     private var audioSrc: List<Playlist>? = null
     private var audioSet: Set<String> = emptySet()
     @Synchronized private fun audioPaths(): Set<String> {

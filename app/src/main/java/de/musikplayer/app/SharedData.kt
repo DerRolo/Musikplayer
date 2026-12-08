@@ -86,7 +86,9 @@ object SharedData {
         try { IdentityCheck.syncShared(ctx) } catch (e: Exception) { }
         // Album prüfen: Entscheidungen („Getrennt lassen“, „Album behalten“) mit dem PC teilen
         try { AlbumOk.syncShared() } catch (e: Exception) { }
-        return changed || adj
+        // Hörbuch-Ordner mit dem PC teilen; geändert → Bibliothek neu filtern
+        val books = try { BookFolders.syncShared() } catch (e: Exception) { false }
+        return changed || adj || books
     }
 
     private fun importOthers(ctx: Context, root: File, dir: File): Boolean {

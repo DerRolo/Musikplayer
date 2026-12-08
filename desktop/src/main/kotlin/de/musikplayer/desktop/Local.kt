@@ -64,7 +64,7 @@ object Local {
         get() {
             val src = PcLibrary.tracks
             val phone = PhoneLink.phoneLib
-            val tick = plTick.toLong() * 1_000_000_000L + LocalPlays.tick.toLong() * 100_000L + PcShared.tick + PcGenres.tick.toLong() * 10_000_000_000_000L
+            val tick = plTick.toLong() * 1_000_000_000L + LocalPlays.tick.toLong() * 100_000L + PcShared.tick + PcGenres.tick.toLong() * 10_000_000_000_000L + BookFolders.tick.toLong() * 7_919L
             if (src !== libFor || tick != libTick || phone !== libPhone || lib == null) {
                 lib = build(src, phone); libFor = src; libTick = tick; libPhone = phone
             }
@@ -134,7 +134,7 @@ object Local {
                 ph?.proposal ?: own?.name, ph?.proposalUnsure ?: own?.unsure ?: false, ph?.proposalTaken ?: own?.taken ?: false, p.id in favIds, genres,
                 sh?.genres != null || ph?.genresManual == true, p.rel, sh?.more.orEmpty()
             )
-            if ((sh?.blocked ?: 0) != 0) bl += t else if (sh?.book == true || p.id in inBooks) bk += t else out += t
+            if ((sh?.blocked ?: 0) != 0) bl += t else if (sh?.book == true || p.id in inBooks || BookFolders.covers(p.rel)) bk += t else out += t
         }
         blocked = bl
         return RLibrary(out, pls, bk)
@@ -810,6 +810,7 @@ object Local {
                 withContext(Dispatchers.IO) { try { PcMeasShare.sync() } catch (e: Exception) { } }
                 withContext(Dispatchers.IO) { try { PcIdentityCheck.syncShared() } catch (e: Exception) { } }
                 withContext(Dispatchers.IO) { try { AlbumOk.syncShared() } catch (e: Exception) { } }
+                withContext(Dispatchers.IO) { try { BookFolders.syncShared() } catch (e: Exception) { } }
                 delay(30_000)
             }
         }

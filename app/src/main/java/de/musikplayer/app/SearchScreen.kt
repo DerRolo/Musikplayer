@@ -167,6 +167,8 @@ fun GlobalSearchBody(
                         GroupRow(name, list, list.size, false, groupActions(vm, list, "g:$name", actions)) { onOpenArtist(GENRE_REQ + name) }
                     }
                 }
+                // „Rolo AI“: passende Playlists zum Suchwort (z. B. „Christmas“), mit ▶ und „+ zur Bibliothek“
+                item(key = "rolo") { RoloStrip(vm, query) }
                 // Playlists und Hörbücher getrennt, wie die beiden Reiter
                 for ((audio, title) in listOf(false to "Playlists", true to "Hörbücher & Podcasts")) {
                     val hits = playlistHits.filter { it.audio == audio }

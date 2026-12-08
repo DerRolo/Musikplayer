@@ -1701,6 +1701,39 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
     fun albumCheckCached(): Pair<List<AlbumCheck.Alb>, List<List<AlbumCheck.Alb>>>? = albumCache?.takeIf { it.first == Library.version }?.let { it.second to it.third }
 
+    // ---------- „Rolo AI“-Playlists ----------
+
+    /** Ersteller der automatischen Playlists: Profilname + „AI“ (ohne Profilname „Rolo AI“). */
+    val roloCreator: String get() = Store.profileName.trim().ifBlank { "Rolo" } + " AI"
+
+    private fun roloItems(): List<RoloMix.Item> {
+        val root = try { PlaylistFiles.root().path + "/" } catch (e: Exception) { "" }
+        return tracks.map { t ->
+            RoloMix.Item(if (root.isNotEmpty() && t.path.startsWith(root)) t.path.removePrefix(root) else t.path, t.title, t.artist, t.albumName,
+                Genres.of(t), t.modified, Store.playCounts[t.path] ?: 0, SoundFeels.of(t), Tags.termsOf(t.artist, t.albumName))
+        }
+    }
+    private fun roloResolve(m: RoloMix.Mix): List<Track> {
+        val root = try { PlaylistFiles.root().path + "/" } catch (e: Exception) { "" }
+        val byKey = tracks.associateBy { if (root.isNotEmpty() && it.path.startsWith(root)) it.path.removePrefix(root) else it.path }
+        return m.keys.mapNotNull { byKey[it] }
+    }
+    /** Wöchentliche Mixe (einmal je Woche und Stand der Bibliothek gerechnet). */
+    fun roloWeeklyNow(): List<RoloMix.Mix>? = cachedNow("rolo:w:${RoloMix.weekSeed()}")
+    suspend fun roloWeekly(): List<RoloMix.Mix> = cachedCalc("rolo:w:${RoloMix.weekSeed()}") { RoloMix.weekly(roloItems()) }
+    suspend fun roloForQuery(q: String): List<RoloMix.Mix> = cachedCalc("rolo:q:${Names.fold(q)}:${RoloMix.weekSeed()}") { RoloMix.forQuery(roloItems(), q, roloCreator) }
+    fun roloTracks(m: RoloMix.Mix): List<Track> = roloResolve(m)
+    fun roloPlay(m: RoloMix.Mix, index: Int = 0, shuffle: Boolean = false) {
+        val l = roloResolve(m); if (l.isEmpty()) return
+        play(if (shuffle) l.shuffled() else l, index, "rolo:${m.id}")
+    }
+    /** „+“: als normale Playlist in die Bibliothek (bleibt dauerhaft, wird synchronisiert). */
+    fun roloSave(m: RoloMix.Mix) {
+        val l = roloResolve(m); if (l.isEmpty()) return
+        createPlaylist(m.name, l)
+        message = "„${m.name}“ zu deinen Playlists hinzugefügt"
+    }
+
     /** Kombi-Ordner („A; B“) für „Aufräumen › Kombi-Ordner“. */
     suspend fun comboFolders(): List<Library.Combo> = withContext(Dispatchers.IO) { Library.comboFolders(app) }
 
@@ -1717,6 +1750,21 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             undo = { viewModelScope.launch { withContext(Dispatchers.IO) { Library.moveBack(app, r.map); Library.load(app) }; refreshFromLibrary(); message = "Zurückverschoben" } }
             done()
         }
+    }
+
+    /** Ordner als Hörbuch (gilt auch für später hinzukommende Dateien) bzw. wieder Musik. */
+    fun markBookFolder(folder: String, on: Boolean) { if (editLocked()) return
+        val root = try { PlaylistFiles.root().path + "/" } catch (e: Exception) { return }
+        if (!folder.startsWith(root)) { message = "Nur im Musikordner möglich"; return }
+        val rel = folder.removePrefix(root)
+        BookFolders.set(rel, on)
+        blockTick++; refreshFromLibrary()
+        message = if (on) "Ordner ist Hörbuch: ${folder.substringAfterLast('/')} – auch neue Dateien darin" else "Ordner ist wieder Musik"
+        undo = { BookFolders.set(rel, !on); blockTick++; refreshFromLibrary() }
+    }
+    fun isBookFolder(folder: String): Boolean {
+        val root = try { PlaylistFiles.root().path + "/" } catch (e: Exception) { return false }
+        return folder.startsWith(root) && BookFolders.isMarked(folder.removePrefix(root))
     }
 
     /** Gesperrte Dateien, die in einem Hörbuch stecken (früher nötig, damit sie nicht in der Bibliothek auftauchen). */

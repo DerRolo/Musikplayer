@@ -2,6 +2,7 @@
 
 package de.musikplayer.app
 
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -181,6 +182,12 @@ private fun FolderHeader(vm: MusicViewModel, f: FolderInfo, inFolder: List<Track
             onClick = { onSort(known) }, Modifier.fillMaxWidth(),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = ORANGE)
         ) { Icon(Icons.Filled.DriveFileMove, null, Modifier.size(18.dp)); Text("  ${known.size} Lieder in Interpreten-Ordner verschieben …") }
+        // Hörbuch-Ordner: alles darin (auch später Hinzugefügtes) ist Hörbuch statt Musik
+        @Suppress("UNUSED_VARIABLE") val bt = BookFolders.tick
+        val isBookDir = vm.isBookFolder(f.path)
+        OutlinedButton(onClick = { vm.markBookFolder(f.path, !isBookDir) }, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = ORANGE)) {
+            Icon(Icons.Filled.MenuBook, null, Modifier.size(18.dp)); Text(if (isBookDir) "  Ordner wieder Musik" else "  Ordner als Hörbuch")
+        }
         OutlinedButton(
             onClick = { vm.blockFolder(f.path) }, Modifier.fillMaxWidth(),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)

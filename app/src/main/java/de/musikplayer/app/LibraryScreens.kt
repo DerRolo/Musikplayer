@@ -953,6 +953,8 @@ fun PlaylistsTab(
                 // Gleicher Aufbau wie Bibliothek/Interpreten/Alben: Suche (nur in diesem Reiter), oranger Knopf, Buchstaben, Ansicht + Sortierung
                 SearchField(query, { query = it }, if (audio) "Hörbücher & Podcasts suchen" else "Playlists suchen")
                 NewListButton(if (audio) "Neues Hörbuch / Podcast" else "Neue Playlist", onNew)
+                // „Rolo AI“: wöchentliche Mixe bzw. passende Mixe zum Suchwort
+                if (!audio) RoloStrip(vm, query)
                 // Zuletzt gehört: Playlists, Songradios, Alben … – Antippen öffnet, „Alle“ zeigt den ganzen Verlauf
                 if (query.isBlank()) RecentStrip(vm, audio, onOpen = { openHistoryCtx(it, false) }, onAll = { historyOpen = "__all__" })
                 LetterBar(letter.ifEmpty { null }, available) { letter = it ?: "" }

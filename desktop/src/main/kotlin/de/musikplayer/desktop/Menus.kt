@@ -87,6 +87,12 @@ fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onAddToPl
             val isBook = PhoneLink.library?.books?.any { it.id == t.id } == true
             if (isBook) MenuEntry("Kein Hörbuch (wieder Musik)", Icons.Filled.MusicNote) { close(); PhoneLink.edit("unbook", listOf(t.id)) }
             else MenuEntry("Als Hörbuch markieren", Icons.Filled.MenuBook) { close(); PhoneLink.edit("book", listOf(t.id)) }
+            // ganzer Ordner: gilt auch für später hinzugefügte Dateien
+            val dir = t.rel.replace('\\', '/').substringBeforeLast('/', "")
+            if (dir.isNotEmpty()) {
+                if (BookFolders.isMarked(dir)) MenuEntry("Ordner „${dir.substringAfterLast('/')}“ wieder Musik", Icons.Filled.MusicNote) { close(); BookFolders.set(dir, false) }
+                else MenuEntry("Ordner „${dir.substringAfterLast('/')}“ als Hörbuch", Icons.Filled.MenuBook) { close(); BookFolders.set(dir, true) }
+            }
         }
         if (Edit.usable) MenuEntry("Sperren", Icons.Filled.Lock, warn = true) { close(); PhoneLink.edit("block", listOf(t.id)) }
         MenuEntry("Löschen …", Icons.Filled.Delete, warn = true) { close(); confirmDel = true }
