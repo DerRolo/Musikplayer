@@ -69,6 +69,7 @@ object Analysis {
     /** Warum gerade nicht gearbeitet werden soll (null = weiter). [heavy] = rechenintensiv (Klang-IDs). */
     private fun reason(heavy: Boolean): String? = when {
         paused -> "Angehalten"
+        SyncActivity.bigTransfer -> "Pausiert, solange synchronisiert wird – danach wird zuerst übernommen, was der PC schon hat"
         !visible && !Store.bgAnalysis -> "Wartet, bis die App wieder offen ist"
         !visible && Store.bgOnlyCharging && !charging() -> "Wartet aufs Laden"
         heavy && userActive -> "Pausiert, solange du die App bedienst"

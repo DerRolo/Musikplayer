@@ -15,7 +15,10 @@ object PcMeasShare {
     private const val ALG = 2
     private var lastHash = 0
     private var lastWrite = 0L
-    private val seen = HashMap<String, Long>()
+    /** Schon gelesen: Datei → „Änderungszeit|Liederzahl|Schwelle“ und wann (spätestens alle 10 min neu lesen). */
+    private val seen = HashMap<String, Pair<String, Long>>()
+    /** Nach einem Sync: alles neu lesen und die eigene Datei gleich schreiben. */
+    @Synchronized fun forget() { seen.clear(); lastWrite = 0L }
     @Volatile var adopted = 0
         private set
 
@@ -27,10 +30,15 @@ object PcMeasShare {
         val d = dir() ?: return
         if (!d.isDirectory) return
         // 1) andere Geräte
+        val n = PcLibrary.tracks.size
+        if (n == 0) return   // Bibliothek noch nicht eingelesen: nichts als gelesen merken
         for (f in d.listFiles { x -> x.isFile && x.name.endsWith(".meas") && x.name != Prefs.pcId + ".meas" && !x.name.contains("sync-conflict") }.orEmpty()) {
-            if (seen[f.name] == f.lastModified()) continue
+            val sig = "${f.lastModified()}|$n|${PcAdjust.thr}"
+            val was = seen[f.name]
+            if (was != null && was.first == sig && System.currentTimeMillis() - was.second < 600_000) continue
             try {
                 val o = JSONObject(f.readText())
+                if (o.optInt("thr") != PcAdjust.thr) AppLog.w("Stille & Lautstärke", "${f.name}: andere Empfindlichkeit (${o.optInt("thr")} statt ${PcAdjust.thr}) – Messwerte werden nicht übernommen")
                 if (o.optInt("alg") == ALG && o.optInt("thr") == PcAdjust.thr) {
                     val t = o.optJSONObject("t") ?: JSONObject()
                     val m = HashMap<String, DoubleArray>()
@@ -38,7 +46,7 @@ object PcMeasShare {
                     val n = PcAdjust.adoptMeas { m[it] }
                     if (n > 0) { adopted += n; AppLog.i("Stille & Lautstärke", "$n Messungen vom anderen Gerät übernommen (${f.name})") }
                 }
-                seen[f.name] = f.lastModified()
+                seen[f.name] = sig to System.currentTimeMillis()
             } catch (e: Exception) { }
         }
         // 2) eigene Datei

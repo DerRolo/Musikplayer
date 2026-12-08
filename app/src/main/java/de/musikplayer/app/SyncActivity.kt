@@ -19,6 +19,9 @@ import java.net.URLEncoder
  */
 object SyncActivity {
     var st by mutableStateOf<SyncEngine.State?>(null)
+    /** Es wird gerade viel synchronisiert (mehr als 3 Dateien oder 5 MB): die Hintergrund-Analyse wartet so lange. */
+    @Volatile var bigTransfer = false
+        private set
         private set
     /** Doppelte neue Lieder im Eingang am PC (null = PC nicht erreichbar) */
     var inbox by mutableStateOf<List<InboxItem>?>(null)
@@ -307,6 +310,17 @@ object SyncActivity {
             st?.let { if (it.connected && it.percent >= 100 && it.folderState == "idle") lastOk = clock() }
             if (wasBusy && !busy && st != null) { note("Neue Lieder im Ordner suchen (Übertragung vorbei oder App gestartet)"); onIndex?.invoke() }
             wasBusy = busy
+            // Großer Sync: Hintergrund-Analyse ruht (Analysis.gate). Danach zuerst alles vom PC übernehmen, dann weiterrechnen.
+            val big = st?.let { it.connected && (it.needFiles > 3 || it.needBytes > 5_000_000L) } == true || peerNeeds > 3
+            if (big && !bigTransfer) note("Großer Sync – Hintergrund-Analyse ruht, bis er fertig ist")
+            if (!big && bigTransfer) Library.appContext?.let { c ->
+                note("Sync fertig – übernehme Ergebnisse vom PC, dann geht die Analyse weiter")
+                withContext(Dispatchers.IO) {
+                    try { MeasShare.forget(); IdentityCheck.forget(); if (SharedData.sync(c)) onShared?.invoke() } catch (e: Exception) { }
+                }
+                Analysis.kick(c)
+            }
+            bigTransfer = big
             // während großer Übertragungen zwischendurch alle ~2 Minuten, damit schon Angekommenes erscheint
             if (busy && n % 60 == 59) onIndex?.invoke()
             if (n % 6 == 0) { refreshInbox(); Library.appContext?.let { pushFast(it) } }

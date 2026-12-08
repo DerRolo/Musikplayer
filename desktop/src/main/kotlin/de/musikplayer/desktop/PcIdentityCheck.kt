@@ -186,7 +186,9 @@ object PcIdentityCheck {
 
     // ---------- Austausch mit dem Smartphone: „.musikplayer/<Gerät>.idcheck“ ----------
 
-    private val seen = HashMap<String, Long>()
+    private val seen = HashMap<String, Pair<String, Long>>()
+    /** Nach einem Sync: alles neu lesen und die eigene Datei gleich schreiben. */
+    fun forget() = synchronized(syncLock) { seen.clear(); lastWrite = 0L }
     private var lastWrite = 0L
     private var lastHash = 0
 
@@ -199,8 +201,11 @@ object PcIdentityCheck {
         load()
         val byRel = PcLibrary.tracks.associateBy { k(it.rel) }
         var took = 0
+        if (byRel.isEmpty()) return
         for (f in d.listFiles { x -> x.isFile && x.name.endsWith(".idcheck") && x.name != Prefs.pcId + ".idcheck" && !x.name.contains("sync-conflict") }.orEmpty()) {
-            if (seen[f.name] == f.lastModified()) continue
+            val sig = "${f.lastModified()}|${byRel.size}"
+            val was = seen[f.name]
+            if (was != null && was.first == sig && System.currentTimeMillis() - was.second < 600_000) continue
             try {
                 val t = JSONObject(f.readText()).optJSONObject("t") ?: JSONObject()
                 for (rel in t.keys()) {
@@ -210,7 +215,7 @@ object PcIdentityCheck {
                     if (of(tr.rel)?.key == key) continue
                     put(tr.rel, R(a.optString(0), a.optString(1), a.optInt(2), key, shared = true)); took++
                 }
-                seen[f.name] = f.lastModified()
+                seen[f.name] = sig to System.currentTimeMillis()
             } catch (e: Exception) { }
         }
         if (took > 0) { adoptedRun += took; save(); tick++; AppLog.i("Interpret", "$took Prüfungen vom Smartphone übernommen") }

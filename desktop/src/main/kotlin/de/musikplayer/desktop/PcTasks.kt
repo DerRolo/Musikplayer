@@ -21,7 +21,10 @@ object PcTasks {
         AppLog.i("Hintergrund", if (paused) "Hintergrundaufgaben angehalten" else "Hintergrundaufgaben fortgesetzt")
     }
 
-    suspend fun gate() { while (paused) delay(1000) }
+    /** Es wird gerade viel synchronisiert (mehr als 3 Dateien oder 5 MB): Hintergrundaufgaben warten so lange. */
+    val syncPause: Boolean get() = Activity.live?.let { it.connected && (it.needItems + it.phoneNeedItems > 3 || it.phoneNeedBytes > 5_000_000L) } == true
+
+    suspend fun gate() { while (paused || syncPause) delay(1000) }
 
     /** Stand der geteilten Aufgaben fürs Smartphone (gemeinsame Anzeige) – gleicher Aufbau wie dort. */
     fun workJson(): org.json.JSONObject {

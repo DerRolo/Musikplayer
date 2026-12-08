@@ -322,6 +322,7 @@ fun SyncTopButton() {
 object Activity {
     var live by mutableStateOf<Syncthing.Live?>(null)
         private set
+    private var wasBig = false
     /** Zuletzt vollständig mit dem Handy abgeglichen (Uhrzeit), null = in dieser Sitzung noch nicht. */
     var lastOk by mutableStateOf<Long?>(null)
         private set
@@ -369,6 +370,18 @@ object Activity {
                 peakFrom = if (l.needItems == 0) 0 else maxOf(peakFrom, l.needItems)
             }
             if (l != null && l.connected && l.percent >= 100 && l.state == "idle") lastOk = System.currentTimeMillis()
+            // Großer Sync vorbei: zuerst übernehmen, was das Smartphone schon hat (Messwerte, Prüfungen, Klang-IDs), dann weiterrechnen
+            val big = PcTasks.syncPause
+            if (wasBig && !big) {
+                AppLog.i("Sync", "Sync fertig – übernehme Ergebnisse vom Smartphone, dann gehen die Hintergrundaufgaben weiter")
+                withContext(Dispatchers.IO) {
+                    try { PcShared.reload() } catch (e: Exception) { }
+                    try { PcMeasShare.forget(); PcMeasShare.sync() } catch (e: Exception) { }
+                    try { PcIdentityCheck.forget(); PcIdentityCheck.syncShared(force = true) } catch (e: Exception) { }
+                }
+                try { PcSoundPrints.start(); PcSoundFeels.start() } catch (e: Exception) { }
+            }
+            wasBig = big
             // Klang-IDs am Handy (läuft dort im Hintergrund, z. B. nach neuen Liedern vom PC)
             val st = if (PhoneLink.connected) withContext(Dispatchers.IO) { PhoneLink.syncStatus() } else null
             phoneKlang = st?.let { it.optInt("spRemaining") to it.optInt("spTotal") } ?: (0 to 0)
@@ -503,7 +516,7 @@ fun BackgroundTasks(always: Boolean = false) {
             }
         }
         if (!any && always) Text("Gerade nichts zu tun", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val p = if (PcTasks.paused) " · angehalten" else ""
+        val p = if (PcTasks.paused) " · angehalten" else if (PcTasks.syncPause) " · ruht, solange synchronisiert wird" else ""
         if (PcLibrary.scanning) ActivityRow("Musikordner", PcLibrary.scanInfo ?: "wird eingelesen …", -1f)
         val pw = Activity.phoneWork
         if (PcSoundPrints.running) TeamRow("Klang-IDs", (PcSoundPrints.batchTotal - PcSoundPrints.batchDone).coerceAtLeast(0), PcSoundPrints.batchTotal,

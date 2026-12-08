@@ -125,7 +125,9 @@ object IdentityCheck {
     }
 
     // ---------- Austausch mit dem PC: „.musikplayer/<Gerät>.idcheck“ (gleiches Format wie am PC) ----------
-    private val seen = HashMap<String, Long>()
+    private val seen = HashMap<String, Pair<String, Long>>()
+    /** Nach einem Sync: alles neu lesen und die eigene Datei gleich schreiben. */
+    fun forget() = synchronized(syncLock) { seen.clear(); lastWrite = 0L }
     private var lastWrite = 0L
     private var lastHash = 0
     @Volatile var adopted = 0
@@ -143,8 +145,11 @@ object IdentityCheck {
         val byRel = HashMap<String, Track>()
         for (t in Library.allTracks) rel(t.path)?.let { byRel[it.lowercase()] = t }
         var took = 0
+        if (byRel.isEmpty()) return
         for (f in d.listFiles { x -> x.isFile && x.name.endsWith(".idcheck") && x.name != Store.deviceId + ".idcheck" && !x.name.contains("sync-conflict") }.orEmpty()) {
-            if (seen[f.name] == f.lastModified()) continue
+            val sig = "${f.lastModified()}|${byRel.size}"
+            val was = seen[f.name]
+            if (was != null && was.first == sig && System.currentTimeMillis() - was.second < 600_000) continue
             try {
                 val t = JSONObject(f.readText()).optJSONObject("t") ?: JSONObject()
                 for (r in t.keys()) {
@@ -153,7 +158,7 @@ object IdentityCheck {
                     val a = t.optJSONArray(r) ?: continue
                     put(tr.path, R(a.optString(0), a.optString(1), a.optInt(2), keyOf(tr))); took++
                 }
-                seen[f.name] = f.lastModified()
+                seen[f.name] = sig to System.currentTimeMillis()
             } catch (e: Exception) { }
         }
         if (took > 0) { adopted += took; save(); AppLog.i("Interpret", "$took Prüfungen vom PC übernommen"); onChanged?.invoke() }

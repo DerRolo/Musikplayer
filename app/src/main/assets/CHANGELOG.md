@@ -6,6 +6,10 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 97 · 08.12.2026
+! Geteilte Messwerte kamen oft nie an (Stille & Lautstärke, Interpret prüfen – Smartphone und PC): wurde die Datei des anderen Geräts einmal gelesen, bevor die eigene Bibliothek geladen war, galt sie als erledigt und wurde erst wieder gelesen, wenn sich drüben etwas änderte. Jetzt wird neu gelesen, sobald sich die eigene Bibliothek oder die Empfindlichkeit ändert, spätestens alle 10 Minuten und nach jedem Sync; mit leerer Bibliothek gilt nichts als gelesen. Unterschiedliche Empfindlichkeit auf beiden Geräten steht jetzt im Protokoll (dann wird nicht übernommen)
++ Großer Sync (mehr als 3 Dateien oder 5 MB): Hintergrundaufgaben ruhen auf beiden Geräten, bis er fertig ist (Anzeige „ruht, solange synchronisiert wird“). Danach wird zuerst übernommen, was das andere Gerät schon hat (Messwerte, Interpret-Prüfungen, Klang-IDs, gemeinsame Daten), erst dann geht die Arbeit weiter – so wird nichts doppelt gerechnet. Kleine Abgleiche (die gemeinsamen Dateien) halten nichts an
+
 ## Update 96 · 08.12.2026
 + PC: „Interpret prüfen“ (MusicBrainz) gibt es jetzt auch am PC – Optionen › Klang & Suche › Interpret prüfen: Stand, „Fehlende prüfen“, „Alle neu prüfen“ und die Vorschläge als Tabelle (Titel, bisher, gefunden, Sicherheit) mit ✓ übernehmen, ⊘ ablehnen und „Alle sicheren übernehmen“. Läuft automatisch im Hintergrund, mit der gemeinsamen Pause; Zeile bei den Hintergrundaufgaben
 + Interpret prüfen: PC und Smartphone teilen die Ergebnisse über den Sync-Ordner („.musikplayer/<Gerät>.idcheck“) – was eines geprüft hat (auch „nichts gefunden“), übernimmt das andere. Solange der PC prüft, wartet das Smartphone (MusicBrainz: 1 Anfrage je Sekunde pro Internetanschluss)
