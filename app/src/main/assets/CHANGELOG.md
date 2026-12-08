@@ -6,6 +6,11 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 98 · 08.12.2026
+! Update 97 ließ sich am Smartphone nicht bauen (SyncActivity: „private set“ an falscher Stelle eingefügt) – behoben
+! Smartphone: lief die App im Hintergrund weiter (z. B. Musik über Nacht), wartete die Bibliothek beim Öffnen auf das komplette Neueinlesen aller Lieder (Ladekreis). Jetzt erscheint sie sofort aus dem Speicher, eingelesen wird im Hintergrund
+* Start: das Protokoll zeigt jetzt, wann die Bibliothek sichtbar war und wie lange das Neueinlesen dauerte („Start“) – falls es noch hakt, sieht man, woran
+
 ## Update 97 · 08.12.2026
 ! Geteilte Messwerte kamen oft nie an (Stille & Lautstärke, Interpret prüfen – Smartphone und PC): wurde die Datei des anderen Geräts einmal gelesen, bevor die eigene Bibliothek geladen war, galt sie als erledigt und wurde erst wieder gelesen, wenn sich drüben etwas änderte. Jetzt wird neu gelesen, sobald sich die eigene Bibliothek oder die Empfindlichkeit ändert, spätestens alle 10 Minuten und nach jedem Sync; mit leerer Bibliothek gilt nichts als gelesen. Unterschiedliche Empfindlichkeit auf beiden Geräten steht jetzt im Protokoll (dann wird nicht übernommen)
 + Großer Sync (mehr als 3 Dateien oder 5 MB): Hintergrundaufgaben ruhen auf beiden Geräten, bis er fertig ist (Anzeige „ruht, solange synchronisiert wird“). Danach wird zuerst übernommen, was das andere Gerät schon hat (Messwerte, Interpret-Prüfungen, Klang-IDs, gemeinsame Daten), erst dann geht die Arbeit weiter – so wird nichts doppelt gerechnet. Kleine Abgleiche (die gemeinsamen Dateien) halten nichts an

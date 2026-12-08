@@ -19,9 +19,9 @@ import java.net.URLEncoder
  */
 object SyncActivity {
     var st by mutableStateOf<SyncEngine.State?>(null)
+        private set
     /** Es wird gerade viel synchronisiert (mehr als 3 Dateien oder 5 MB): die Hintergrund-Analyse wartet so lange. */
     @Volatile var bigTransfer = false
-        private set
         private set
     /** Doppelte neue Lieder im Eingang am PC (null = PC nicht erreichbar) */
     var inbox by mutableStateOf<List<InboxItem>?>(null)

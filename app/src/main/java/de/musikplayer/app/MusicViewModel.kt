@@ -277,10 +277,18 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         if (loading) return
         loading = true
         viewModelScope.launch {
-            // Schnellstart: zuletzt gespeicherte Bibliothek sofort zeigen, die echte Ladung läuft im Hintergrund und gleicht ab
-            val cached = withContext(Dispatchers.IO) { Library.loadCached(app) }
+            // Schnellstart: sofort zeigen, was da ist – die echte Ladung läuft im Hintergrund und gleicht ab.
+            // Lief die App im Hintergrund weiter (z. B. Musik über Nacht), liegt die Bibliothek noch im Speicher: die sofort nehmen
+            // (bisher wartete die Anzeige dann auf das komplette Neueinlesen aller Lieder).
+            val t0 = System.currentTimeMillis()
+            val inMemory = Library.allTracks.isNotEmpty()
+            val cached = inMemory || withContext(Dispatchers.IO) { Library.loadCached(app) }
+            val t1 = System.currentTimeMillis()
             val first = if (cached) Library.allTracks else null
             if (cached) refreshFromLibrary()
+            val t2 = System.currentTimeMillis()
+            AppLog.i("Start", "Bibliothek sichtbar nach ${t2 - t0} ms (" + (if (inMemory) "aus dem Speicher" else if (cached) "aus dem Schnellstart, lesen ${t1 - t0} ms" else "kein Schnellstart") +
+                ", aufbereiten ${t2 - t1} ms, ${Library.allTracks.size} Lieder)")
             withContext(Dispatchers.IO) {
                 // Papierkorb: was älter als 30 Tage ist, endgültig löschen
                 if (Trash.purgeOld(app) > 0) trashTick++
@@ -288,6 +296,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             }
             Store.initKnown(app, Library.tracks.map { it.path })
             if (first == null || first != Library.allTracks) refreshFromLibrary()
+            AppLog.i("Start", "Neu eingelesen und abgeglichen nach ${System.currentTimeMillis() - t0} ms")
             loading = false
             startTrimSync()
             AdjustShared.init(app)
