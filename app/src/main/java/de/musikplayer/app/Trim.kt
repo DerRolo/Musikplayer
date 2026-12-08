@@ -27,6 +27,12 @@ object Trim {
         return (p[2].toLongOrNull() ?: -1L) to (p[3].toLongOrNull() ?: -1L)
     }
 
+    /** Für den Austausch mit dem PC ([MeasShare]): (erster Ton, letzter Ton) in ms, wenn mit aktuellem Verfahren fertig gemessen. */
+    fun tonesOf(t: Track): Pair<Long, Long>? = tones(t)?.takeIf { it.second != -2L }
+
+    /** Messung vom PC übernehmen (gleiche Datei, gleiche Schwelle) – ohne sofort zu speichern, danach [Store.flushTrims]. */
+    fun adopt(t: Track, first: Long, last: Long) { Store.setTrimLazy(t.path, "${key(t)}:$first:$last") }
+
     /** true, wenn dieses Lied schon untersucht wurde (mit der aktuellen Schwelle). */
     fun known(t: Track): Boolean = tones(t).let { it != null && it.second != -2L }
 

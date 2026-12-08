@@ -112,6 +112,34 @@ object PcAdjust {
     @Synchronized private fun info(t: PcTrack): Info? = map[key(t)]?.takeIf { it.size == t.size }
     /** Messung gelungen (nicht „nicht lesbar“)? */
     private fun good(t: PcTrack): Info? = info(t)?.takeIf { it.lufs > -69.0 }
+    /**
+     * Austausch mit dem Smartphone ([PcMeasShare]): eigene Messungen mit dem aktuellen Verfahren,
+     * rel → [Größe, erster Ton ms, letzter Ton ms, LUFS, Spitze].
+     */
+    fun exportMeas(): Map<String, DoubleArray> {
+        val out = HashMap<String, DoubleArray>()
+        for (t in PcLibrary.tracks) {
+            val i = synchronized(this) { info(t) } ?: continue
+            if (i.thr != thrKey) continue
+            out[t.rel] = doubleArrayOf(t.size.toDouble(), i.first.toDouble(), i.last.toDouble(), i.lufs, i.peak)
+        }
+        return out
+    }
+
+    /** Messwerte des anderen Geräts übernehmen, wo hier noch keine (aktuelle) Messung ist – gleiche Datei (Pfad + Größe). */
+    fun adoptMeas(get: (String) -> DoubleArray?): Int {
+        var n = 0
+        for (t in PcLibrary.tracks) {
+            if (!needs(t)) continue
+            val v = get(t.rel.lowercase()) ?: continue
+            if (v.size < 5 || v[0].toLong() != t.size || v[1] < -1.5 || v[3] <= -69.0) continue
+            synchronized(this) { map[key(t)] = Info(t.size, thrKey, v[1].toLong(), v[2].toLong(), v[3], v[4]) }
+            n++
+        }
+        if (n > 0) { save(); tick++ }
+        return n
+    }
+
     @Synchronized private fun silenceInfo(t: PcTrack): Info? = good(t)?.takeIf { it.thr == thrKey && it.first >= 0 }
 
     private var migrated = false

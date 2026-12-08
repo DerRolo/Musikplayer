@@ -225,6 +225,17 @@ object AdjustShared {
         return g
     }
 
+    /** Für den Austausch mit dem PC ([MeasShare]): (LUFS, Spitze), wenn gemessen. */
+    fun loudOf(t: Track): Pair<Double, Double>? {
+        ensure()
+        return synchronized(this) { loud[t.path] }?.takeIf { it[0] == t.size.toDouble() && it[1] == t.modified.toDouble() && it[2] > -69.0 }?.let { it[2] to it[3] }
+    }
+
+    /** Lautheit vom PC übernehmen (gleiche Datei). Danach [saveLoud]. */
+    fun adoptLoud(t: Track, lufs: Double, peak: Double) {
+        synchronized(this) { loud[t.path] = doubleArrayOf(t.size.toDouble(), t.modified.toDouble(), lufs, peak) }
+    }
+
     /**
      * Nur für Vergleiche (Duplikate): alle Lieder auf dieselbe Lautheit (−20 LUFS) bringen, damit man Fassungen fair vergleicht.
      * Die Spitze bleibt unter 0 dB, höchstens +12 dB. null = noch nicht gemessen. Gespeichert wird dabei nichts.

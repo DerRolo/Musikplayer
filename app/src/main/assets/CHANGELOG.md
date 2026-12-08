@@ -6,6 +6,9 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 95 · 08.12.2026
++ Stille & Lautstärke wird jetzt zwischen PC und Smartphone geteilt: jedes Gerät legt seine Messwerte als „.musikplayer/<Gerät>.meas“ in den Sync-Ordner, das andere übernimmt sie für dieselbe Datei (gleicher Pfad und gleiche Größe), statt selbst zu messen. Nur bei gleicher Empfindlichkeit. Eigene Datei wird höchstens alle 3 Minuten neu geschrieben, Fremdes alle 30 s (PC) bzw. ~60 s (Smartphone) geprüft
+
 ## Update 94 · 08.12.2026
 ! PC gibt aus, Smartphone führt: nach Pause ein anderes Lied gewählt → das alte lief noch ~1 s weiter („Nachlauf“). Das Handy meldete „spielt“ schon, bevor es das neue Lied meldete; der PC hob die Pause des alten auf. Jetzt wartet der PC nach einem Liedwechsel auf das neue Lied (höchstens 3 s)
 + Mini-Player (PC und Smartphone): Knopf „Songtext“ – öffnet den großen Player und klappt den Songtext gleich aus (auch wenn der Songtext im Player sonst aus ist)

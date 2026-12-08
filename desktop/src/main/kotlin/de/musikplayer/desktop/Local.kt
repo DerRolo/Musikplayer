@@ -800,6 +800,8 @@ object Local {
         scope.launch {
             while (true) {
                 withContext(Dispatchers.IO) { try { PcShared.reload() } catch (e: Exception) { } }
+                // Stille & Lautstärke mit dem Smartphone teilen (außerhalb der Sperre von PcShared)
+                withContext(Dispatchers.IO) { try { PcMeasShare.sync() } catch (e: Exception) { } }
                 delay(30_000)
             }
         }

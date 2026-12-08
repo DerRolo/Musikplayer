@@ -80,6 +80,8 @@ object SharedData {
         try { Tags.init(ctx); Tags.syncShared() } catch (e: Exception) { }
         try { Genres.syncShared(ctx) } catch (e: Exception) { }
         val adj = try { AdjustShared.sync(ctx) } catch (e: Exception) { false }
+        // Stille & Lautstärke: Messwerte mit dem PC teilen („.meas“)
+        try { MeasShare.sync(ctx) } catch (e: Exception) { }
         return changed || adj
     }
 
