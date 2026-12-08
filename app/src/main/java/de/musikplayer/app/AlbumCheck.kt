@@ -52,6 +52,19 @@ object AlbumCheck {
     private fun key(name: String) = Names.fold(name).filter { it.isLetterOrDigit() }
 
     /** Alben je (Name, Interpret); gleiche Namen mit gemeinsamem Einzelinterpret werden zu einem Album. */
+    /**
+     * Album mit einem Titel, das verdächtig aussieht (sonst sind das ganz normale Alben, von denen du nur ein Lied hast):
+     * Platzhalter statt Albumname („mp3“, „Unknown“, „YouTube“), Spuren von Download-Seiten oder Kanälen
+     * („yt1s.com“, „VEVO“, „Lyric Video“). Rückgabe: Grund, null = unauffällig. („A / B“ ist meist eine echte Single mit B-Seite – zählt nicht.)
+     */
+    fun oddSingle(album: String): String? {
+        val a = album.trim()
+        if (a.isEmpty()) return null
+        if (Regex("(?i)^(mp3|m4a|wav|flac|ogg|aac|opus|audio|music|musik|youtube|yt|downloads?|unknown( album)?|unbekannt(es album)?|untitled|no album|kein album|album|single|tracks?|new|neu|various( artists)?|<unknown>)$").matches(a)) return "Platzhalter statt Albumname"
+        if (Regex("(?i)youtube|vevo|yt1s|ytmp3|y2mate|savefrom|\\.(com|net|org|cc|to)\\b|\\.(mp3|m4a|wav)\\b|- topic\\b|lyric video|official (music )?video|official audio").containsMatchIn(a)) return "Spur eines Downloads/Kanals im Albumnamen"
+        return null
+    }
+
     fun mergedAlbums(tracks: List<Track>): List<Alb> {
         Names.groupByArtist(tracks)   // Einzelinterpreten bekannt machen
         val raw = tracks.filter { it.albumName.isNotBlank() }.groupBy { it.artist to it.albumName }
@@ -179,10 +192,14 @@ fun AlbumCheckPage(vm: MusicViewModel, onBack: () -> Unit) {
     val similar = similarAll.filter { !AlbumOk.isOk(gKey(it)) }
     val loadingA = data == null
     var single by rememberSaveable { mutableStateOf(false) }   // Einzelansicht: eine Karte nach der anderen, links/rechts wischen
-    val singles = remember(albums, okTick) { albums.filter { it.tracks.size == 1 && !AlbumOk.isOk(sKey(it)) }.sortedWith(compareBy({ Names.fold(it.artist) }, { Names.fold(it.name) })) }
+    // nur auffällige Alben mit einem Titel („mp3“, „YouTube“, Download-Seite …) – sonst sind es meist ganz normale Alben, von denen du ein Lied hast
+    var allSingles by rememberSaveable { mutableStateOf(false) }
+    val singlesAll = remember(albums, okTick) { albums.filter { it.tracks.size == 1 && !AlbumOk.isOk(sKey(it)) }.sortedWith(compareBy({ Names.fold(it.artist) }, { Names.fold(it.name) })) }
+    val singles = remember(singlesAll, allSingles) { if (allSingles) singlesAll else singlesAll.filter { AlbumCheck.oddSingle(it.name) != null } }
     Column(Modifier.fillMaxSize()) {
         PageHeader("Alben prüfen", onBack, info = "Identische Alben (gleicher Name, gemeinsamer Interpret) werden unter „Alben“ schon automatisch als eines gezeigt. " +
-            "Hier stehen die unsicheren Fälle: ähnlich geschriebene Namen und Alben mit nur einem Titel. Es ändert sich nichts ohne dein Tippen.") { ViewToggle(listOf(VIEW_SINGLE, VIEW_LIST), if (single) 0 else 1) { single = it == 0 } }
+            "Hier stehen die unsicheren Fälle: ähnlich geschriebene Namen und auffällige Alben mit nur einem Titel (Platzhalter wie „mp3“ oder „Unknown“, Spuren von Download-Seiten oder Kanälen). " +
+            "Normale Alben, von denen du nur ein Lied hast, stehen nur unter „alle zeigen“. Es ändert sich nichts ohne dein Tippen.") { ViewToggle(listOf(VIEW_SINGLE, VIEW_LIST), if (single) 0 else 1) { single = it == 0 } }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             LetterChip("Ähnlich · ${if (loadingA) "…" else similar.size.toString()}", tab == 0, true) { tab = 0 }
             LetterChip("Ein Titel · ${singles.size}", tab == 1, true) { tab = 1 }
@@ -195,7 +212,10 @@ fun AlbumCheckPage(vm: MusicViewModel, onBack: () -> Unit) {
             androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), color = ORANGE)
             Text("Alben werden verglichen – Ergebnisse erscheinen gleich …", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
         }
-        Text("${albums.size} Alben insgesamt", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${albums.size} Alben insgesamt", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (tab == 1) TextButton(onClick = { allSingles = !allSingles }) { Text(if (allSingles) "Nur auffällige" else "Alle ${singlesAll.size} zeigen") }
+        }
         if (tab == 0) {
             if (similar.isEmpty()) { if (!loadingA) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Keine auffälligen Alben") } }
             else if (single) {
@@ -217,7 +237,7 @@ fun AlbumCheckPage(vm: MusicViewModel, onBack: () -> Unit) {
                 }
             }
         } else {
-            if (singles.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Keine Alben mit nur einem Titel") }
+            if (singles.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (allSingles) "Keine Alben mit nur einem Titel" else "Keine auffälligen Alben mit einem Titel ✓") }
             else if (single) {
                 val list = singles
                 val pager = androidx.compose.foundation.pager.rememberPagerState { list.size }
@@ -232,7 +252,7 @@ fun AlbumCheckPage(vm: MusicViewModel, onBack: () -> Unit) {
                             Cover(a.tracks.take(1), a.name, Modifier.size(180.dp).clip(RoundedCornerShape(12.dp)), sizePx = 384)
                             Text(a.name, style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             Text("${a.artist} · ${a.tracks[0].title}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            Text("Album mit nur 1 Titel · ${formatDuration(a.tracks[0].durationMs)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text((AlbumCheck.oddSingle(a.name) ?: "Album mit nur 1 Titel") + " · ${formatDuration(a.tracks[0].durationMs)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             val lists = vm.playlists.filter { a.tracks[0].path in it.trackPaths }.map { it.name }
                             if (lists.isNotEmpty()) Text("In: " + lists.take(3).joinToString(", ") + if (lists.size > 3) " +${lists.size - 3}" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             val playing = vm.isPlaying && vm.playingTrackId == a.tracks[0].id
@@ -255,7 +275,7 @@ fun AlbumCheckPage(vm: MusicViewModel, onBack: () -> Unit) {
                             Column(Modifier.weight(1f)) {
                                 Text(a.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                                 Text("${a.artist} · ${a.tracks[0].title}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                Text("Album mit nur 1 Titel · nach links wischen: Album lösen", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text((AlbumCheck.oddSingle(a.name) ?: "Album mit nur 1 Titel") + " · nach links wischen: Album lösen", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(onClick = { vm.previewToggle(a.tracks[0]) }) {
                                 Icon(if (vm.isPlaying && vm.playingTrackId == a.tracks[0].id) androidx.compose.material.icons.Icons.Filled.Pause else Icons.Filled.PlayArrow, "Hörprobe", tint = ORANGE, modifier = Modifier.size(30.dp))

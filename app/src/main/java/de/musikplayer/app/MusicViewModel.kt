@@ -1693,8 +1693,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             val msg = withContext(Dispatchers.Default) {
                 try {
                     val combos = try { Library.comboFolders(app) } catch (e: Exception) { emptyList() }
-                    busyStep(title, "Duplikate …")
-                    val d = d0 ?: try { Dupes.find(Library.tracks) } catch (e: Exception) { null }
+                    // Duplikate NICHT extra suchen (am Smartphone zu schwer, dauerte ewig): nur, wenn sie schon berechnet sind
+                    val d = d0
                     val books = Library.allTracks.filter { Store.isBook(it) && !Store.isBlocked(it) }
                     val j = PhoneExport.build(app, Library.tracks, books, d, combos) { s -> busyStep(title, s) }
                     busyStep(title, "Datei wird gespeichert …")

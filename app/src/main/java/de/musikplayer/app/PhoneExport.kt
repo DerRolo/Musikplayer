@@ -59,7 +59,7 @@ object PhoneExport {
             JSONObject().put("prozent", m.percent).put("name", m.name).put("gleicheTitel", m.titles)
                 .put("entschieden", AlbumOk.isOk(AlbumOk.group(g.map { it.artist to it.name }))).put("alben", JSONArray(g.map { albJ(it) }))
         })
-        val singles = JSONArray(albs.filter { it.tracks.size == 1 }.map { albJ(it).put("behalten", AlbumOk.isOk(AlbumOk.single(it.artist, it.name))) })
+        val singles = JSONArray(albs.filter { it.tracks.size == 1 }.map { albJ(it).put("behalten", AlbumOk.isOk(AlbumOk.single(it.artist, it.name))).put("auffaellig", AlbumCheck.oddSingle(it.name) ?: JSONObject.NULL) })
 
         step("Duplikate …")
         val dupesJ: Any = dupes?.let { gs ->
@@ -67,7 +67,7 @@ object PhoneExport {
                 JSONObject().put("stufe", g.level).put("sicherheit", g.confidence).put("art", g.reason).put("empfehlung", g.recommend).put("albumVariante", g.albumVariant)
                     .put("dateien", JSONArray(g.tracks.map { t -> JSONObject().put("pfad", rel(t.path)).put("interpret", t.artist).put("titel", t.title).put("dauerS", t.durationMs / 1000).put("notiz", g.notes[t.path] ?: JSONObject.NULL) }))
             })
-        } ?: JSONObject.NULL
+        } ?: "nicht berechnet – erst unter Aufräumen › Duplikate suchen lassen, dann exportieren"
 
         return JSONObject()
             .put("format", "musikplayer-analyse").put("version", 1).put("geraet", "Smartphone")
@@ -79,6 +79,7 @@ object PhoneExport {
                 .put("davonSicher", (0 until names.length()).count { names.getJSONObject(it).getBoolean("sicher") })
                 .put("ohneInterpret", unknown.length()).put("einsortieren", sort.length()).put("kombiOrdner", combosJ.length())
                 .put("aehnlicheAlben", similar.length()).put("albenMitEinemTitel", singles.length())
+                .put("albenMitEinemTitelAuffaellig", albs.count { it.tracks.size == 1 && AlbumCheck.oddSingle(it.name) != null })
                 .put("duplikatGruppen", (dupesJ as? JSONArray)?.length() ?: JSONObject.NULL))
             .put("namenUndInterpreten", names)
             .put("ohneInterpret", unknown)

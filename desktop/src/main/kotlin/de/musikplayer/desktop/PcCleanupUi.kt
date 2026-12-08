@@ -259,10 +259,14 @@ private fun PcAlbumsSection(modifier: Modifier) {
     fun gKey(g: List<PcAlbumCheck.Alb>) = AlbumOk.group(g.map { it.artist to it.name })
     fun sKey(a: PcAlbumCheck.Alb) = AlbumOk.single(a.artist, a.name)
     val similar = data?.second.orEmpty().filter { !AlbumOk.isOk(gKey(it)) }
-    val singles = data?.first.orEmpty().filter { it.tracks.size == 1 && !AlbumOk.isOk(sKey(it)) }.sortedWith(compareBy({ Names.fold(it.artist) }, { Names.fold(it.name) }))
+    // nur auffällige Alben mit einem Titel („mp3“, „YouTube“, Download-Seite …) – sonst sind es meist ganz normale Alben, von denen du ein Lied hast
+    var allSingles by remember { mutableStateOf(false) }
+    val singlesAll = data?.first.orEmpty().filter { it.tracks.size == 1 && !AlbumOk.isOk(sKey(it)) }.sortedWith(compareBy({ Names.fold(it.artist) }, { Names.fold(it.name) }))
+    val singles = if (allSingles) singlesAll else singlesAll.filter { PcAlbumCheck.oddSingle(it.name) != null }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Identische Alben (gleicher Name, gemeinsamer Interpret) zeigt die App schon als eines. Hier stehen die unsicheren Fälle: ähnlich geschriebene Namen " +
-            "und Alben mit nur einem Titel. Entscheidungen werden gemerkt und mit dem Smartphone geteilt.",
+            "und auffällige Alben mit einem Titel (Platzhalter wie „mp3“, Spuren von Download-Seiten oder Kanälen) – normale Alben, von denen du nur ein Lied hast, " +
+            "nur unter „alle zeigen“. Entscheidungen werden gemerkt und mit dem Smartphone geteilt.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (data == null) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = ORANGE); Text("Alben werden verglichen …", color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -271,6 +275,7 @@ private fun PcAlbumsSection(modifier: Modifier) {
             Text("${data?.first?.size ?: 0} Alben insgesamt", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
             if (sub == 0 && similar.isNotEmpty()) TextButton(onClick = { AlbumOk.mark(similar.map { gKey(it) }) }) { Text("Alle so lassen") }
+            if (sub == 1) TextButton(onClick = { allSingles = !allSingles }) { Text(if (allSingles) "Nur auffällige" else "Alle ${singlesAll.size} zeigen") }
             if (sub == 1 && singles.isNotEmpty()) TextButton(onClick = { AlbumOk.mark(singles.map { sKey(it) }) }) { Text("Alle behalten") }
         }
         if (sub == 0) {
@@ -330,7 +335,7 @@ private fun PcAlbumsSection(modifier: Modifier) {
                 }
             }
         } else {
-            if (singles.isEmpty()) Text("Keine Alben mit nur einem Titel ✓", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (singles.isEmpty()) Text(if (allSingles) "Keine Alben mit nur einem Titel ✓" else "Keine auffälligen Alben mit einem Titel ✓", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(Modifier.weight(1f)) {
                 items(singles, key = { it.artist + "\u0000" + it.name }) { a ->
                     val t = a.tracks[0]
@@ -339,6 +344,7 @@ private fun PcAlbumsSection(modifier: Modifier) {
                         PreviewButton(t.id, t.durationMs)
                         Column(Modifier.weight(1f)) {
                             Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            PcAlbumCheck.oddSingle(a.name)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = ORANGE) }
                             Text("${a.artist} · ${t.title} · ${mmss(t.durationMs)}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             val lists = lib?.playlists?.filter { p -> t.id in p.trackIds && !p.favorites }?.map { it.name }.orEmpty()
                             if (lists.isNotEmpty()) Text("In: " + lists.take(3).joinToString(", ") + if (lists.size > 3) " +${lists.size - 3}" else "",

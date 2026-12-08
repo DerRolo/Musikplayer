@@ -12,6 +12,19 @@ object PcAlbumCheck {
     private fun key(name: String) = Names.fold(name).filter { it.isLetterOrDigit() }
 
     /** Alben je (Name, Interpret); gleiche Namen mit gemeinsamem Einzelinterpret werden zu einem Album. */
+    /**
+     * Album mit einem Titel, das verdächtig aussieht (sonst sind das ganz normale Alben, von denen du nur ein Lied hast):
+     * Platzhalter statt Albumname („mp3“, „Unknown“, „YouTube“), Spuren von Download-Seiten oder Kanälen
+     * („yt1s.com“, „VEVO“, „Lyric Video“). Rückgabe: Grund, null = unauffällig. („A / B“ ist meist eine echte Single mit B-Seite – zählt nicht.)
+     */
+    fun oddSingle(album: String): String? {
+        val a = album.trim()
+        if (a.isEmpty()) return null
+        if (Regex("(?i)^(mp3|m4a|wav|flac|ogg|aac|opus|audio|music|musik|youtube|yt|downloads?|unknown( album)?|unbekannt(es album)?|untitled|no album|kein album|album|single|tracks?|new|neu|various( artists)?|<unknown>)$").matches(a)) return "Platzhalter statt Albumname"
+        if (Regex("(?i)youtube|vevo|yt1s|ytmp3|y2mate|savefrom|\\.(com|net|org|cc|to)\\b|\\.(mp3|m4a|wav)\\b|- topic\\b|lyric video|official (music )?video|official audio").containsMatchIn(a)) return "Spur eines Downloads/Kanals im Albumnamen"
+        return null
+    }
+
     fun mergedAlbums(tracks: List<RTrack>): List<Alb> {
         Names.groupByArtistOf(tracks) { it.artist }   // Einzelinterpreten bekannt machen
         val raw = tracks.filter { it.album.isNotBlank() }.groupBy { it.artist to it.album }

@@ -77,7 +77,7 @@ object PcExport {
                     .put("entschieden", AlbumOk.isOk(AlbumOk.group(g.map { it.artist to it.name }))).put("alben", JSONArray(g.map { albJ(it) })))
             }
         }
-        val singles = JSONArray(albs.filter { it.tracks.size == 1 }.map { albJ(it).put("behalten", AlbumOk.isOk(AlbumOk.single(it.artist, it.name))) })
+        val singles = JSONArray(albs.filter { it.tracks.size == 1 }.map { albJ(it).put("behalten", AlbumOk.isOk(AlbumOk.single(it.artist, it.name))).put("auffaellig", PcAlbumCheck.oddSingle(it.name) ?: JSONObject.NULL) })
 
         step("Duplikate …")
         val dupes = PcDupes.groups?.let { gs ->
@@ -97,6 +97,7 @@ object PcExport {
                 .put("interpretPruefenVorschlaege", identity.getJSONArray("vorschlaege").length())
                 .put("ohneInterpret", unknown.length()).put("einsortieren", sort.length()).put("kombiOrdner", combos.length())
                 .put("aehnlicheAlben", similar.length()).put("albenMitEinemTitel", singles.length())
+                .put("albenMitEinemTitelAuffaellig", albs.count { it.tracks.size == 1 && PcAlbumCheck.oddSingle(it.name) != null })
                 .put("duplikatGruppen", (dupes as? JSONArray)?.length() ?: JSONObject.NULL))
             .put("namenUndInterpreten", names)
             .put("interpretPruefen", identity)

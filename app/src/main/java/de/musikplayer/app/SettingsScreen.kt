@@ -303,7 +303,8 @@ private fun CleanupHubPage(vm: MusicViewModel, locked: Boolean, onOpen: (Page) -
                 "Interpreten mit Sicherheit und Grund, Interpret prüfen (MusicBrainz), Ordner ohne Interpret, Einsortieren, Kombi-Ordner, ähnliche Alben, " +
                 "Duplikate, Namen-Filter, Genres und die Wörter der erweiterten Textsuche – je Lied mit den Original-Angaben.\n\n" +
                 "Gedacht zum Weitergeben (z. B. an Claude), um zu prüfen, wie genau die Erkennung ist, und sie zu verbessern. " +
-                "Enthält Pfade und Namen deiner Musik, keine Audiodaten. Am PC gibt es dasselbe (Optionen › Aufräumen bzw. Optionen › Update).",
+                "Enthält Pfade und Namen deiner Musik, keine Audiodaten. Am PC gibt es dasselbe (Optionen › Aufräumen bzw. Optionen › Update).\n\n" +
+                "Duplikate kommen nur mit, wenn sie schon gesucht sind (die Suche ist am Smartphone aufwendig) – sonst steht in der Datei „nicht berechnet“.",
             onClick = { vm.exportAnalysis() }
         ) { }
     }
