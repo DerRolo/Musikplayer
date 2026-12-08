@@ -295,6 +295,8 @@ fun SettingsPage(onPair: () -> Unit) {
                 Updater.status?.let { Text(it, color = ORANGE) }
                 HorizontalDivider()
                 LogSection()
+                HorizontalDivider()
+                ExportSection()
             }
         }
     }
@@ -417,7 +419,7 @@ private fun OptionTiles(selected: Int, onSelect: (Int) -> Unit) {
         OptTab(Icons.Filled.GraphicEq, "Klang & Suche", "Hintergrundaufgaben, Klang-IDs, Genres, erweiterte Textsuche"),
         OptTab(Icons.Filled.VolumeUp, "Stille und Lautstärke", "Stille überspringen, Lautstärke angleichen"),
         OptTab(Icons.Filled.ContentCopy, "Duplikate", "Doppelte Lieder finden und aufräumen"),
-        OptTab(Icons.Filled.SystemUpdate, "Update", "Version prüfen und installieren, Protokoll"),
+        OptTab(Icons.Filled.SystemUpdate, "Update", "Version prüfen und installieren, Protokoll, Prüfdaten exportieren"),
         OptTab(Icons.Filled.CleaningServices, "Aufräumen", "Namen & Interpreten, Interpret prüfen, ohne Interpret, Einsortieren, Kombi-Ordner, Alben, Duplikate")
     )
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -440,6 +442,20 @@ private fun OptionTiles(selected: Int, onSelect: (Int) -> Unit) {
             }
         }
     }
+}
+
+/** Prüfdaten (Aufräumen, Erkennung, Textsuche …) als eine Datei – zum Weitergeben, um die Erkennung zu verbessern. */
+@Composable
+private fun ExportSection() {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Prüfdaten exportieren", style = MaterialTheme.typography.titleMedium, color = ORANGE)
+        InfoButton("Prüfdaten exportieren", "Legt eine Datei in „Downloads“ ab mit allem, was die App beim Aufräumen und Erkennen herausfindet: " +
+            "Namensvorschläge und erkannte Interpreten mit Sicherheit und Grund, Interpret prüfen (MusicBrainz), Lieder ohne Interpret, Einsortieren, " +
+            "Kombi-Ordner, ähnliche Alben, Duplikate, Namen-Filter, Genres und die Wörter der erweiterten Textsuche – je Lied mit den Original-Tags.\n\n" +
+            "Gedacht zum Weitergeben (z. B. an Claude), um zu prüfen, wie genau die Erkennung ist, und sie zu verbessern. " +
+            "Enthält Pfade und Namen deiner Musik, keine Audiodaten. Am Smartphone gibt es dasselbe (Optionen › Aufräumen, ganz unten).")
+    }
+    OutlinedButton(onClick = { PcExport.run() }) { Text("Exportieren (PC)") }
 }
 
 /** Protokoll (Log) von PC und Smartphone herunterladen – zwei Dateien in „Downloads“. */

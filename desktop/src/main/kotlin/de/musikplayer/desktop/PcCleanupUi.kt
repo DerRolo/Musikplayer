@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.FilterAlt
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.PersonOff
 import androidx.compose.material.icons.filled.PersonSearch
@@ -183,6 +184,9 @@ fun PcCleanupPage(modifier: Modifier = Modifier) {
             val open = counts.take(7).count { (it ?: 0) > 0 }
             OutlinedButton(onClick = { refreshCleanup() }, Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Neu prüfen")
+            }
+            TextButton(onClick = { PcExport.run() }, Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Prüfdaten exportieren")
             }
             Text(
                 if (counts.take(6).any { it == null }) "Wird geprüft …" else if (open == 0) "Alles aufgeräumt ✓" else "In $open Bereichen gibt es etwas zu prüfen",

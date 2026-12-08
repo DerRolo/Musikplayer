@@ -1683,6 +1683,29 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     @Suppress("UNCHECKED_CAST")
     fun <T> cachedNow(name: String): T? = calcCache[name]?.takeIf { it.first == Library.version }?.second as T?
     /** Einmal je Stand der Bibliothek rechnen (im Hintergrund), danach sofort aus dem Speicher. */
+    /** Aufräumen › „Prüfdaten exportieren“: alles aus Aufräumen und Erkennung als JSON in „Downloads“ (wie am PC). */
+    fun exportAnalysis() {
+        if (busy != null) return
+        val title = "Prüfdaten exportieren"
+        busy = Busy(title, "Wird vorbereitet …")
+        val d0 = dupes
+        viewModelScope.launch {
+            val msg = withContext(Dispatchers.Default) {
+                try {
+                    val combos = try { Library.comboFolders(app) } catch (e: Exception) { emptyList() }
+                    busyStep(title, "Duplikate …")
+                    val d = d0 ?: try { Dupes.find(Library.tracks) } catch (e: Exception) { null }
+                    val books = Library.allTracks.filter { Store.isBook(it) && !Store.isBlocked(it) }
+                    val j = PhoneExport.build(app, Library.tracks, books, d, combos) { s -> busyStep(title, s) }
+                    busyStep(title, "Datei wird gespeichert …")
+                    PhoneExport.save(app, j)
+                } catch (e: Exception) { AppLog.e("Export", "Prüfdaten exportieren fehlgeschlagen", e); "Prüfdaten exportieren ging nicht: ${e.message}" }
+            }
+            busy = null
+            message = msg
+        }
+    }
+
     /** Aufräumen › „Neu prüfen“: gemeinsame Daten (z. B. Namen-Filter vom PC) holen, Bibliothek neu einlesen, alle Prüfungen neu rechnen. */
     fun refreshCleanup() {
         if (busy != null) return

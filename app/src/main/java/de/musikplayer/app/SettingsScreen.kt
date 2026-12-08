@@ -296,6 +296,16 @@ private fun CleanupHubPage(vm: MusicViewModel, locked: Boolean, onOpen: (Page) -
         ) {
             androidx.compose.material3.Switch(checked = quickMove, onCheckedChange = { quickMove = it; Store.setQuickMove(hubCtx, it) })
         }
+        SettingRow(
+            Icons.Filled.Download, "Prüfdaten exportieren",
+            sub = "Alles aus dem Aufräumen als eine Datei in „Downloads“",
+            info = "Legt eine Datei (JSON) in „Downloads“ ab mit allem, was die App beim Aufräumen und Erkennen herausfindet: Namensvorschläge und erkannte " +
+                "Interpreten mit Sicherheit und Grund, Interpret prüfen (MusicBrainz), Ordner ohne Interpret, Einsortieren, Kombi-Ordner, ähnliche Alben, " +
+                "Duplikate, Namen-Filter, Genres und die Wörter der erweiterten Textsuche – je Lied mit den Original-Angaben.\n\n" +
+                "Gedacht zum Weitergeben (z. B. an Claude), um zu prüfen, wie genau die Erkennung ist, und sie zu verbessern. " +
+                "Enthält Pfade und Namen deiner Musik, keine Audiodaten. Am PC gibt es dasselbe (Optionen › Aufräumen bzw. Optionen › Update).",
+            onClick = { vm.exportAnalysis() }
+        ) { }
     }
 }
 
@@ -696,18 +706,18 @@ private fun RenameConfirmDialog(entries: List<Pair<Track, String>>, onDismiss: (
 }
 
 /** Sicherheit eines Namens-Vorschlags (0–100): Erkennung des Interpreten und wie ungewöhnlich der neue Dateiname aussieht. */
-private fun nameScore(t: Track): Int = minOf(t.idScore, if (Names.unstamp(java.io.File(t.path).name) != Library.proposedFileName(t) && Library.proposalUnsure(t)) 50 else 97)
+internal fun nameScore(t: Track): Int = minOf(t.idScore, if (Names.unstamp(java.io.File(t.path).name) != Library.proposedFileName(t) && Library.proposalUnsure(t)) 50 else 97)
 
 /**
  * Neuer Dateiname (ohne Endung). Gibt es nur einen Interpreten-Vorschlag (z. B. Tag „7clouds Christmas Music“, im Namen „Frank Sinatra - …“),
  * wird der Name schon passend zu diesem Interpreten gebildet – sonst bliebe „Frank Sinatra - “ vorn stehen.
  */
-private fun proposedBase(t: Track): String =
+internal fun proposedBase(t: Track): String =
     t.artistProposal?.let { a -> Names.fileBaseName(Names.clean(t.fileName.substringBeforeLast('.'), a, false)).takeIf { it.isNotBlank() } }
         ?: Library.proposedFileName(t).substringBeforeLast('.')
 
 /** Interpret, der beim Übernehmen fest zugeordnet wird (null = bleibt). */
-private fun newArtistOf(t: Track): String? =
+internal fun newArtistOf(t: Track): String? =
     t.artistProposal ?: t.artist.takeIf { !t.manual && t.idNote.isNotEmpty() && it != t.tagArtist && it != UNKNOWN_ARTIST }
 
 /** Kleines Etikett „97 %“: grün ab 90 (sicher), orange ab 70, sonst rot. */
