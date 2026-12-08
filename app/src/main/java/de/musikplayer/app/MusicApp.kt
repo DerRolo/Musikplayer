@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -41,14 +42,20 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.foundation.layout.size
 
 // Die Suche steckt in der Bibliothek (Suchfeld oben); dafür hat der Jam einen eigenen Reiter.
-private val TAB_TITLES = listOf("Bibliothek", "Playlists", "Hörbücher", "Jam", "Optionen")
+// Interne Nummern bleiben (0 Bibliothek, 1 Playlists, 2 Hörbücher, 3 Start, 4 Optionen); unten angezeigt in der Reihenfolge TAB_ORDER.
+// Jam ist kein eigener Reiter mehr, sondern öffnet sich über Optionen oder „Jam starten“ in den Aktionsmenüs.
+private val TAB_TITLES = listOf("Bibliothek", "Playlists", "Hörbücher", "Start", "Optionen")
+private val TAB_ORDER = listOf(3, 0, 1, 2, 4)
 
 @Composable
 fun MusicApp(vm: MusicViewModel) {
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(3) }
     var showPlayer by remember { mutableStateOf(false) }
+    var jamOpen by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(vm.jamRequest) { if (vm.jamRequest) { jamOpen = true; showPlayer = false; vm.jamRequest = false } }
+    androidx.compose.runtime.LaunchedEffect(tab) { jamOpen = false }
     // Songradio gestartet: dessen Liste im Playlists-Reiter zeigen
-    androidx.compose.runtime.LaunchedEffect(vm.openHistory) { if (vm.openHistory != null) { tab = 1; showPlayer = false } }
+    androidx.compose.runtime.LaunchedEffect(vm.openHistory) { if (vm.openHistory != null) { tab = 1; showPlayer = false; jamOpen = false } }
     androidx.compose.runtime.LaunchedEffect(vm.wantTab) { vm.wantTab?.let { tab = it; showPlayer = false; vm.wantTab = null } }
     val sel = remember { Selection() }
     // Reiter gewechselt: Listen dürfen sich jetzt neu sortieren (innerhalb eines Reiters bleibt die Reihenfolge, auch nach Öffnen und Zurück)
@@ -121,7 +128,7 @@ fun MusicApp(vm: MusicViewModel) {
     LaunchedEffect(Jam.message) {
         Jam.message?.let { vm.message = it; Jam.message = null }
     }
-    val openJam = { backTo = null; tab = 3; showPlayer = false }
+    val openJam = { backTo = null; jamOpen = true; showPlayer = false }
 
     val actions = TrackActions(
         onPlayNext = { vm.playNext(listOf(it)) },
@@ -146,6 +153,7 @@ fun MusicApp(vm: MusicViewModel) {
         onNormalize = { normalizeFor = it },
         onToggleTrim = { vm.toggleTrimOff(it) },
         onToggleJamHidden = { vm.toggleJamHidden(it) },
+        onJam = { vm.jamRequest = true },
         onUnblock = { vm.unblockFor(it) },
         // liest blockTick mit, damit Schloss und Menü nach Sperren/Entsperren sofort stimmen
         isBlocked = { @Suppress("UNUSED_VARIABLE") val tick = vm.blockTick; vm.isBlocked(it) },
@@ -213,14 +221,14 @@ fun MusicApp(vm: MusicViewModel) {
                 JamBar(onOpen = openJam)
                 if (!showPlayer) MiniPlayer(vm, onAddToPlaylist = { addToPlaylist = listOf(it) }, onEdit = { stagedCoverUri = null; stagedCoverUrl = null; stagedCoverReset = false; renameTrack = it }) { showPlayer = true }
                 NavigationBar {
-                    val icons = listOf(Icons.Filled.LibraryMusic, Icons.Filled.PlaylistPlay, Icons.Filled.Headphones, Icons.Filled.Groups, Icons.Filled.Settings)
-                    TAB_TITLES.forEachIndexed { i, title ->
+                    val icons = listOf(Icons.Filled.LibraryMusic, Icons.Filled.PlaylistPlay, Icons.Filled.Headphones, Icons.Filled.Home, Icons.Filled.Settings)
+                    TAB_ORDER.forEach { i -> val title = TAB_TITLES[i]
                         NavigationBarItem(
-                            selected = !showPlayer && tab == i,
+                            selected = !showPlayer && !jamOpen && tab == i,
                             onClick = {
                                 // Nochmal auf den aktuellen Reiter: zurück auf die oberste Ebene
-                                if (!showPlayer && tab == i) resets[i] = resets[i] + 1
-                                backTo = null
+                                if (!showPlayer && !jamOpen && tab == i) resets[i] = resets[i] + 1
+                                backTo = null; jamOpen = false
                                 // Optionen mit Zeichen (Eingang am PC / überträgt): gleich zu „Abgleich & Sync“
                                 if (i == 4 && (SyncActivity.pending > 0 || SyncActivity.working)) SyncActivity.openSync = true
                                 tab = i; showPlayer = false
@@ -257,6 +265,9 @@ fun MusicApp(vm: MusicViewModel) {
                         onPlaylist = { id -> backTo = tab to showPlayer; playlistToOpen = id; tab = if (vm.playlists.firstOrNull { it.id == id }?.audio == true) 2 else 1; showPlayer = false }
                     )
                 ) { showPlayer = false }
+            } else if (jamOpen) {
+                BackHandler { jamOpen = false }
+                JamPage(vm, onBack = { jamOpen = false })
             } else holder.SaveableStateProvider(tab) { when (tab) {
                 0 -> LibraryTab(vm, actions, sel, artistToOpen, { artistToOpen = null }, resets[0],
                     originBack = backTo?.let { b -> { backTo = null; tab = b.first; showPlayer = b.second } },
@@ -286,7 +297,10 @@ fun MusicApp(vm: MusicViewModel) {
                     audio = true,
                     originBack = backTo?.let { b -> { backTo = null; tab = b.first; showPlayer = b.second } }
                 )
-                3 -> JamPage(vm, onBack = null, reset = resets[3])
+                3 -> StartTab(vm,
+                    onOpenPlaylist = { id -> backTo = tab to showPlayer; playlistToOpen = id; tab = if (vm.playlists.firstOrNull { it.id == id }?.audio == true) 2 else 1; showPlayer = false },
+                    onOpenArtist = { backTo = tab to showPlayer; artistToOpen = it; tab = 0; showPlayer = false },
+                    reset = resets[3])
                 else -> SettingsTab(vm, actions, sel, resets[4])
             } }
         }

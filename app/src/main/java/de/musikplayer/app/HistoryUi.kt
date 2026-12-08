@@ -95,7 +95,7 @@ fun agoText(t: Long): String {
 
 /** Cover einer Liste aus dem Verlauf (Playlist mit ihrem Bild, sonst die Lieder) mit kleinem Art-Symbol. */
 @Composable
-private fun HistoryCover(c: History.Ctx, tracks: List<Track>, modifier: Modifier) {
+internal fun HistoryCover(c: History.Ctx, tracks: List<Track>, modifier: Modifier) {
     Box(modifier) {
         val p = if (c.kind == "playlist") Store.playlists.firstOrNull { it.id == c.ctx.substring(2) } else null
         if (p != null) PlaylistCover(p, tracks, Modifier.fillMaxSize(), 256)

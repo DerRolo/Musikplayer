@@ -133,6 +133,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
         Page.Menu -> ScrollPage(Modifier.fillMaxSize(), state = menuScroll) {
             val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
             MenuEntry(Icons.Filled.AccountCircle, "Profil", "Name und Bild", iconContent = { ProfileIcon(28.dp) }) { page = Page.Profile }
+            MenuEntry(Icons.Filled.Groups, "Jam", if (Jam.active) "Läuft gerade – öffnen" else "Zusammen hören mit anderen Geräten") { vm.jamRequest = true }
             // Einmal tippen: gleich nach Updates suchen und fragen; zweimal tippen: ausführliche Update-Seite
             var updDialog by remember { mutableStateOf(false) }
             val updScope = androidx.compose.runtime.rememberCoroutineScope()

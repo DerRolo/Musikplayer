@@ -1392,6 +1392,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     var settingsPageRequest by mutableStateOf<String?>(null)
     /** Reiter von außen wechseln (z. B. aus der Bibliothek zu „Neue Lieder“ und zurück). */
     var wantTab by mutableStateOf<Int?>(null)
+    /** Jam-Seite öffnen (aus Optionen oder einem Aktionsmenü – Jam ist kein eigener Reiter mehr). */
+    var jamRequest by mutableStateOf(false)
     /** „Neue Lieder“ wurde aus der Bibliothek geöffnet – Zurück führt wieder dorthin. */
     var newFromLibrary = false
     fun openNewSongs() { newFromLibrary = true; settingsPageRequest = "new"; wantTab = 4 }

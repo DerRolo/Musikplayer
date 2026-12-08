@@ -6,6 +6,11 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 102 · 09.12.2026
++ Smartphone: neuer Reiter „Start“ (wie bei Spotify), ganz links und beim Öffnen der App zuerst. Oben deine zuletzt gehörten Listen als 2er-Kacheln (bis 8: Playlists, Hörbücher, Alben, Interpreten, Genres, Songradios – antippen öffnet sie, das gerade Laufende ist orange). Darunter zum Runterscrollen: „Für dich“ (Rolo-AI-Wochenmixe), „Für heute empfohlen“ (Mix des Tages aus dem zuletzt Gehörten, Mehr wie deine Lieblingssongs, Wiederentdecken, Noch nie gehört – wechseln täglich, öffnen mit Abspielen, Zufall, Als Playlist speichern und Liederliste), „Mehr wie <Interpret>“ (Radio plus ähnliche Interpreten), „Deine Lieblings-Interpreten“, „Neu in deiner Bibliothek“ und „Wieder reinhören“ (oft gehörte Alben, die über 45 Tage nicht liefen). Gerechnet wird im Hintergrund; nochmal auf „Start“ tippen springt nach oben
+* Smartphone: Reiter-Reihenfolge jetzt Start · Bibliothek · Playlists · Hörbücher · Optionen
+* Smartphone: Jam ist kein eigener Reiter mehr – zu finden unter Optionen › Jam sowie als „Jam starten“ (bzw. „Jam öffnen“, wenn einer läuft) im Menü jeder Playlist/jedes Hörbuchs und im Lied-Menü. Die Jam-Leiste unten und Jam-Einladungen öffnen die Jam-Seite wie bisher; Zurück oder ein Reiter schließt sie
+
 ## Update 101 · 08.12.2026
 ! PC ließ sich nicht bauen: MoodWords.kt fehlte im Repo (kam mit Update 25, ist aber nie angekommen – wie damals am Smartphone). Alle Dateien von damals (MoodWords, Schlagwörter, Textsuche, Sync-Ansicht) erneut mitgeliefert
 * Zufall ist jetzt überall ein Schalter (wie bei Spotify), Smartphone und PC: das Zufall-Symbol in Playlist-, Album-, Interpreten-, Genre- und Verlaufs-Köpfen sowie in der Liederliste schaltet nur an/aus (orange = an) und spielt NICHT mehr sofort los. ▶ startet die Liste – bei Zufall an mit zufälligem ersten Lied, der Rest gemischt. Auch ▶ auf Kacheln (Alben, Interpreten, Genres, Playlists) folgt dem Schalter (vorher spielten Interpreten- und Genre-Kacheln immer zufällig). Der Zustand gilt je Playlist, sonst einer für die Bibliothek; läuft die Liste gerade, schaltet er die Wiedergabe mit um. Startet der PC eine Liste auf dem Smartphone, nimmt das Smartphone den Zufall-Zustand mit

@@ -2,6 +2,7 @@
 
 package de.musikplayer.app
 
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.ThumbUp
@@ -141,7 +142,9 @@ data class TrackActions(
     /** „Passt hier nicht rein“ (nur für das laufende Songradio / den laufenden Mix). */
     val onNotFit: ((Track) -> Unit)? = null,
     /** „Aus Geschmacksprofil ausschließen“ an/aus. */
-    val onTasteExclude: ((Track, Boolean) -> Unit)? = null
+    val onTasteExclude: ((Track, Boolean) -> Unit)? = null,
+    /** „Jam starten“ (wie bei Spotify): öffnet die Jam-Seite – Jam ist kein eigener Reiter mehr. */
+    val onJam: ((Track) -> Unit)? = null
 )
 
 /** Ein Symbol mit kleiner Beschriftung – für die Schnellreihe oben in Menüs. */
@@ -193,6 +196,7 @@ fun TrackActionMenu(expanded: Boolean, onDismiss: () -> Unit, track: Track, acti
                 }
                 HorizontalDivider()
                 actions.onRadio?.let { r -> MenuItem("Songradio", Icons.Filled.Radio) { close(); r(track) } }
+                actions.onJam?.let { j -> MenuItem(if (Jam.active) "Jam öffnen" else "Jam starten", Icons.Filled.Groups) { close(); j(track) } }
                 // Songradio / Rolo-Mix läuft: dieses Lied passt nicht hinein → kommt dort nicht mehr
                 if (actions.onNotFit != null && actions.generatedCtx() != null) MenuItem("Passt hier nicht rein", Icons.Filled.DoNotDisturbOn) { close(); actions.onNotFit.invoke(track) }
                 actions.onRemoveFromPlaylist?.let { rm -> MenuItem(actions.removeLabel, Icons.Filled.RemoveCircleOutline) { close(); rm(track) } }

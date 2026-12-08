@@ -2,6 +2,7 @@
 
 package de.musikplayer.app
 
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.AddCircleOutline
 import android.graphics.BitmapFactory
@@ -155,6 +156,8 @@ fun PlaylistMenu(expanded: Boolean, onDismiss: () -> Unit, vm: MusicViewModel, p
         MenuItem("Zufällig abspielen", Icons.Filled.Shuffle) { onDismiss(); vm.playShuffled(vm.playlistTracks(p.id), "p:${p.id}") }
         MenuItem("Als Nächstes spielen", Icons.Filled.PlaylistPlay) { onDismiss(); vm.playNext(vm.playlistTracks(p.id)) }
         MenuItem("Zur Warteschlange", Icons.Filled.QueueMusic) { onDismiss(); vm.addToQueue(vm.playlistTracks(p.id)) }
+        // wie bei Spotify: Jam aus dem Menü starten (Jam ist kein eigener Reiter mehr)
+        MenuItem(if (Jam.active) "Jam öffnen" else "Jam starten", Icons.Filled.Groups) { onDismiss(); vm.jamRequest = true }
         MenuItem(if (p.audio) "Zu Playlist / Hörbuch …" else "Zu Playlist / Hörbuch …", Icons.Filled.PlaylistAdd) { onDismiss(); vm.pickerRequest = vm.playlistTracks(p.id) }
         if (p.id != FAV_ID) {
             MenuItem(if (p.pinned) "Fixierung lösen" else "Fixieren", Icons.Filled.PushPin) { onDismiss(); vm.setPinned(p.id, !p.pinned) }
