@@ -6,6 +6,9 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 112 · 09.12.2026
+! Smartphone: App-Update neu gebaut nach dem Muster eines bewährten Updaters. Ursache der ständigen Abbrüche laut Protokoll: Die „stille“ Installation über eine Android-Sitzung scheiterte jedes Mal mit „Permission denied“ und wurde fälschlich als „abgebrochen“ gewertet. Diesen Weg gibt es nicht mehr: Die App lädt die APK (bis zu 3 Versuche, mit Prozentanzeige) und öffnet immer den normalen Android-Installer; geht auch das nicht, lädt sie die Datei im Browser
+
 ## Update 111 · 09.12.2026
 * PC und Smartphone: Die „Zuletzt gehört“-Kacheln auf der Startseite springen nicht mehr sofort um, wenn man eine Liste startet. Die Reihenfolge wird beim App-Start (und beim Runterziehen bzw. nochmal „Start“) festgelegt; gelöschte oder umbenannte Listen stimmen sofort
 ! PC ↔ Smartphone: Übergabe der Musik ohne Sprung zurück. Spielt der PC und das Handy verbindet sich (oder umgekehrt), läuft das Lied an der Stelle weiter, an der es gerade ist – bisher setzte der PC an der älteren Stelle des Handys neu an, teils von vorn. Am Handy startet dabei kein Ton mehr kurz mit

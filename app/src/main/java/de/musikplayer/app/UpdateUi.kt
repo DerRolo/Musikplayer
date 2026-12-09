@@ -100,9 +100,9 @@ fun UpdatePage(onBack: () -> Unit) {
     ScrollPage(Modifier.fillMaxSize()) {
         PageHeader(
             "Update", onBack,
-            info = "Updates kommen aus den GitHub-Releases. „Installieren“ lädt die neue Version und übergibt sie an Android (ab Android 12 ohne weiteres Tippen, sobald die App ihr eigener Installer ist). " +
-                "Beim ersten Mal fragt Android, ob die App Updates installieren darf („Apps aus dieser Quelle zulassen“). Lässt ein Gerät das stille Update nicht zu, öffnet sich automatisch der normale Installer. " +
-                "Fragt Android trotzdem „Installieren“ und danach „App scannen / Trotzdem installieren“, ist das Google Play Protect – das kann die App nicht umgehen. Abschalten: Play Store › Profilbild › Play Protect › Einstellungen › „Apps mit Play Protect scannen“ aus. Deine Daten bleiben erhalten."
+            info = "Updates kommen aus den GitHub-Releases. „Installieren“ lädt die neue Version und öffnet den normalen Android-Installer (wie ein Update aus dem Dateimanager): einmal „Aktualisieren“ bestätigen, die App schließt sich kurz, deine Daten bleiben. " +
+                "Beim ersten Mal fragt Android, ob die App Updates installieren darf („Apps aus dieser Quelle zulassen“). " +
+                "Fragt Android danach „App scannen / Trotzdem installieren“, ist das Google Play Protect – das kann die App nicht umgehen. Abschalten: Play Store › Profilbild › Play Protect › Einstellungen › „Apps mit Play Protect scannen“ aus."
         )
         val inst = Updater.installedName(ctx)
         Text("Installiert: Version $inst · Build ${Updater.installedNumber(ctx)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))

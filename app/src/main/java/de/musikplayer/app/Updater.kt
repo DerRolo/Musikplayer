@@ -1,8 +1,6 @@
 package de.musikplayer.app
 
-import android.app.PendingIntent
 import android.content.Context
-import android.content.pm.PackageInstaller
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -20,7 +18,7 @@ import java.net.URL
 /**
  * App-Update direkt aus den GitHub-Releases des Projekts (wie sie der Workflow baut: Tag „v1.0.<Nummer>“ + APK).
  * Beim Start (abschaltbar in Optionen → App-Update) wird im Hintergrund nachgesehen; gibt es eine neuere Nummer,
- * erscheint „Update bereit“ mit „Installieren“. Die App lädt die APK und öffnet den normalen Android-Installer;
+ * erscheint „Update bereit“ mit „Installieren“. Die App lädt die APK und öffnet den normalen Android-Installer (wie ein Update aus dem Dateimanager);
  * dort bestätigt man einmal „Aktualisieren“. Voraussetzung: jede Version mit demselben Schlüssel signiert (debug.keystore).
  * Voraussetzung: Das Repository ist öffentlich (sonst liefert GitHub ohne Anmeldung keine Releases).
  */
@@ -45,7 +43,6 @@ object Updater {
     var dismissedTag by mutableStateOf<String?>(null)
     /** „Installieren“ getippt: erst einmal warnen (siehe UpdateConfirmHost), dann ohne weiteres Tippen installieren. */
     var confirmFor by mutableStateOf<Release?>(null)
-    const val ACTION_RESULT = "de.musikplayer.app.UPDATE_RESULT"
 
     /** Statt gleich [install]: einmal die Warnung zeigen. */
     fun ask(rel: Release) { confirmFor = rel }
@@ -130,64 +127,57 @@ object Updater {
         status = "Lade Version ${rel.name} …"
         progress = 0f
         val file = apkFile(app)
-        val ok = withContext(Dispatchers.IO) {
-            try {
-                val c = URL(rel.apkUrl).openConnection() as HttpURLConnection
-                c.setRequestProperty("User-Agent", "Musikplayer-App")
-                c.connectTimeout = 10000; c.readTimeout = 30000
-                try {
-                    if (c.responseCode != 200) return@withContext false
-                    val total = c.contentLengthLong.takeIf { it > 0 } ?: rel.size
-                    c.inputStream.use { inp ->
-                        file.outputStream().use { out ->
-                            val buf = ByteArray(64 * 1024)
-                            var done = 0L
-                            while (true) {
-                                val n = inp.read(buf); if (n < 0) break
-                                out.write(buf, 0, n); done += n
-                                if (total > 0) withContext(Dispatchers.Main) { progress = (done.toFloat() / total).coerceIn(0f, 1f) }
-                            }
-                        }
-                    }
-                    total <= 0 || file.length() == total
-                } finally { c.disconnect() }
-            } catch (e: Exception) { false }
+        // wie im bewährten Updater-Bausatz: alte Datei weg, Download (bis zu 3 Versuche), dann der normale Android-Installer
+        var ok = false
+        for (attempt in 1..3) {
+            ok = withContext(Dispatchers.IO) { download(rel, file) }
+            if (ok) break
+            AppLog.w("Update", "Download Versuch $attempt fehlgeschlagen")
+            if (attempt < 3) { status = "Download unterbrochen – neuer Versuch ($attempt/3) …"; kotlinx.coroutines.delay(2000) }
         }
         progress = -1f
         if (!ok) { status = "Download fehlgeschlagen – bitte nochmal versuchen."; return }
         Store.setUpdateTried(app, rel.number)
-        // Ab Android 12 darf sich eine App selbst ohne Nachfrage aktualisieren (Sitzung mit „keine Bestätigung nötig“).
-        // Verlangt Android doch eine Bestätigung, kommt genau ein System-Dialog; scheitert es (z. B. Hersteller-Sperre),
-        // geht es automatisch mit dem normalen Android-Installer weiter (siehe UpdateReceiver). Die Erlaubnis
-        // „Apps aus dieser Quelle“ ist oben schon geprüft – daran brach früher der Weg über Sitzungen auf Xiaomi ab.
-        if (!withContext(Dispatchers.IO) { installSession(app) }) installClassic(app)
+        AppLog.i("Update", "Heruntergeladen (${file.length() / 1024} KB), öffne den Android-Installer")
+        if (!installClassic(app)) openInBrowser(app, rel.apkUrl)
     }
 
-    /** APK in eine Installations-Sitzung schreiben und abschicken; Ergebnis kommt im [UpdateReceiver]. */
-    private fun installSession(app: Context): Boolean {
-        val file = apkFile(app)
-        var id = -1
-        val pi = app.packageManager.packageInstaller
-        return try {
-            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-            params.setAppPackageName(app.packageName)
-            params.setSize(file.length())
-            if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-            id = pi.createSession(params)
-            pi.openSession(id).use { s ->
-                s.openWrite("update.apk", 0, file.length()).use { out -> file.inputStream().use { it.copyTo(out, 256 * 1024) }; s.fsync(out) }
-                val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-                val cb = PendingIntent.getBroadcast(app, 7101, Intent(app, UpdateReceiver::class.java).setAction(ACTION_RESULT), flags)
-                status = "Wird installiert … Die App schließt sich gleich kurz, deine Daten bleiben."
-                s.commit(cb.intentSender)
+    private suspend fun download(rel: Release, file: File): Boolean = try {
+        if (file.exists()) file.delete()
+        val c = URL(rel.apkUrl).openConnection() as HttpURLConnection
+        c.setRequestProperty("User-Agent", "Musikplayer-App")
+        c.instanceFollowRedirects = true
+        c.connectTimeout = 20000; c.readTimeout = 30000
+        try {
+            if (c.responseCode != 200) false
+            else {
+                val total = c.contentLengthLong.takeIf { it > 0 } ?: rel.size
+                var last = -1
+                c.inputStream.use { inp ->
+                    file.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        var done = 0L
+                        while (true) {
+                            val n = inp.read(buf); if (n < 0) break
+                            out.write(buf, 0, n); done += n
+                            if (total > 0) {
+                                val pct = (done * 100 / total).toInt()
+                                if (pct != last) { last = pct; withContext(Dispatchers.Main) { progress = pct / 100f } }
+                            }
+                        }
+                    }
+                }
+                total <= 0 || file.length() == total
             }
-            AppLog.i("Update", "Installation gestartet (ohne Nachfrage: ${Build.VERSION.SDK_INT >= 31})")
-            true
-        } catch (e: Exception) {
-            AppLog.w("Update", "Installations-Sitzung ging nicht – normaler Installer", e)
-            if (id >= 0) try { pi.abandonSession(id) } catch (x: Exception) { }
-            false
-        }
+        } finally { c.disconnect() }
+    } catch (e: Exception) { AppLog.w("Update", "Download", e); false }
+
+    /** Notnagel: Android-Installer ließ sich nicht öffnen – die APK im Browser laden, dann von Hand öffnen. */
+    private fun openInBrowser(app: Context, url: String) {
+        try {
+            app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            status = "Die Update-Datei wird im Browser geladen – danach antippen und „Installieren“ wählen."
+        } catch (e: Exception) { }
     }
 
     private fun apkFile(ctx: Context) = File(ctx.applicationContext.cacheDir, "update.apk")
