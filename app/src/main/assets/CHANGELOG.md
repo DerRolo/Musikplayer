@@ -6,6 +6,10 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 106 · 09.12.2026
+! Smartphone: Startseite und Rolo-AI-Mixe luden nie fertig („Balken unten“). Ursache: Das Rechnen wurde bei jedem Reiterwechsel abgebrochen und das Ergebnis weggeworfen – bei langer Rechenzeit fing es immer wieder von vorn an. Jetzt wird fertig gerechnet und gemerkt
+* Smartphone: Vorschläge (Mix des Tages, Mehr wie …) rechneten die Genres/Schlagwörter aller Lieder bei jedem Mix neu – jetzt einmal und gemerkt. Fehler in einem Abschnitt lassen die übrige Startseite nicht mehr leer
+
 ## Update 105 · 09.12.2026
 ! Smartphone: Nach vielen Umbenennungen/Verschiebungen am PC hielt das Smartphone die Dateien für „gelöscht + neu“ – Klang-ID, Interpret-Prüfung, Genres, Höranzahl und Playlist-Einträge gingen verloren und alles wurde neu gerechnet. Jetzt erkennt das Einlesen umbenannte/verschobene Dateien selbst (gleiche Dateigröße und Länge, eindeutig) und nimmt alle Daten mit – unabhängig davon, ob die Verschiebe-Liste vom PC schon angekommen ist
 ! Playlists verloren Lieder beim Sync: Lieder, deren Datei gerade umbenannt war oder noch nicht angekommen ist, fielen beim Einlesen der Playlist-Datei heraus und die gekürzte Fassung ging zurück an alle Geräte. Jetzt bleiben solche Einträge stehen. Syncthing-Konfliktdateien von Playlists („… .sync-conflict-… .m3u8“) werden zusammengeführt (Lieder, die nur dort stehen, hinten angehängt) statt als eigene Playlist zu erscheinen oder die Playlist zu überschreiben – Smartphone und PC

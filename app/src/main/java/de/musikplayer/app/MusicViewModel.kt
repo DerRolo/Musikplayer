@@ -1799,10 +1799,13 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     suspend fun <T> cachedCalc(name: String, calc: () -> T): T {
         cachedNow<T>(name)?.let { return it }
         val v = Library.version; val t0 = System.currentTimeMillis()
-        val r = withContext(Dispatchers.Default) { calc() }
-        AppLog.i("Aufräumen", "$name berechnet in ${System.currentTimeMillis() - t0} ms")
-        calcCache[name] = v to r
-        return r
+        // NonCancellable: wechselt man währenddessen den Reiter, wird fertig gerechnet und gemerkt (sonst ging das Ergebnis verloren und alles fing neu an)
+        return withContext(Dispatchers.Default + kotlinx.coroutines.NonCancellable) {
+            val r = calc()
+            AppLog.i("Aufräumen", "$name berechnet in ${System.currentTimeMillis() - t0} ms")
+            calcCache[name] = v to r
+            r
+        }
     }
     suspend fun albumCheckData(): Pair<List<AlbumCheck.Alb>, List<List<AlbumCheck.Alb>>> {
         val v = Library.version

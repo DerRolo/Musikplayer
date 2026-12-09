@@ -76,7 +76,8 @@ private object StartCache {
     @Volatile var data: StartData? = null
 }
 
-private fun computeStart(all: List<Track>): StartData {
+private fun computeStart(all0: List<Track>): StartData {
+    val all = all0.toList()
     val byPath = all.associateBy { it.path }
     val recent = History.recentTracks(60).mapNotNull { byPath[it.first] }
     val rnd = java.util.Random(dayKey())
@@ -84,14 +85,14 @@ private fun computeStart(all: List<Track>): StartData {
     // 1) Mix des Tages: aus dem, was du zuletzt gehört hast
     if (recent.size >= 3) {
         val seeds = recent.take(15)
-        val l = Autoplay.pick(seeds, seeds.map { it.id }.toSet(), n = 40, source = "day:mix")
+        val l = try { Autoplay.pick(seeds, seeds.map { it.id }.toSet(), n = 40, source = "day:mix") } catch (e: Exception) { AppLog.e("Start", "Mix des Tages", e); emptyList() }
         if (l.size >= 8) mixes += DayMix("day:mix", "Mix des Tages", "Passend zu dem, was du zuletzt gehört hast", seeds.take(5) + l)
     }
     // 2) Aus deinen Lieblingssongs: Herzen als Startlieder
     val fav = Store.playlists.firstOrNull { it.id == FAV_ID }?.trackPaths?.mapNotNull { byPath[it] }.orEmpty()
     if (fav.size >= 3) {
         val seeds = fav.shuffled(rnd).take(12)
-        val l = Autoplay.pick(seeds, seeds.map { it.id }.toSet(), n = 35, source = "day:fav")
+        val l = try { Autoplay.pick(seeds, seeds.map { it.id }.toSet(), n = 35, source = "day:fav") } catch (e: Exception) { AppLog.e("Start", "Lieblingsmix", e); emptyList() }
         if (l.size >= 8) mixes += DayMix("day:fav", "Mehr wie deine Lieblingssongs", "Ähnliches zu deinen Herzen", seeds.take(5) + l)
     }
     // 3) Wiederentdecken: oft gehört, aber lange nicht mehr
@@ -105,13 +106,13 @@ private fun computeStart(all: List<Track>): StartData {
 
     // Mehr wie …: der Interpret, den du zuletzt am meisten gehört hast → ähnliche Interpreten
     val topRecent = recent.map { it.artist }.filter { it.isNotBlank() && it != UNKNOWN_ARTIST }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
-    val moreLike = topRecent?.let { a ->
+    val moreLike = try { topRecent?.let { a ->
         val seeds = all.filter { it.artist == a }.sortedByDescending { Store.playCounts[it.path] ?: 0 }.take(10)
         val l = if (seeds.isEmpty()) emptyList() else Autoplay.pick(seeds, seeds.map { it.id }.toSet(), n = 60, source = "start:like")
         val others = l.filter { it.artist != a && it.artist.isNotBlank() && it.artist != UNKNOWN_ARTIST }.groupBy { it.artist }
             .entries.sortedByDescending { it.value.size }.take(8).map { e -> e.key to all.filter { it.artist == e.key } }
         if (others.isEmpty()) null else a to others
-    }
+    } } catch (e: Exception) { AppLog.e("Start", "Mehr wie", e); null }
     // Deine Lieblings-Interpreten (nach Höranzahl)
     val top = all.filter { it.artist.isNotBlank() && it.artist != UNKNOWN_ARTIST }.groupBy { it.artist }
         .entries.sortedByDescending { e -> e.value.sumOf { Store.playCounts[it.path] ?: 0 } }.take(10)
@@ -144,10 +145,13 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
     val data by produceState(StartCache.data, key) {
         if (StartCache.key == key && StartCache.data != null) { value = StartCache.data; StartCache.data?.dayMixes?.forEach { m -> GenLists.put(GenList(m.id, "Für heute", m.name, m.about) { m.tracks }) }; return@produceState }
         val t0 = System.currentTimeMillis()
-        val d = withContext(Dispatchers.Default) { try { computeStart(src) } catch (e: Exception) { AppLog.e("Start", "Startseite", e); null } }
-        AppLog.i("Start", "Startseite gerechnet in ${System.currentTimeMillis() - t0} ms (${src.size} Lieder, ${d?.dayMixes?.size ?: 0} Mixe)")
-        if (d != null && key >= 0) { StartCache.data = d; StartCache.key = key }
-        // Mixe für heute bekannt machen: Seite wie eine Playlist, „Spielt aus …“ im Player
+        // NonCancellable: Reiterwechsel während des Rechnens verwirft das Ergebnis nicht mehr
+        val d = withContext(Dispatchers.Default + kotlinx.coroutines.NonCancellable) {
+            val r = try { computeStart(src) } catch (e: Exception) { AppLog.e("Start", "Startseite", e); null }
+            AppLog.i("Start", "Startseite gerechnet in ${System.currentTimeMillis() - t0} ms (${src.size} Lieder, ${r?.dayMixes?.size ?: 0} Mixe)")
+            if (r != null && key >= 0) { StartCache.data = r; StartCache.key = key }
+            r
+        }
         (d ?: StartCache.data)?.dayMixes?.forEach { m -> GenLists.put(GenList(m.id, "Für heute", m.name, m.about) { m.tracks }) }
         value = d ?: StartCache.data
     }
