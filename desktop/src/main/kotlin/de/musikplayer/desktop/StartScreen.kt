@@ -101,7 +101,7 @@ private fun computeStart(lib: RLibrary): PcStartData {
         if (l.size >= 8) mixes += PcDayMix("day:fav", "Mehr wie deine Lieblingssongs", "Ähnliches zu deinen Herzen", seeds.take(5) + l)
     }
     val heard = PcHistory.playedSince(45L * 86_400_000L)
-    val old = all.filter { it.plays >= 2 && it.rel !in heard }.sortedByDescending { it.plays * (0.5 + rnd.nextDouble()) }.take(40)
+    val old = all.filter { it.plays >= 2 && it.rel !in heard }.map { it to it.plays * (0.5 + rnd.nextDouble()) }.sortedByDescending { it.second }.map { it.first }.take(40)
     if (old.size >= 8) mixes += PcDayMix("day:again", "Wiederentdecken", "Oft gehört – aber länger nicht mehr", old)
     val never = all.filter { it.plays == 0 }.shuffled(rnd).take(40)
     if (never.size >= 8) mixes += PcDayMix("day:new", "Noch nie gehört", "Lieder aus deiner Bibliothek, die noch nie liefen", never)

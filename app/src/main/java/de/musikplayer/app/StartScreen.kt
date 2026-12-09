@@ -98,7 +98,7 @@ private fun computeStart(all0: List<Track>): StartData {
     // 3) Wiederentdecken: oft gehört, aber lange nicht mehr
     val heard = History.playedSince(45L * 86_400_000L)
     val old = all.filter { (Store.playCounts[it.path] ?: 0) >= 2 && it.path !in heard }
-        .sortedByDescending { (Store.playCounts[it.path] ?: 0) * (0.5 + rnd.nextDouble()) }.take(40)
+        .map { it to (Store.playCounts[it.path] ?: 0) * (0.5 + rnd.nextDouble()) }.sortedByDescending { it.second }.map { it.first }.take(40)
     if (old.size >= 8) mixes += DayMix("day:again", "Wiederentdecken", "Oft gehört – aber länger nicht mehr", old)
     // 4) Unbekanntes aus deiner Bibliothek: nie gehört
     val never = all.filter { (Store.playCounts[it.path] ?: 0) == 0 }.shuffled(rnd).take(40)

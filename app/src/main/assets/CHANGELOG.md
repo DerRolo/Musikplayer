@@ -6,6 +6,9 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 110 · 09.12.2026
+! PC und Smartphone: Eigentliche Ursache der hängenden Startseite gefunden (aus euren Protokollen): Die Zufallsmischung sortierte mit einem Zufallswert im Vergleich, das wirft „Comparison method violates its general contract“ – deshalb schlug die Berechnung nur manchmal fehl. Zufallswerte werden jetzt vor dem Sortieren festgelegt (Start, Rolo-Mix)
+
 ## Update 109 · 09.12.2026
 ! PC und Smartphone: Startseite hing beim App-Start im Ladebalken, bis man nochmal „Start“ drückte (dann ging es sofort). Der erste Rechenversuch beim Start schlug offenbar fehl und wurde nie wiederholt. Jetzt bis zu 5 Versuche im Abstand von 3 s; klappt es nicht, steht dort „nochmal versuchen“ statt eines endlosen Balkens, und der Fehler steht im Protokoll
 

@@ -485,7 +485,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         val list = Library.tracks.filter { it.artist == artist }
         if (list.isEmpty()) return
         val rnd = java.util.Random()
-        val ordered = list.sortedByDescending { (1.0 + kotlin.math.ln(1.0 + (Store.playCounts[it.path] ?: 0))) * (0.3 + rnd.nextDouble()) }
+        val ordered = list.map { it to (1.0 + kotlin.math.ln(1.0 + (Store.playCounts[it.path] ?: 0))) * (0.3 + rnd.nextDouble()) }.sortedByDescending { it.second }.map { it.first }
         play(ordered, 0, "aradio:$artist")
         message = "Interpreten-Radio · $artist"
     }
