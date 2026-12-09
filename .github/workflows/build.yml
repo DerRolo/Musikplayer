@@ -101,7 +101,8 @@ jobs:
         run: |
           mkdir -p st desktop/resources/windows
           gh release download --repo syncthing/syncthing --pattern 'syncthing-windows-amd64-v*.zip' -D st
-          unzip -q st/*.zip -d st
+          # Windows-Runner hat kein „unzip“ – PowerShell entpackt
+          for z in st/*.zip; do powershell -NoProfile -Command "Expand-Archive -Path '$z' -DestinationPath st -Force"; done
           cp st/syncthing-windows-amd64-*/syncthing.exe desktop/resources/windows/syncthing.exe
           ls -l desktop/resources/windows
 
