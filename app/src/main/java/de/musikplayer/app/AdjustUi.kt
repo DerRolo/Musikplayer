@@ -244,7 +244,7 @@ fun AdjustPage(vm: MusicViewModel, onBack: () -> Unit) {
                         if (showConf) AdjConflicts(vm, confs)
                     }
                     // --- Reiter und Filter ---
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { // ohne-Balken: waagerecht/Sonderfall am Smartphone
                         FilterChip(sub == 0, { sub = 0 }, label = { Text("Stille (${silence.size})") })
                         FilterChip(sub == 1, { sub = 1 }, label = { Text("Lautstärke (${loud.size})") })
                         if (sub == 0) {
@@ -268,7 +268,7 @@ fun AdjustPage(vm: MusicViewModel, onBack: () -> Unit) {
                     }
                     val openShown = shown.filter { it.state == AdjustShared.OPEN }
                     val sureShown = openShown.filter { it.score >= AdjustShared.SURE }
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) { // ohne-Balken: waagerecht/Sonderfall am Smartphone
                         if (view < 3) {
                             TextButton(onClick = { AdjustShared.acceptRows(ctx, sureShown, sub == 0) }, enabled = sureShown.isNotEmpty()) { Text("Alle ${sureShown.size} sicheren übernehmen", color = ORANGE) }
                             if (view != 0) TextButton(onClick = { AdjustShared.acceptRows(ctx, openShown, sub == 0) }, enabled = openShown.isNotEmpty()) { Text("Alle ${openShown.size} übernehmen") }
@@ -378,7 +378,7 @@ private fun CutPointDialog(vm: MusicViewModel, t: Track, onClose: () -> Unit) {
         onDismissRequest = { vm.adjustStop(); onClose() },
         title = { Text("Anfang & Ende · " + t.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ScrollPage(verticalArrangement = Arrangement.spacedBy(6.dp))) {
                 CutSection(vm, t, wave, dur, true, s0, s) { s = it.coerceIn(0L, (e - 1000).coerceAtLeast(0L)) }
                 HorizontalDivider()
                 CutSection(vm, t, wave, dur, false, e0, e) { e = it.coerceIn((s + 1000).coerceAtMost(dur), dur) }
@@ -440,13 +440,13 @@ private fun CutSection(vm: MusicViewModel, t: Track, wave: FloatArray?, dur: Lon
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     Slider(pos.toFloat(), { put(it.toLong()) }, valueRange = winFrom.toFloat()..winTo.toFloat())
-    Row(Modifier.horizontalScroll(rememberScrollState())) {
+    Row(Modifier.horizontalScroll(rememberScrollState())) { // ohne-Balken: waagerecht/Sonderfall am Smartphone
         TextButton(onClick = { put(pos - 1000) }) { Text("−1 s") }
         TextButton(onClick = { put(pos - 100) }) { Text("−0,1 s") }
         TextButton(onClick = { put(pos + 100) }) { Text("+0,1 s") }
         TextButton(onClick = { put(pos + 1000) }) { Text("+1 s") }
     }
-    Row(Modifier.horizontalScroll(rememberScrollState())) {
+    Row(Modifier.horizontalScroll(rememberScrollState())) { // ohne-Balken: waagerecht/Sonderfall am Smartphone
         TextButton(onClick = {
             if (start) vm.adjustPlayRaw(t, 0L, (pos + 1000).coerceAtMost(dur), 0.0)
             else vm.adjustPlayRaw(t, (pos - 1000).coerceAtLeast(0L), 0L, 0.0)
@@ -516,7 +516,7 @@ private fun AdjCutEditor(vm: MusicViewModel, t: Track, onClose: () -> Unit) {
         onDismissRequest = { vm.adjustStop(); onClose() },
         title = { Text("Feinschnitt · ${t.title}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ScrollPage(verticalArrangement = Arrangement.spacedBy(4.dp))) {
                 Text("Dauer ${formatDuration(dur)} · Anfang ab ${aSecs(s.toLong())} · Ende bei ${aSecs(e.toLong())} · ${aDb(g.toDouble())}", style = MaterialTheme.typography.bodySmall)
                 val w = wave
                 val dim = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
@@ -549,7 +549,7 @@ private fun AdjCutEditor(vm: MusicViewModel, t: Track, onClose: () -> Unit) {
                 }
                 Text("Lautstärke", style = MaterialTheme.typography.labelMedium)
                 Slider(g, { g = (it * 10).roundToInt() / 10f }, valueRange = -12f..12f)
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                Row(Modifier.horizontalScroll(rememberScrollState())) { // ohne-Balken: waagerecht/Sonderfall am Smartphone
                     TextButton(onClick = { vm.adjustPlayRaw(t, (s.toLong() - 1500).coerceAtLeast(0), (s.toLong() + 5000).coerceAtMost(dur), g.toDouble()) }) { Text("Anfang hören") }
                     TextButton(onClick = { vm.adjustPlayRaw(t, (e.toLong() - 6000).coerceAtLeast(0), e.toLong().let { if (it >= dur - 100) 0L else it }, g.toDouble()) }) { Text("Ende hören") }
                     TextButton(onClick = { vm.adjustPlayRaw(t, s.toLong(), e.toLong().let { if (it >= dur - 100) 0L else it }, g.toDouble()) }) { Text("Nachher ganz") }

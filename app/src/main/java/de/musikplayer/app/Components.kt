@@ -521,7 +521,7 @@ fun DeleteDialog(tracks: List<Track>, onDismiss: () -> Unit, onConfirm: () -> Un
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Die Dateien kommen in den Papierkorb (Optionen → Papierkorb). Dort kannst du sie ${Trash.DAYS} Tage lang wiederherstellen, danach werden sie endgültig gelöscht.")
-                LazyColumn(Modifier.padding(vertical = 4.dp)) {
+                ScrollColumn(Modifier.padding(vertical = 4.dp)) {
                     items(tracks.take(8)) { t ->
                         Text(
                             t.fileName + "  (" + formatSize(t.size) + ")",
@@ -614,7 +614,7 @@ fun EditTrackDialog(
         onDismissRequest = onDismiss,
         title = { Text("Datei bearbeiten") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ScrollPage(verticalArrangement = Arrangement.spacedBy(6.dp))) {
                 // Cover groß, mit Bearbeiten-Symbol mittendrin (wie der Play-Knopf auf Playlist-Covern)
                 Box(Modifier.align(Alignment.CenterHorizontally).size(132.dp).clip(RoundedCornerShape(12.dp))) {
                     EditCoverPreview(track, coverUri, coverUrl, coverResetPending, Modifier.fillMaxSize())

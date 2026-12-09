@@ -457,9 +457,65 @@ object SyncActivity {
 
     fun setAuto(ctx: android.content.Context, on: Boolean) {
         Store.setAutoSync(ctx.applicationContext, on)
-        SyncEngine.recheck(ctx)
+        // Automatik aus: nicht mitten in einer Datei abbrechen, sondern sanft beenden (laufende Dateien fertig, einlesen, dann ruhen)
+        if (!on) kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch { stopSoft(ctx.applicationContext) }
+        else SyncEngine.recheck(ctx)
         Thread { checkAvail() }.start()
         // dem PC mitteilen ist nicht nötig: der Schalter gilt pro Gerät
+    }
+
+    /** „Stoppen“ gewünscht – ein laufender „Jetzt synchronisieren“ beendet sich sanft. */
+    @Volatile var stopRequested = false
+    /** Sanftes Beenden läuft gerade. */
+    var stopping by mutableStateOf(false)
+        private set
+
+    /** Wartet, bis die gerade übertragenen Dateien fertig sind (höchstens 90 s), neue fängt Syncthing in der Zeit kaum an. */
+    private suspend fun finishCurrentFiles() {
+        val current = withContext(Dispatchers.IO) { try { SyncEngine.inProgress() } catch (e: Exception) { emptySet() } }
+        if (current.isEmpty()) return
+        AppLog.i("Sync", "Sanft beenden: ${current.size} Datei(en) laufen noch")
+        val start = System.currentTimeMillis()
+        while (System.currentTimeMillis() - start < 90_000) {
+            step = "Beendet … ${current.size} laufende Datei(en) noch fertig übertragen"
+            delay(2000)
+            val now = withContext(Dispatchers.IO) { try { SyncEngine.inProgress() } catch (e: Exception) { emptySet() } }
+            if (now.none { it in current }) break
+        }
+    }
+
+    /**
+     * Synchronisation sanft stoppen (Schalter „Automatisch“ aus oder „Stoppen“): was gerade übertragen wird, noch fertig machen,
+     * Angekommenes einlesen, dann ruht Syncthing. Nichts wird mitten in einer Datei abgeschnitten; der Rest folgt beim nächsten Sync.
+     */
+    suspend fun stopSoft(ctx: android.content.Context) {
+        if (syncing) { stopRequested = true; return }   // „Jetzt synchronisieren“ läuft: beendet sich selbst sanft
+        if (stopping) return
+        val s = withContext(Dispatchers.IO) { if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null }
+        val active = Store.syncMode == 1 && SyncEngine.running && !SyncEngine.paused && s != null && s.connected &&
+            (s.percent < 100 || s.needFiles > 0 || s.folderState.startsWith("sync"))
+        if (!active) { withContext(Dispatchers.IO) { SyncEngine.applyConditions(ctx) }; Thread { checkAvail() }.start(); return }
+        stopping = true
+        SyncEngine.windDown = true
+        try {
+            finishCurrentFiles()
+        } finally {
+            SyncEngine.windDown = false
+            withContext(Dispatchers.IO) { SyncEngine.applyConditions(ctx) }
+            step = "Neue Lieder einlesen …"
+            try { onIndex?.invoke() } catch (e: Exception) { }
+            step = null
+            stopping = false
+            result = "Synchronisation gestoppt – Übertragenes ist übernommen, der Rest folgt beim nächsten Sync"
+            note("Sync sanft beendet")
+            withContext(Dispatchers.IO) { checkAvail() }
+        }
+        fadeResult(result)
+    }
+
+    /** Knopf „Stoppen“. */
+    fun requestStop(ctx: android.content.Context) {
+        kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch { stopSoft(ctx.applicationContext) }
     }
 
     /** Läuft gerade ein manueller Sync? (verhindert Doppelstart) */
@@ -477,6 +533,7 @@ object SyncActivity {
             fadeResult(result); return
         }
         syncing = true
+        stopRequested = false
         result = null
         val ctx = Library.appContext
         if (!peer && !askPc()) { step = null; syncing = false; fadeResult(result); return }
@@ -498,7 +555,10 @@ object SyncActivity {
             val start = System.currentTimeMillis()
             var lastSig = ""; var lastChange = start; var offlineSince = 0L
             var stalled = false
+            var stopped = false
             while (System.currentTimeMillis() - start < 600_000) {
+                // „Stoppen“ bzw. Automatik aus: laufende Dateien fertig machen, dann raus (danach wird eingelesen)
+                if (stopRequested) { finishCurrentFiles(); stopped = true; break }
                 st = withContext(Dispatchers.IO) { if (SyncEngine.running) try { SyncEngine.state() } catch (e: Exception) { null } else null }
                 val s = st
                 // Der PC meldet, ob er selbst noch den Ordner prüft oder noch etwas vom Handy braucht
@@ -534,6 +594,7 @@ object SyncActivity {
             } else {
                 val s2 = st
                 result = when {
+                    stopped -> "Synchronisation gestoppt – Übertragenes ist übernommen, der Rest folgt beim nächsten Sync"
                     s2 == null || !s2.connected -> "Kein Abgleich: Syncthing hat keine Verbindung zum PC bekommen (siehe Verlauf und Protokoll)"
                     stalled -> "Abgebrochen: 3 Minuten kein Fortschritt – später noch einmal versuchen"
                     else -> "Kein vollständiger Abgleich – Zeitgrenze erreicht, noch Arbeit offen"
@@ -546,6 +607,7 @@ object SyncActivity {
             SyncEngine.manual = false
             withContext(Dispatchers.IO) { ctx?.let { SyncEngine.applyConditions(it) }; checkAvail() }
             syncing = false
+            stopRequested = false
         }
         if (!ok) fadeResult(result)
     }

@@ -55,7 +55,7 @@ fun ComboFoldersPage(vm: MusicViewModel, onBack: () -> Unit) {
                 Button(onClick = { confirm = true }, enabled = chosen.isNotEmpty() && !vm.loading,
                     colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) { Text("${chosen.size} auflösen") }
             }
-            LazyColumn(Modifier.fillMaxSize()) {
+            ScrollColumn(Modifier.fillMaxSize()) {
                 items(list, key = { it.dir.path }) { c ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {

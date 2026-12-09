@@ -149,7 +149,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
                     title = { Text(if (rel != null) "Version ${rel.label(Updater.installedName(updCtx))} ist da" else "Auf dem neuesten Stand") },
                     text = { if (rel == null) Text(Updater.status ?: "Keine neue Version gefunden.") },
                     confirmButton = {
-                        if (rel != null) TextButton(onClick = { updDialog = false; updScope.launch { Updater.install(updCtx.applicationContext, rel) } }) { Text("Installieren") }
+                        if (rel != null) TextButton(onClick = { updDialog = false; Updater.ask(rel) }) { Text("Installieren") }
                         else TextButton(onClick = { updDialog = false }) { Text("OK") }
                     },
                     dismissButton = { if (rel != null) TextButton(onClick = { updDialog = false }) { Text("Nicht installieren") } }
@@ -360,7 +360,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.DesignExtras(vm: Musi
         onDismissRequest = { lyrPick = false },
         title = { Text("Songtext im Player") },
         text = {
-            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+            ScrollPage {
                 LYRICS_MODES.indices.chunked(2).forEach { row ->
                     Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                         row.forEach { m ->
@@ -687,7 +687,7 @@ private fun RenameConfirmDialog(entries: List<Pair<Track, String>>, onDismiss: (
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (renames.isNotEmpty()) Text("${renames.size} Dateien werden umbenannt. Playlists und Favoriten bleiben erhalten.", style = MaterialTheme.typography.bodySmall)
                 if (artists > 0) Text("$artists× wird der erkannte Interpret fest zugeordnet.", style = MaterialTheme.typography.bodySmall)
-                LazyColumn(Modifier.padding(vertical = 4.dp)) {
+                ScrollColumn(Modifier.padding(vertical = 4.dp)) {
                     items(renames.take(6)) { (t, base) ->
                         Column(Modifier.padding(vertical = 3.dp)) {
                             Text(t.fileName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -913,7 +913,7 @@ fun SilenceDialog(onDismiss: () -> Unit) {
             }
         },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            ScrollPage {
                 // Bild statt Text: grau = wird weggelassen, hell = bleibt stehen, voll = Lied
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     Box(Modifier.weight(1f).height(24.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(4.dp)))

@@ -75,6 +75,12 @@ private class PcStartData(
 )
 
 private fun dayKey(): Long = System.currentTimeMillis() / 86_400_000L
+
+/** Einmal gerechnet bleibt die Startseite stehen – neu nur beim App-Start oder nochmal „Start“ ([Nav.startRefresh]), nicht beim Sync. */
+private object StartCache {
+    @Volatile var key: Int? = null
+    @Volatile var data: PcStartData? = null
+}
 private fun mainArtist(a: String): String = Names.artistParts(a).firstOrNull() ?: a
 
 private fun computeStart(lib: RLibrary): PcStartData {
@@ -136,7 +142,7 @@ private fun openQuick(q: Quick) {
             val r = h.ctx.removePrefix("album:"); val al = r.substringAfter(':'); val ar = r.substringBefore(':')
             PhoneLink.library?.let { lib -> openAlbum(al, ar, lib.tracks.filter { it.album == al && it.artist == ar }.ifEmpty { lib.tracks.filter { it.album == al } }) }
         }
-        else -> { Nav.history = h.ctx; Nav.page = Page.Playlists; Nav.playerOpen = false }
+        else -> if (GenLists.get(h.ctx) != null) Nav.toGen(h.ctx) else { Nav.history = h.ctx; Nav.page = Page.Playlists; Nav.playerOpen = false }
     }
 }
 
@@ -165,13 +171,18 @@ fun StartScreen() {
         val byUse = lib.playlists.sortedBy { it.useRank }.filter { "p:" + it.id !in have }.map { Quick("p:" + it.id, it.name, it, null, 0L) }
         (fromHist + fromPl).sortedByDescending { it.last }.plus(byUse).distinctBy { it.key }.take(8)
     }
-    val data by produceState<PcStartData?>(null, lib, dayKey(), hTick / 10, Taste.tick) {
-        value = withContext(Dispatchers.Default) { try { computeStart(lib) } catch (e: Exception) { AppLog.e("Start", "Startseite", e); null } }
+    val key = Nav.startRefresh
+    val data by produceState(StartCache.data, key) {
+        if (StartCache.key == key && StartCache.data != null) { value = StartCache.data; StartCache.data?.mixes?.forEach { m -> GenLists.put(GenList(m.id, "Für heute", m.name, m.about) { _ -> m.tracks }) }; return@produceState }
+        val d = withContext(Dispatchers.Default) { try { computeStart(lib) } catch (e: Exception) { AppLog.e("Start", "Startseite", e); null } }
+        if (d != null) { StartCache.data = d; StartCache.key = key }
+        // Mixe für heute als Seiten bekannt machen (wie Playlists) und für „Spielt aus …“
+        (d ?: StartCache.data)?.mixes?.forEach { m -> GenLists.put(GenList(m.id, "Für heute", m.name, m.about) { _ -> m.tracks }) }
+        value = d ?: StartCache.data
     }
-    var openMix by remember { mutableStateOf<PcDayMix?>(null) }
     val state = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
+        ScrollColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "hello") {
                 Text(gutenTag(), Modifier.padding(start = 24.dp, top = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             }
@@ -193,21 +204,22 @@ fun StartScreen() {
                 if (d.mixes.isNotEmpty()) {
                     item(key = "h_day") { Header("Für heute empfohlen") }
                     item(key = "day") {
-                        LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            items(d.mixes, key = { it.id }) { m -> DayMixCard(m) { openMix = m } }
+                        ScrollRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            items(d.mixes, key = { it.id }) { m -> DayMixCard(m) }
                         }
                     }
                 }
                 d.moreLike?.let { (a, others) ->
                     item(key = "h_like") { Header("Mehr wie $a") }
                     item(key = "like") {
-                        LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        ScrollRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             item(key = "radio") {
-                                Column(Modifier.width(170.dp).clip(RoundedCornerShape(12.dp)).clickable { PhoneLink.act("aradio") { put("artist", a) } }.padding(4.dp)) {
+                                val rNow = isNowCtx("aradio:$a")
+                                Column(Modifier.width(170.dp).clip(RoundedCornerShape(12.dp)).clickable { if (rNow) PhoneLink.togglePlay() else PhoneLink.act("aradio") { put("artist", a) } }.padding(4.dp)) {
                                     Box(Modifier.size(162.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(ORANGE, Color(0xFF7A2E00)))), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Filled.Radio, null, Modifier.size(64.dp), tint = Color.Black)
+                                        if (rNow && PhoneLink.state?.playing == true) RealEq(Color.Black, Modifier.size(56.dp)) else Icon(Icons.Filled.Radio, null, Modifier.size(64.dp), tint = Color.Black)
                                     }
-                                    Text("Radio · $a", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text("Radio · $a", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (rNow) ORANGE else Color.Unspecified)
                                     Text("Interpreten-Radio", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -218,7 +230,7 @@ fun StartScreen() {
                 if (d.top.isNotEmpty()) {
                     item(key = "h_top") { Header("Deine Lieblings-Interpreten") }
                     item(key = "top") {
-                        LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        ScrollRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             items(d.top, key = { it.first }) { (n, l) -> ArtistCard(n, l) }
                         }
                     }
@@ -226,9 +238,9 @@ fun StartScreen() {
                 if (d.newest.isNotEmpty()) {
                     item(key = "h_new") { Header("Neu in deiner Bibliothek") }
                     item(key = "new") {
-                        LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        ScrollRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             itemsIndexed(d.newest, key = { _, t -> t.id }) { i, t ->
-                                CardTile(t.title, t.artist, listOf(t.id), false, onPlay = { play(d.newest, i, "") }) { Nav.toTrack(t.id) }
+                                CardTile(t.title, t.artist, listOf(t.id), false, trackId = t.id, onPlay = { play(d.newest, i, "") }) { Nav.toTrack(t.id) }
                             }
                         }
                     }
@@ -236,9 +248,9 @@ fun StartScreen() {
                 if (d.again.isNotEmpty()) {
                     item(key = "h_again") { Header("Wieder reinhören") }
                     item(key = "again") {
-                        LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        ScrollRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             items(d.again, key = { it.first + "\u0000" + it.second }) { (ar, al, l) ->
-                                CardTile(al, "Album · $ar", l.take(1).map { it.id }, false, onPlay = { playButton(l, albumCtx(l)) }) { openAlbum(al, ar, l) }
+                                CardTile(al, "Album · $ar", l.take(1).map { it.id }, false, ctx = albumCtx(l), onPlay = { playButton(l, albumCtx(l)) }) { openAlbum(al, ar, l) }
                             }
                         }
                     }
@@ -248,9 +260,7 @@ fun StartScreen() {
                 }
             }
         }
-        VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
     }
-    openMix?.let { m -> DayMixDialog(m) { openMix = null } }
 }
 
 @Composable
@@ -279,7 +289,8 @@ private fun QuickTile(lib: RLibrary, q: Quick, modifier: Modifier) {
         }
         Text(q.label, Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
             maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (now) ORANGE else MaterialTheme.colorScheme.onSurface)
-        if (hovered || now) Box(Modifier.padding(end = 10.dp).size(36.dp).clip(CircleShape).background(ORANGE).clickable {
+        if (now && !hovered && s?.playing == true) RealEq(ORANGE, Modifier.padding(end = 18.dp).size(width = 18.dp, height = 16.dp))
+        else if (hovered || now) Box(Modifier.padding(end = 10.dp).size(36.dp).clip(CircleShape).background(ORANGE).clickable {
             if (now) PhoneLink.togglePlay()
             else {
                 val p = q.playlist
@@ -294,18 +305,20 @@ private fun QuickTile(lib: RLibrary, q: Quick, modifier: Modifier) {
 
 /** Karte mit Cover, Titel, Untertitel und ▶ beim Drüberfahren. */
 @Composable
-private fun CardTile(title: String, sub: String, ids: List<Long>, round: Boolean, onPlay: () -> Unit, onOpen: () -> Unit) {
+private fun CardTile(title: String, sub: String, ids: List<Long>, round: Boolean, ctx: String = "", trackId: Long? = null, onPlay: () -> Unit, onOpen: () -> Unit) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
+    // läuft diese Liste bzw. dieses Lied: Equalizer bleibt sichtbar, Klick pausiert (wie bei Playlists)
+    val now = isNowCtx(ctx) || (trackId != null && PhoneLink.state?.track?.id == trackId)
     Column(Modifier.width(170.dp).clip(RoundedCornerShape(10.dp)).hoverable(hover)
         .background(if (hovered) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f) else Color.Transparent).clickable(onClick = onOpen).padding(4.dp)) {
         Box(Modifier.size(162.dp)) {
             GroupCover(ids, title, Modifier.fillMaxSize().clip(if (round) CircleShape else RoundedCornerShape(10.dp)), 320)
-            if (hovered) Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(44.dp).clip(CircleShape).background(ORANGE).clickable(onClick = onPlay), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.PlayArrow, "Abspielen", tint = Color.Black)
+            if (hovered || now) Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(44.dp).clip(CircleShape).background(ORANGE).clickable { if (now) PhoneLink.togglePlay() else onPlay() }, contentAlignment = Alignment.Center) {
+                if (now && PhoneLink.state?.playing == true) RealEq(Color.Black, Modifier.size(20.dp)) else Icon(Icons.Filled.PlayArrow, "Abspielen", tint = Color.Black)
             }
         }
-        Text(title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (now) ORANGE else Color.Unspecified)
         Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -313,64 +326,17 @@ private fun CardTile(title: String, sub: String, ids: List<Long>, round: Boolean
 @Composable
 private fun ArtistCard(name: String, tracks: List<RTrack>) {
     val ids = remember(name, tracks) { tracks.sortedByDescending { it.plays }.map { it.id }.take(4) }
-    CardTile(name, "Interpret", ids, true, onPlay = { playButton(tracks, "a:$name") }) { Nav.toArtist(name) }
+    CardTile(name, "Interpret", ids, true, ctx = "a:$name", onPlay = { playButton(tracks, "a:$name") }) { Nav.toArtist(name) }
 }
 
 @Composable
-private fun DayMixCard(m: PcDayMix, onClick: () -> Unit) {
-    val hue = Math.floorMod(m.id.hashCode(), 360).toFloat()
-    val c1 = Color.hsv(hue, 0.55f, 0.55f); val c2 = Color.hsv((hue + 40f) % 360f, 0.65f, 0.30f)
-    val pics = remember(m) { m.tracks.distinctBy { it.artist.lowercase() + "|" + it.album.lowercase() }.take(4) }
-    Column(Modifier.width(170.dp).clickable(onClick = onClick)) {
-        Box(Modifier.size(170.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(c1, c2)))) {
-            if (pics.size >= 4) Column(Modifier.fillMaxSize()) {
-                for (r in 0..1) Row(Modifier.weight(1f)) { for (c in 0..1) Pic(pics[r * 2 + c].id, Modifier.weight(1f).fillMaxHeight()) }
-            } else if (pics.isNotEmpty()) Pic(pics[0].id, Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c2.copy(alpha = 0.92f), c1.copy(alpha = 0.35f), Color.Transparent, Color.Black.copy(alpha = 0.45f)))))
-            Text(m.name, Modifier.align(Alignment.TopStart).padding(12.dp), style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).size(40.dp).clip(CircleShape).background(ORANGE).clickable { play(m.tracks, 0, m.id) }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.PlayArrow, "Abspielen", tint = Color.Black)
-            }
+private fun DayMixCard(m: PcDayMix) {
+    val now = isNowCtx(m.id)
+    Column(Modifier.width(170.dp).clickable { Nav.toGen(m.id) }) {
+        Box(Modifier.size(170.dp).clip(RoundedCornerShape(14.dp))) {
+            MixCover(m.id, m.name, m.tracks, Modifier.fillMaxSize())
+            ListPlayButton(m.id, 40.dp, Modifier.align(Alignment.BottomEnd).padding(12.dp)) { play(m.tracks, 0, m.id) }
         }
-        Text(m.about, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(m.about, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = if (now) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
-}
-
-@Composable
-private fun Pic(id: Long, modifier: Modifier) {
-    val b = rememberCover(id, 200)
-    Box(modifier) { if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-}
-
-@Composable
-private fun DayMixDialog(m: PcDayMix, onClose: () -> Unit) {
-    var save by remember { mutableStateOf(false) }
-    if (save) NameDialog("Als Playlist speichern", m.name + " · " + java.text.SimpleDateFormat("d.M.", java.util.Locale.GERMANY).format(java.util.Date()), "Speichern", { save = false }) { n ->
-        PhoneLink.act("plSet", m.tracks.map { it.id }) { put("new", n) }
-        PhoneLink.message = "„$n“ zu deinen Playlists hinzugefügt"; save = false
-    }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Column { Text(m.name); Text("${m.about} · ${m.tracks.size} Lieder", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
-        text = {
-            Column(Modifier.width(620.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { play(m.tracks, 0, m.id); onClose() }) { Icon(Icons.Filled.PlayArrow, null, tint = ORANGE); Text(" Abspielen", color = ORANGE) }
-                    TextButton(onClick = { play(m.tracks.shuffled(), 0, m.id); onClose() }) { Icon(Icons.Filled.Shuffle, null); Text(" Zufall") }
-                    TextButton(onClick = { save = true }) { Icon(Icons.Filled.Add, null); Text(" Als Playlist speichern") }
-                }
-                HorizontalDivider()
-                LazyColumn(Modifier.height(480.dp)) {
-                    itemsIndexed(m.tracks, key = { _, t -> t.id }) { i, t ->
-                        Row(Modifier.fillMaxWidth().clickable { play(m.tracks, i, m.id); onClose() }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("${i + 1}", Modifier.width(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(t.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(t.artist, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text("Schließen") } }
-    )
 }

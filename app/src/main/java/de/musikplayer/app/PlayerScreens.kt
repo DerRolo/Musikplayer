@@ -473,7 +473,7 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
     val pageH = maxHeight
     val pageScroll = androidx.compose.foundation.rememberScrollState()
-    Column(Modifier.fillMaxSize().then(if (cardOn) Modifier.verticalScroll(pageScroll) else Modifier)) {
+    Column(Modifier.fillMaxSize().then(if (cardOn) Modifier.verticalScroll(pageScroll) else Modifier)) { // ohne-Balken: waagerecht/Sonderfall am Smartphone
     Column(Modifier.fillMaxWidth().height(if (cardOn) pageH - 28.dp else pageH).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (cardOn) 0.dp else 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Schließen") }
@@ -511,20 +511,34 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
                         textDecoration = if (src != null) androidx.compose.ui.text.style.TextDecoration.Underline else null)
                 }
             }
-        } else if ((ctxKey.startsWith("radio:") || ctxKey.startsWith("aradio:")) && !showQueue) {
-            // Songradio / Interpreten-Radio: zeigen, wovon es ausgeht
-            Row(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Radio, null, Modifier.size(16.dp), tint = ORANGE)
-                Text(
-                    if (ctxKey.startsWith("radio:")) "  Songradio · " + (Library.tracks.firstOrNull { it.id == ctxKey.substring(6).toLongOrNull() }?.title ?: "")
-                    else "  Interpreten-Radio · " + ctxKey.substring(7),
-                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
+        } else if (!showQueue) {
+            // „Spielt aus …“ für jede Quelle (Playlist, Rolo-AI-Mix, Mix für heute, Songradio, Interpret, Album, Genre) – antippen öffnet sie
+            val gen = GenLists.get(ctxKey)
+            val label: String? = when {
+                fromList != null -> fromList.name
+                gen != null -> gen.name
+                ctxKey.startsWith("radio:") -> "Songradio · " + (Library.tracks.firstOrNull { it.id == ctxKey.substring(6).toLongOrNull() }?.title ?: "")
+                ctxKey.startsWith("aradio:") -> "Interpreten-Radio · " + ctxKey.substring(7)
+                ctxKey.startsWith("album:") -> ctxKey.substringAfterLast(':')
+                ctxKey.startsWith("a:") -> ctxKey.substring(2)
+                ctxKey.startsWith("g:") -> ctxKey.substring(2)
+                else -> null
             }
-        } else if (fromList != null && nav != null && !showQueue) {
-            TextButton(onClick = { nav.onPlaylist(fromList.id) }, Modifier.align(Alignment.CenterHorizontally)) {
+            val open: (() -> Unit)? = when {
+                fromList != null && nav != null -> ({ nav.onPlaylist(fromList.id) })
+                gen != null -> ({ vm.openGen = ctxKey })
+                ctxKey.startsWith("radio:") || ctxKey.startsWith("aradio:") -> ({ vm.openHistory = ctxKey })
+                ctxKey.startsWith("album:") && nav != null -> ({ val r = ctxKey.removePrefix("album:"); nav.onArtist(Names.artistParts(r.substringBefore(':')).first() + "\u0000album:" + r.substringAfter(':')) })
+                ctxKey.startsWith("a:") && nav != null -> ({ nav.onArtist(ctxKey.substring(2)) })
+                ctxKey.startsWith("g:") && nav != null -> ({ nav.onArtist(GENRE_REQ + ctxKey.substring(2)) })
+                else -> null
+            }
+            if (label != null) TextButton(onClick = { open?.invoke() }, Modifier.align(Alignment.CenterHorizontally), enabled = open != null) {
+                if (ctxKey.startsWith("radio:") || ctxKey.startsWith("aradio:")) Icon(Icons.Filled.Radio, null, Modifier.size(16.dp).padding(end = 4.dp), tint = ORANGE)
+                else if (gen != null) Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp).padding(end = 4.dp), tint = ORANGE)
                 Text("Spielt aus ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(fromList.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+                Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textDecoration = if (open != null) androidx.compose.ui.text.style.TextDecoration.Underline else null)
             }
         }
         if (showQueue) {

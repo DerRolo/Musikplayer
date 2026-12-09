@@ -825,6 +825,7 @@ object Local {
                     "album" -> ctxLabel = ctx.removePrefix("album:").substringAfter(':')
                     "artist" -> ctxLabel = ctx.removePrefix("a:")
                     "genre" -> ctxLabel = ctx.removePrefix("g:")
+                    "mix" -> ctxLabel = GenLists.get(ctx)?.name.orEmpty()
                 }
                 if (ctxLabel.isNotBlank() && !ctx.startsWith("p:")) PcHistory.started(ctx, ctxLabel, ids.mapNotNull { PcLibrary.byId(it)?.rel })
                 // Hörbuch: dort weiter, wo man aufgehört hat (beim Start von vorn oder beim Antippen dieses Kapitels)

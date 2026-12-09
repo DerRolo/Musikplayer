@@ -214,7 +214,7 @@ internal fun PcNamesSection(modifier: Modifier) {
             Spacer(Modifier.width(72.dp))
         }
         if (shown.isEmpty()) Text("Nichts in dieser Ansicht.", Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyColumn(Modifier.weight(1f)) {
+        ScrollColumn(Modifier.weight(1f)) {
             items(shown, key = { it.t.id }) { c ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(c.t.id in sel, { on -> sel = if (on) sel + c.t.id else sel - c.t.id }, Modifier.size(32.dp))
@@ -289,7 +289,7 @@ internal fun PcUnknownSection(modifier: Modifier) {
         if (list == null) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = ORANGE); return@Column }
         if (folders.isEmpty()) { Text("Alle Lieder haben einen Interpreten ✓", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
         Text("${list!!.size} Lieder in ${folders.size} Ordnern", style = MaterialTheme.typography.labelLarge)
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ScrollColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(folders, key = { it.first }) { (dir, tracks) ->
                 val isOpen = open == dir
                 var input by remember(dir) { mutableStateOf("") }
@@ -354,7 +354,7 @@ internal fun PcSortSection(modifier: Modifier) {
             Text("${list.size} Lieder", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
             Button(onClick = { confirm = true }, enabled = chosen.isNotEmpty(), colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) { Text("${chosen.size} einsortieren …") }
         }
-        LazyColumn(Modifier.weight(1f)) {
+        ScrollColumn(Modifier.weight(1f)) {
             items(list, key = { it.first.id }) { (t, a, folder) ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Checkbox(t.id !in off, { on -> off = if (on) off - t.id else off + t.id }, Modifier.size(32.dp))
@@ -420,7 +420,7 @@ internal fun PcStripSection(modifier: Modifier) {
             Button(onClick = { add(input); input = "" }, enabled = input.isNotBlank(), colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) { Text("Hinzufügen") }
             if (input.isNotBlank()) Text("${hits(input.trim())} Treffer", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        LazyColumn(Modifier.weight(1f)) {
+        ScrollColumn(Modifier.weight(1f)) {
             val found = STRIP_PRESETS.filter { p -> list.none { it.equals(p, true) } && hits(p) > 0 }
             if (found.isNotEmpty()) {
                 item { Text("Gefunden in deiner Bibliothek", Modifier.padding(top = 8.dp, bottom = 2.dp), style = MaterialTheme.typography.titleSmall, color = ORANGE) }

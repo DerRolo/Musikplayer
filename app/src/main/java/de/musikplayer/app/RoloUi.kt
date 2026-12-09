@@ -55,53 +55,63 @@ import androidx.compose.ui.window.DialogProperties
  * Playlists-Reiter: „Für dich · von Rolo AI“ (wöchentliche Mixe) bzw. beim Suchen passende Mixe zum Suchwort.
  * Antippen öffnet den Mix, „+“ fügt ihn als normale Playlist zur Bibliothek hinzu.
  */
+@Volatile private var weeklyCache: List<RoloMix.Mix>? = null
+@Volatile private var weeklyKey: Pair<Long, Int>? = null
+
 @Composable
 fun RoloStrip(vm: MusicViewModel, query: String) {
     val q = query.trim()
-    val mixes by produceState(if (q.isEmpty()) vm.roloWeeklyNow() else null, vm.tracks, q) {
-        value = if (q.isEmpty()) vm.roloWeekly() else vm.roloForQuery(q)
+    // Wochenmixe bleiben stehen (auch beim Sync); neu nur beim App-Start, neuer Woche oder Runterziehen zum Aktualisieren
+    val wKey = RoloMix.weekSeed() to StartRefresh.tick
+    val mixes by produceState(if (q.isEmpty() && weeklyKey == wKey) weeklyCache else null, if (q.isEmpty()) wKey else vm.tracks, q) {
+        if (q.isEmpty() && weeklyKey == wKey && weeklyCache != null) { value = weeklyCache; return@produceState }
+        val r = if (q.isEmpty()) vm.roloWeekly() else vm.roloForQuery(q)
+        if (q.isEmpty()) { weeklyCache = r; weeklyKey = wKey }
+        value = r
     }
-    var open by remember { mutableStateOf<RoloMix.Mix?>(null) }
     val list = mixes.orEmpty()
     if (list.isEmpty()) return
+    remember(list) { list.forEach { registerRolo(vm, it) }; 0 }
     Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp), tint = ORANGE)
             Text(if (q.isEmpty()) "  Für dich · von ${vm.roloCreator}" else "  Von ${vm.roloCreator}", style = MaterialTheme.typography.titleSmall, color = ORANGE)
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(list, key = { it.id }) { m -> RoloCard(vm, m) { open = m } }
+        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
+            items(list, key = { it.id }) { m -> RoloCard(vm, m) { openRoloMix(vm, m) } }
         }
     }
-    open?.let { m -> RoloMixDialog(vm, m) { open = null } }
 }
 
-/** Kachel: Farbverlauf (je Mix gleich), Name, Anzahl, ▶ und „+“. */
+/** Kachel: Mix-Bild (je Mix gleich), Name, Anzahl, ▶ (Equalizer, solange er läuft) und „+“. */
 @Composable
 private fun RoloCard(vm: MusicViewModel, m: RoloMix.Mix, onOpen: () -> Unit) {
-    val hue = Math.floorMod(m.name.hashCode(), 360).toFloat()
-    val c1 = Color.hsv(hue, 0.55f, 0.55f); val c2 = Color.hsv((hue + 40f) % 360f, 0.65f, 0.30f)
-    // Bild: Cover von bis zu vier verschiedenen Alben aus dem Mix (wie bei Streaming-Diensten), darüber eine Farbe für den Namen
-    val pics = remember(m, vm.tracks) { vm.roloTracks(m).distinctBy { Names.fold(it.artist) + "|" + Names.fold(it.albumName) }.take(4) }
+    val ctx = "rolo:${m.id}"
+    val tracks = remember(m.id) { vm.roloTracks(m) }
+    val now = vm.playingContext == ctx
     Column(Modifier.width(150.dp).clickable { onOpen() }) {
-        Box(Modifier.size(150.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(c1, c2)))) {
-            if (pics.size >= 4) Column(Modifier.fillMaxSize()) {
-                for (r in 0..1) Row(Modifier.weight(1f)) { for (c in 0..1) Cover(listOf(pics[r * 2 + c]), m.name, Modifier.weight(1f).fillMaxHeight(), 200) }
-            } else if (pics.isNotEmpty()) Cover(listOf(pics[0]), m.name, Modifier.fillMaxSize(), 300)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c2.copy(alpha = 0.92f), c1.copy(alpha = 0.35f), Color.Transparent, Color.Black.copy(alpha = 0.45f)))))
-            Text(m.name, Modifier.align(Alignment.TopStart).padding(10.dp), style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.size(150.dp).clip(RoundedCornerShape(14.dp))) {
+            MixCover(m.name, m.name, tracks, Modifier.fillMaxSize())
             Row(Modifier.align(Alignment.BottomEnd).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).clickable { vm.roloSave(m) }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.Add, "Zur Bibliothek hinzufügen", tint = Color.White)
                 }
-                Box(Modifier.size(34.dp).clip(CircleShape).background(ORANGE).clickable { vm.roloPlay(m) }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.PlayArrow, "Abspielen", tint = Color.Black)
-                }
+                ListPlayButton(vm, ctx, 34.dp) { vm.roloPlay(m) }
             }
         }
-        Text("${m.keys.size} Lieder · ${vm.roloCreator}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+        Text("${m.keys.size} Lieder · ${vm.roloCreator}", style = MaterialTheme.typography.labelSmall, color = if (now) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
             modifier = Modifier.padding(top = 4.dp))
     }
+}
+
+/** Mix bekannt machen (für die Seite und „Spielt aus …“) und als Seite öffnen – wie eine Playlist. */
+fun openRoloMix(vm: MusicViewModel, m: RoloMix.Mix) {
+    registerRolo(vm, m)
+    vm.openGen = "rolo:${m.id}"
+}
+
+fun registerRolo(vm: MusicViewModel, m: RoloMix.Mix) {
+    GenLists.put(GenList("rolo:${m.id}", vm.roloCreator, m.name, m.about) { vm.roloTracks(m) })
 }
 
 /** Ein Mix geöffnet: Kopf mit Name, Ersteller, Beschreibung; Abspielen, Zufall, „+ Zur Bibliothek“; darunter die Lieder. */
@@ -126,7 +136,7 @@ fun RoloMixDialog(vm: MusicViewModel, m: RoloMix.Mix, onClose: () -> Unit) {
                     }
                 }
                 HorizontalDivider()
-                LazyColumn(Modifier.fillMaxSize()) {
+                ScrollColumn(Modifier.fillMaxSize()) {
                     itemsIndexed(tracks, key = { _, t -> t.path }) { i, t ->
                         Row(Modifier.fillMaxWidth().clickable { vm.roloPlay(m, i); onClose() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)) {

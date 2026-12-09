@@ -25,13 +25,46 @@ fun ScrollColumn(
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    verticalArrangement: androidx.compose.foundation.layout.Arrangement.Vertical = androidx.compose.foundation.layout.Arrangement.Top,
     content: LazyListScope.() -> Unit
 ) {
     Box(modifier) {
-        LazyColumn(Modifier.fillMaxWidth(), state = state, contentPadding = contentPadding, content = content)
+        LazyColumn(Modifier.fillMaxWidth(), state = state, contentPadding = contentPadding, verticalArrangement = verticalArrangement, content = content)
         Box(Modifier.matchParentSize()) {
             VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
+    }
+}
+
+/**
+ * Waagerechte Reihe (Kacheln zum Durchblättern, z. B. Startseite, Mixe, Zuletzt gehört) mit Scrollbalken darunter –
+ * am PC gibt es kein Wischen, ohne Balken käme man mit der Maus nicht weiter. Mausrad scrollt sie ebenfalls.
+ */
+@Composable
+fun ScrollRow(
+    modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    horizontalArrangement: androidx.compose.foundation.layout.Arrangement.Horizontal = androidx.compose.foundation.layout.Arrangement.Start,
+    content: LazyListScope.() -> Unit
+) {
+    androidx.compose.foundation.layout.Column(modifier) {
+        androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth(), state = state, contentPadding = contentPadding, horizontalArrangement = horizontalArrangement, content = content)
+        androidx.compose.foundation.HorizontalScrollbar(rememberScrollbarAdapter(state), Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp))
+    }
+}
+
+/** Senkrecht scrollender Bereich (Dialoge, Seitenleisten, kurze Seiten) – immer mit Balken rechts. */
+@Composable
+fun ScrollBox(
+    modifier: Modifier = Modifier,
+    verticalArrangement: androidx.compose.foundation.layout.Arrangement.Vertical = androidx.compose.foundation.layout.Arrangement.Top,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    val st = androidx.compose.foundation.rememberScrollState()
+    Box(modifier) {
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().verticalScroll(st).padding(end = 12.dp), verticalArrangement = verticalArrangement, content = content)
+        VerticalScrollbar(rememberScrollbarAdapter(st), Modifier.align(Alignment.CenterEnd).matchParentSize().wrapContentWidth(Alignment.End))
     }
 }
 

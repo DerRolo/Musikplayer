@@ -2,6 +2,19 @@
 
 Diese Datei ist bei jeder KI-gestützten Arbeit am Musikplayer zu lesen und als verbindliche Leitlinie zu behandeln. Sie soll verhindern, dass Anforderungen wiederholt erklärt werden müssen, Änderungen nur lokal umgesetzt werden oder sich die App uneinheitlich entwickelt.
 
+## 0. Oberste Regel: Neues wird aus den vorhandenen Bausteinen gebaut – nie „nackt“
+
+Der Nutzer hat mehrfach und mit Nachdruck darum gebeten, und es kostet ihn jedes Mal ein eigenes Update: **Was es in der App schon gibt, wird in neuen Ansichten automatisch genauso verwendet.** Das muss er nicht dazusagen.
+
+- **Vor dem Schreiben einer neuen Ansicht** (Seite, Reiter, Dialog, Leiste, Kachelreihe) das nächstliegende vorhandene Gegenstück öffnen – auf **beiden** Geräten – und seine Bausteine 1:1 übernehmen: Scrollbalken, Kopf, Zurück, Menüs (auch Rechtsklick am PC), Abspielen/Zufall-Schalter, Cover, Hover-▶, Leerzustand, Ladeanzeige.
+- **Scrollen ist nie ohne Balken.** Jede scrollende Fläche nutzt die gemeinsamen Bausteine:
+  - **PC:** `ScrollColumn` (Listen), `ScrollRow` (waagerechte Kachelreihen – am PC kann man nicht wischen, ohne Balken kommt man nicht weiter), `ScrollBox` (Dialoge, Seitenleisten, kurze Bereiche), `ScrollPage` (Seiten), `TileGrid`/`TrackTable` (Kacheln, Lieder).
+  - **Smartphone:** `ScrollColumn`, `ScrollGrid`, `ScrollPage`, `TrackListBody` – sie zeigen, wie weit die Liste geht.
+  - **Verboten** außerhalb dieser Bausteine: nacktes `LazyColumn`, `LazyRow`, `LazyVerticalGrid`, `Modifier.verticalScroll`, `Modifier.horizontalScroll`. Ausnahme nur mit Kommentar und Grund (z. B. Songtext-Ansicht, Bild-Pager).
+- **Pflicht vor jeder Auslieferung:** in allen geänderten Dateien nach diesen Wörtern suchen; jeder Treffer wird ersetzt oder begründet. (Das Prüfskript meldet sie.)
+- **Daten neu rechnen nur, wenn nötig:** Seiten mit aufwendigen Berechnungen (Startseite, Mixe, Vorschläge) behalten ihr Ergebnis beim Reiterwechsel und rechnen nur bei echter Änderung neu (neuer Tag, andere Liederzahl). Nicht bei jedem Öffnen und nicht nach jedem gehörten Lied.
+- **Unsicher, ob etwas übernommen werden soll? Nachfragen** – nicht weglassen und nicht raten.
+
 ## 1. Grundprinzip: Einheitlichkeit ist der Standard
 
 - **Eine Änderung gilt grundsätzlich app-weit für alle vergleichbaren Stellen.**
@@ -163,6 +176,7 @@ Für jede Aufgabe gilt diese Reihenfolge:
 Vor Abschluss einer Änderung diese Punkte prüfen:
 
 - [ ] Ist die eigentliche Anforderung umgesetzt?
+- [ ] Neue Ansichten aus den vorhandenen Bausteinen gebaut (Abschnitt 0)? Kein nacktes `LazyColumn`/`LazyRow`/`verticalScroll`/`horizontalScroll` – auf PC **und** Smartphone?
 - [ ] Wurde die Änderung auch an allen vergleichbaren Stellen umgesetzt?
 - [ ] Wurden ähnliche Inhaltstypen (z. B. Playlist und Hörbuch) auf Funktionsgleichheit geprüft?
 - [ ] Sind alle relevanten Layoutvarianten und Einstellungen berücksichtigt?

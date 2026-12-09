@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radio
@@ -48,7 +49,10 @@ fun ArtistFolder(artist: String) {
                 Text(artist, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${songs.size} Lieder", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = { playButton(songs, "a:$artist") }, enabled = songs.isNotEmpty()) { Icon(Icons.Filled.PlayArrow, "Abspielen", tint = ORANGE) }
+            val aNow = isNowCtx("a:$artist")
+            IconButton(onClick = { if (aNow) PhoneLink.togglePlay() else playButton(songs, "a:$artist") }, enabled = songs.isNotEmpty()) {
+                if (aNow && PhoneLink.state?.playing == true) Icon(Icons.Filled.Pause, "Pause", tint = ORANGE) else Icon(Icons.Filled.PlayArrow, "Abspielen", tint = ORANGE)
+            }
             ShuffleToggle("")
             TextButton(onClick = { PhoneLink.act("aradio") { put("artist", artist) } }, enabled = songs.isNotEmpty()) {
                 Icon(Icons.Filled.Radio, null); Spacer(Modifier.width(6.dp)); Text("Interpreten-Radio")

@@ -3,6 +3,7 @@ package de.musikplayer.app
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -64,13 +65,37 @@ fun UpdateDialog() {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val inst = Updater.installedName(ctx)
                 Text("Neue Version ${rel.label(inst)} (installiert: $inst)", style = MaterialTheme.typography.titleSmall)
-                ReleaseNotes(rel.notes, Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()))
+                ReleaseNotes(rel.notes, Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) // ohne-Balken: waagerecht/Sonderfall am Smartphone
                 if (busy) LinearProgressIndicator(progress = { Updater.progress }, modifier = Modifier.fillMaxWidth())
                 Updater.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ORANGE) }
             }
         },
-        confirmButton = { TextButton(onClick = { scope.launch { Updater.install(ctx, rel) } }, enabled = !busy) { Text("Installieren") } },
+        confirmButton = { TextButton(onClick = { Updater.ask(rel) }, enabled = !busy) { Text("Installieren") } },
         dismissButton = { TextButton(onClick = { Updater.dismissedTag = rel.tag }, enabled = !busy) { Text("Später") } }
+    )
+}
+
+/**
+ * Einmal warnen, dann ohne weiteres Tippen installieren (wie bei anderen Apps außerhalb des Play Stores):
+ * „Trotzdem installieren“ lädt die neue Version und Android installiert sie direkt – die App schließt sich dabei kurz.
+ */
+@Composable
+fun UpdateConfirmHost() {
+    val ctx = LocalContext.current.applicationContext
+    // eigener Bereich, der bleibt, wenn sich Dialoge schließen – Download und Installation laufen weiter
+    val scope = rememberCoroutineScope()
+    val rel = Updater.confirmFor ?: return
+    AlertDialog(
+        onDismissRequest = { Updater.confirmFor = null },
+        icon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Warning, null, tint = ORANGE) },
+        title = { Text("Version ${rel.label(Updater.installedName(ctx))} installieren?") },
+        text = {
+            Text("Das Update kommt direkt aus den GitHub-Releases, nicht aus dem Play Store – Android prüft es deshalb nicht selbst. " +
+                "Installiere nur, wenn du dem Projekt vertraust.\n\nDie App lädt die neue Version und installiert sie sofort. " +
+                "Musik stoppt kurz, die App schließt sich und meldet sich danach mit „Musikplayer aktualisiert“. Deine Daten bleiben.")
+        },
+        confirmButton = { TextButton(onClick = { Updater.confirmFor = null; scope.launch { Updater.install(ctx, rel) } }) { Text("Trotzdem installieren", color = ORANGE) } },
+        dismissButton = { TextButton(onClick = { Updater.confirmFor = null }) { Text("Abbrechen") } }
     )
 }
 
@@ -84,8 +109,8 @@ fun UpdatePage(onBack: () -> Unit) {
     ScrollPage(Modifier.fillMaxSize()) {
         PageHeader(
             "Update", onBack,
-            info = "Updates kommen aus den GitHub-Releases. Die App lädt die neue Version und öffnet den Android-Installer – dort einmal " +
-                "„Aktualisieren“ bestätigen. Beim ersten Mal fragt Android, ob die App Updates installieren darf („Apps aus dieser Quelle zulassen“). " +
+            info = "Updates kommen aus den GitHub-Releases. Nach „Installieren“ einmal „Trotzdem installieren“ – dann lädt die App die neue Version und Android installiert sie direkt (ab Android 12 ohne weiteres Tippen). " +
+                "Beim ersten Mal fragt Android, ob die App Updates installieren darf („Apps aus dieser Quelle zulassen“). Lässt ein Gerät das stille Update nicht zu, öffnet sich automatisch der normale Installer. " +
                 "Deine Daten bleiben erhalten."
         )
         val inst = Updater.installedName(ctx)
@@ -97,7 +122,7 @@ fun UpdatePage(onBack: () -> Unit) {
         ) { Switch(checked = auto, onCheckedChange = { auto = it; Store.setAutoUpdate(ctx, it) }) }
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { scope.launch { Updater.check(ctx, manual = true) } }, enabled = Updater.progress < 0f) { Text("Jetzt suchen") }
-            if (rel != null) Button(onClick = { scope.launch { Updater.install(ctx, rel) } }, enabled = Updater.progress < 0f) { Text("Version ${rel.label(inst)} installieren") }
+            if (rel != null) Button(onClick = { Updater.ask(rel) }, enabled = Updater.progress < 0f) { Text("Version ${rel.label(inst)} installieren") }
         }
         if (Updater.progress >= 0f) LinearProgressIndicator(progress = { Updater.progress }, modifier = Modifier.fillMaxWidth().padding(16.dp))
         Updater.status?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ORANGE, modifier = Modifier.padding(16.dp)) }

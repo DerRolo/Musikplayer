@@ -14,6 +14,11 @@ object Nav {
     /** Suche oben im Fenster: gilt für Bibliothek, Playlists und Hörbücher gleichermaßen. */
     var search by mutableStateOf("")
     var playerOpen by mutableStateOf(false)
+    /**
+     * Startseite und Mixe neu rechnen: nur beim App-Start und wenn man auf der Startseite nochmal auf „Start“ klickt –
+     * nicht beim Sync und nicht nach jedem Lied (spart Strom, nichts springt beim Hinsehen).
+     */
+    var startRefresh by mutableStateOf(0)
     /** Mini-Player „Songtext“: großer Player soll den Songtext gleich ausgeklappt zeigen (hochzählen = Wunsch). */
     var lyricsRequest by mutableStateOf(0)
     /** Echter Vollbildmodus (ohne Titelleiste). */
@@ -44,8 +49,32 @@ object Nav {
     fun toGenre(g: String) { if (g.isBlank()) return; artist = null; locate = null; genre = g; page = Page.Library; playerOpen = false }
     /** Zurück aus dem Interpretenordner. */
     fun back() { artist = null; if (backToPlayer) { backToPlayer = false; playerOpen = true } }
+    /** Erzeugte Liste (Rolo-AI-Mix, Mix für heute) als Seite – Kennung aus [GenLists]; Zurück führt dorthin, wo man herkam. */
+    var gen by mutableStateOf<String?>(null)
+    private var genFrom: Pair<Page, Boolean>? = null
+    fun toGen(ctx: String) { if (gen == null) genFrom = page to playerOpen; gen = ctx; page = Page.Playlists; playerOpen = false }
+    fun genBack() { gen = null; genFrom?.let { page = it.first; playerOpen = it.second }; genFrom = null }
+
+    /** „Spielt aus …“ bzw. eine Kachel: die Quelle öffnen, egal welcher Art (Playlist, Mix, Songradio, Interpret, Album, Genre). */
+    fun toSource(ctx: String) {
+        val lib = PhoneLink.library
+        when {
+            ctx.startsWith("p:") -> toPlaylist(ctx.substring(2))
+            GenLists.get(ctx) != null -> toGen(ctx)
+            ctx.startsWith("radio:") || ctx.startsWith("aradio:") -> { history = ctx; page = Page.Playlists; playerOpen = false }
+            ctx.startsWith("a:") -> toArtist(ctx.substring(2))
+            ctx.startsWith("g:") -> toGenre(ctx.substring(2))
+            ctx.startsWith("album:") && lib != null -> {
+                val r = ctx.removePrefix("album:"); val ar = r.substringBefore(':'); val al = r.substringAfter(':')
+                val l = lib.tracks.filter { it.album == al && it.artist == ar }.ifEmpty { lib.tracks.filter { it.album == al } }
+                openGroup = ("$al · $ar") to l; artist = null; page = Page.Library; playerOpen = false
+            }
+        }
+    }
+
     fun toTrack(id: Long) { artist = null; locate = id; page = Page.Library; playerOpen = false }
     fun toPlaylist(id: String) {
+        gen = null
         playlist = id
         page = if (PhoneLink.library?.playlists?.firstOrNull { it.id == id }?.audio == true) Page.Audio else Page.Playlists
         playerOpen = false

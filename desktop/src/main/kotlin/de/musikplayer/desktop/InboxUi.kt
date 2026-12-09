@@ -409,7 +409,7 @@ fun ActivityBell() {
         title = { Text("Verlauf") },
         text = {
             val all = TransferLog.all()
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.width(520.dp).heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ScrollColumn(Modifier.width(520.dp).heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(all.size) { i -> Text(TransferLog.line(all[i]), style = MaterialTheme.typography.bodyMedium) }
             }
         },
@@ -458,7 +458,11 @@ fun ActivityBell() {
                     "Neues auf " + (if (SyncAuto.availOwn && SyncAuto.availPeer) "PC und Smartphone" else if (SyncAuto.availOwn) "dem PC" else "dem Smartphone")
                 )
                 // „Jetzt abgleichen“: Schritt bzw. Ergebnis
-                Activity.step?.let { ActivityRow("Jetzt synchronisieren", it, -1f) }
+                Activity.step?.let {
+                    ActivityRow("Jetzt synchronisieren", it, -1f)
+                    // sanft beenden: laufende Dateien noch fertig, dann einlesen und ruhen
+                    if (SyncAuto.manual && !SyncAuto.stopping) TextButton(onClick = { SyncAuto.requestStop() }) { Text("Stoppen") }
+                }
                 if (Activity.step == null) Activity.result?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                     color = if (Activity.resultBad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
                 // Abgleich mit dem Handy – nur „abgeglichen“, wenn das auch gerade stimmt

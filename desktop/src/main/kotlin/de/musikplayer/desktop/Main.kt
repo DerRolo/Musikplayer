@@ -160,6 +160,8 @@ fun App() {
     LaunchedEffect(Nav.page, Nav.playerOpen, Nav.artist) { Pick.clear() }
     // Zuletzt Gehörtes wieder in den Mini-Player (sobald der Musikordner eingelesen ist)
     LaunchedEffect(PcLibrary.tracks) { Local.restoreSession() }
+    // erzeugte Liste (Mix) offen und woanders hin gewechselt: beim Zurückkommen wieder die Playlist-Übersicht
+    LaunchedEffect(Nav.page) { if (Nav.page != Page.Playlists) Nav.gen = null }
     Surface(
         Modifier.fillMaxSize()
             // Strg + Mausrad: Anzeige-Größe (überall, optional)
@@ -285,7 +287,7 @@ private fun TopBar(onPair: () -> Unit) {
         Tip("Start") {
             Box(
                 Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { Nav.page = Page.Home; Nav.playerOpen = false; Nav.artist = null; Nav.search = "" },
+                    .clickable { if (Nav.page == Page.Home && !Nav.playerOpen) Nav.startRefresh++; Nav.page = Page.Home; Nav.playerOpen = false; Nav.artist = null; Nav.search = "" },
                 contentAlignment = Alignment.Center
             ) { Icon(Icons.Filled.Home, "Start", tint = if (home) ORANGE else MaterialTheme.colorScheme.onSurface) }
         }

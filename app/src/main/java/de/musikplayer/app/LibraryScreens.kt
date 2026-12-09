@@ -159,6 +159,8 @@ fun groupActions(vm: MusicViewModel, list: List<Track>, context: String, actions
     val album = context.removePrefix("album:").takeIf { context.startsWith("album:") }?.let { it.substringBefore(':') + "\u0000" + it.substringAfter(':') }
     return GroupActions(
         onPlay = { vm.play(list, 0, context) },
+        isNow = { vm.playingContext == context },
+        isPlaying = { vm.isPlaying },
         onShuffle = { vm.playShuffled(list, context) },
         onPlayNext = { vm.playNext(list) },
         onAddToQueue = { vm.addToQueue(list) },
@@ -745,7 +747,7 @@ fun ArtistsTab(
                 Box(Modifier.fillMaxSize()) {
                     val swipeOkOv = rememberSwipeAllowed(ovState)
                     androidx.compose.runtime.CompositionLocalProvider(LocalSwipeAllowed provides swipeOkOv) {
-                    LazyColumn(Modifier.fillMaxSize(), state = ovState) {
+                    LazyColumn(Modifier.fillMaxSize(), state = ovState) { // ohne-Balken: ListScrollbar weiter unten (ovState)
                         item(key = "hdr") {
                             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -773,7 +775,7 @@ fun ArtistsTab(
                         if (top.isNotEmpty()) {
                             item { SectionTitle("Meistgehört") }
                             item {
-                                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht/Sonderfall am Smartphone
                                     itemsIndexed(top, key = { _, t -> "top" + t.id }) { i, t ->
                                         Column(Modifier.width(124.dp).clickable { vm.play(top, i, ctx) }) {
                                             Box {
@@ -797,7 +799,7 @@ fun ArtistsTab(
                         if (albums.isNotEmpty()) {
                             item { SectionTitle("Alben (${albums.size})") }
                             item {
-                                androidx.compose.foundation.lazy.LazyRow(state = albumRowState, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                androidx.compose.foundation.lazy.LazyRow(state = albumRowState, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { // ohne-Balken: waagerecht/Sonderfall am Smartphone
                                     items(albums.entries.toList(), key = { it.key }) { (name, l) ->
                                         val albumCtx = "album:$artist:$name"
                                         AlbumTile(
@@ -878,7 +880,10 @@ fun PlaylistsTab(
     originBack: (() -> Unit)? = null,
     /** Songradio gestartet o. Ä.: diese Liste aus dem Verlauf öffnen. */
     historyRequest: String? = null,
-    onHistoryConsumed: () -> Unit = {}
+    onHistoryConsumed: () -> Unit = {},
+    /** Erzeugte Liste (Rolo-AI-Mix, Mix für heute) öffnen. */
+    genRequest: String? = null,
+    onGenConsumed: () -> Unit = {}
 ) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var externalOpen by rememberSaveable { mutableStateOf(false) }
@@ -890,7 +895,14 @@ fun PlaylistsTab(
         if (c.kind == "playlist") { openId = c.ctx.substring(2); historyOpen = null } else { historyOpen = c.ctx; historyFromAll = fromAll }
     }
     val histSel = remember { Selection() }
-    OnReset(reset) { historyOpen = null; historyFromAll = false }
+    var genOpen by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(genRequest) { if (genRequest != null) { genOpen = genRequest; historyOpen = null; openId = null; onGenConsumed() } }
+    OnReset(reset) { historyOpen = null; historyFromAll = false; genOpen = null }
+    val genCtx = genOpen
+    if (genCtx != null) {
+        GenListPage(vm, actions, histSel, genCtx, onBack = { genOpen = null; originBack?.invoke() })
+        return
+    }
     if (historyOpen == "__all__") {
         RecentPage(vm, actions, histSel, audio, onOpen = { openHistoryCtx(it, true) }, onBack = { historyOpen = null })
         return
@@ -980,7 +992,7 @@ fun PlaylistsTab(
             val rolo = !audio && query.isNotBlank()
             val roloTop = !audio && query.isBlank() && letter.isEmpty()
             if (ordered.isEmpty() && (fq.isNotEmpty() || letter.isNotEmpty())) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                ScrollPage(Modifier.fillMaxSize()) {
                     Text("Keine eigene Playlist gefunden", Modifier.fillMaxWidth().padding(24.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     if (rolo) RoloStrip(vm, query)
                 }

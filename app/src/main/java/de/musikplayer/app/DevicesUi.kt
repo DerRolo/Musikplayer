@@ -466,7 +466,7 @@ private fun VersionWarning(me: String, pc: String) {
         Text("Smartphone $me · PC ${pc.ifEmpty { "älter" }}", style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (phoneOlder) TextButton(onClick = {
-                scope.launch { Updater.check(ctx, manual = true); Updater.available?.let { Updater.install(ctx, it) } }
+                scope.launch { Updater.check(ctx, manual = true); Updater.available?.let { Updater.ask(it) } }
             }) { Icon(Icons.Filled.SystemUpdate, null, Modifier.size(18.dp)); Text(" Smartphone aktualisieren") }
             else Text("PC aktualisieren: dort Optionen › App-Update", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (phoneOlder) Spacer(Modifier.weight(1f))

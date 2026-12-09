@@ -174,6 +174,13 @@ object Syncthing {
         return Triple(conns?.optJSONObject(dev)?.optBoolean("connected") == true, c.optDouble("completion", 0.0).toInt(), c.optLong("needBytes"))
     }
 
+    /** Dateien, die Syncthing gerade überträgt (nicht die wartenden) – zum sanften Beenden. */
+    fun inProgress(dir: String?): Set<String> = try {
+        val f = status(dir).folder
+        val a = f?.let { call("GET", "/rest/db/need?folder=${enc(it.id)}&perpage=200")?.let { t -> JSONObject(t).optJSONArray("progress") } }
+        if (a == null) emptySet() else (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name")?.ifEmpty { null } }.toSet()
+    } catch (e: Exception) { emptySet() }
+
     /** Zustand für die Glocke: was Syncthing hier gerade tut und was das Handy noch braucht. */
     class Live(val connected: Boolean, val percent: Int, val phoneNeedItems: Int, val phoneNeedBytes: Long, val state: String, val needItems: Int)
 

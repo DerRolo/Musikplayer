@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- App-Update aus den GitHub-Releases installieren (Android fragt einmal nach der Erlaubnis) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- App-Update ohne Nachfrage: ab Android 12 darf sich die App selbst aktualisieren (nach einer Warnung in der App) -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Ab Android 13 nötig, damit die App sich ohne zusätzliche Rückfrage selbst aktualisieren darf -->
     <!-- Jam: andere Handys im selben WLAN finden -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -112,7 +114,14 @@
             </intent-filter>
         </activity>
 
-        <!-- Rückmeldung der Android-Installation beim App-Update -->
+        <!-- Rückmeldung der Android-Installation beim App-Update und Meldung „aktualisiert“ danach -->
+        <receiver
+            android:name=".UpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Play-Taste an Kopfhörer/Bluetooth/Auto startet die Wiedergabe auch, wenn die App nicht läuft -->
         <receiver

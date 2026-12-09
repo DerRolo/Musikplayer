@@ -127,12 +127,16 @@ fun RecentStrip(vm: MusicViewModel, audio: Boolean, onOpen: (History.Ctx) -> Uni
             Text("Zuletzt gehört", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             TextButton(onClick = onAll) { Text("Alle") }
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
             items(list, key = { it.ctx }) { c ->
                 val tracks = remember(c.ctx, c.last, vm.tracks) { tracksOfHistory(c).take(4) }
+                val now = vm.playingContext == c.ctx
                 Column(Modifier.width(104.dp).clickable { onOpen(c) }) {
-                    HistoryCover(c, tracks, Modifier.size(104.dp).clip(RoundedCornerShape(10.dp)))
-                    Text(c.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    Box(Modifier.size(104.dp)) {
+                        HistoryCover(c, tracks, Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)))
+                        if (now) PlayOverlay(vm.isPlaying, Modifier.align(Alignment.BottomEnd).padding(6.dp), 30.dp) { vm.togglePlay() }
+                    }
+                    Text(c.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp), color = if (now) ORANGE else Color.Unspecified)
                 }
             }
         }

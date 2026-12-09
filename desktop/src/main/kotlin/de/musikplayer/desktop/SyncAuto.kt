@@ -61,7 +61,60 @@ object SyncAuto {
     }
 
     /** Schalter „Automatisch synchronisieren“. */
-    fun switchAuto(on: Boolean) { Prefs.autoSync = on; Prefs.save(); auto = on; Thread { applyPause() }.start() }
+    fun switchAuto(on: Boolean) {
+        Prefs.autoSync = on; Prefs.save(); auto = on
+        // Aus: nicht mitten in einer Datei abbrechen, sondern sanft beenden (laufende Dateien fertig, einlesen, dann ruhen)
+        if (on) Thread { applyPause() }.start() else Inbox.scope.launch { stopSoft() }
+    }
+
+    /** „Stoppen“ gewünscht – ein laufendes „Jetzt synchronisieren“ beendet sich sanft. */
+    @Volatile var stopRequested = false
+    /** Hat sich der letzte Sync auf Wunsch beendet (für die Meldung danach)? */
+    @Volatile var stoppedByUser = false
+    var stopping by mutableStateOf(false)
+        private set
+    @Volatile private var windDown = false
+
+    /** Wartet, bis die gerade übertragenen Dateien fertig sind (höchstens 90 s). */
+    private suspend fun finishCurrentFiles() {
+        val dir = PcLibrary.dir?.path
+        val current = withContext(Dispatchers.IO) { Syncthing.inProgress(dir) }
+        if (current.isEmpty()) return
+        AppLog.i("Sync", "Sanft beenden: ${current.size} Datei(en) laufen noch")
+        val start = System.currentTimeMillis()
+        while (System.currentTimeMillis() - start < 90_000) {
+            Activity.step = "Beendet … ${current.size} laufende Datei(en) noch fertig übertragen"
+            delay(2000)
+            val now = withContext(Dispatchers.IO) { Syncthing.inProgress(dir) }
+            if (now.none { it in current }) break
+        }
+    }
+
+    /**
+     * Synchronisation sanft stoppen (Schalter „Automatisch“ aus oder „Stoppen“): was gerade übertragen wird, noch fertig machen,
+     * Musikordner neu einlesen, dann ruht Syncthing. Nichts wird mitten in einer Datei abgeschnitten; der Rest folgt beim nächsten Sync.
+     */
+    suspend fun stopSoft() {
+        if (manual) { stopRequested = true; return }
+        if (stopping) return
+        val l = if (Prefs.syncMode == 1) withContext(Dispatchers.IO) { Syncthing.live(PcLibrary.dir?.path) } else null
+        val active = paused == false && l != null && l.connected && (l.percent < 100 || l.needItems > 0 || l.phoneNeedItems > 0 || l.state.startsWith("sync"))
+        if (!active) { withContext(Dispatchers.IO) { applyPause() }; return }
+        stopping = true; windDown = true
+        try { finishCurrentFiles() } finally {
+            windDown = false
+            withContext(Dispatchers.IO) { applyPause() }
+            Activity.step = null
+            stopping = false
+            PcLibrary.rescan()
+            val txt = "Synchronisation gestoppt – Übertragenes ist übernommen, der Rest folgt beim nächsten Sync"
+            Activity.result = txt; AppLog.i("Sync", "Sanft beendet")
+            Inbox.scope.launch { delay(10_000); if (Activity.result == txt && Activity.step == null) Activity.result = null }
+        }
+    }
+
+    /** Knopf „Stoppen“. */
+    fun requestStop() { Inbox.scope.launch { stopSoft() } }
     /** Sync läuft gerade von Hand (Syncthing ist dafür aufgeweckt). */
     @Volatile var manual = false
     private var paused: Boolean? = null
@@ -87,7 +140,7 @@ object SyncAuto {
     /** Schlafen legen bzw. aufwecken, wie es der Schalter und ein laufender Sync verlangen (nur bei Änderung). */
     fun applyPause() {
         if (Prefs.syncMode != 1) return
-        val want = PhoneLink.syncBlock() != null || (!(Prefs.autoSync && Prefs.peerAutoSync) && !manual)
+        val want = PhoneLink.syncBlock() != null || (!(Prefs.autoSync && Prefs.peerAutoSync) && !manual && !windDown)
         if (paused != want) { Syncthing.pause(want); paused = want }
     }
 
@@ -125,7 +178,10 @@ object SyncAuto {
         val start = System.currentTimeMillis()
         var idle = 0
         var lastSig = ""; var lastChange = start
+        stoppedByUser = false
         while (System.currentTimeMillis() - start < maxSec * 1000L) {
+            // „Stoppen“ bzw. Automatik aus: laufende Dateien fertig machen, dann raus
+            if (stopRequested) { finishCurrentFiles(); stopRequested = false; stoppedByUser = true; return false }
             delay(2000)
             val now = System.currentTimeMillis()
             val l = withContext(Dispatchers.IO) { Syncthing.live(PcLibrary.dir?.path) }

@@ -113,7 +113,7 @@ fun GenreDialog(vm: MusicViewModel, tracks: List<Track>, onDismiss: () -> Unit) 
             }
         },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            ScrollPage {
                 if (autoNow) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
                     Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp), tint = ORANGE)
                     Text("  automatisch erkannt", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

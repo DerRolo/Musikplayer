@@ -102,7 +102,6 @@ fun GlobalSearchBody(
         kotlinx.coroutines.delay(300)
         value = vm.roloForQuery(query.trim())
     }
-    var openMix by remember { mutableStateOf<RoloMix.Mix?>(null) }
     var expanded by remember(q) { mutableStateOf(setOf<Int>()) }
 
     LaunchedEffect(vm.blockTick) { ssel.clear() }
@@ -149,7 +148,7 @@ fun GlobalSearchBody(
                     SearchEngine.ALBUM -> { @Suppress("UNCHECKED_CAST") val a = it.ref as Triple<String, String, List<Track>>; onOpenArtist(a.first + "\u0000album:" + a.second) }
                     SearchEngine.GENRE -> onOpenArtist(GENRE_REQ + it.name)
                     SearchEngine.PLAYLIST, SearchEngine.BOOK -> onOpenPlaylist((it.ref as Playlist).id)
-                    SearchEngine.MIX -> openMix = it.ref as RoloMix.Mix
+                    SearchEngine.MIX -> openRoloMix(vm, it.ref as RoloMix.Mix)
                 }
             }
             ScrollColumn(Modifier.fillMaxSize(), state = listState) {
@@ -195,7 +194,6 @@ fun GlobalSearchBody(
             }
         }
     }
-    openMix?.let { m -> RoloMixDialog(vm, m) { openMix = null } }
 }
 
 private infix fun Set<Int>.xor(k: Int): Set<Int> = if (k in this) this - k else this + k

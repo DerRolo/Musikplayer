@@ -324,7 +324,9 @@ private fun SearchHits(lib: RLibrary, q: String) {
     val artists = Names.groupByArtistOf(lib.tracks) { it.artist }.keys.filter { it.isNotBlank() && q in it.lowercase() }.take(10)
     val gset = lib.tracks.flatMap { it.genres.ifEmpty { it.genre.split(" · ").filter { x -> x.isNotBlank() } } }.distinct().filter { q in it.lowercase() }.take(8)
     if (pls.isEmpty() && artists.isEmpty() && gset.isEmpty()) return
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val chipScroll = rememberScrollState()
+    Column {
+    Row(Modifier.fillMaxWidth().horizontalScroll(chipScroll).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (p in pls) androidx.compose.material3.AssistChip(
             onClick = { Nav.toPlaylist(p.id) },
             label = { Text((if (p.audio) "Hörbuch: " else "Playlist: ") + p.name, maxLines = 1) },
@@ -340,6 +342,8 @@ private fun SearchHits(lib: RLibrary, q: String) {
             label = { Text("Genre: $g", maxLines = 1) },
             leadingIcon = { Icon(Icons.Filled.Category, null, Modifier.size(18.dp)) }
         )
+    }
+    androidx.compose.foundation.HorizontalScrollbar(androidx.compose.foundation.rememberScrollbarAdapter(chipScroll), Modifier.fillMaxWidth().padding(horizontal = 20.dp))
     }
 }
 
@@ -402,6 +406,8 @@ fun <T> TileGrid(list: List<T>, minSize: Dp, key: (T) -> Any, footer: (@Composab
 private fun <T> GroupView(
     key: String, count: String, sort: @Composable () -> Unit, list: List<T>, id: (T) -> Any, ids: (T) -> List<Long>,
     title: (T) -> String, sub: (T) -> String, minSize: Dp = 170.dp, round: Boolean = false,
+    /** Kennung zum Abspielen (für „läuft gerade“: Equalizer, orange). */
+    ctxOf: (T) -> String = { "" },
     onOpen: (T) -> Unit, onPlay: (T) -> Unit, tile: @Composable (T) -> Unit
 ) {
     var grid by remember(key) { mutableStateOf(Prefs.ui("$key.grid", 1) == 1) }
@@ -425,10 +431,11 @@ private fun <T> GroupView(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(64.dp)) {
                         GroupCover(ids(x), title(x), Modifier.fillMaxSize().clip(if (round) CircleShape else RoundedCornerShape(8.dp)), 160)
-                        PlayOverlay(false, Modifier.align(Alignment.Center), 34.dp) { onPlay(x) }
+                        val now = isNowCtx(ctxOf(x))
+                        PlayOverlay(now, Modifier.align(Alignment.Center), 34.dp) { if (now) PhoneLink.togglePlay() else onPlay(x) }
                     }
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text(title(x), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(title(x), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (isNowCtx(ctxOf(x))) ORANGE else Color.Unspecified)
                         Text(sub(x), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -452,13 +459,14 @@ private fun ArtistsGrid(lib: RLibrary, q: String) {
         sort.apply(asc)
     }
     GroupView("artists", "${artists.size} Interpreten", { SortMenu(opts, sort) }, artists, { it.first }, { e -> e.second.map { it.id } }, { it.first }, { "${it.second.size} Lieder" },
-        round = true, onOpen = { Nav.toArtist(it.first) }, onPlay = { playButton(it.second, "a:" + it.first) }) { (a, l) ->
+        round = true, ctxOf = { "a:" + it.first }, onOpen = { Nav.toArtist(it.first) }, onPlay = { playButton(it.second, "a:" + it.first) }) { (a, l) ->
+        val now = isNowCtx("a:$a")
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                 GroupCover(l.map { it.id }, a, Modifier.fillMaxSize().clip(CircleShape))
-                PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(4.dp), 36.dp) { playButton(l, "a:$a") }
+                PlayOverlay(now, Modifier.align(Alignment.BottomEnd).padding(4.dp), 36.dp) { if (now) PhoneLink.togglePlay() else playButton(l, "a:$a") }
             }
-            Text(a, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(a, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (now) ORANGE else Color.Unspecified)
             Text("${l.size} Lieder", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -481,13 +489,14 @@ private fun AlbumsGrid(lib: RLibrary, q: String, onOpen: (String, List<RTrack>) 
         sort.apply(asc)
     }
     GroupView("albums", "${albums.size} Alben", { SortMenu(opts, sort) }, albums, { it[0].artist + "\u0000" + it[0].album }, { l -> l.map { it.id } }, { it[0].album }, { it[0].artist + " · ${it.size} Lieder" },
-        onOpen = { onOpen(it[0].album, it) }, onPlay = { playButton(it, albumCtx(it)) }) { l ->
+        ctxOf = { albumCtx(it) }, onOpen = { onOpen(it[0].album, it) }, onPlay = { playButton(it, albumCtx(it)) }) { l ->
+        val now = isNowCtx(albumCtx(l))
         Column {
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                 GroupCover(l.map { it.id }, l[0].album, Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)))
-                PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(7.dp), 36.dp) { playButton(l, albumCtx(l)) }
+                PlayOverlay(now, Modifier.align(Alignment.BottomEnd).padding(7.dp), 36.dp) { if (now) PhoneLink.togglePlay() else playButton(l, albumCtx(l)) }
             }
-            Text(l[0].album, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(l[0].album, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (now) ORANGE else Color.Unspecified)
             Text(l[0].artist + " · ${l.size} Lieder", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -506,13 +515,14 @@ private fun GenresGrid(lib: RLibrary, q: String, onOpen: (String, List<RTrack>) 
     if (genres.isEmpty()) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Noch keine Genres", color = MaterialTheme.colorScheme.onSurfaceVariant) }; return }
     // doppelt so große Kacheln, Hintergrund = Cover eines Liedes des Genres (leicht in der Genre-Farbe getönt)
     GroupView("genres", "${genres.size} Genres", { SortMenu(opts, sort) }, genres, { it.first }, { e -> e.second.map { it.id } }, { it.first }, { "${it.second.size} Lieder" },
-        minSize = 340.dp, onOpen = { onOpen(it.first, it.second) }, onPlay = { playButton(it.second, "g:" + it.first) }) { (g, l) ->
+        minSize = 340.dp, ctxOf = { "g:" + it.first }, onOpen = { onOpen(it.first, it.second) }, onPlay = { playButton(it.second, "g:" + it.first) }) { (g, l) ->
+        val now = isNowCtx("g:$g")
         Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp))) {
             GroupCover(l.map { it.id }, g, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(genreColor(g).copy(alpha = 0.55f)))
             Text(g, Modifier.padding(16.dp), style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("${l.size} Lieder", Modifier.align(Alignment.BottomStart).padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
-            PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(12.dp), 44.dp) { playButton(l, "g:$g") }
+            PlayOverlay(now, Modifier.align(Alignment.BottomEnd).padding(12.dp), 44.dp) { if (now) PhoneLink.togglePlay() else playButton(l, "g:$g") }
         }
     }
 }
@@ -535,7 +545,7 @@ private fun GroupFolder(title: String, tracks: List<RTrack>, onBack: () -> Unit)
 
 /** Großer Kopf wie am Handy (Playlist, Album, Genre): Bild, Name, Anzahl · Dauer, Zufall und großer ▶. */
 @Composable
-private fun BigHeader(title: String, sub: String, cover: @Composable (Modifier) -> Unit, tracks: List<RTrack>, ctx: String = "", menu: @Composable () -> Unit = {}) {
+internal fun BigHeader(title: String, sub: String, cover: @Composable (Modifier) -> Unit, tracks: List<RTrack>, ctx: String = "", menu: @Composable () -> Unit = {}) {
     val playingHere = ctx.isNotEmpty() && PhoneLink.state?.ctx == ctx
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         cover(Modifier.size(140.dp).clip(RoundedCornerShape(12.dp)))
@@ -573,8 +583,13 @@ fun PlaylistsScreen(audio: Boolean) {
     var historyFromAll by remember(audio) { mutableStateOf(false) }
     LaunchedEffect(Nav.history) { Nav.history?.let { h -> if (!audio) { history = h; historyFromAll = false; openId = null; Nav.history = null } } }
     val openHistory: (PcHistory.Ctx, Boolean) -> Unit = { c, fromAll ->
-        if (c.kind == "playlist") { openId = c.ctx.substring(2); history = null } else { history = c.ctx; historyFromAll = fromAll }
+        if (c.kind == "playlist") { openId = c.ctx.substring(2); history = null }
+        else if (GenLists.get(c.ctx) != null) Nav.toGen(c.ctx)   // Rolo-AI-Mix / Mix für heute: Seite wie eine Playlist
+        else { history = c.ctx; historyFromAll = fromAll }
     }
+    // Rolo-AI-Mix / Mix für heute: Seite wie eine Playlist
+    val genCtx = Nav.gen
+    if (!audio && genCtx != null) { GenListPage(lib, genCtx) { Nav.genBack() }; return }
     if (history == "__all__") { RecentPage(lib, audio, { openHistory(it, true) }) { history = null }; return }
     val histCtx = history
     if (histCtx != null) { HistoryListPage(lib, histCtx) { history = if (historyFromAll) "__all__" else null; historyFromAll = false }; return }
@@ -620,7 +635,7 @@ fun PlaylistsScreen(audio: Boolean) {
         val rolo: (@Composable () -> Unit)? = if (!audio && query.isNotBlank()) ({ RoloStrip(lib, query) }) else null
         val roloTop: (@Composable () -> Unit)? = if (!audio && query.isBlank()) ({ RoloStrip(lib, "") }) else null
         if (shown.isEmpty()) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            ScrollBox(Modifier.fillMaxSize()) {
                 Text(if (query.isNotBlank()) "Keine eigene Playlist gefunden" else if (audio) "Noch keine Hörbücher" else "Noch keine Playlists",
                     Modifier.fillMaxWidth().padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 rolo?.invoke()
@@ -1033,12 +1048,16 @@ private fun RecentStrip(lib: RLibrary, audio: Boolean, onOpen: (PcHistory.Ctx) -
             Text("Zuletzt gehört", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = ORANGE)
             TextButton(onClick = onAll) { Text("Alle") }
         }
-        androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ScrollRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(list, key = { it.ctx }) { c ->
                 val tracks = remember(c.ctx, c.last, lib) { historyTracks(lib, c).take(1) }
                 Column(Modifier.width(128.dp).clip(RoundedCornerShape(10.dp)).clickable { onOpen(c) }) {
-                    HistoryCover(lib, c, tracks, Modifier.size(128.dp).clip(RoundedCornerShape(10.dp)))
-                    Text(c.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    val now = isNowCtx(c.ctx)
+                    Box(Modifier.size(128.dp)) {
+                        HistoryCover(lib, c, tracks, Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)))
+                        PlayOverlay(now, Modifier.align(Alignment.BottomEnd).padding(6.dp), 34.dp) { if (now) PhoneLink.togglePlay() else play(historyTracks(lib, c), 0, c.ctx) }
+                    }
+                    Text(c.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp), color = if (now) ORANGE else Color.Unspecified)
                 }
             }
         }
@@ -1087,7 +1106,7 @@ private fun RecentPage(lib: RLibrary, audio: Boolean, onOpen: (PcHistory.Ctx) ->
     Column(Modifier.fillMaxSize()) {
         TextButton(onClick = onBack, Modifier.padding(start = 8.dp, top = 4.dp)) { Text("‹ Zurück") }
         Text("Zuletzt gehört", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.headlineMedium)
-        Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+        ScrollBox(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
             for (c in lists) Row(Modifier.fillMaxWidth().clickable { onOpen(c) }.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 val tracks = remember(c.ctx, lib) { historyTracks(lib, c).take(1) }
                 HistoryCover(lib, c, tracks, Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)))
@@ -1153,7 +1172,7 @@ private fun AddSongsDialog(lib: RLibrary, p: RPlaylist, onClose: () -> Unit) {
                 val list = res
                 if (list == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 12.dp), color = ORANGE)
                 else if (list.isEmpty()) Text("Nichts gefunden", Modifier.padding(vertical = 12.dp))
-                else LazyColumn(Modifier.heightIn(max = 520.dp)) {
+                else ScrollColumn(Modifier.heightIn(max = 520.dp)) {
                     items(list, key = { it.id }) { t ->
                         val has = t.id in inList
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

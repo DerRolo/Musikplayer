@@ -159,7 +159,7 @@ fun SearchWordsDialog(onClose: () -> Unit) {
         onDismissRequest = onClose,
         title = { Text("Suchwörter") },
         text = {
-            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+            ScrollPage {
                 OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Wort ausprobieren, z. B. traurig") })
                 for ((label, n) in test) Text("$label: $n", style = MaterialTheme.typography.bodySmall,
                     color = if (label == "Treffer insgesamt") ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)

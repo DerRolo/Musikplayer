@@ -41,6 +41,8 @@ object SyncEngine {
         private set
     /** Gerade von Hand synchronisiert („Jetzt synchronisieren“): Syncthing darf trotz ausgeschalteter Automatik laufen. */
     @Volatile var manual = false
+    /** Sanft beenden läuft: Syncthing bleibt noch an, bis die gerade übertragenen Dateien fertig sind (SyncActivity.stopSoft). */
+    @Volatile var windDown = false
     /** Was zuletzt an Syncthing gemeldet wurde (null = noch nichts seit dem Start; Syncthing kann aus der letzten Sitzung noch pausiert sein). */
     @Volatile private var applied: Boolean? = null
 
@@ -172,6 +174,14 @@ object SyncEngine {
         return State(connected, pct, need, st?.optString("state").orEmpty(), f.optString("path"), days, st?.optInt("needFiles") ?: 0, (f.optJSONArray("devices")?.length() ?: 0) >= 2)
     }
 
+    /** Dateien, die Syncthing gerade überträgt (nicht die noch wartenden) – zum sanften Beenden. */
+    fun inProgress(): Set<String> {
+        val folders = call("GET", "/rest/config/folders")?.let { JSONArray(it) } ?: return emptySet()
+        val id = (0 until folders.length()).map { folders.getJSONObject(it) }.firstOrNull()?.optString("id") ?: return emptySet()
+        val a = call("GET", "/rest/db/need?folder=$id&perpage=200")?.let { JSONObject(it).optJSONArray("progress") } ?: return emptySet()
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name")?.ifEmpty { null } }.toSet()
+    }
+
     /** Ordner sofort neu einlesen und abgleichen („Jetzt abgleichen“). */
     fun rescan(): Boolean {
         val folders = call("GET", "/rest/config/folders")?.let { JSONArray(it) } ?: return false
@@ -199,7 +209,7 @@ object SyncEngine {
         val reason = when {
             Store.stUserPaused -> "Pausiert"
             SyncActivity.syncBlock() != null -> "Versionen unterschiedlich – Sync gesperrt"
-            !Store.autoSyncBoth && !manual -> if (Store.autoSync) "Automatik am PC aus – Sync nur auf Knopfdruck" else "Automatik aus – Sync nur auf Knopfdruck"
+            !Store.autoSyncBoth && !manual && !windDown -> if (Store.autoSync) "Automatik am PC aus – Sync nur auf Knopfdruck" else "Automatik aus – Sync nur auf Knopfdruck"
             Store.stWifiOnly && !wifi -> "Wartet auf WLAN"
             Store.stChargingOnly && !charging -> "Wartet aufs Laden"
             else -> null

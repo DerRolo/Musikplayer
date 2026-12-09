@@ -317,6 +317,8 @@ object DeviceSync {
         val fresh = ArrayList<Pair<String, RemoteTrack>>()
         var failed = 0
         for ((n, rt) in tracks.withIndex()) {
+            // „Stoppen“: das laufende Lied ist fertig – Rest beim nächsten Mal, Angekommenes wird unten einsortiert
+            if (SyncActivity.stopRequested) { AppLog.i("Sync", "Gestoppt nach $n von $total"); break }
             progress = Progress(total, n - failed, failed, rt.title, false)
             val url = "$base/pc/file/${rt.id}?d=${q(Store.deviceId)}&k=${q(dev.key)}&v=${q(Devices.myVersionCached)}"
             val f = withContext(Dispatchers.IO) { Jam.downloadTo(url, rt) }

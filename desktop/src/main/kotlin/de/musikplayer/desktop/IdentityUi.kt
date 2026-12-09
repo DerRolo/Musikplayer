@@ -136,7 +136,7 @@ internal fun IdentityStatus() {
             Spacer(Modifier.width(112.dp))
         }
         if (rows.isEmpty()) Text("Nichts in dieser Ansicht.", Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+        ScrollColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
             items(rows, key = { it.first.rel }) { (t, r) ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 38.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     val playing = Preview.playing == "pc:${t.id}"

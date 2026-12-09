@@ -210,8 +210,8 @@ object Inbox {
                 )
                 // Ruht Syncthing nur (nicht verbunden, Smartphone aber da), ist das kein Fehlschlag – neutral melden, nicht doppelt
                 val rests = Prefs.syncMode == 1 && l != null && !l.connected && PhoneLink.connected
-                val head = when { Prefs.syncMode != 1 -> "Fertig"; syncOk -> "Abgeglichen ✓"; rests -> "Geprüft"; else -> "Nicht fertig geworden" }
-                Activity.resultBad = Prefs.syncMode == 1 && !syncOk && !rests
+                val head = when { Prefs.syncMode != 1 -> "Fertig"; syncOk -> "Abgeglichen ✓"; SyncAuto.stoppedByUser -> "Gestoppt – Übertragenes ist übernommen, der Rest folgt beim nächsten Sync"; rests -> "Geprüft"; else -> "Nicht fertig geworden" }
+                Activity.resultBad = Prefs.syncMode == 1 && !syncOk && !rests && !SyncAuto.stoppedByUser
                 Activity.result = head + " · " + Activity.clock(System.currentTimeMillis()) + ": " +
                     parts.filter { !(rests && it.startsWith("Dateiabgleich ruht")) }.joinToString(" · ")
                 TransferLog.note("Synchronisieren: " + Activity.result)

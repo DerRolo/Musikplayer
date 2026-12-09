@@ -78,7 +78,7 @@ fun SearchWordsDialog(onClose: () -> Unit) {
         onDismissRequest = onClose,
         title = { Text("Suchwörter") },
         text = {
-            Column(Modifier.width(720.dp).heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
+            ScrollBox(Modifier.width(720.dp).heightIn(max = 560.dp)) {
                 OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Wort ausprobieren, z. B. traurig") })
                 for ((label, n) in test) Text("$label: $n", style = MaterialTheme.typography.bodySmall,
                     color = if (label == "Treffer insgesamt") ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)

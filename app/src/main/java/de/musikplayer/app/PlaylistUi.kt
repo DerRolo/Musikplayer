@@ -485,7 +485,7 @@ fun AddSongsDialog(vm: MusicViewModel, p: Playlist, onClose: () -> Unit) {
                 val list = res
                 if (list == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp), color = ORANGE)
                 else if (list.isEmpty()) Text("Nichts gefunden", Modifier.padding(16.dp))
-                else androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize()) {
+                else ScrollColumn(Modifier.fillMaxSize()) {
                     items(list, key = { it.id }) { t ->
                         val has = t.path in inList
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

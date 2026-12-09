@@ -1,6 +1,8 @@
 package de.musikplayer.app
 
+import android.app.PendingIntent
 import android.content.Context
+import android.content.pm.PackageInstaller
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -41,6 +43,12 @@ object Updater {
         private set
     /** „Später“ gewählt: für diese Version in dieser Sitzung nicht mehr nachfragen. */
     var dismissedTag by mutableStateOf<String?>(null)
+    /** „Installieren“ getippt: erst einmal warnen (siehe UpdateConfirmHost), dann ohne weiteres Tippen installieren. */
+    var confirmFor by mutableStateOf<Release?>(null)
+    const val ACTION_RESULT = "de.musikplayer.app.UPDATE_RESULT"
+
+    /** Statt gleich [install]: einmal die Warnung zeigen. */
+    fun ask(rel: Release) { confirmFor = rel }
     private var checkedThisStart = false
 
     fun installedNumber(ctx: Context): Int = try {
@@ -147,16 +155,46 @@ object Updater {
         }
         progress = -1f
         if (!ok) { status = "Download fehlgeschlagen – bitte nochmal versuchen."; return }
-        // Wie beim Haushaltsbuch: die APK dem normalen Android-Installer geben (FileProvider + ACTION_VIEW).
-        // Der frühere Weg über PackageInstaller-Sitzungen brach auf Xiaomi/HyperOS nach „Quelle vertrauen“ ab.
         Store.setUpdateTried(app, rel.number)
-        installClassic(app)
+        // Ab Android 12 darf sich eine App selbst ohne Nachfrage aktualisieren (Sitzung mit „keine Bestätigung nötig“).
+        // Verlangt Android doch eine Bestätigung, kommt genau ein System-Dialog; scheitert es (z. B. Hersteller-Sperre),
+        // geht es automatisch mit dem normalen Android-Installer weiter (siehe UpdateReceiver). Die Erlaubnis
+        // „Apps aus dieser Quelle“ ist oben schon geprüft – daran brach früher der Weg über Sitzungen auf Xiaomi ab.
+        if (!withContext(Dispatchers.IO) { installSession(app) }) installClassic(app)
+    }
+
+    /** APK in eine Installations-Sitzung schreiben und abschicken; Ergebnis kommt im [UpdateReceiver]. */
+    private fun installSession(app: Context): Boolean {
+        val file = apkFile(app)
+        var id = -1
+        val pi = app.packageManager.packageInstaller
+        return try {
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            params.setAppPackageName(app.packageName)
+            params.setSize(file.length())
+            if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            id = pi.createSession(params)
+            pi.openSession(id).use { s ->
+                s.openWrite("update.apk", 0, file.length()).use { out -> file.inputStream().use { it.copyTo(out, 256 * 1024) }; s.fsync(out) }
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                val cb = PendingIntent.getBroadcast(app, 7101, Intent(app, UpdateReceiver::class.java).setAction(ACTION_RESULT), flags)
+                status = "Wird installiert … Die App schließt sich gleich kurz, deine Daten bleiben."
+                s.commit(cb.intentSender)
+            }
+            AppLog.i("Update", "Installation gestartet (ohne Nachfrage: ${Build.VERSION.SDK_INT >= 31})")
+            true
+        } catch (e: Exception) {
+            AppLog.w("Update", "Installations-Sitzung ging nicht – normaler Installer", e)
+            if (id >= 0) try { pi.abandonSession(id) } catch (x: Exception) { }
+            false
+        }
     }
 
     private fun apkFile(ctx: Context) = File(ctx.applicationContext.cacheDir, "update.apk")
 
     /** Heruntergeladene APK mit dem normalen Android-Installer öffnen (zeigt „Installieren“ wie im Dateimanager). */
     fun installClassic(ctx: Context): Boolean {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { android.os.Handler(android.os.Looper.getMainLooper()).post { installClassic(ctx) }; return true }
         val app = ctx.applicationContext
         val file = apkFile(app)
         if (!file.isFile || file.length() == 0L) { status = "Update-Datei fehlt – bitte nochmal auf „Installieren“ tippen."; return false }

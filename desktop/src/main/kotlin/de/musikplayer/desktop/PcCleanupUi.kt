@@ -180,7 +180,7 @@ fun PcCleanupPage(modifier: Modifier = Modifier) {
     val dupesN = PcDupes.groups?.count { !PcDupes.ignored(it) }
     val counts = listOf(namesN, idN, unknownN, sortN, combosN, albumsN, dupesN, PcShared.strip.size)
     Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column(Modifier.width(250.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ScrollBox(Modifier.width(262.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val open = counts.take(7).count { (it ?: 0) > 0 }
             OutlinedButton(onClick = { refreshCleanup() }, Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Neu prüfen")
@@ -221,7 +221,7 @@ fun PcCleanupPage(modifier: Modifier = Modifier) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
             when (area) {
                 0 -> PcNamesSection(Modifier.fillMaxSize())
-                1 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { IdentityStatus() }
+                1 -> ScrollBox(Modifier.fillMaxSize()) { IdentityStatus() }
                 2 -> PcUnknownSection(Modifier.fillMaxSize())
                 3 -> PcSortSection(Modifier.fillMaxSize())
                 4 -> PcCombosSection(Modifier.fillMaxSize())
@@ -280,7 +280,7 @@ private fun PcAlbumsSection(modifier: Modifier) {
         }
         if (sub == 0) {
             if (similar.isEmpty()) Text("Keine auffälligen Alben ✓", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ScrollColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(similar, key = { g -> g.joinToString("|") { it.artist + "\u0000" + it.name } }) { g ->
                     var keep by remember(g) { mutableStateOf(g.indices.maxByOrNull { g[it].tracks.size } ?: 0) }
                     var open by remember(g) { mutableStateOf(false) }
@@ -336,7 +336,7 @@ private fun PcAlbumsSection(modifier: Modifier) {
             }
         } else {
             if (singles.isEmpty()) Text(if (allSingles) "Keine Alben mit nur einem Titel ✓" else "Keine auffälligen Alben mit einem Titel ✓", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LazyColumn(Modifier.weight(1f)) {
+            ScrollColumn(Modifier.weight(1f)) {
                 items(singles, key = { it.artist + "\u0000" + it.name }) { a ->
                     val t = a.tracks[0]
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -385,7 +385,7 @@ private fun PcCombosSection(modifier: Modifier) {
             Text("${list.size} Ordner · ${list.sumOf { it.tracks.size }} Lieder", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
             Button(onClick = { confirm = true }, enabled = chosen.isNotEmpty(), colors = ButtonDefaults.buttonColors(containerColor = ORANGE, contentColor = Color.Black)) { Text("${chosen.size} auflösen") }
         }
-        LazyColumn(Modifier.weight(1f)) {
+        ScrollColumn(Modifier.weight(1f)) {
             items(list, key = { it.dir.path }) { c ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)).padding(6.dp),
                     verticalAlignment = Alignment.CenterVertically) {

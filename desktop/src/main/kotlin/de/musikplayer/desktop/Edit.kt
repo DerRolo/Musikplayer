@@ -326,7 +326,7 @@ private fun TrackEditDialog(t: RTrack) {
         onDismissRequest = { Edit.dialog = null },
         title = { Text(if (confirm) "So übernehmen?" else "Lied bearbeiten") },
         text = {
-            Column(Modifier.width(520.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ScrollBox(Modifier.width(520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (confirm) {
                     Text("Diese Änderungen werden gespeichert:", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (name.trim() != current) Text("Dateiname: $current  →  ${name.trim()}")

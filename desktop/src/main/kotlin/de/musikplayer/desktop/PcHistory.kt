@@ -61,6 +61,8 @@ object PcHistory {
         ctx.startsWith("album:") -> "album"
         ctx.startsWith("a:") -> "artist"
         ctx.startsWith("g:") -> "genre"
+        // Rolo-AI-Mixe und Mixe für heute (vom Musikplayer erzeugt)
+        ctx.startsWith("rolo:") || ctx.startsWith("day:") -> "mix"
         else -> null
     }
 

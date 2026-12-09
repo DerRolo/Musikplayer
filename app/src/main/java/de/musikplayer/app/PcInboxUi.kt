@@ -118,7 +118,7 @@ fun PcInboxPage(vm: MusicViewModel, onBack: () -> Unit) {
             return@Column
         }
         val shown = all.filter { filter == null || it.group == filter }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { // ohne-Balken: waagerecht/Sonderfall am Smartphone
             FilterChip(filter == null, { filter = null }, { Text("Alle · ${all.size}") })
             for (g in GROUPS) { val n = all.count { it.group == g }; if (n > 0) FilterChip(filter == g, { filter = if (filter == g) null else g }, { Text("$g · $n") }) }
         }
@@ -256,7 +256,12 @@ fun SyncActivityCard(onOpenInbox: () -> Unit) {
         SyncActivity.syncBlock()?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         // was gerade passiert bzw. das Ergebnis
         SyncActivity.step?.let { step ->
-            Text(step, style = MaterialTheme.typography.bodySmall, color = ORANGE)
+            val stopCtx = LocalContext.current
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(step, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = ORANGE)
+                // sanft beenden: laufende Dateien noch fertig, dann einlesen und ruhen
+                if (!SyncActivity.stopping && !SyncActivity.stopRequested) TextButton(onClick = { SyncActivity.requestStop(stopCtx) }) { Text("Stoppen") }
+            }
             LinearProgressIndicator(Modifier.fillMaxWidth(), color = ORANGE)
         }
         if (SyncActivity.step == null) SyncActivity.result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF66BB6A)) }

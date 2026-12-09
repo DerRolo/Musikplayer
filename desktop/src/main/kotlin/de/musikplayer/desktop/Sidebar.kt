@@ -119,9 +119,9 @@ fun Sidebar() {
     val open = w > 100f
 
     if (w > 0f) Column(Modifier.width(w.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface).padding(vertical = 8.dp)) {
-        SideRow(open, Icons.Filled.Home, "Start", shown && Nav.page == Page.Home) { Nav.page = Page.Home; Nav.playerOpen = false; Nav.artist = null }
+        SideRow(open, Icons.Filled.Home, "Start", shown && Nav.page == Page.Home) { if (Nav.page == Page.Home && shown) Nav.startRefresh++; Nav.page = Page.Home; Nav.playerOpen = false; Nav.artist = null }
         SideRow(open, Icons.Filled.LibraryMusic, "Bibliothek", shown && Nav.page == Page.Library) { Nav.page = Page.Library; Nav.playerOpen = false; Nav.artist = null }
-        SideRow(open, Icons.Filled.PlaylistPlay, "Playlists", shown && Nav.page == Page.Playlists) { Nav.page = Page.Playlists; Nav.playerOpen = false }
+        SideRow(open, Icons.Filled.PlaylistPlay, "Playlists", shown && Nav.page == Page.Playlists) { Nav.gen = null; Nav.page = Page.Playlists; Nav.playerOpen = false }
         SideRow(open, Icons.Filled.Headphones, "Hörbücher", shown && Nav.page == Page.Audio) { Nav.page = Page.Audio; Nav.playerOpen = false }
         SideRow(open, Icons.Filled.FiberNew, "Neue Lieder", shown && Nav.page == Page.New) { Nav.page = Page.New; Nav.playerOpen = false }
         HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 12.dp))

@@ -188,20 +188,26 @@ fun BigPlayer(onClose: () -> Unit) {
                                 GenreLine(gt, Modifier.padding(top = 2.dp), if (et != null) ({ Edit.dialog = Edit.Dialog.Track(et) }) else null)
                                 // Vorschläge: wonach sie kommen (dorthin legt „+“ das Lied)
                                 if (s.auto) Text(s.autoFrom?.let { "✨ Ähnlich wie „$it“" } ?: "✨ Ähnliche Musik",
-                                    PhoneLink.library?.playlists?.firstOrNull { it.name == s.autoPl }?.let { pl -> Modifier.clickable { Nav.toPlaylist(pl.id) } } ?: Modifier, style = MaterialTheme.typography.bodyMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                // wie am Handy: „Spielt aus <Playlist>“ (anklicken öffnet sie) bzw. Songradio / Interpreten-Radio
-                                else if (s.ctx.startsWith("p:") && s.ctxName.isNotBlank()) Row(
-                                    Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable { Nav.toPlaylist(s.ctx.substring(2)) },
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("Spielt aus ", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(s.ctxName, style = MaterialTheme.typography.bodyMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+                                    PhoneLink.library?.playlists?.firstOrNull { it.name == s.autoPl }?.let { pl -> Modifier.clickable { Nav.toPlaylist(pl.id) } }
+                                        ?: if (s.ctx.isNotEmpty()) Modifier.clickable { Nav.toSource(s.ctx) } else Modifier, style = MaterialTheme.typography.bodyMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                // „Spielt aus …“ für jede Quelle (Playlist, Rolo-AI-Mix, Mix für heute, Songradio, Interpret, Album, Genre) – anklicken öffnet sie
+                                else {
+                                    val c = s.ctx
+                                    val name = s.ctxName.ifBlank { GenLists.get(c)?.name.orEmpty() }.ifBlank {
+                                        when { c.startsWith("album:") -> c.substringAfterLast(':'); c.startsWith("a:") || c.startsWith("g:") -> c.substring(2); else -> "" }
+                                    }
+                                    if (c.isNotEmpty() && name.isNotBlank()) Row(
+                                        Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable { Nav.toSource(c) },
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            when { c.startsWith("radio:") -> "📻 Spielt aus "; c.startsWith("aradio:") -> "📻 Spielt aus "; GenLists.get(c) != null -> "✨ Spielt aus "; else -> "Spielt aus " },
+                                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(name, style = MaterialTheme.typography.bodyMedium, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+                                    }
                                 }
-                                else if (s.ctx.startsWith("radio:") || s.ctx.startsWith("aradio:")) Text(
-                                    if (s.ctx.startsWith("radio:")) "📻 ${s.ctxName}" else "📻 Interpreten-Radio · ${s.ctxName}",
-                                    Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
-                                )
                             }
                             // Zu Playlist (Handy und/oder PC) – wie am Handy neben dem Herz
                             if (t != null) IconButton(onClick = { addTo = true }) {

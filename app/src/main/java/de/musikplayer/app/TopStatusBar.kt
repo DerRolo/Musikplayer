@@ -97,7 +97,7 @@ private fun SyncBellDialog(onClose: () -> Unit, onSyncSettings: () -> Unit, exac
                 (TransferLog.all().map { it.time to TransferLog.line(it) } + SyncActivity.log.map { it.time to "${f.format(java.util.Date(it.time))}  ${it.text}" })
                     .sortedByDescending { it.first }.map { it.second }
             }
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 520.dp)) {
+            ScrollColumn(Modifier.heightIn(max = 520.dp)) {
                 items(all.size) { i -> Text(all[i], style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp)) }
             }
         },
@@ -107,7 +107,7 @@ private fun SyncBellDialog(onClose: () -> Unit, onSyncSettings: () -> Unit, exac
         onDismissRequest = onClose,
         title = { Text("Benachrichtigungen") },
         text = {
-            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+            ScrollPage(Modifier.heightIn(max = 460.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
                 StatusCard(
                     if (up) androidx.compose.ui.graphics.Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
                     if (up) "Verbunden · ${SyncActivity.pcName ?: "PC"}" else "Nicht verbunden", null

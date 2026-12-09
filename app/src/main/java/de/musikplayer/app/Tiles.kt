@@ -78,6 +78,9 @@ import androidx.compose.ui.unit.dp
 /** Aktionen für eine ganze Gruppe von Liedern (Interpret, Playlist). */
 data class GroupActions(
     val onPlay: () -> Unit,
+    /** Läuft diese Gruppe gerade (gleiche Kennung)? Dann Equalizer und orange Schrift – überall gleich. */
+    val isNow: () -> Boolean = { false },
+    val isPlaying: () -> Boolean = { false },
     val onShuffle: () -> Unit,
     val onPlayNext: () -> Unit,
     val onAddToQueue: () -> Unit,
@@ -163,10 +166,12 @@ fun GroupTile(
             if (heart) FavCover(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape))
             else if (artistCoverName != null) ArtistCover(artistCoverName, tracks, Modifier.fillMaxWidth().aspectRatio(1f).clip(shape))
             else Cover(tracks, name, Modifier.fillMaxWidth().aspectRatio(1f).clip(shape))
+            val now = actions.isNow()
             Text(
                 name, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp)
+                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp), color = if (now) ORANGE else Color.Unspecified
             )
+            if (now && actions.isPlaying()) MiniEq(ORANGE, Modifier.size(16.dp))
             Text(
                 if (count == 1) "1 Titel" else "$count Titel",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -198,7 +203,9 @@ fun GroupRow(
             if (heart) FavCover(Modifier.size(48.dp).clip(shape))
             else if (artistCoverName != null) ArtistCover(artistCoverName, tracks, Modifier.size((46 * LocalRowScale.current).dp).clip(shape), sizePx = 128)
             else Cover(tracks, name, Modifier.size((46 * LocalRowScale.current).dp).clip(shape), sizePx = 128)
-            Text(name, Modifier.weight(1f).padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val now = actions.isNow()
+            if (now && actions.isPlaying()) MiniEq(ORANGE, Modifier.padding(start = 12.dp).size(16.dp))
+            Text(name, Modifier.weight(1f).padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (now) ORANGE else Color.Unspecified)
             if (star) Icon(Icons.Filled.Star, "Favoriten-Interpret", Modifier.padding(end = 8.dp).size(18.dp), tint = ORANGE)
             Text("$count", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -326,7 +333,7 @@ fun FavCover(modifier: Modifier) {
 @Composable
 fun LetterBar(selected: String?, available: Set<String>, onSelect: (String?) -> Unit) {
     val letters = remember { listOf("#") + ('A'..'Z').map { it.toString() } }
-    LazyRow(
+    LazyRow( // ohne-Balken: Buchstabenleiste
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {

@@ -89,7 +89,6 @@ fun SearchBox(modifier: Modifier, placeholder: String, onChange: (String) -> Uni
     var focused by remember { mutableStateOf(false) }
     var submitted by remember { mutableStateOf("") }      // nach Enter / Auswahl: Liste zu, bis wieder getippt wird
     var sel by remember { mutableStateOf(-1) }
-    var mix by remember { mutableStateOf<RoloMix.Mix?>(null) }
     val lib = PhoneLink.library
     val q = Names.fold(Nav.search.trim())
     val res by produceState<PcSearchRes?>(null, q, lib) {
@@ -121,7 +120,7 @@ fun SearchBox(modifier: Modifier, placeholder: String, onChange: (String) -> Uni
             SearchEngine.ALBUM -> { val a = it.ref as Triple<String, String, List<RTrack>>; Nav.openGroup = (a.second + " · " + a.first) to a.third; Nav.artist = null; Nav.page = Page.Library; Nav.playerOpen = false }
             SearchEngine.GENRE -> Nav.toGenre(it.name)
             SearchEngine.PLAYLIST, SearchEngine.BOOK -> Nav.toPlaylist((it.ref as RPlaylist).id)
-            SearchEngine.MIX -> mix = it.ref as RoloMix.Mix
+            SearchEngine.MIX -> { val m = it.ref as RoloMix.Mix; PcRolo.register(m); Nav.toGen("rolo:${m.id}") }
         }
     }
 
@@ -147,7 +146,7 @@ fun SearchBox(modifier: Modifier, placeholder: String, onChange: (String) -> Uni
         val below = with(androidx.compose.ui.platform.LocalDensity.current) { 60.dp.roundToPx() }
         if (open && r != null) Popup(alignment = Alignment.TopStart, offset = IntOffset(0, below), properties = PopupProperties(focusable = false), onDismissRequest = { submitted = Nav.search }) {
             Surface(Modifier.width(520.dp), shape = RoundedCornerShape(12.dp), tonalElevation = 8.dp, shadowElevation = 12.dp) {
-                Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
+                ScrollBox(Modifier.heightIn(max = 560.dp).padding(vertical = 6.dp)) {
                     Text("↑ ↓ wählen · Enter öffnen bzw. suchen · Esc schließen", Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     for ((i, c) in r.comps.withIndex()) Row(
@@ -209,5 +208,4 @@ fun SearchBox(modifier: Modifier, placeholder: String, onChange: (String) -> Uni
         }
     }
     val l = lib
-    if (l != null) mix?.let { m -> RoloMixDialog(l, m) { mix = null } }
 }

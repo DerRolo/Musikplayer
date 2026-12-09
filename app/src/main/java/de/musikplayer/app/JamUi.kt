@@ -357,7 +357,7 @@ fun JamPage(vm: MusicViewModel, onBack: (() -> Unit)? = null, reset: Int = 0) {
         return
     }
     val ctx = LocalContext.current.applicationContext
-    Column(Modifier.fillMaxSize().verticalScroll(pageScroll)) {
+    ScrollPage(Modifier.fillMaxSize(), state = pageScroll) {
         if (onBack != null) PageHeader("Jam", onBack, info = JAM_INFO)
         else Row(Modifier.padding(start = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Jam", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -604,7 +604,7 @@ private fun JamLibraryPage(vm: MusicViewModel, owner: String, onBack: () -> Unit
         }
         // Gleicher Aufbau wie die eigene Bibliothek: Suche, Reiter, Buchstaben, Anzahl + Sortierung
         SearchField(query, { query = it }, "In der Bibliothek von $name suchen")
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { // ohne-Balken: waagerecht/Sonderfall am Smartphone
             LibTab.values().forEach { t -> LetterChip(t.label, tab == t, true) { tab = t } }
         }
         val f = Names.fold(query.trim())

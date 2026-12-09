@@ -60,7 +60,7 @@ internal fun BlockedPage(vm: MusicViewModel, onBack: () -> Unit) {
             info = "Orange Schloss = nur aus Mediathek und Shuffle ausgeblendet (Stufe 1). Rotes Schloss = auch in der Suche weg (Stufe 2).\n\n" +
                 "Wischen nach rechts = Vollsperre, nach links = entsperren. Tippen spielt ab."
         )
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { // ohne-Balken: waagerecht/Sonderfall am Smartphone
             LetterChip("Titel (${songs.size})", kind == 0, true) { kind = 0 }
             LetterChip("Interpreten (${artists.size})", kind == 1, true) { kind = 1 }
             LetterChip("Ordner (${folders.size})", kind == 2, true) { kind = 2 }

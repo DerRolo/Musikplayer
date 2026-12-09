@@ -458,6 +458,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
      */
     /** Songradio-Seite öffnen (Playlists-Reiter), gesetzt beim Start eines Songradios. */
     var openHistory by mutableStateOf<String?>(null)
+    /** Erzeugte Liste (Rolo-AI-Mix, Mix für heute) als Seite öffnen – Kennung aus [GenLists]. */
+    var openGen by mutableStateOf<String?>(null)
 
     /**
      * Songradio: dieses Lied, dann ~50 passende (siehe [Suggest]). In zwei Schritten, damit es sich vom Start aus

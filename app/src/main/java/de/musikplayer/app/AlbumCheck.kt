@@ -224,7 +224,7 @@ fun AlbumCheckPage(vm: MusicViewModel, onBack: () -> Unit) {
                 if (list.isNotEmpty()) {
                     Text("Gruppe ${(pager.currentPage + 1).coerceAtMost(list.size)} von ${list.size} – zum Weiterblättern wischen", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp))
                     androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize(), key = { i -> list[i].joinToString("|") { it.artist + it.name } }) { i ->
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        ScrollPage(Modifier.fillMaxSize()) {
                             SimilarCard(vm, list[i], swipe = false) { AlbumOk.mark(listOf(gKey(list[i]))) }
                         }
                     }
@@ -245,8 +245,8 @@ fun AlbumCheckPage(vm: MusicViewModel, onBack: () -> Unit) {
                     Text("Album ${(pager.currentPage + 1).coerceAtMost(list.size)} von ${list.size} – zum Weiterblättern wischen", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp))
                     androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize(), key = { i -> list[i].artist + "\u0000" + list[i].name }) { i ->
                         val a = list[i]
-                        Column(
-                            Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
+                        ScrollPage(
+                            Modifier.fillMaxSize(), padding = 16.dp,
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Cover(a.tracks.take(1), a.name, Modifier.size(180.dp).clip(RoundedCornerShape(12.dp)), sizePx = 384)

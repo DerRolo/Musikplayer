@@ -63,6 +63,19 @@ private class StartData(
 
 private fun dayKey(): Long = System.currentTimeMillis() / 86_400_000L
 
+/**
+ * Startseite und Wochenmixe neu rechnen: nur beim App-Start und beim Runterziehen zum Aktualisieren –
+ * nicht beim Reiterwechsel, nicht beim Sync, nicht nach jedem Lied (spart Akku, nichts springt beim Hinsehen).
+ */
+object StartRefresh {
+    var tick by androidx.compose.runtime.mutableIntStateOf(0)
+}
+
+private object StartCache {
+    @Volatile var key: Int? = null
+    @Volatile var data: StartData? = null
+}
+
 private fun computeStart(all: List<Track>): StartData {
     val byPath = all.associateBy { it.path }
     val recent = History.recentTracks(60).mapNotNull { byPath[it.first] }
@@ -126,20 +139,27 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
     val recentLists = remember(hTick, vm.playlists) { History.recent().take(8) }
     val src = vm.searchableTracks
     // nach Stand von Bibliothek, Tag und Verlauf (in 10er-Schritten, damit nicht jedes Lied alles neu rechnet)
-    val data by produceState<StartData?>(null, System.identityHashCode(src), dayKey(), hTick / 10, Taste.tick) {
-        value = withContext(Dispatchers.Default) { try { computeStart(src) } catch (e: Exception) { AppLog.e("Start", "Startseite", e); null } }
+    val key = StartRefresh.tick
+    val data by produceState(StartCache.data, key) {
+        if (StartCache.key == key && StartCache.data != null) { value = StartCache.data; StartCache.data?.dayMixes?.forEach { m -> GenLists.put(GenList(m.id, "Für heute", m.name, m.about) { m.tracks }) }; return@produceState }
+        val d = withContext(Dispatchers.Default) { try { computeStart(src) } catch (e: Exception) { AppLog.e("Start", "Startseite", e); null } }
+        if (d != null) { StartCache.data = d; StartCache.key = key }
+        // Mixe für heute bekannt machen: Seite wie eine Playlist, „Spielt aus …“ im Player
+        (d ?: StartCache.data)?.dayMixes?.forEach { m -> GenLists.put(GenList(m.id, "Für heute", m.name, m.about) { m.tracks }) }
+        value = d ?: StartCache.data
     }
-    var openMix by remember { mutableStateOf<DayMix?>(null) }
     fun openCtx(c: History.Ctx) {
         when {
             c.ctx.startsWith("p:") -> onOpenPlaylist(c.ctx.substring(2))
             c.ctx.startsWith("a:") -> onOpenArtist(c.ctx.substring(2))
             c.ctx.startsWith("album:") -> { val r = c.ctx.removePrefix("album:"); onOpenArtist(Names.artistParts(r.substringBefore(':')).first() + "\u0000album:" + r.substringAfter(':')) }
             c.ctx.startsWith("g:") -> onOpenArtist(GENRE_REQ + c.ctx.substring(2))
-            else -> vm.openHistory = c.ctx   // Songradio, Interpreten-Radio, Mixe: als Liste im Verlauf
+            // Rolo-AI-Mix / Mix für heute: als Seite wie eine Playlist; Songradio, Interpreten-Radio: als Liste im Verlauf
+            GenLists.get(c.ctx) != null -> vm.openGen = c.ctx
+            else -> vm.openHistory = c.ctx
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
+    ScrollColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
         // 1) Zuletzt gehört als 2er-Kacheln (wie Spotify oben)
         if (recentLists.isNotEmpty()) item(key = "quick") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -154,6 +174,7 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
                             HistoryCover(c, tracks, Modifier.size(56.dp))
                             Text(c.label, Modifier.weight(1f).padding(horizontal = 10.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (now) ORANGE else MaterialTheme.colorScheme.onSurface)
+                            if (now && vm.isPlaying) MiniEq(ORANGE, Modifier.padding(end = 10.dp).size(16.dp))
                         }
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -169,8 +190,8 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
             if (d.dayMixes.isNotEmpty()) {
                 item(key = "h_day") { StartHeader("Für heute empfohlen") }
                 item(key = "day") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(d.dayMixes, key = { it.id }) { m -> MixCard(m.name, m.about, m.tracks, m.id) { openMix = m } }
+                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
+                        items(d.dayMixes, key = { it.id }) { m -> MixCard(vm, m) }
                     }
                 }
             }
@@ -178,16 +199,17 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
             d.moreLike?.let { (a, others) ->
                 item(key = "h_like") { StartHeader("Mehr wie $a") }
                 item(key = "like") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
                         item(key = "radio") {
-                            Column(Modifier.width(120.dp).clickable { vm.startArtistRadio(a) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            val rNow = vm.playingContext == "aradio:$a"
+                            Column(Modifier.width(120.dp).clickable { if (rNow) vm.togglePlay() else vm.startArtistRadio(a) }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.size(120.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(ORANGE, Color(0xFF7A2E00)))), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Filled.Radio, null, Modifier.size(48.dp), tint = Color.Black)
+                                    if (rNow && vm.isPlaying) MiniEq(Color.Black, Modifier.size(40.dp)) else Icon(Icons.Filled.Radio, null, Modifier.size(48.dp), tint = Color.Black)
                                 }
-                                Text("Radio · $a", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("Radio · $a", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (rNow) ORANGE else Color.Unspecified)
                             }
                         }
-                        items(others, key = { it.first }) { (n, l) -> ArtistCircle(n, l) { onOpenArtist(Names.artistParts(n).firstOrNull() ?: n) } }
+                        items(others, key = { it.first }) { (n, l) -> ArtistCircle(vm, n, l) { onOpenArtist(Names.artistParts(n).firstOrNull() ?: n) } }
                     }
                 }
             }
@@ -195,8 +217,8 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
             if (d.topArtists.isNotEmpty()) {
                 item(key = "h_top") { StartHeader("Deine Lieblings-Interpreten") }
                 item(key = "top") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(d.topArtists, key = { it.first }) { (n, l) -> ArtistCircle(n, l) { onOpenArtist(Names.artistParts(n).firstOrNull() ?: n) } }
+                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
+                        items(d.topArtists, key = { it.first }) { (n, l) -> ArtistCircle(vm, n, l) { onOpenArtist(Names.artistParts(n).firstOrNull() ?: n) } }
                     }
                 }
             }
@@ -204,11 +226,15 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
             if (d.newSongs.isNotEmpty()) {
                 item(key = "h_new") { StartHeader("Neu in deiner Bibliothek") }
                 item(key = "new") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
                         itemsIndexed(d.newSongs, key = { _, t -> t.id }) { i, t ->
-                            Column(Modifier.width(130.dp).clickable { vm.play(d.newSongs, i, "new") }) {
-                                Cover(listOf(t), t.title, Modifier.size(130.dp).clip(RoundedCornerShape(10.dp)), 300)
-                                Text(t.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val tNow = vm.playingTrackId == t.id
+                            Column(Modifier.width(130.dp).clickable { if (tNow) vm.togglePlay() else vm.play(d.newSongs, i, "new") }) {
+                                Box(Modifier.size(130.dp)) {
+                                    Cover(listOf(t), t.title, Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)), 300)
+                                    if (tNow) PlayOverlay(vm.isPlaying, Modifier.align(Alignment.BottomEnd).padding(8.dp), 34.dp) { vm.togglePlay() }
+                                }
+                                Text(t.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (tNow) ORANGE else Color.Unspecified)
                                 Text(t.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -219,11 +245,16 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
             if (d.again.isNotEmpty()) {
                 item(key = "h_again") { StartHeader("Wieder reinhören") }
                 item(key = "again") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
                         items(d.again, key = { it.first + "\u0000" + it.second }) { (ar, al, l) ->
+                            val actx = "album:$ar:$al"
+                            val aNow = vm.playingContext == actx || l.firstOrNull()?.let { f -> vm.playingContext == "album:${f.artist}:${f.albumName}" } == true
                             Column(Modifier.width(130.dp).clickable { onOpenArtist(Names.artistParts(ar).first() + "\u0000album:" + al) }) {
-                                Cover(l.take(1), al, Modifier.size(130.dp).clip(RoundedCornerShape(10.dp)), 300)
-                                Text(al, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Box(Modifier.size(130.dp)) {
+                                    Cover(l.take(1), al, Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)), 300)
+                                    ListPlayButton(vm, if (aNow) vm.playingContext.orEmpty() else "album:${l.firstOrNull()?.artist ?: ar}:$al", 34.dp, Modifier.align(Alignment.BottomEnd).padding(8.dp)) { vm.playContext(l, "album:${l.firstOrNull()?.artist ?: ar}:$al") }
+                                }
+                                Text(al, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (aNow) ORANGE else Color.Unspecified)
                                 Text("Album · $ar", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -236,7 +267,6 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
             }
         }
     }
-    openMix?.let { m -> DayMixDialog(vm, m) { openMix = null } }
 }
 
 @Composable
@@ -245,59 +275,28 @@ private fun StartHeader(text: String) {
 }
 
 @Composable
-private fun ArtistCircle(name: String, tracks: List<Track>, onClick: () -> Unit) {
+private fun ArtistCircle(vm: MusicViewModel, name: String, tracks: List<Track>, onClick: () -> Unit) {
+    val ctx = "a:" + (Names.artistParts(name).firstOrNull() ?: name)
+    val now = vm.playingContext == ctx
     Column(Modifier.width(110.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
-        Cover(tracks.take(4), name, Modifier.size(110.dp).clip(CircleShape), 256)
-        Text(name, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.size(110.dp)) {
+            Cover(tracks.take(4), name, Modifier.fillMaxSize().clip(CircleShape), 256)
+            ListPlayButton(vm, ctx, 34.dp, Modifier.align(Alignment.BottomEnd)) { vm.playContext(tracks, ctx) }
+        }
+        Text(name, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (now) ORANGE else Color.Unspecified)
         Text("Interpret", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
-/** Karte für einen Mix: Collage aus 4 Covern, darüber die Farbe und der Name (wie die Rolo-Mixe). */
+/** Karte für einen Mix für heute: gleiches Bild wie die Rolo-Mixe, ▶ mit Equalizer, solange er läuft. */
 @Composable
-private fun MixCard(name: String, about: String, tracks: List<Track>, id: String, onClick: () -> Unit) {
-    val hue = Math.floorMod(id.hashCode(), 360).toFloat()
-    val c1 = Color.hsv(hue, 0.55f, 0.55f); val c2 = Color.hsv((hue + 40f) % 360f, 0.65f, 0.30f)
-    val pics = remember(id, tracks) { tracks.distinctBy { Names.fold(it.artist) + "|" + Names.fold(it.albumName) }.take(4) }
-    Column(Modifier.width(160.dp).clickable(onClick = onClick)) {
-        Box(Modifier.size(160.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(c1, c2)))) {
-            if (pics.size >= 4) Column(Modifier.fillMaxSize()) {
-                for (r in 0..1) Row(Modifier.weight(1f)) { for (c in 0..1) Cover(listOf(pics[r * 2 + c]), name, Modifier.weight(1f).fillMaxSize(), 200) }
-            } else if (pics.isNotEmpty()) Cover(listOf(pics[0]), name, Modifier.fillMaxSize(), 300)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c2.copy(alpha = 0.9f), Color.Transparent, Color.Black.copy(alpha = 0.4f)))))
-            Text(name, Modifier.padding(10.dp), style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+private fun MixCard(vm: MusicViewModel, m: DayMix) {
+    val now = vm.playingContext == m.id
+    Column(Modifier.width(160.dp).clickable { vm.openGen = m.id }) {
+        Box(Modifier.size(160.dp).clip(RoundedCornerShape(12.dp))) {
+            MixCover(m.id, m.name, m.tracks, Modifier.fillMaxSize())
+            ListPlayButton(vm, m.id, 36.dp, Modifier.align(Alignment.BottomEnd).padding(10.dp)) { vm.playContext(m.tracks, m.id) }
         }
-        Text(about, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(m.about, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = if (now) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
-}
-
-/** Mix für heute öffnen: Abspielen, Zufall, als Playlist speichern, Liederliste. */
-@Composable
-private fun DayMixDialog(vm: MusicViewModel, m: DayMix, onClose: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Column { Text(m.name); Text("${m.about} · ${m.tracks.size} Lieder", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
-        text = {
-            Column {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { vm.play(m.tracks, 0, m.id); onClose() }) { Icon(Icons.Filled.PlayArrow, null); Text(" Abspielen") }
-                    OutlinedButton(onClick = { vm.play(m.tracks.shuffled(), 0, m.id); onClose() }) { Icon(Icons.Filled.Shuffle, null); Text(" Zufall") }
-                }
-                TextButton(onClick = { vm.createPlaylist(m.name + " · " + java.text.SimpleDateFormat("d.M.", java.util.Locale.GERMANY).format(java.util.Date()), m.tracks); onClose() }) { Text("Als Playlist speichern") }
-                HorizontalDivider()
-                LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                    itemsIndexed(m.tracks, key = { _, t -> t.id }) { i, t ->
-                        Row(Modifier.fillMaxWidth().clickable { vm.play(m.tracks, i, m.id); onClose() }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Cover(listOf(t), t.title, Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)), 96)
-                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(t.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text("Schließen") } }
-    )
 }

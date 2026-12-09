@@ -129,6 +129,9 @@ fun MusicApp(vm: MusicViewModel) {
         Jam.message?.let { vm.message = it; Jam.message = null }
     }
     val openJam = { backTo = null; jamOpen = true; showPlayer = false }
+    // Rolo-AI-Mix / Mix für heute geöffnet: als Seite im Playlists-Reiter, Zurück führt dorthin, wo man herkam
+    var genRequest by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(vm.openGen) { vm.openGen?.let { g -> backTo = tab to showPlayer; genRequest = g; tab = 1; showPlayer = false; jamOpen = false; vm.openGen = null } }
 
     val actions = TrackActions(
         onPlayNext = { vm.playNext(listOf(it)) },
@@ -247,7 +250,7 @@ fun MusicApp(vm: MusicViewModel) {
             }
         }
     ) { pad ->
-        PullRefresh(onRefresh = { vm.refreshAll() }, modifier = Modifier.padding(pad)) {
+        PullRefresh(onRefresh = { StartRefresh.tick++; vm.refreshAll() }, modifier = Modifier.padding(pad)) {
         Column(Modifier.fillMaxSize()) {
             if (!showPlayer) TopStatusBar(
                 onSyncSettings = { SyncActivity.openSync = true; tab = 4; showPlayer = false },
@@ -284,7 +287,9 @@ fun MusicApp(vm: MusicViewModel) {
                     reset = resets[1],
                     originBack = backTo?.let { b -> { backTo = null; tab = b.first; showPlayer = b.second } },
                     historyRequest = vm.openHistory,
-                    onHistoryConsumed = { vm.openHistory = null }
+                    onHistoryConsumed = { vm.openHistory = null },
+                    genRequest = genRequest,
+                    onGenConsumed = { genRequest = null }
                 )
                 2 -> PlaylistsTab(
                     vm, actions,
@@ -313,6 +318,7 @@ fun MusicApp(vm: MusicViewModel) {
     genresFor?.let { list -> GenreDialog(vm, list) { genresFor = null } }
     JamDialogs(onOpenJam = openJam)
     UpdateDialog()
+    UpdateConfirmHost()
     RestoreOnFirstStart()
     vm.pickerRequest?.let { list -> AddToPlaylistDialog(vm, list, onDismiss = { vm.pickerRequest = null }) }
     addToPlaylist?.let { list ->
