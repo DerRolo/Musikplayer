@@ -614,7 +614,7 @@ fun EditTrackDialog(
         onDismissRequest = onDismiss,
         title = { Text("Datei bearbeiten") },
         text = {
-            ScrollPage(verticalArrangement = Arrangement.spacedBy(6.dp))) {
+            ScrollPage(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // Cover groß, mit Bearbeiten-Symbol mittendrin (wie der Play-Knopf auf Playlist-Covern)
                 Box(Modifier.align(Alignment.CenterHorizontally).size(132.dp).clip(RoundedCornerShape(12.dp))) {
                     EditCoverPreview(track, coverUri, coverUrl, coverResetPending, Modifier.fillMaxSize())

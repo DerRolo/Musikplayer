@@ -6,6 +6,9 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 104 · 09.12.2026
+! Smartphone: Update 103 ließ sich nicht bauen (AdjustUi, Components: beim Umstellen auf Seiten mit Scroll-Anzeige war eine Klammer zu viel stehen geblieben) – behoben. Das Prüfskript übersah den Fehler, weil es nur nach großgeschriebenen Meldungen suchte; jetzt prüft es unabhängig von der Schreibweise
+
 ## Update 103 · 09.12.2026
 * Smartphone: App-Update mit nur noch einer Warnung – „Installieren“, dann „Trotzdem installieren“: die App lädt die neue Version und Android installiert sie direkt (ab Android 12 ohne weiteres Tippen und ohne „Aktualisieren“-Seite). Verlangt das Gerät doch eine Bestätigung, kommt genau ein System-Dialog; lässt es das stille Update gar nicht zu, öffnet sich automatisch der bisherige Installer. Nach dem Update meldet sich die App mit „Musikplayer aktualisiert – tippen zum Öffnen“
 + Synchronisation sanft stoppen (Smartphone und PC): Schaltest du „Automatisch synchronisieren“ aus oder tippst während eines Syncs auf „Stoppen“, werden die gerade übertragenen Dateien noch fertig gemacht (höchstens 90 s), das Angekommene eingelesen, dann ruht der Abgleich. Nichts wird mitten in einer Datei abgeschnitten, der Rest folgt beim nächsten Sync

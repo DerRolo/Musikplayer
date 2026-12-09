@@ -378,7 +378,7 @@ private fun CutPointDialog(vm: MusicViewModel, t: Track, onClose: () -> Unit) {
         onDismissRequest = { vm.adjustStop(); onClose() },
         title = { Text("Anfang & Ende · " + t.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
-            ScrollPage(verticalArrangement = Arrangement.spacedBy(6.dp))) {
+            ScrollPage(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 CutSection(vm, t, wave, dur, true, s0, s) { s = it.coerceIn(0L, (e - 1000).coerceAtLeast(0L)) }
                 HorizontalDivider()
                 CutSection(vm, t, wave, dur, false, e0, e) { e = it.coerceIn((s + 1000).coerceAtMost(dur), dur) }
@@ -516,7 +516,7 @@ private fun AdjCutEditor(vm: MusicViewModel, t: Track, onClose: () -> Unit) {
         onDismissRequest = { vm.adjustStop(); onClose() },
         title = { Text("Feinschnitt · ${t.title}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
-            ScrollPage(verticalArrangement = Arrangement.spacedBy(4.dp))) {
+            ScrollPage(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Dauer ${formatDuration(dur)} · Anfang ab ${aSecs(s.toLong())} · Ende bei ${aSecs(e.toLong())} · ${aDb(g.toDouble())}", style = MaterialTheme.typography.bodySmall)
                 val w = wave
                 val dim = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
