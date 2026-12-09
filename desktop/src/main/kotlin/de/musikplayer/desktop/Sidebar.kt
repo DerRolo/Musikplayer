@@ -2,6 +2,7 @@
 
 package de.musikplayer.desktop
 
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -118,6 +119,7 @@ fun Sidebar() {
     val open = w > 100f
 
     if (w > 0f) Column(Modifier.width(w.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface).padding(vertical = 8.dp)) {
+        SideRow(open, Icons.Filled.Home, "Start", shown && Nav.page == Page.Home) { Nav.page = Page.Home; Nav.playerOpen = false; Nav.artist = null }
         SideRow(open, Icons.Filled.LibraryMusic, "Bibliothek", shown && Nav.page == Page.Library) { Nav.page = Page.Library; Nav.playerOpen = false; Nav.artist = null }
         SideRow(open, Icons.Filled.PlaylistPlay, "Playlists", shown && Nav.page == Page.Playlists) { Nav.page = Page.Playlists; Nav.playerOpen = false }
         SideRow(open, Icons.Filled.Headphones, "Hörbücher", shown && Nav.page == Page.Audio) { Nav.page = Page.Audio; Nav.playerOpen = false }

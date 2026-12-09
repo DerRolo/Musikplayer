@@ -343,6 +343,57 @@ object Local {
 
     fun volumeChanged() = publish()
 
+    // ---------- Letzter Stand: beim nächsten Start steht das zuletzt Gehörte im Mini-Player (pausiert, ▶ spielt an der Stelle weiter) ----------
+
+    private val sessionFile get() = File(Prefs.dir, "session.json")
+    private var sessionRestored = false
+    private var sessionSaved = ""
+    private var sessionJob: kotlinx.coroutines.Job? = null
+
+    private fun sessionJson(): String? {
+        if (queue.isEmpty()) return null
+        val rels = { l: List<Long> -> JSONArray(l.mapNotNull { PcLibrary.byId(it)?.rel }) }
+        val pos = if (owns && PhoneLink.engine.active) PhoneLink.engine.positionMs else pausedAt
+        // höchstens 1000 Lieder rund um das laufende merken
+        val from = (index - 200).coerceAtLeast(0)
+        val q = queue.subList(from, minOf(queue.size, from + 1000))
+        return JSONObject().put("q", rels(q)).put("i", index - from).put("pos", pos).put("ctx", ctx).put("label", ctxLabel)
+            .put("sh", shuffle).put("rep", repeat).put("o", rels(if (order.size <= 1000) order else q)).toString()
+    }
+
+    /** Stand merken (alle paar Sekunden und beim Beenden). */
+    fun saveSession() {
+        val s = try { sessionJson() } catch (e: Exception) { null } ?: return
+        if (s == sessionSaved) return
+        sessionSaved = s
+        try { val tmp = File(sessionFile.path + ".tmp"); tmp.writeText(s); if (!tmp.renameTo(sessionFile)) { sessionFile.delete(); tmp.renameTo(sessionFile) } } catch (e: Exception) { }
+    }
+
+    /** Nach dem ersten Einlesen des Musikordners: zuletzt Gehörtes laden (ohne abzuspielen). */
+    fun restoreSession() {
+        if (sessionJob == null) sessionJob = scope.launch { while (true) { delay(5000); if (sessionRestored) saveSession() } }
+        if (sessionRestored || PcLibrary.tracks.isEmpty()) return
+        sessionRestored = true
+        if (queue.isNotEmpty()) return
+        try {
+            val f = sessionFile; if (!f.isFile) return
+            val o = JSONObject(f.readText())
+            val byRel = PcLibrary.tracks.associateBy { it.rel.lowercase() }
+            fun ids(a: JSONArray?) = if (a == null) emptyList() else List(a.length()) { a.optString(it) }.mapNotNull { byRel[it.lowercase()]?.id }
+            val qa = o.optJSONArray("q")
+            val want = qa?.optString(o.optInt("i"))?.lowercase()
+            val q = ids(qa)
+            if (q.isEmpty()) return
+            queue = q; order = ids(o.optJSONArray("o")).ifEmpty { q }
+            index = want?.let { w -> q.indexOfFirst { PcLibrary.byId(it)?.rel?.lowercase() == w } }?.takeIf { it >= 0 } ?: 0
+            ctx = o.optString("ctx"); ctxLabel = o.optString("label"); shuffle = o.optBoolean("sh"); repeat = o.optInt("rep").coerceIn(0, 3); autoFrom = -1
+            pausedAt = if (cur()?.rel?.lowercase() == want) o.optLong("pos").coerceAtLeast(0L) else 0L
+            playing = false; owns = false
+            publish()
+            AppLog.i("Wiedergabe", "Letzten Stand geladen: ${q.size} Lieder, bei ${pausedAt / 1000} s")
+        } catch (e: Exception) { AppLog.e("Wiedergabe", "Letzten Stand laden", e) }
+    }
+
     // ---------- Hörbücher: Stand merken, dort weiterhören ----------
 
     private fun bookKey(): String? = srcPlaylist()?.takeIf { it.audio }?.let { PcBooks.keyOf(it) }

@@ -973,7 +973,7 @@ fun RealEq(color: Color, modifier: Modifier = Modifier.size(width = 18.dp, heigh
 
 // ---------------------------------------------------------------- Verlauf („Zuletzt gehört“) und Songradio
 
-private fun historyTracks(lib: RLibrary, c: PcHistory.Ctx): List<RTrack> = when (c.kind) {
+internal fun historyTracks(lib: RLibrary, c: PcHistory.Ctx): List<RTrack> = when (c.kind) {
     "playlist" -> lib.playlists.firstOrNull { it.id == c.ctx.substring(2) }?.let { tracksOf(lib, it) }.orEmpty()
     else -> { val byRel = lib.tracks.associateBy { it.rel }; c.rels.mapNotNull { byRel[it] } }
 }
@@ -998,7 +998,7 @@ private fun historyFor(lib: RLibrary, audio: Boolean): List<PcHistory.Ctx> = PcH
 }
 
 @Composable
-private fun HistoryCover(lib: RLibrary, c: PcHistory.Ctx, tracks: List<RTrack>, modifier: Modifier) {
+internal fun HistoryCover(lib: RLibrary, c: PcHistory.Ctx, tracks: List<RTrack>, modifier: Modifier) {
     val p = if (c.kind == "playlist") lib.playlists.firstOrNull { it.id == c.ctx.substring(2) } else null
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
         if (p != null) PlaylistCover(p, Modifier.fillMaxSize(), 320)

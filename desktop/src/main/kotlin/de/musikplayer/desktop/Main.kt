@@ -2,6 +2,7 @@
 
 package de.musikplayer.desktop
 
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MusicNote
@@ -110,13 +111,13 @@ import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class Page { Library, Playlists, Audio, New, Sync, Settings, Inbox, Import }
+enum class Page { Home, Library, Playlists, Audio, New, Sync, Settings, Inbox, Import }
 
 fun main() {
     Prefs.load()
     AppLog.start()
     // Windows fährt herunter, ohne das Fenster zu schließen: Ausgabe trotzdem ans Handy zurückgeben
-    Runtime.getRuntime().addShutdownHook(Thread { try { PhoneLink.goodbye() } catch (e: Throwable) { } })
+    Runtime.getRuntime().addShutdownHook(Thread { try { Local.saveSession() } catch (e: Throwable) { }; try { PhoneLink.goodbye() } catch (e: Throwable) { } })
     application {
         val win = rememberWindowState(placement = WindowPlacement.Maximized, width = 1400.dp, height = 900.dp)
         // Vollbild ohne Titelleiste (F11 oder Profilmenü)
@@ -157,6 +158,8 @@ fun App() {
 
     // Auswahl gilt nur auf der Seite, auf der sie gemacht wurde
     LaunchedEffect(Nav.page, Nav.playerOpen, Nav.artist) { Pick.clear() }
+    // Zuletzt Gehörtes wieder in den Mini-Player (sobald der Musikordner eingelesen ist)
+    LaunchedEffect(PcLibrary.tracks) { Local.restoreSession() }
     Surface(
         Modifier.fillMaxSize()
             // Strg + Mausrad: Anzeige-Größe (überall, optional)
@@ -194,6 +197,7 @@ fun App() {
                 PickBar()
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (Nav.playerOpen) BigPlayer(onClose = { Nav.playerOpen = false }) else when (Nav.page) {
+                        Page.Home -> StartScreen()
                         Page.Library -> LibraryScreen()
                         Page.Playlists -> PlaylistsScreen(audio = false)
                         Page.Audio -> PlaylistsScreen(audio = true)
@@ -275,10 +279,21 @@ private fun TopBar(onPair: () -> Unit) {
         }
         // Mitte: Suche – springt zur Bibliothek (Titel, Interpreten, Alben); in Playlists und Hörbüchern filtert sie dort
         // mit Vorschlagsliste beim Tippen (wie Spotify): Suchbegriffe und Top-Treffer – gleiche Regeln wie am Smartphone
+        // Haus links neben der Suche (wie bei Spotify): zur Startseite
+        val home = Nav.page == Page.Home && !Nav.playerOpen
+        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Tip("Start") {
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable { Nav.page = Page.Home; Nav.playerOpen = false; Nav.artist = null; Nav.search = "" },
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Filled.Home, "Start", tint = if (home) ORANGE else MaterialTheme.colorScheme.onSurface) }
+        }
         SearchBox(
-            Modifier.align(Alignment.Center).width(520.dp),
+            Modifier.width(520.dp),
             when (Nav.page) { Page.Playlists -> "Playlists suchen"; Page.Audio -> "Hörbücher & Podcasts suchen"; Page.New -> "Neue Lieder suchen"; else -> "Alles suchen: Titel, Interpreten, Alben, Playlists, Hörbücher" }
         ) { Nav.search = it; if (it.isNotBlank()) { Nav.playerOpen = false; if (Nav.page != Page.Library && Nav.page != Page.Playlists && Nav.page != Page.Audio && Nav.page != Page.New) Nav.page = Page.Library } }
+        }
         // rechts: Glocke (was läuft; Zahl = offene Entscheidungen), Sync, Profil
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Tip(if (Edit.on) "Bearbeitungsmodus (aktiv)" else "Bearbeitungsmodus") {

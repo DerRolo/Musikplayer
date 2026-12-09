@@ -9,10 +9,11 @@ import androidx.compose.runtime.setValue
  * Interpret anklicken → Interpretenordner, Titel anklicken → Lied in der Bibliothek, „Ähnlich wie …“ → Playlist.
  */
 object Nav {
-    var page by mutableStateOf(Page.Library)
+    /** Beim Öffnen der App: Startseite (wie bei Spotify), nicht mehr der große Player. */
+    var page by mutableStateOf(Page.Home)
     /** Suche oben im Fenster: gilt für Bibliothek, Playlists und Hörbücher gleichermaßen. */
     var search by mutableStateOf("")
-    var playerOpen by mutableStateOf(true)
+    var playerOpen by mutableStateOf(false)
     /** Mini-Player „Songtext“: großer Player soll den Songtext gleich ausgeklappt zeigen (hochzählen = Wunsch). */
     var lyricsRequest by mutableStateOf(0)
     /** Echter Vollbildmodus (ohne Titelleiste). */
