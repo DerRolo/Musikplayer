@@ -128,8 +128,16 @@ private fun openQuick(q: Quick) {
     val p = q.playlist
     if (p != null) { Nav.toPlaylist(p.id); return }
     val h = q.hist ?: return
-    if (h.kind == "playlist") Nav.toPlaylist(h.ctx.substring(2))
-    else { Nav.history = h.ctx; Nav.page = Page.Playlists; Nav.playerOpen = false }
+    when (h.kind) {
+        "playlist" -> Nav.toPlaylist(h.ctx.substring(2))
+        "artist" -> Nav.toArtist(h.ctx.removePrefix("a:"))
+        "genre" -> Nav.toGenre(h.ctx.removePrefix("g:"))
+        "album" -> {
+            val r = h.ctx.removePrefix("album:"); val al = r.substringAfter(':'); val ar = r.substringBefore(':')
+            PhoneLink.library?.let { lib -> openAlbum(al, ar, lib.tracks.filter { it.album == al && it.artist == ar }.ifEmpty { lib.tracks.filter { it.album == al } }) }
+        }
+        else -> { Nav.history = h.ctx; Nav.page = Page.Playlists; Nav.playerOpen = false }
+    }
 }
 
 private fun gutenTag(): String {
@@ -230,7 +238,7 @@ fun StartScreen() {
                     item(key = "again") {
                         LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             items(d.again, key = { it.first + "\u0000" + it.second }) { (ar, al, l) ->
-                                CardTile(al, "Album · $ar", l.take(1).map { it.id }, false, onPlay = { playButton(l) }) { openAlbum(al, ar, l) }
+                                CardTile(al, "Album · $ar", l.take(1).map { it.id }, false, onPlay = { playButton(l, albumCtx(l)) }) { openAlbum(al, ar, l) }
                             }
                         }
                     }
@@ -305,7 +313,7 @@ private fun CardTile(title: String, sub: String, ids: List<Long>, round: Boolean
 @Composable
 private fun ArtistCard(name: String, tracks: List<RTrack>) {
     val ids = remember(name, tracks) { tracks.sortedByDescending { it.plays }.map { it.id }.take(4) }
-    CardTile(name, "Interpret", ids, true, onPlay = { playButton(tracks) }) { Nav.toArtist(name) }
+    CardTile(name, "Interpret", ids, true, onPlay = { playButton(tracks, "a:$name") }) { Nav.toArtist(name) }
 }
 
 @Composable

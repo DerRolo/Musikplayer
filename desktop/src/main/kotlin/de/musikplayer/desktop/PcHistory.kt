@@ -57,6 +57,10 @@ object PcHistory {
         ctx.startsWith("p:") -> "playlist"
         ctx.startsWith("radio:") -> "radio"
         ctx.startsWith("aradio:") -> "aradio"
+        // Alben, Interpreten, Genres (gleiche Kennungen wie am Smartphone) – für die Startseite
+        ctx.startsWith("album:") -> "album"
+        ctx.startsWith("a:") -> "artist"
+        ctx.startsWith("g:") -> "genre"
         else -> null
     }
 

@@ -452,11 +452,11 @@ private fun ArtistsGrid(lib: RLibrary, q: String) {
         sort.apply(asc)
     }
     GroupView("artists", "${artists.size} Interpreten", { SortMenu(opts, sort) }, artists, { it.first }, { e -> e.second.map { it.id } }, { it.first }, { "${it.second.size} Lieder" },
-        round = true, onOpen = { Nav.toArtist(it.first) }, onPlay = { playButton(it.second) }) { (a, l) ->
+        round = true, onOpen = { Nav.toArtist(it.first) }, onPlay = { playButton(it.second, "a:" + it.first) }) { (a, l) ->
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                 GroupCover(l.map { it.id }, a, Modifier.fillMaxSize().clip(CircleShape))
-                PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(4.dp), 36.dp) { playButton(l) }
+                PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(4.dp), 36.dp) { playButton(l, "a:$a") }
             }
             Text(a, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${l.size} Lieder", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -481,11 +481,11 @@ private fun AlbumsGrid(lib: RLibrary, q: String, onOpen: (String, List<RTrack>) 
         sort.apply(asc)
     }
     GroupView("albums", "${albums.size} Alben", { SortMenu(opts, sort) }, albums, { it[0].artist + "\u0000" + it[0].album }, { l -> l.map { it.id } }, { it[0].album }, { it[0].artist + " · ${it.size} Lieder" },
-        onOpen = { onOpen(it[0].album, it) }, onPlay = { playButton(it) }) { l ->
+        onOpen = { onOpen(it[0].album, it) }, onPlay = { playButton(it, albumCtx(it)) }) { l ->
         Column {
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                 GroupCover(l.map { it.id }, l[0].album, Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)))
-                PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(7.dp), 36.dp) { playButton(l) }
+                PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(7.dp), 36.dp) { playButton(l, albumCtx(l)) }
             }
             Text(l[0].album, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(l[0].artist + " · ${l.size} Lieder", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -506,13 +506,13 @@ private fun GenresGrid(lib: RLibrary, q: String, onOpen: (String, List<RTrack>) 
     if (genres.isEmpty()) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Noch keine Genres", color = MaterialTheme.colorScheme.onSurfaceVariant) }; return }
     // doppelt so große Kacheln, Hintergrund = Cover eines Liedes des Genres (leicht in der Genre-Farbe getönt)
     GroupView("genres", "${genres.size} Genres", { SortMenu(opts, sort) }, genres, { it.first }, { e -> e.second.map { it.id } }, { it.first }, { "${it.second.size} Lieder" },
-        minSize = 340.dp, onOpen = { onOpen(it.first, it.second) }, onPlay = { playButton(it.second) }) { (g, l) ->
+        minSize = 340.dp, onOpen = { onOpen(it.first, it.second) }, onPlay = { playButton(it.second, "g:" + it.first) }) { (g, l) ->
         Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp))) {
             GroupCover(l.map { it.id }, g, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(genreColor(g).copy(alpha = 0.55f)))
             Text(g, Modifier.padding(16.dp), style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("${l.size} Lieder", Modifier.align(Alignment.BottomStart).padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
-            PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(12.dp), 44.dp) { playButton(l) }
+            PlayOverlay(false, Modifier.align(Alignment.BottomEnd).padding(12.dp), 44.dp) { playButton(l, "g:$g") }
         }
     }
 }
@@ -521,10 +521,15 @@ private fun GenresGrid(lib: RLibrary, q: String, onOpen: (String, List<RTrack>) 
 @Composable
 private fun GroupFolder(title: String, tracks: List<RTrack>, onBack: () -> Unit) {
     val cur = PhoneLink.state?.track?.id
+    // Album („Album · Interpret“, alle Lieder aus einem Album) oder Genre – für Verlauf und Startseite
+    val ctx = remember(title, tracks) {
+        val al = tracks.firstOrNull()?.album.orEmpty()
+        if (al.isNotBlank() && tracks.all { it.album == al } && title.startsWith(al)) albumCtx(tracks) else "g:$title"
+    }
     Column(Modifier.fillMaxSize()) {
         TextButton(onClick = onBack, Modifier.padding(start = 8.dp, top = 4.dp)) { Text("‹ Zurück") }
-        BigHeader(title, "${tracks.size} Songs · " + lengthText(tracks.sumOf { it.durationMs }), { GroupCover(tracks.map { it.id }, title, it) }, tracks)
-        TrackTable(tracks, cur, Modifier.fillMaxSize()) { l, i -> play(l, i) }
+        BigHeader(title, "${tracks.size} Songs · " + lengthText(tracks.sumOf { it.durationMs }), { GroupCover(tracks.map { it.id }, title, it) }, tracks, ctx)
+        TrackTable(tracks, cur, Modifier.fillMaxSize()) { l, i -> play(l, i, ctx) }
     }
 }
 
@@ -973,6 +978,9 @@ fun RealEq(color: Color, modifier: Modifier = Modifier.size(width = 18.dp, heigh
 
 // ---------------------------------------------------------------- Verlauf („Zuletzt gehört“) und Songradio
 
+/** Kennung eines Albums wie am Smartphone: „album:Interpret:Album“. */
+internal fun albumCtx(l: List<RTrack>): String = l.firstOrNull()?.let { "album:${it.artist}:${it.album}" } ?: ""
+
 internal fun historyTracks(lib: RLibrary, c: PcHistory.Ctx): List<RTrack> = when (c.kind) {
     "playlist" -> lib.playlists.firstOrNull { it.id == c.ctx.substring(2) }?.let { tracksOf(lib, it) }.orEmpty()
     else -> { val byRel = lib.tracks.associateBy { it.rel }; c.rels.mapNotNull { byRel[it] } }
@@ -994,7 +1002,9 @@ private fun historyAgo(t: Long): String {
 
 /** Zuletzt gehörte Listen dieses Reiters (Playlists bzw. Hörbücher; Radios nur bei den Playlists). */
 private fun historyFor(lib: RLibrary, audio: Boolean): List<PcHistory.Ctx> = PcHistory.recent().filter { c ->
-    if (c.kind == "playlist") lib.playlists.any { it.id == c.ctx.substring(2) && it.audio == audio } else !audio
+    // Alben, Interpreten, Genres nur auf der Startseite
+    if (c.kind == "album" || c.kind == "artist" || c.kind == "genre") false
+    else if (c.kind == "playlist") lib.playlists.any { it.id == c.ctx.substring(2) && it.audio == audio } else !audio
 }
 
 @Composable
@@ -1005,7 +1015,7 @@ internal fun HistoryCover(lib: RLibrary, c: PcHistory.Ctx, tracks: List<RTrack>,
         else {
             val img = rememberCover(tracks.firstOrNull()?.id, 320)
             if (img != null) Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(24.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
+            if (c.kind == "radio" || c.kind == "aradio") Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(24.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Radio, null, Modifier.size(15.dp), tint = Color.White)
             }
         }

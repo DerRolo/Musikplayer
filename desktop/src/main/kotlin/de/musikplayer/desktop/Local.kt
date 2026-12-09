@@ -820,6 +820,13 @@ object Local {
                 // ▶ mit Zufall-Schalter: das Startlied vorn, der Rest gemischt
                 if (o.optBoolean("sh")) { val now = ids[index]; shuffle = true; queue = listOf(now) + ids.filter { it != now }.shuffled(); index = 0 }
                 if (ctx.startsWith("p:")) srcPlaylist()?.let { p -> PcHistory.started(ctx, p.name, emptyList()) }
+                // Album, Interpret, Genre: auch in den Verlauf (Startseite oben, wie am Smartphone)
+                when (PcHistory.kindOf(ctx)) {
+                    "album" -> ctxLabel = ctx.removePrefix("album:").substringAfter(':')
+                    "artist" -> ctxLabel = ctx.removePrefix("a:")
+                    "genre" -> ctxLabel = ctx.removePrefix("g:")
+                }
+                if (ctxLabel.isNotBlank() && !ctx.startsWith("p:")) PcHistory.started(ctx, ctxLabel, ids.mapNotNull { PcLibrary.byId(it)?.rel })
                 // Hörbuch: dort weiter, wo man aufgehört hat (beim Start von vorn oder beim Antippen dieses Kapitels)
                 val resumeAt = bookResume(ids, o.optInt("index") == 0)
                 load(true, resumeAt)
