@@ -84,12 +84,12 @@ private object StartCache {
 private fun mainArtist(a: String): String = Names.artistParts(a).firstOrNull() ?: a
 
 private fun computeStart(lib: RLibrary): PcStartData {
-    val all = lib.tracks.filter { it.rel.isBlank() || !Taste.isExcluded(it.rel) }
+    val all = lib.tracks.toList().filter { it.rel.isBlank() || !Taste.isExcluded(it.rel) }
     val byRel = all.filter { it.rel.isNotBlank() }.associateBy { it.rel }
     val byId = all.associateBy { it.id }
     val recent = PcHistory.recentRels(60).mapNotNull { byRel[it] }
     val rnd = java.util.Random(dayKey())
-    fun mix(seeds: List<RTrack>, n: Int) = PcSuggest.pick(lib, seeds, seeds.map { it.id }.toSet(), n).mapNotNull { byId[it] }
+    fun mix(seeds: List<RTrack>, n: Int) = try { PcSuggest.pick(lib, seeds, seeds.map { it.id }.toSet(), n).mapNotNull { byId[it] } } catch (e: Exception) { AppLog.e("Start", "Mix", e); emptyList() }
     val mixes = ArrayList<PcDayMix>()
     if (recent.size >= 3) {
         val seeds = recent.take(15); val l = mix(seeds, 40)
@@ -175,8 +175,14 @@ fun StartScreen() {
     val key = if (lib.tracks.isEmpty()) -1 else Nav.startRefresh
     val data by produceState(StartCache.data, key) {
         if (StartCache.key == key && StartCache.data != null) { value = StartCache.data; StartCache.data?.mixes?.forEach { m -> GenLists.put(GenList(m.id, "Für heute", m.name, m.about) { _ -> m.tracks }) }; return@produceState }
-        val d = withContext(Dispatchers.Default) { try { computeStart(lib) } catch (e: Exception) { AppLog.e("Start", "Startseite", e); null } }
-        if (d != null && key >= 0) { StartCache.data = d; StartCache.key = key }
+        val t0 = System.currentTimeMillis()
+        // IO statt Default (Hintergrundarbeit belegt Default) und NonCancellable (Reiterwechsel verwirft das Ergebnis nicht mehr)
+        val d = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+            val r = try { computeStart(lib) } catch (e: Exception) { AppLog.e("Start", "Startseite", e); null }
+            AppLog.i("Start", "Startseite gerechnet in ${System.currentTimeMillis() - t0} ms (${lib.tracks.size} Lieder, ${r?.mixes?.size ?: 0} Mixe)")
+            if (r != null && key >= 0) { StartCache.data = r; StartCache.key = key }
+            r
+        }
         // Mixe für heute als Seiten bekannt machen (wie Playlists) und für „Spielt aus …“
         (d ?: StartCache.data)?.mixes?.forEach { m -> GenLists.put(GenList(m.id, "Für heute", m.name, m.about) { _ -> m.tracks }) }
         value = d ?: StartCache.data

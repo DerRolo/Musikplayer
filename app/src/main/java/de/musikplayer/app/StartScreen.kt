@@ -146,7 +146,7 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
         if (StartCache.key == key && StartCache.data != null) { value = StartCache.data; StartCache.data?.dayMixes?.forEach { m -> GenLists.put(GenList(m.id, "Für heute", m.name, m.about) { m.tracks }) }; return@produceState }
         val t0 = System.currentTimeMillis()
         // NonCancellable: Reiterwechsel während des Rechnens verwirft das Ergebnis nicht mehr
-        val d = withContext(Dispatchers.Default + kotlinx.coroutines.NonCancellable) {
+        val d = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
             val r = try { computeStart(src) } catch (e: Exception) { AppLog.e("Start", "Startseite", e); null }
             AppLog.i("Start", "Startseite gerechnet in ${System.currentTimeMillis() - t0} ms (${src.size} Lieder, ${r?.dayMixes?.size ?: 0} Mixe)")
             if (r != null && key >= 0) { StartCache.data = r; StartCache.key = key }

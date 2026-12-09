@@ -94,8 +94,11 @@ fun RoloStrip(lib: RLibrary, query: String) {
     val wKey = week to (if (lib.tracks.isEmpty()) -1 else Nav.startRefresh)
     val mixes by produceState(if (q.isEmpty() && PcRolo.weeklyKey == wKey) PcRolo.weeklyCache else null, if (q.isEmpty()) wKey else lib, q) {
         if (q.isEmpty() && PcRolo.weeklyKey == wKey && PcRolo.weeklyCache != null) { value = PcRolo.weeklyCache; return@produceState }
-        val r = withContext(Dispatchers.Default) { val it = PcRolo.items(lib); if (q.isEmpty()) RoloMix.weekly(it, week) else RoloMix.forQuery(it, q, PcRolo.creator, week) }
-        if (q.isEmpty() && wKey.second >= 0 && r.isNotEmpty()) { PcRolo.weeklyCache = r; PcRolo.weeklyKey = wKey }
+        val r = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+            val x = try { val it = PcRolo.items(lib); if (q.isEmpty()) RoloMix.weekly(it, week) else RoloMix.forQuery(it, q, PcRolo.creator, week) } catch (e: Exception) { AppLog.e("Start", "Rolo-Mixe", e); emptyList() }
+            if (q.isEmpty() && wKey.second >= 0 && x.isNotEmpty()) { PcRolo.weeklyCache = x; PcRolo.weeklyKey = wKey }
+            x
+        }
         value = r
     }
     val list = mixes.orEmpty()

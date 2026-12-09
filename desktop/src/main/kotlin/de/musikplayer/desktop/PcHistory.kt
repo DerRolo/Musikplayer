@@ -208,6 +208,21 @@ object PcSuggest {
 
     private fun idf(counts: Map<String, Int>, n: Int): Map<String, Double> = counts.mapValues { ln((n + 1.0) / (it.value + 1.0)) + 0.2 }
 
+    private class Feat(val key: Int, val at: Long, val genresOf: Map<Long, Set<String>>, val termsOf: Map<Long, Set<String>>, val gIdf: Map<String, Double>, val tIdf: Map<String, Double>)
+    @Volatile private var featCache: Feat? = null
+    /** Genres/Schlagwörter aller Lieder – einmal gerechnet und höchstens 10 Minuten gemerkt (vorher bei jedem Mix neu). */
+    private fun features(all: List<RTrack>): Feat {
+        val key = System.identityHashCode(all) * 31 + all.size
+        featCache?.takeIf { it.key == key && System.currentTimeMillis() - it.at < 600_000 }?.let { return it }
+        val genresOf = HashMap<Long, Set<String>>(all.size); val termsOf = HashMap<Long, Set<String>>(all.size)
+        val gCount = HashMap<String, Int>(); val tCount = HashMap<String, Int>()
+        for (t in all) {
+            val g = t.genres.map { it.lowercase() }.toHashSet(); genresOf[t.id] = g; g.forEach { gCount.merge(it, 1, Int::plus) }
+            val w = PcTags.termsOf(t.artist, t.album); termsOf[t.id] = w; w.forEach { tCount.merge(it, 1, Int::plus) }
+        }
+        return Feat(key, System.currentTimeMillis(), genresOf, termsOf, idf(gCount, all.size), idf(tCount, all.size)).also { featCache = it }
+    }
+
     fun pick(lib: RLibrary, seeds: List<RTrack>, exclude: Set<Long>, n: Int): List<Long> {
         val t0 = System.currentTimeMillis()
         val all = lib.tracks
@@ -216,13 +231,8 @@ object PcSuggest {
         val pool = all.filter { it.id !in exclude && it.id !in audio && it.durationMs in 30_000L..1_200_000L }
         if (pool.isEmpty()) return emptyList()
 
-        val genresOf = HashMap<Long, Set<String>>(all.size); val termsOf = HashMap<Long, Set<String>>(all.size)
-        val gCount = HashMap<String, Int>(); val tCount = HashMap<String, Int>()
-        for (t in all) {
-            val g = t.genres.map { it.lowercase() }.toHashSet(); genresOf[t.id] = g; g.forEach { gCount.merge(it, 1, Int::plus) }
-            val w = PcTags.termsOf(t.artist, t.album); termsOf[t.id] = w; w.forEach { tCount.merge(it, 1, Int::plus) }
-        }
-        val gIdf = idf(gCount, all.size); val tIdf = idf(tCount, all.size)
+        val feat = features(all)
+        val genresOf = feat.genresOf; val termsOf = feat.termsOf; val gIdf = feat.gIdf; val tIdf = feat.tIdf
 
         val seedIds = seeds.map { it.id }.toHashSet()
         val seedRels = seeds.map { it.rel }.toHashSet()

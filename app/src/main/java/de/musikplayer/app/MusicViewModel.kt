@@ -1800,7 +1800,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         cachedNow<T>(name)?.let { return it }
         val v = Library.version; val t0 = System.currentTimeMillis()
         // NonCancellable: wechselt man währenddessen den Reiter, wird fertig gerechnet und gemerkt (sonst ging das Ergebnis verloren und alles fing neu an)
-        return withContext(Dispatchers.Default + kotlinx.coroutines.NonCancellable) {
+        return withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { // IO statt Default: Hintergrundarbeit (Prüfen, Genres …) belegt Default und ließ das Rechnen hungern
             val r = calc()
             AppLog.i("Aufräumen", "$name berechnet in ${System.currentTimeMillis() - t0} ms")
             calcCache[name] = v to r

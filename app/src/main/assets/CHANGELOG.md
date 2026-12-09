@@ -6,6 +6,10 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 108 · 09.12.2026
+! PC: Startseite und Rolo-AI-Mixe luden nie fertig (Balken unten) – gleiche Ursache wie am Smartphone (Update 106): Ergebnis ging beim Reiterwechsel verloren, Genres/Schlagwörter wurden je Mix neu gerechnet. Jetzt fertig gerechnet, gemerkt, Fehler in einem Abschnitt leeren die Seite nicht mehr
+! Smartphone und PC: Die Startseite wird in einem eigenen Arbeitsbereich gerechnet – Hintergrundarbeit („Interpret prüfen“, Genres, Schlagwörter) konnte sie sonst minutenlang nicht drankommen lassen. Das Protokoll enthält „Startseite gerechnet in … ms“
+
 ## Update 107 · 09.12.2026
 * Smartphone: App-Update mit einem Tippen weniger – „Installieren“ lädt und installiert sofort, die zusätzliche Warn-Abfrage („Trotzdem installieren“) in der App entfällt (der Hinweis steht jetzt im Update-Fenster). Was danach noch kommt („Installieren“, „App scannen“), ist Android bzw. Google Play Protect; abschaltbar im Play Store (Info im Update-Menü)
 
