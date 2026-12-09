@@ -6,6 +6,9 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 109 · 09.12.2026
+! PC und Smartphone: Startseite hing beim App-Start im Ladebalken, bis man nochmal „Start“ drückte (dann ging es sofort). Der erste Rechenversuch beim Start schlug offenbar fehl und wurde nie wiederholt. Jetzt bis zu 5 Versuche im Abstand von 3 s; klappt es nicht, steht dort „nochmal versuchen“ statt eines endlosen Balkens, und der Fehler steht im Protokoll
+
 ## Update 108 · 09.12.2026
 ! PC: Startseite und Rolo-AI-Mixe luden nie fertig (Balken unten) – gleiche Ursache wie am Smartphone (Update 106): Ergebnis ging beim Reiterwechsel verloren, Genres/Schlagwörter wurden je Mix neu gerechnet. Jetzt fertig gerechnet, gemerkt, Fehler in einem Abschnitt leeren die Seite nicht mehr
 ! Smartphone und PC: Die Startseite wird in einem eigenen Arbeitsbereich gerechnet – Hintergrundarbeit („Interpret prüfen“, Genres, Schlagwörter) konnte sie sonst minutenlang nicht drankommen lassen. Das Protokoll enthält „Startseite gerechnet in … ms“

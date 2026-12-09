@@ -173,16 +173,25 @@ fun StartScreen() {
     }
     // erst rechnen, wenn der Musikordner eingelesen ist – sonst bliebe eine leere Startseite stehen
     val key = if (lib.tracks.isEmpty()) -1 else Nav.startRefresh
+    var failed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val data by produceState(StartCache.data, key) {
         if (StartCache.key == key && StartCache.data != null) { value = StartCache.data; StartCache.data?.mixes?.forEach { m -> GenLists.put(GenList(m.id, "Für heute", m.name, m.about) { _ -> m.tracks }) }; return@produceState }
         val t0 = System.currentTimeMillis()
-        // IO statt Default (Hintergrundarbeit belegt Default) und NonCancellable (Reiterwechsel verwirft das Ergebnis nicht mehr)
-        val d = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
-            val r = try { computeStart(lib) } catch (e: Exception) { AppLog.e("Start", "Startseite", e); null }
-            AppLog.i("Start", "Startseite gerechnet in ${System.currentTimeMillis() - t0} ms (${lib.tracks.size} Lieder, ${r?.mixes?.size ?: 0} Mixe)")
-            if (r != null && key >= 0) { StartCache.data = r; StartCache.key = key }
-            r
+        failed = false
+        // IO statt Default (Hintergrundarbeit belegt Default) und NonCancellable (Reiterwechsel verwirft das Ergebnis nicht mehr);
+        // klappt es beim Start nicht (Bibliothek/Verlauf noch nicht fertig), bis zu 5 Versuche im Abstand von 3 s
+        var d: PcStartData? = null
+        for (attempt in 1..5) {
+            d = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                val r = try { computeStart(lib) } catch (e: Exception) { AppLog.e("Start", "Startseite (Versuch $attempt)", e); null }
+                AppLog.i("Start", "Startseite gerechnet in ${System.currentTimeMillis() - t0} ms (${lib.tracks.size} Lieder, ${r?.mixes?.size ?: 0} Mixe, Versuch $attempt)")
+                if (r != null && key >= 0) { StartCache.data = r; StartCache.key = key }
+                r
+            }
+            if (d != null) break
+            kotlinx.coroutines.delay(3000)
         }
+        failed = d == null && StartCache.data == null
         // Mixe für heute als Seiten bekannt machen (wie Playlists) und für „Spielt aus …“
         (d ?: StartCache.data)?.mixes?.forEach { m -> GenLists.put(GenList(m.id, "Für heute", m.name, m.about) { _ -> m.tracks }) }
         value = d ?: StartCache.data
@@ -206,7 +215,8 @@ fun StartScreen() {
             }
             item(key = "rolo") { Box(Modifier.padding(top = 18.dp, start = 8.dp)) { RoloStrip(lib, "") } }
             val d = data
-            if (d == null) item(key = "loading") { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(24.dp), color = ORANGE) }
+            if (d == null && failed) item(key = "failed") { androidx.compose.material3.TextButton(onClick = { Nav.startRefresh++ }, modifier = Modifier.padding(24.dp)) { Text("Startseite konnte nicht geladen werden – nochmal versuchen", color = ORANGE) } }
+            else if (d == null) item(key = "loading") { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(24.dp), color = ORANGE) }
             else {
                 if (d.mixes.isNotEmpty()) {
                     item(key = "h_day") { Header("Für heute empfohlen") }
