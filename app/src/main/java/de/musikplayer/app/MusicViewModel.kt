@@ -533,7 +533,11 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     val x = arr.optJSONObject(i) ?: continue
                     map[java.io.File(root, x.optString("from")).path] = java.io.File(root, x.optString("to")).path
                 }
-                if (map.isNotEmpty()) { Store.remapPaths(app, map); playlists = Store.playlists }
+                // im Hintergrund: der ganze Zustand wird dabei neu geschrieben (hielt den Hauptfaden mehrere Sekunden an)
+                if (map.isNotEmpty()) viewModelScope.launch {
+                    withContext(Dispatchers.IO) { Store.remapPaths(app, map) }
+                    playlists = Store.playlists
+                }
             }
             // Schnell-Sync: der PC fragt (oder antwortet auf unsere Frage)
             "fastsync" -> SyncActivity.fromPc(o)

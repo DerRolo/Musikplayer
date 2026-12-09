@@ -6,7 +6,12 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 111 · 09.12.2026
+* PC und Smartphone: Die „Zuletzt gehört“-Kacheln auf der Startseite springen nicht mehr sofort um, wenn man eine Liste startet. Die Reihenfolge wird beim App-Start (und beim Runterziehen bzw. nochmal „Start“) festgelegt; gelöschte oder umbenannte Listen stimmen sofort
+! PC ↔ Smartphone: Übergabe der Musik ohne Sprung zurück. Spielt der PC und das Handy verbindet sich (oder umgekehrt), läuft das Lied an der Stelle weiter, an der es gerade ist – bisher setzte der PC an der älteren Stelle des Handys neu an, teils von vorn. Am Handy startet dabei kein Ton mehr kurz mit
+
 ## Update 110 · 09.12.2026
+! Smartphone: Kurzes Einfrieren, wenn der PC ersetzte Dateien meldet (Umbenennen lief auf dem Hauptfaden) – läuft jetzt im Hintergrund
 ! Smartphone: Duplikat-Suche stürzte ab (zu wenig Speicher bei der Klang-ID, 43 MB am Stück + Kopie). Der Suchindex braucht jetzt nur noch die Hälfte, und bei Speichermangel wird die Klang-ID übersprungen statt die App zu beenden
 ! Smartphone: App fror bis zu 20 s ein, während im Hintergrund die Bibliothek eingelesen wurde (der Hauptfaden wartete auf dieselbe Sperre). Das Neufiltern wartet nicht mehr darauf
 ! PC und Smartphone: Eigentliche Ursache der hängenden Startseite gefunden (aus euren Protokollen): Die Zufallsmischung sortierte mit einem Zufallswert im Vergleich, das wirft „Comparison method violates its general contract“ – deshalb schlug die Berechnung nur manchmal fehl. Zufallswerte werden jetzt vor dem Sortieren festgelegt (Start, Rolo-Mix)

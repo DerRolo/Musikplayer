@@ -155,13 +155,23 @@ private fun gutenTag(): String {
  * Startseite am PC (wie bei Spotify, ohne Werbung): oben die zuletzt gehörten Listen als Schnell-Kacheln (2 Reihen à 4),
  * darunter Empfehlungen aus der eigenen Musik – Rolo-AI-Wochenmixe, Mixe für heute, „Mehr wie …“, Lieblings-Interpreten, Neues, Wieder reinhören.
  */
+private object QuickOrder {
+    private var key: Int? = null
+    private var order: List<String> = emptyList()
+    fun apply(fresh: List<Quick>, tick: Int): List<Quick> {
+        if ((key != tick || order.isEmpty()) && fresh.isNotEmpty()) { order = fresh.take(8).map { it.key }; key = tick }
+        val by = fresh.associateBy { it.key }
+        return order.mapNotNull { by[it] }
+    }
+}
+
 @Composable
 fun StartScreen() {
     if (!PhoneLink.ready) { NotConnectedPane(); return }
     val lib = PhoneLink.library ?: run { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
     val hTick = PcHistory.tick
     // Schnell-Kacheln: Verlauf (am PC) und die zuletzt gehörten Playlists (PC oder Smartphone – das Neuere zählt), zusammen nach Zeit
-    val quick = remember(hTick, lib) {
+    val quick = remember(hTick, lib, Nav.startRefresh) {
         val fromHist = PcHistory.recent().mapNotNull { c ->
             if (c.kind == "playlist") lib.playlists.firstOrNull { it.id == c.ctx.substring(2) }?.let { Quick("p:" + it.id, it.name, it, c, maxOf(c.last, it.lastPlayed)) }
             else Quick(c.ctx, c.label, null, c, c.last)
@@ -169,7 +179,8 @@ fun StartScreen() {
         val have = fromHist.map { it.key }.toHashSet()
         val fromPl = lib.playlists.filter { it.lastPlayed > 0 && "p:" + it.id !in have }.map { Quick("p:" + it.id, it.name, it, null, it.lastPlayed) }
         val byUse = lib.playlists.sortedBy { it.useRank }.filter { "p:" + it.id !in have }.map { Quick("p:" + it.id, it.name, it, null, 0L) }
-        (fromHist + fromPl).sortedByDescending { it.last }.plus(byUse).distinctBy { it.key }.take(8)
+        // Reihenfolge nur beim App-Start / erneutem „Start“ festlegen – nicht live, sobald man etwas hört
+        QuickOrder.apply((fromHist + fromPl).sortedByDescending { it.last }.plus(byUse).distinctBy { it.key }, Nav.startRefresh)
     }
     // erst rechnen, wenn der Musikordner eingelesen ist – sonst bliebe eine leere Startseite stehen
     val key = if (lib.tracks.isEmpty()) -1 else Nav.startRefresh

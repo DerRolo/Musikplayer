@@ -811,6 +811,9 @@ object Devices {
                 // Hörbuch vom Anfang gestartet: beim gemerkten Kapitel weiter (die Stelle setzt die Wiedergabe)
                 val index = (if (o.optInt("index") == 0 && !o.has("pos")) BookMarks.startIndex(ctxName, tracks) else want).coerceIn(0, tracks.lastIndex)
                 val items = tracks.map { Library.mediaItem(it, ctxName) }
+                // Der PC spielt schon und gibt das Handy an sich ab: gleich an seiner Stelle ansetzen (kein Ton am Handy, kein Sprung danach)
+                val toPcNow = o.optBoolean("toPc") && !Jam.active && !remote && h == null
+                val startPos = if (toPcNow && o.has("pos")) (o.optLong("pos") - clipStart(items[index])).coerceAtLeast(0L) else 0L
                 // gemerkten Wiederholen-Modus dieser Liste übernehmen (wie beim Starten in der App)
                 val (_, rep) = Store.modeOf(modeKeyOf(ctxName))
                 c.repeatMode = when (rep) { 1 -> Player.REPEAT_MODE_ALL; 2 -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
@@ -818,15 +821,15 @@ object Devices {
                 val playNow = o.optBoolean("play", true)
                 if (h != null) h.jamPlay(items, index)
                 else {
-                    c.setMediaItems(items, index, 0L); c.prepare(); if (playNow) c.play()
+                    c.setMediaItems(items, index, startPos); c.prepare(); if (playNow && !toPcNow) c.play()
                     // PC-Kopf: ▶ mit Zufall-Schalter – Zufall dieser Liste so setzen (mischt den Rest, das Startlied bleibt)
                     if (o.has("sh")) onShuffleSet?.invoke(ctxName, o.optBoolean("sh"))
                 }
                 if (remote) { virtualPlaying = playNow; pcAt = System.currentTimeMillis() }
                 // Der PC spielt schon und gibt das Handy an sich ab: Ausgabe bleibt der PC, gleiche Stelle (kein Neustart, kein Ton am Handy)
-                else if (o.optBoolean("toPc") && !Jam.active) {
+                else if (toPcNow) {
                     sendTo(dev.id)
-                    if (o.has("pos")) { pcPos = o.optLong("pos"); pcAt = System.currentTimeMillis(); seq++ }
+                    if (playNow) setPlaying(true)
                 }
             }
             "out" -> {

@@ -855,7 +855,12 @@ object PhoneLink {
             return
         }
         // Ab jetzt gilt das Handy (es gibt hier aus bzw. der PC steuert es): eigene Wiedergabe anhalten
-        if (Local.owns) Local.release()
+        // Spielte der PC eben selbst: Stelle merken, damit dasselbe Lied genau dort weiterläuft (nicht an der – älteren – Stelle des Handys)
+        var carryPos = -1L; var carryId: Long? = null; var carryRunning = false; val carryAt = System.currentTimeMillis()
+        if (Local.owns) {
+            if (engine.active) { carryPos = engine.positionMs; carryId = Local.currentPhoneId(); carryRunning = !engine.paused }
+            Local.release()
+        }
         if (System.currentTimeMillis() - volAt > 1500) localVolume = null
         val t = s.track
         // Versionen passen nicht (und kein „Trotzdem nutzen“): hier nichts abspielen
@@ -870,7 +875,14 @@ object PhoneLink {
                 // Liegt das Lied auch hier (gleicher Pfad): direkt aus der Datei, sonst vom Handy
                 val url = Local.pcIdOf(t.id)?.let { PcLibrary.byId(it) }?.let { PcLibrary.fileOf(it) }?.takeIf { it.isFile }?.absolutePath ?: fileUrl(t.id) ?: return
                 engine.gain = Local.pcIdOf(t.id)?.let { PcLibrary.byId(it) }?.let { PcAdjust.gainOf(it) } ?: 1f
-                engine.load(url, s.pos, s.clipE, s.playing, s.seq)
+                val now = System.currentTimeMillis()
+                // gleiche Stelle wie eben am PC bzw. Stand des Handys samt Alter der Meldung – sonst läuft es ein Stück zurück
+                val start = when {
+                    carryPos >= 0 && carryId == t.id -> carryPos + (if (carryRunning) now - carryAt else 0L)
+                    s.playing -> s.pos + (now - s.receivedAt).coerceIn(0L, 5000L)
+                    else -> s.pos
+                }
+                engine.load(url, start, s.clipE, s.playing, s.seq)
             }
             loadedSeq = s.seq; loadedTrack = t.id
         }

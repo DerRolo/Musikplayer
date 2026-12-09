@@ -71,6 +71,16 @@ object StartRefresh {
     var tick by androidx.compose.runtime.mutableIntStateOf(0)
 }
 
+private object RecentOrder {
+    private var key: Int? = null
+    private var order: List<String> = emptyList()
+    fun apply(fresh: List<History.Ctx>, tick: Int): List<History.Ctx> {
+        if (key != tick || order.isEmpty()) { if (fresh.isNotEmpty()) { order = fresh.take(8).map { it.ctx }; key = tick } }
+        val by = fresh.associateBy { it.ctx }
+        return order.mapNotNull { by[it] }
+    }
+}
+
 private object StartCache {
     @Volatile var key: Int? = null
     @Volatile var data: StartData? = null
@@ -137,7 +147,9 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
     // Nochmal auf „Start“ tippen: nach oben
     androidx.compose.runtime.LaunchedEffect(reset) { if (reset > 0) listState.animateScrollToItem(0) }
     val hTick = History.tick
-    val recentLists = remember(hTick, vm.playlists) { History.recent().take(8) }
+    // Reihenfolge der Kacheln wird beim App-Start (und beim Runterziehen) festgelegt – nicht live, sobald man etwas hört.
+    // Gelöschte/umbenannte Listen werden trotzdem sofort richtig angezeigt, neu Gehörtes rückt erst beim nächsten Start nach oben.
+    val recentLists = remember(hTick, vm.playlists, StartRefresh.tick) { RecentOrder.apply(History.recent(), StartRefresh.tick) }
     val src = vm.searchableTracks
     // nach Stand von Bibliothek, Tag und Verlauf (in 10er-Schritten, damit nicht jedes Lied alles neu rechnet)
     // erst rechnen, wenn die Bibliothek da ist – sonst bliebe eine leere Startseite stehen

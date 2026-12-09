@@ -751,6 +751,9 @@ object Local {
         return true
     }
 
+    /** Handy-Nummer des Lieds, das hier gerade dran ist (für den nahtlosen Wechsel an die gleiche Stelle). */
+    fun currentPhoneId(): Long? = queue.getOrNull(index)?.let { phoneIdOf(it) }
+
     /** Das Handy hat übernommen (dort wurde gestartet): hier anhalten, Stelle bleibt. */
     fun yieldToPhone() { pauseNow(); publish() }
 
