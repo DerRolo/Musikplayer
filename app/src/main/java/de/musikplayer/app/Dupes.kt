@@ -161,7 +161,7 @@ object Dupes {
                     val m = index.best(fps[i]!!) { it == k } ?: continue
                     if (m.sure) parent[root(withFp[m.item])] = root(i)
                 }
-            } catch (e: Exception) { }
+            } catch (e: Exception) { } catch (e: OutOfMemoryError) { AppLog.w("Duplikate", "Klang-ID-Vergleich übersprungen: zu wenig Speicher") }
         }
         val groups = HashMap<Int, MutableList<Track>>()
         for (i in list.indices) groups.getOrPut(root(i)) { ArrayList() }.add(list[i])

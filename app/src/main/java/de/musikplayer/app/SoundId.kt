@@ -162,18 +162,23 @@ object SoundId {
         private val keys: LongArray
 
         init {
-            var total = 0
-            for (fp in fps) total += fp.size
-            val tmp = LongArray(total)
+            // Erst zählen, dann genau passend anlegen: kein zweites riesiges Feld (copyOf) mehr – das war der Speicher-Absturz
             var n = 0
+            for (fp in fps) for (f in fp.indices) {
+                val v = if (f and 1 == 0) fp[f] ushr 16 else fp[f] and 0xFFFF
+                if (v != 0 && v != 0xFFFF) n++
+            }
+            val arr = LongArray(n)
+            var k = 0
             for ((item, fp) in fps.withIndex()) for (f in fp.indices) {
                 val half = f and 1
                 val v = if (half == 0) fp[f] ushr 16 else fp[f] and 0xFFFF
                 if (v == 0 || v == 0xFFFF) continue // Stille/Rauschen ohne Aussage
                 val key = (half.toLong() shl 16) or v.toLong()
-                tmp[n++] = (key shl 40) or (item.toLong() shl 16) or f.toLong()
+                arr[k++] = (key shl 40) or (item.toLong() shl 16) or f.toLong()
             }
-            keys = tmp.copyOf(n).also { it.sort() }
+            arr.sort()
+            keys = arr
         }
 
         /** Bestes passendes Element für [q] (oder null). [skip]: Elemente, die nicht in Frage kommen. */

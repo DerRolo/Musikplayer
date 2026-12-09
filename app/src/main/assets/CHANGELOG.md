@@ -7,6 +7,8 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
 ## Update 110 · 09.12.2026
+! Smartphone: Duplikat-Suche stürzte ab (zu wenig Speicher bei der Klang-ID, 43 MB am Stück + Kopie). Der Suchindex braucht jetzt nur noch die Hälfte, und bei Speichermangel wird die Klang-ID übersprungen statt die App zu beenden
+! Smartphone: App fror bis zu 20 s ein, während im Hintergrund die Bibliothek eingelesen wurde (der Hauptfaden wartete auf dieselbe Sperre). Das Neufiltern wartet nicht mehr darauf
 ! PC und Smartphone: Eigentliche Ursache der hängenden Startseite gefunden (aus euren Protokollen): Die Zufallsmischung sortierte mit einem Zufallswert im Vergleich, das wirft „Comparison method violates its general contract“ – deshalb schlug die Berechnung nur manchmal fehl. Zufallswerte werden jetzt vor dem Sortieren festgelegt (Start, Rolo-Mix)
 
 ## Update 109 · 09.12.2026

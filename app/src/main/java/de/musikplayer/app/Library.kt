@@ -195,11 +195,18 @@ object Library {
     }
 
     /** Nach Sperren/Hörbuch-Markierung oder geänderten Hörbüchern: Bibliothek neu filtern (ohne neu einzulesen). */
-    @Synchronized fun refilter() {
-        val all = allTracks
-        tracks = all.filter { !Store.isBlocked(it) && !Store.isSoftBlocked(it) && !Store.isBook(it) }
-        blocked = all.filter { Store.isBlocked(it) || Store.isSoftBlocked(it) }
-        version++
+    // Eigene Sperre statt der von load(): sonst wartet der Hauptfaden, solange im Hintergrund eingelesen wird (ANR bis 20 s)
+    private val filterLock = Any()
+    fun refilter() {
+        synchronized(filterLock) {
+            val all = allTracks
+            val t = all.filter { !Store.isBlocked(it) && !Store.isSoftBlocked(it) && !Store.isBook(it) }
+            val b = all.filter { Store.isBlocked(it) || Store.isSoftBlocked(it) }
+            if (allTracks !== all) return   // währenddessen neu eingelesen: load() setzt die Listen selbst
+            tracks = t
+            blocked = b
+            version++
+        }
     }
 
     fun ensureLoaded(ctx: Context): List<Track> = if (tracks.isEmpty()) load(ctx) else tracks
