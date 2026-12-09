@@ -6,6 +6,17 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 105 · 09.12.2026
+! Smartphone: Nach vielen Umbenennungen/Verschiebungen am PC hielt das Smartphone die Dateien für „gelöscht + neu“ – Klang-ID, Interpret-Prüfung, Genres, Höranzahl und Playlist-Einträge gingen verloren und alles wurde neu gerechnet. Jetzt erkennt das Einlesen umbenannte/verschobene Dateien selbst (gleiche Dateigröße und Länge, eindeutig) und nimmt alle Daten mit – unabhängig davon, ob die Verschiebe-Liste vom PC schon angekommen ist
+! Playlists verloren Lieder beim Sync: Lieder, deren Datei gerade umbenannt war oder noch nicht angekommen ist, fielen beim Einlesen der Playlist-Datei heraus und die gekürzte Fassung ging zurück an alle Geräte. Jetzt bleiben solche Einträge stehen. Syncthing-Konfliktdateien von Playlists („… .sync-conflict-… .m3u8“) werden zusammengeführt (Lieder, die nur dort stehen, hinten angehängt) statt als eigene Playlist zu erscheinen oder die Playlist zu überschreiben – Smartphone und PC
+! „Interpret prüfen“ fing nach dem letzten Update bei allen Liedern von vorn an (neue Kennung) und nach Umbenennungen erneut. Jetzt gelten frühere Prüfungen weiter, ebenso wenn derselbe Interpret schon bestätigt war – Smartphone und PC
+! Smartphone: mögliche Ursache für „App reagiert nicht“ während „Interpret prüfen“ entschärft – das Speichern der Prüfergebnisse hielt die Oberfläche auf
+! Startseite/„Für dich“ blieben leer, wenn sie vor dem Einlesen der Bibliothek berechnet wurden (und blieben dann bis zum Aktualisieren leer) – jetzt wird erst mit geladener Bibliothek gerechnet und gemerkt. Smartphone und PC
+* Smartphone: Syncthing startet erst ~10 s nach dem App-Start, damit Bibliothek, Bilder und Startseite zuerst fertig sind
+* Smartphone: Das Sync-Protokoll („Herunterladen“) enthält jetzt auch das App-Protokoll – Hänger mit Ablaufspur, Fehler, Ladezeiten beim Start und die Dauer der Startseite. Speichern läuft im Hintergrund
+* Namen & Interpreten (Smartphone und PC): „Titel - Fassung“ wird nicht mehr als „Interpret - Titel“ gelesen („God's promise - Slowed & Reverbed“, „Interstellar - Super Slowed“, „Journey - Radio Mix“, „Lazy Generation - Edited“, „Melancholic Melody 1 Hour“). Sammlungen, Filme, Spiele und Fassungen („Fallout 4 Soundtrack“, „Fallout: New Vegas“, „Guitar Cover“, „Scrubs 5x01“, „… Theme“) sind kein Interpret – dahinter steht er oft („Fallout 4 Soundtrack - Betty Hutton - …“). „Titel by Interpret“ wird erkannt („Good Neighbor by Lynda Carter“). Steht hinten ein bekannter Interpret, gilt „Titel - Interpret“ („Cherry Blossoms - Jia Peng Fang“). „19xx HITS ARCHIVE: Titel - Interpret“ richtig herum
++ Namen & Interpreten (Smartphone und PC): früher übernommene, nach den neuen Regeln falsche Interpreten werden als Vorschlag zum Prüfen gezeigt („Früher übernommen, wohl falsch: „God's promise“ → „Daniel.mp3““) – mit dem ursprünglichen Titel. Übernehmen stellt Interpret und Namen richtig, Einsortieren holt die Datei in den richtigen Ordner
+
 ## Update 104 · 09.12.2026
 ! Smartphone: Update 103 ließ sich nicht bauen (AdjustUi, Components: beim Umstellen auf Seiten mit Scroll-Anzeige war eine Klammer zu viel stehen geblieben) – behoben. Das Prüfskript übersah den Fehler, weil es nur nach großgeschriebenen Meldungen suchte; jetzt prüft es unabhängig von der Schreibweise
 

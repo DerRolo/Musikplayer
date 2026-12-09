@@ -95,10 +95,14 @@ object PcNameCheck {
                 // nur ein Vorschlag (z. B. Tag „7clouds Christmas Music“, im Namen „Frank Sinatra - …“): zum Prüfen
                 newArtist = res.artist; artistScore = res.score; why = res.reason; proposalOnly = true
             }
+            // früher fest übernommen, nach heutigen Regeln wohl falsch („God's promise“ aus „God's promise - Speed Up“, „Guitar Cover“,
+            // „Fallout 4 Soundtrack“): Rückweg als Vorschlag zum Prüfen – vom ursprünglichen Titel-Tag aus
+            val repair = if (manual) Identity.recheckFixed(PcShared.of(pc.rel)?.artist.orEmpty(), pc.artist.ifBlank { null }, pc.title, known) else null
+            if (repair != null) { newArtist = repair.artist; artistScore = repair.score; why = repair.reason; proposalOnly = true }
             // Name passend zum neuen Interpreten (sonst bliebe „Frank Sinatra - “ vorn stehen)
             var taken = t.proposalTaken
             // Titel zum neuen Interpreten: aus der Erkennung, sonst „X - Y“ mit dem Interpreten auf einer Seite („Mr. Sandman - The Chordettes“)
-            val titleFor = newArtist?.let { a -> res?.takeIf { it.artist.equals(a, true) }?.title ?: Identity.titleFor(base, a) }
+            val titleFor = newArtist?.let { a -> repair?.title ?: res?.takeIf { it.artist.equals(a, true) }?.title ?: Identity.titleFor(base, a) }
             val newName = if (newArtist != null && (titleFor != null || proposalOnly)) {
                 val n = Names.fileBaseName(Names.clean(titleFor ?: base, newArtist, false))
                 if (n.isBlank() || n == base) null else {

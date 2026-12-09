@@ -715,7 +715,7 @@ internal fun nameScore(t: Track): Int = minOf(t.idScore, if (Names.unstamp(java.
  * wird der Name schon passend zu diesem Interpreten gebildet – sonst bliebe „Frank Sinatra - “ vorn stehen.
  */
 internal fun proposedBase(t: Track): String =
-    t.artistProposal?.let { a -> val b = t.fileName.substringBeforeLast('.'); Names.fileBaseName(Names.clean(Identity.titleFor(b, a) ?: b, a, false)).takeIf { it.isNotBlank() } }
+    t.artistProposal?.let { a -> val b = t.fileName.substringBeforeLast('.'); Names.fileBaseName(Names.clean(t.proposalTitle ?: Identity.titleFor(b, a) ?: b, a, false)).takeIf { it.isNotBlank() } }
         ?: Library.proposedFileName(t).substringBeforeLast('.')
 
 /** Interpret, der beim Übernehmen fest zugeordnet wird (null = bleibt). */

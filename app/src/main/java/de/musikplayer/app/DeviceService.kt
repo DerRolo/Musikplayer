@@ -53,7 +53,8 @@ class DeviceService : Service() {
         ServiceCompat.startForeground(this, NOTE_ID, n, type)
         Devices.start(this)
         // Syncthing-Modus: eingebautes Syncthing läuft im selben Dienst
-        if (Store.syncMode == 1) SyncEngine.start(this)
+        // erst nach ~10 s: beim App-Start zuerst die Oberfläche (Bibliothek, Bilder, Startseite), dann Syncthing (prüft den ganzen Ordner)
+        if (Store.syncMode == 1) { val svc = this; android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ try { SyncEngine.start(svc) } catch (e: Exception) { AppLog.w("Sync", "Syncthing-Start", e) } }, 10_000) }
         startSyncNote()
     }
 

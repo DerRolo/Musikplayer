@@ -26,7 +26,9 @@ data class Track(
     /** Woher die Angabe in der App kommt (z. B. „Kanal-Name … → …“, „MusicBrainz bestätigt“) – für Aufräumen. */
     val idNote: String = "",
     /** Vorschlag für einen anderen Interpreten (MusicBrainz), wenn er nicht sicher genug ist, um ihn gleich zu zeigen. */
-    val artistProposal: String? = null
+    val artistProposal: String? = null,
+    /** Titel passend zum Vorschlag (z. B. früher falsch übernommen: „God's promise - Speed Up“ statt „Speed Up“). */
+    val proposalTitle: String? = null
 ) {
     val folder: String get() = File(path).parent ?: ""
     val fileName: String get() = File(path).name

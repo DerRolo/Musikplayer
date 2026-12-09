@@ -110,6 +110,17 @@ object Library {
      * Beim Start: die zuletzt gespeicherte Bibliothek sofort bereitstellen (die echte Ladung läuft danach und korrigiert Abweichungen).
      * Gibt false zurück, wenn es keinen Stand gibt oder schon geladen ist.
      */
+    /** Zuletzt gespeicherte Liste lesen (ohne sie zu übernehmen) – zum Erkennen umbenannter Dateien. */
+    private fun readCache(ctx: Context): List<Track> = try {
+        java.io.DataInputStream(cacheFile(ctx).inputStream().buffered(1 shl 16)).use { i ->
+            if (i.readInt() != CACHE_VERSION) emptyList()
+            else List(i.readInt()) {
+                Track(i.readLong(), i.readUTF(), i.readUTF(), i.readUTF(), i.readUTF(), i.readUTF(), i.readLong(), i.readLong(), i.readLong(), i.readLong(), i.readBoolean(),
+                    albumName = i.readUTF())
+            }
+        }
+    } catch (e: Exception) { emptyList() }
+
     @Synchronized
     fun loadCached(ctx: Context): Boolean {
         if (allTracks.isNotEmpty()) return false
@@ -138,7 +149,15 @@ object Library {
         appContext = ctx.applicationContext
         Store.load(ctx)
         val t0 = System.currentTimeMillis()
-        val all = unifyArtistCase(scan(ctx))
+        var all = unifyArtistCase(scan(ctx))
+        // Umbenannt/verschoben (z. B. vom PC per Sync): gleiche Datei (Größe + Länge) unter neuem Pfad → alle Daten mitnehmen
+        // (Klang-ID, Interpret-Prüfung, Genres, Playlists, Höranzahl …) statt „gelöscht + neu“ und alles neu zu rechnen
+        val renamed = detectRenames(allTracks.ifEmpty { readCache(ctx) }, all)
+        if (renamed.isNotEmpty()) {
+            Store.remapPaths(ctx, renamed, record = false)
+            AppLog.i("Bibliothek", "${renamed.size} umbenannte/verschobene Dateien erkannt – ihre Daten wurden mitgenommen")
+            all = unifyArtistCase(scan(ctx))
+        }
         AppLog.i("Bibliothek", "Eingelesen: ${all.size} Lieder in ${System.currentTimeMillis() - t0} ms")
         // umbenannte Dateien: alte Kennung → neue merken (für die laufende Warteschlange)
         if (pendingAlias.isNotEmpty()) {
@@ -151,6 +170,28 @@ object Library {
         tracks = all.filter { !Store.isBlocked(it) && !Store.isSoftBlocked(it) && !Store.isBook(it) }
         blocked = all.filter { Store.isBlocked(it) || Store.isSoftBlocked(it) }
         return tracks
+    }
+
+    /**
+     * Alte → neue Pfade für Dateien, die nur umbenannt/verschoben wurden: verschwundener Pfad und neuer Pfad mit genau gleicher
+     * Dateigröße und Länge (±1 s), und das eindeutig (gibt es zwei gleiche, wird nichts geraten).
+     */
+    private fun detectRenames(before: List<Track>, after: List<Track>): Map<String, String> {
+        if (before.isEmpty() || after.isEmpty()) return emptyMap()
+        val nowPaths = after.mapTo(HashSet()) { it.path }
+        val oldPaths = before.mapTo(HashSet()) { it.path }
+        val gone = before.filter { it.path !in nowPaths && it.size > 0 }
+        val fresh = after.filter { it.path !in oldPaths && it.size > 0 }
+        if (gone.isEmpty() || fresh.isEmpty()) return emptyMap()
+        val freshBySize = fresh.groupBy { it.size }
+        val goneBySize = gone.groupBy { it.size }
+        val out = HashMap<String, String>()
+        for (g in gone) {
+            val c = freshBySize[g.size].orEmpty().filter { kotlin.math.abs(it.durationMs - g.durationMs) <= 1000 }
+            if (c.size != 1 || goneBySize[g.size].orEmpty().size != 1) continue
+            out[g.path] = c[0].path
+        }
+        return out
     }
 
     /** Nach Sperren/Hörbuch-Markierung oder geänderten Hörbüchern: Bibliothek neu filtern (ohne neu einzulesen). */
@@ -228,14 +269,14 @@ object Library {
                 r.id, r.path, title, artist, r.tag ?: "", r.album,
                 r.albumId, r.durationMs, r.size, r.modified, manual,
                 albumName = Store.trackAlbums[r.path] ?: albumOf(r.path, r.album, artist, (artistsPerFolder[folder]?.size ?: 1)),
-                idScore = fx?.score ?: 100, idNote = fx?.note.orEmpty(), artistProposal = fx?.proposal
+                idScore = fx?.score ?: 100, idNote = fx?.note.orEmpty(), artistProposal = fx?.proposal, proposalTitle = fx?.proposalTitle
             )
         }
         return out
     }
 
     /** Verbesserter Interpret je Lied: [tag] = Interpret, wie er in der App gelten soll (null = keiner), mit Sicherheit und Grund. */
-    private class Fix(val tag: String?, val score: Int, val note: String, val proposal: String?)
+    private class Fix(val tag: String?, val score: Int, val note: String, val proposal: String?, val proposalTitle: String? = null)
 
     private fun identityFixes(ctx: Context, raws: List<Raw>): Map<String, Fix> {
         IdentityCheck.load(ctx)
@@ -244,7 +285,13 @@ object Library {
         )
         val out = HashMap<String, Fix>()
         for (r in raws) {
-            if (Store.trackArtists[r.path] != null) continue   // von dir gesetzt: bleibt
+            val fixed = Store.trackArtists[r.path]
+            if (fixed != null) {
+                // von dir gesetzt: bleibt – außer er stammt aus dem eigenen Namen und ist nach heutigen Regeln falsch
+                // („God's promise“ aus „God's promise - Speed Up“, „Guitar Cover“, „Fallout 4 Soundtrack“): dann ein Vorschlag zum Prüfen
+                Identity.recheckFixed(fixed, r.tag, r.title, known)?.let { rc -> out[r.path] = Fix(r.tag, rc.score, rc.reason, rc.artist, rc.title) }
+                continue
+            }
             val folderSet = Store.folderArtists[File(r.path).parent.orEmpty()] != null
             if (r.tag == null && folderSet) continue          // Ordner-Zuordnung: bleibt
             val res = Identity.resolve(r.tag, r.title, File(r.path).nameWithoutExtension, known)

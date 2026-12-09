@@ -82,6 +82,14 @@ object PcIdentityCheck {
     }
 
     @Synchronized fun of(rel: String): R? { load(); return map[k(rel)] }
+
+    /** Gilt das Ergebnis noch? Gleicher Schlüssel (auch von vor „v2“) oder derselbe Interpret schon bestätigt (Datei nur umbenannt). */
+    fun isCurrent(t: PcTrack, r: R?): Boolean {
+        if (r == null) return false
+        val key = keyOf(t)
+        if (r.key == key || r.key.removePrefix("v2|") == key.removePrefix("v2|")) return true
+        return r.artist.isNotEmpty() && Identity.compact(r.artist) == Identity.compact(baseArtist(t))
+    }
     @Synchronized private fun put(rel: String, r: R) { map[k(rel)] = r }
 
     /** Verschoben/umbenannt (PcMoves). */
@@ -89,7 +97,7 @@ object PcIdentityCheck {
 
     /** Für die Anzeige: Lieder, die geprüft werden (länger als 30 s), und davon schon geprüft (aktueller Stand). */
     fun eligible(): List<PcTrack> = PcLibrary.tracks.filter { it.durationMs > 30_000 }
-    fun checkedCount(): Int { load(); return eligible().count { of(it.rel)?.key == keyOf(it) } }
+    fun checkedCount(): Int { load(); return eligible().count { isCurrent(it, of(it.rel)) } }
 
     /** Vorschläge: gefundener Interpret weicht ab (sicher genug), nicht abgelehnt und nicht schon so gesetzt. */
     fun suggestions(): List<Pair<PcTrack, R>> {
@@ -129,7 +137,7 @@ object PcIdentityCheck {
             load()
             if (all) synchronized(this@PcIdentityCheck) { map.entries.removeAll { !it.value.rejected } }
             syncShared()
-            val todo = eligible().filter { of(it.rel)?.key != keyOf(it) }
+            val todo = eligible().filter { !isCurrent(it, of(it.rel)) }
                 .sortedBy { if (baseArtist(it).isBlank()) 0 else 1 }
             if (todo.isEmpty()) { tick++; return@launch }
             total = todo.size; done = 0; computedRun = 0; adoptedRun = 0
@@ -140,7 +148,7 @@ object PcIdentityCheck {
                 PcTasks.gate()
                 // inzwischen vom Smartphone geprüft? dann übernehmen statt fragen
                 if (i % 25 == 0) syncShared()
-                if (of(t.rel)?.key == keyOf(t)) { done++; continue }
+                if (isCurrent(t, of(t.rel))) { done++; continue }
                 info = "Interpret prüfen … ${done + 1}/${todo.size}"
                 val r = withContext(Dispatchers.IO) { try { check(t) } catch (e: Exception) { null } }
                 if (r == null) { if (++fails >= 3) { info = "Pausiert – keine Verbindung zu MusicBrainz"; break }; delay(10_000); continue }

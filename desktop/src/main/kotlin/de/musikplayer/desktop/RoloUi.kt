@@ -91,11 +91,11 @@ fun RoloStrip(lib: RLibrary, query: String) {
     val q = query.trim()
     val week = RoloMix.weekSeed()
     // Wochenmixe bleiben stehen (auch beim Sync); neu nur beim App-Start, neuer Woche oder nochmal „Start“
-    val wKey = week to Nav.startRefresh
+    val wKey = week to (if (lib.tracks.isEmpty()) -1 else Nav.startRefresh)
     val mixes by produceState(if (q.isEmpty() && PcRolo.weeklyKey == wKey) PcRolo.weeklyCache else null, if (q.isEmpty()) wKey else lib, q) {
         if (q.isEmpty() && PcRolo.weeklyKey == wKey && PcRolo.weeklyCache != null) { value = PcRolo.weeklyCache; return@produceState }
         val r = withContext(Dispatchers.Default) { val it = PcRolo.items(lib); if (q.isEmpty()) RoloMix.weekly(it, week) else RoloMix.forQuery(it, q, PcRolo.creator, week) }
-        if (q.isEmpty()) { PcRolo.weeklyCache = r; PcRolo.weeklyKey = wKey }
+        if (q.isEmpty() && wKey.second >= 0 && r.isNotEmpty()) { PcRolo.weeklyCache = r; PcRolo.weeklyKey = wKey }
         value = r
     }
     val list = mixes.orEmpty()

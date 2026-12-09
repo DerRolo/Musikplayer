@@ -146,9 +146,26 @@ object Local {
      */
     private val recycledPl = HashSet<String>()
 
+    private fun mergeConflict(f: File) {
+        try {
+            val base = File(f.parentFile, f.name.substringBefore(".sync-conflict-") + "." + f.extension)
+            if (!base.isFile) { f.renameTo(base); return }
+            val have = base.readLines(Charsets.UTF_8).map { it.trim().removePrefix("\uFEFF") }
+            val known = have.filter { it.isNotEmpty() && !it.startsWith("#") }.map { it.lowercase() }.toHashSet()
+            val extra = f.readLines(Charsets.UTF_8).map { it.trim().removePrefix("\uFEFF") }.filter { it.isNotEmpty() && !it.startsWith("#") && it.lowercase() !in known }
+            if (extra.isNotEmpty()) {
+                base.writeText((have + extra).joinToString("\n") + "\n", Charsets.UTF_8)
+                AppLog.i("Playlists", "Sync-Konflikt „${base.nameWithoutExtension}“: ${extra.size} Lieder zurückgeholt")
+            }
+            Recycle.sendOne(f)
+        } catch (e: Exception) { AppLog.w("Playlists", "Konflikt-Datei ${f.name}", e) }
+    }
+
     private fun playlists(src: List<PcTrack>, phone: RLibrary?): List<RPlaylist> {
         val dir = PcLibrary.dir?.let { File(it, "Playlists") }?.takeIf { it.isDirectory }
-        val files = dir?.listFiles { f -> f.extension.lowercase() in setOf("m3u8", "m3u") }?.sortedBy { it.name.lowercase() }.orEmpty()
+        // Syncthing-Konflikte zuerst zusammenführen: Lieder, die nur in der Konflikt-Fassung stehen, hinten anhängen – nichts geht verloren
+        dir?.listFiles { f -> f.name.contains(".sync-conflict-") && f.extension.lowercase() in setOf("m3u8", "m3u") }?.forEach { mergeConflict(it) }
+        val files = dir?.listFiles { f -> f.extension.lowercase() in setOf("m3u8", "m3u") && !f.name.contains(".sync-conflict-") }?.sortedBy { it.name.lowercase() }.orEmpty()
         if (dir == null || files.isEmpty()) {
             return phone?.playlists?.map { pl -> pl.copy(trackIds = pl.trackIds.mapNotNull { pcIdOf(it) }, phoneId = pl.id) }.orEmpty()
         }

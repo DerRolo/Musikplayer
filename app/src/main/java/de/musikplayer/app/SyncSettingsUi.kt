@@ -182,7 +182,7 @@ private fun SyncthingStatus(ctx: android.content.Context, onPair: () -> Unit) {
     var showLog by remember { mutableStateOf(false) }
     Row(Modifier.padding(start = 36.dp)) {
         TextButton(onClick = { showLog = !showLog }) { Text(if (showLog) "Protokoll ausblenden" else "Protokoll") }
-        TextButton(onClick = { note = ProtocolExport.save(ctx) }) { Text("Herunterladen", color = ORANGE) }
+        TextButton(onClick = { Thread { val n = ProtocolExport.save(ctx); android.os.Handler(android.os.Looper.getMainLooper()).post { note = n } }.start() }) { Text("Herunterladen", color = ORANGE) }
     }
     if (showLog) Text(SyncEngine.lastLog().filterNot { it.contains("lookup ") || it.contains("elay") || it.contains("[::1]:53") }.takeLast(15).joinToString("\n").ifEmpty { "(noch nichts)" }, style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))

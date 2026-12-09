@@ -62,11 +62,12 @@ import androidx.compose.ui.window.DialogProperties
 fun RoloStrip(vm: MusicViewModel, query: String) {
     val q = query.trim()
     // Wochenmixe bleiben stehen (auch beim Sync); neu nur beim App-Start, neuer Woche oder Runterziehen zum Aktualisieren
-    val wKey = RoloMix.weekSeed() to StartRefresh.tick
+    // erst mit geladener Bibliothek merken – sonst bliebe „Für dich“ leer
+    val wKey = RoloMix.weekSeed() to (if (vm.tracks.isEmpty()) -1 else StartRefresh.tick)
     val mixes by produceState(if (q.isEmpty() && weeklyKey == wKey) weeklyCache else null, if (q.isEmpty()) wKey else vm.tracks, q) {
         if (q.isEmpty() && weeklyKey == wKey && weeklyCache != null) { value = weeklyCache; return@produceState }
         val r = if (q.isEmpty()) vm.roloWeekly() else vm.roloForQuery(q)
-        if (q.isEmpty()) { weeklyCache = r; weeklyKey = wKey }
+        if (q.isEmpty() && wKey.second >= 0 && r.isNotEmpty()) { weeklyCache = r; weeklyKey = wKey }
         value = r
     }
     val list = mixes.orEmpty()

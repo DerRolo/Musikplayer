@@ -102,7 +102,7 @@ object PlaylistFiles {
             val text = sb.toString()
             val file = fileFor(p)
             // umbenannt: alte Datei mit derselben Kennung wegräumen (sonst gäbe es die Playlist doppelt bzw. sie würde zurückbenannt)
-            d.listFiles { x -> x.isFile && x.extension.lowercase() in setOf("m3u8", "m3u") && x.name != file.name }?.forEach { old ->
+            d.listFiles { x -> x.isFile && x.extension.lowercase() in setOf("m3u8", "m3u") && x.name != file.name && !x.name.contains(".sync-conflict-") }?.forEach { old ->
                 val oldId = try { old.useLines { l -> l.take(6).firstOrNull { it.startsWith(MARK_ID) } }?.removePrefix(MARK_ID)?.trim() } catch (e: Exception) { null }
                 if (oldId == p.id) old.delete()
             }
@@ -123,9 +123,19 @@ object PlaylistFiles {
     fun importChanged(ctx: Context): Boolean {
         if (Store.syncMode != 1) return false
         val d = dir()
-        val files = d.listFiles { f -> f.isFile && f.extension.lowercase() in setOf("m3u8", "m3u") } ?: return false
+        val all = d.listFiles { f -> f.isFile && f.extension.lowercase() in setOf("m3u8", "m3u") } ?: return false
+        // Syncthing-Konflikte („… .sync-conflict-… .m3u8“) sind keine eigenen Playlists: unten zusammenführen
+        val files = all.filter { !it.name.contains(".sync-conflict-") }
+        val conflicts = all.filter { it.name.contains(".sync-conflict-") }
         val byPath = Library.allTracks.associateBy { it.path.lowercase() }
         val byName = Library.allTracks.groupBy { it.fileName.lowercase() }
+        // Zeile → Pfad. Unbekannte Dateien (noch nicht angekommen, gerade umbenannt) NICHT weglassen – sonst schrumpft die Playlist
+        // und die gekürzte Fassung geht per Sync zurück an alle Geräte. Sie bleiben als Pfad stehen und erscheinen, sobald die Datei da ist.
+        fun resolve(text: String): List<String> = text.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.map { line ->
+            val rel = line.replace('\\', '/')
+            val abs = (if (rel.startsWith("/")) File(rel) else File(d, rel)).canonicalFile
+            byPath[abs.path.lowercase()]?.path ?: byName[abs.name.lowercase()]?.singleOrNull()?.path ?: Store.resolve(abs.path)
+        }.distinct()
         var changed = applyRemoteDeletions(ctx)
         for (f in files) {
             val name = f.nameWithoutExtension
@@ -145,11 +155,7 @@ object PlaylistFiles {
             val stamp = pl?.let { Store.plStamps[it.id] } ?: 0L
             if (pl != null && f.lastModified() <= stamp + 1000) continue
             val text = try { f.readText() } catch (e: Exception) { continue }
-            val paths = text.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.mapNotNull { line ->
-                val rel = line.replace('\\', '/')
-                val abs = (if (rel.startsWith("/")) File(rel) else File(d, rel)).canonicalFile
-                byPath[abs.path.lowercase()]?.path ?: byName[abs.name.lowercase()]?.singleOrNull()?.path
-            }
+            val paths = resolve(text)
             // neu: Art aus dem Kennzeichen übernehmen – Hörbücher bleiben Hörbücher
             val id = pl?.id ?: Store.createPlaylist(ctx, name, audio = markType == "audio").id
             val pinMark = head.any { it.startsWith(MARK_PIN) }
@@ -163,6 +169,21 @@ object PlaylistFiles {
             if (pl == null || pl.trackPaths != paths) { Store.setPlaylistPaths(ctx, id, paths); changed = true }
             written[id] = text
             Store.setPlStamp(ctx, id, f.lastModified())
+        }
+        // Konflikt-Fassungen: Lieder, die nur dort stehen, hinten an die Playlist anhängen (nichts geht verloren), dann die Datei wegräumen
+        for (f in conflicts) {
+            try {
+                val text = f.readText()
+                val head = text.lines().take(6)
+                val markId = head.firstOrNull { it.startsWith(MARK_ID) }?.removePrefix(MARK_ID)?.trim()
+                val baseName = f.name.substringBefore(".sync-conflict-")
+                val pl = markId?.let { id -> Store.playlists.firstOrNull { it.id == id } } ?: Store.playlists.firstOrNull { it.name.equals(baseName, ignoreCase = true) }
+                if (pl != null) {
+                    val extra = resolve(text).filter { it !in pl.trackPaths }
+                    if (extra.isNotEmpty()) { Store.setPlaylistPaths(ctx, pl.id, pl.trackPaths + extra); changed = true; AppLog.i("Playlists", "Sync-Konflikt „${pl.name}“: ${extra.size} Lieder zurückgeholt") }
+                }
+                f.delete()
+            } catch (e: Exception) { AppLog.w("Playlists", "Konflikt-Datei ${f.name}", e) }
         }
         return changed
     }

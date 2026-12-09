@@ -25,6 +25,13 @@ object ProtocolExport {
         sb.append("\n## Syncthing\n\n```\n")
         for (l in SyncEngine.lastLog()) sb.append(l).append('\n')
         sb.append("```\n")
+        // App-Protokoll dazu: Hänger („App reagiert nicht“ mit Ablaufspur), Fehler, Ladezeiten beim Start – sonst fehlt genau das zum Beheben
+        val app = try { AppLog.text().lines() } catch (e: Exception) { emptyList() }
+        val hangs = app.withIndex().filter { (_, l) -> l.contains("Hänger") || l.contains(" E [") }.flatMap { (i, _) -> app.subList(i, minOf(app.size, i + 25)) }.distinct()
+        if (hangs.isNotEmpty()) { sb.append("\n## Hänger und Fehler\n\n```\n"); hangs.takeLast(400).forEach { sb.append(it).append('\n') }; sb.append("```\n") }
+        sb.append("\n## App-Protokoll (letzte 300 Zeilen)\n\n```\n")
+        app.takeLast(300).forEach { sb.append(it).append('\n') }
+        sb.append("```\n")
         return sb.toString()
     }
 

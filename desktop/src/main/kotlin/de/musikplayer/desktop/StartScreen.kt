@@ -171,11 +171,12 @@ fun StartScreen() {
         val byUse = lib.playlists.sortedBy { it.useRank }.filter { "p:" + it.id !in have }.map { Quick("p:" + it.id, it.name, it, null, 0L) }
         (fromHist + fromPl).sortedByDescending { it.last }.plus(byUse).distinctBy { it.key }.take(8)
     }
-    val key = Nav.startRefresh
+    // erst rechnen, wenn der Musikordner eingelesen ist – sonst bliebe eine leere Startseite stehen
+    val key = if (lib.tracks.isEmpty()) -1 else Nav.startRefresh
     val data by produceState(StartCache.data, key) {
         if (StartCache.key == key && StartCache.data != null) { value = StartCache.data; StartCache.data?.mixes?.forEach { m -> GenLists.put(GenList(m.id, "Für heute", m.name, m.about) { _ -> m.tracks }) }; return@produceState }
         val d = withContext(Dispatchers.Default) { try { computeStart(lib) } catch (e: Exception) { AppLog.e("Start", "Startseite", e); null } }
-        if (d != null) { StartCache.data = d; StartCache.key = key }
+        if (d != null && key >= 0) { StartCache.data = d; StartCache.key = key }
         // Mixe für heute als Seiten bekannt machen (wie Playlists) und für „Spielt aus …“
         (d ?: StartCache.data)?.mixes?.forEach { m -> GenLists.put(GenList(m.id, "Für heute", m.name, m.about) { _ -> m.tracks }) }
         value = d ?: StartCache.data

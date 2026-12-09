@@ -30,7 +30,8 @@ object IdentityCheck {
     /** Ergebnis: gefundener Interpret und Titel, Sicherheit, und für welchen Stand (Interpret|Titel|Länge) geprüft wurde. */
     class R(val artist: String, val title: String, val score: Int, val key: String)
 
-    private val map = HashMap<String, R>()
+    // ohne Sperre lesbar: die Oberfläche fragt oft nach, das Schreiben der Datei darf sie nie aufhalten (sonst „App reagiert nicht“)
+    private val map = java.util.concurrent.ConcurrentHashMap<String, R>()
     private var file: File? = null
     @Volatile private var loaded = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -61,21 +62,33 @@ object IdentityCheck {
         } catch (e: Exception) { AppLog.w("Interpret", "identity.json nicht lesbar", e) }
     }
 
-    @Synchronized fun of(path: String): R? = map[path]
+    fun of(path: String): R? = map[path]
 
-    @Synchronized private fun put(path: String, r: R) { map[path] = r }
+    private fun put(path: String, r: R) { map[path] = r }
 
-    @Synchronized private fun save() {
+    /**
+     * Gilt das gespeicherte Ergebnis noch? Gleicher Schlüssel – auch aus der Zeit vor „v2“ (sonst würden nach einem Update alle
+     * 5.000 Lieder neu geprüft) – oder derselbe Interpret wurde schon bestätigt (Datei nur umbenannt, Titel bereinigt).
+     */
+    fun isCurrent(t: Track, r: R?): Boolean {
+        if (r == null) return false
+        val k = keyOf(t)
+        if (r.key == k || r.key.removePrefix("v2|") == k.removePrefix("v2|")) return true
+        return r.artist.isNotEmpty() && Identity.compact(r.artist) == Identity.compact(t.artist)
+    }
+
+    private val saveLock = Any()
+    private fun save() {
         val f = file ?: return
-        try {
+        synchronized(saveLock) { try {
             val o = JSONObject()
-            for ((k, r) in map) o.put(k, JSONObject().put("a", r.artist).put("t", r.title).put("s", r.score).put("k", r.key))
+            for ((k, r) in map.entries.toList()) o.put(k, JSONObject().put("a", r.artist).put("t", r.title).put("s", r.score).put("k", r.key))
             val tmp = File(f.path + ".tmp"); tmp.writeText(o.toString()); if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
-        } catch (e: Exception) { }
+        } catch (e: Exception) { } }
     }
 
     /** Umbenannte/verschobene Dateien. */
-    @Synchronized fun remap(m: Map<String, String>) { for ((a, b) in m) map.remove(a)?.let { map[b] = it } }
+    fun remap(m: Map<String, String>) { for ((a, b) in m) map.remove(a)?.let { map[b] = it } }
 
     /** Prüfung starten (läuft im Hintergrund, Teil von [Analysis]). */
     fun start(ctx: Context) {
@@ -87,7 +100,7 @@ object IdentityCheck {
             Library.ensureLoaded(app)
             // unsichere zuerst (kein Interpret, Kanal-Name, niedrige Sicherheit), dann alle anderen
             val todo = Library.allTracks.filter { t ->
-                t.durationMs > 30_000 && !t.manual && of(t.path)?.key != keyOf(t)
+                t.durationMs > 30_000 && !t.manual && !isCurrent(t, of(t.path))
             }.sortedBy { if (it.artist == UNKNOWN_ARTIST || it.idScore < Identity.SURE) 0 else 1 }
             try { syncShared(app) } catch (e: Exception) { }
             if (todo.isEmpty()) return@launch
@@ -99,7 +112,7 @@ object IdentityCheck {
                 Analysis.gate()
                 // inzwischen vom PC geprüft? dann übernehmen statt selbst fragen
                 if (i % 25 == 0) try { syncShared(app) } catch (e: Exception) { }
-                if (of(t.path)?.key == keyOf(t)) { done++; continue }
+                if (isCurrent(t, of(t.path))) { done++; continue }
                 info = "Interpret prüfen … ${done + 1}/${todo.size}"
                 val r = withContext(Dispatchers.IO) { try { check(t) } catch (e: Exception) { null } }
                 if (r == null) { if (++fails >= 3) { info = "Pausiert – keine Verbindung zu MusicBrainz"; break }; delay(10_000); continue }
@@ -122,7 +135,7 @@ object IdentityCheck {
     /** Für „Stand der Bibliothek“: Lieder, die geprüft werden (länger als 30 s, nicht von Hand gesetzt), und davon aktuell geprüft. */
     fun coverage(): Pair<Int, Int> {
         val el = Library.allTracks.filter { it.durationMs > 30_000 && !it.manual }
-        return el.count { of(it.path)?.key == keyOf(it) } to el.size
+        return el.count { isCurrent(it, of(it.path)) } to el.size
     }
 
     // ---------- Austausch mit dem PC: „.musikplayer/<Gerät>.idcheck“ (gleiches Format wie am PC) ----------
@@ -155,7 +168,7 @@ object IdentityCheck {
                 val t = JSONObject(f.readText()).optJSONObject("t") ?: JSONObject()
                 for (r in t.keys()) {
                     val tr = byRel[r.lowercase()] ?: continue
-                    if (tr.manual || of(tr.path)?.key == keyOf(tr)) continue
+                    if (tr.manual || isCurrent(tr, of(tr.path))) continue
                     val a = t.optJSONArray(r) ?: continue
                     put(tr.path, R(a.optString(0), a.optString(1), a.optInt(2), keyOf(tr))); took++
                 }

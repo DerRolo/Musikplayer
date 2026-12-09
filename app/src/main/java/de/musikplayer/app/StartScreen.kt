@@ -139,11 +139,14 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
     val recentLists = remember(hTick, vm.playlists) { History.recent().take(8) }
     val src = vm.searchableTracks
     // nach Stand von Bibliothek, Tag und Verlauf (in 10er-Schritten, damit nicht jedes Lied alles neu rechnet)
-    val key = StartRefresh.tick
+    // erst rechnen, wenn die Bibliothek da ist – sonst bliebe eine leere Startseite stehen
+    val key = if (src.isEmpty()) -1 else StartRefresh.tick
     val data by produceState(StartCache.data, key) {
         if (StartCache.key == key && StartCache.data != null) { value = StartCache.data; StartCache.data?.dayMixes?.forEach { m -> GenLists.put(GenList(m.id, "Für heute", m.name, m.about) { m.tracks }) }; return@produceState }
+        val t0 = System.currentTimeMillis()
         val d = withContext(Dispatchers.Default) { try { computeStart(src) } catch (e: Exception) { AppLog.e("Start", "Startseite", e); null } }
-        if (d != null) { StartCache.data = d; StartCache.key = key }
+        AppLog.i("Start", "Startseite gerechnet in ${System.currentTimeMillis() - t0} ms (${src.size} Lieder, ${d?.dayMixes?.size ?: 0} Mixe)")
+        if (d != null && key >= 0) { StartCache.data = d; StartCache.key = key }
         // Mixe für heute bekannt machen: Seite wie eine Playlist, „Spielt aus …“ im Player
         (d ?: StartCache.data)?.dayMixes?.forEach { m -> GenLists.put(GenList(m.id, "Für heute", m.name, m.about) { m.tracks }) }
         value = d ?: StartCache.data
