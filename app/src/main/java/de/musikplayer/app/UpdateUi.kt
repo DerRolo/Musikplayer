@@ -67,6 +67,7 @@ fun UpdateDialog() {
                 Text("Neue Version ${rel.label(inst)} (installiert: $inst)", style = MaterialTheme.typography.titleSmall)
                 ReleaseNotes(rel.notes, Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) // ohne-Balken: waagerecht/Sonderfall am Smartphone
                 if (busy) LinearProgressIndicator(progress = { Updater.progress }, modifier = Modifier.fillMaxWidth())
+                Text("Kommt aus den GitHub-Releases, nicht aus dem Play Store. „Installieren“ lädt und installiert sofort.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Updater.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ORANGE) }
             }
         },
@@ -85,18 +86,8 @@ fun UpdateConfirmHost() {
     // eigener Bereich, der bleibt, wenn sich Dialoge schließen – Download und Installation laufen weiter
     val scope = rememberCoroutineScope()
     val rel = Updater.confirmFor ?: return
-    AlertDialog(
-        onDismissRequest = { Updater.confirmFor = null },
-        icon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Warning, null, tint = ORANGE) },
-        title = { Text("Version ${rel.label(Updater.installedName(ctx))} installieren?") },
-        text = {
-            Text("Das Update kommt direkt aus den GitHub-Releases, nicht aus dem Play Store – Android prüft es deshalb nicht selbst. " +
-                "Installiere nur, wenn du dem Projekt vertraust.\n\nDie App lädt die neue Version und installiert sie sofort. " +
-                "Musik stoppt kurz, die App schließt sich und meldet sich danach mit „Musikplayer aktualisiert“. Deine Daten bleiben.")
-        },
-        confirmButton = { TextButton(onClick = { Updater.confirmFor = null; scope.launch { Updater.install(ctx, rel) } }) { Text("Trotzdem installieren", color = ORANGE) } },
-        dismissButton = { TextButton(onClick = { Updater.confirmFor = null }) { Text("Abbrechen") } }
-    )
+    // keine zweite Nachfrage mehr: „Installieren“ startet gleich Download und Installation
+    androidx.compose.runtime.LaunchedEffect(rel) { Updater.confirmFor = null; scope.launch { Updater.install(ctx, rel) } }
 }
 
 /** Optionen → App-Update: Version, automatische Suche an/aus, jetzt suchen, installieren. */
@@ -109,9 +100,9 @@ fun UpdatePage(onBack: () -> Unit) {
     ScrollPage(Modifier.fillMaxSize()) {
         PageHeader(
             "Update", onBack,
-            info = "Updates kommen aus den GitHub-Releases. Nach „Installieren“ einmal „Trotzdem installieren“ – dann lädt die App die neue Version und Android installiert sie direkt (ab Android 12 ohne weiteres Tippen). " +
+            info = "Updates kommen aus den GitHub-Releases. „Installieren“ lädt die neue Version und übergibt sie an Android (ab Android 12 ohne weiteres Tippen, sobald die App ihr eigener Installer ist). " +
                 "Beim ersten Mal fragt Android, ob die App Updates installieren darf („Apps aus dieser Quelle zulassen“). Lässt ein Gerät das stille Update nicht zu, öffnet sich automatisch der normale Installer. " +
-                "Deine Daten bleiben erhalten."
+                "Fragt Android trotzdem „Installieren“ und danach „App scannen / Trotzdem installieren“, ist das Google Play Protect – das kann die App nicht umgehen. Abschalten: Play Store › Profilbild › Play Protect › Einstellungen › „Apps mit Play Protect scannen“ aus. Deine Daten bleiben erhalten."
         )
         val inst = Updater.installedName(ctx)
         Text("Installiert: Version $inst · Build ${Updater.installedNumber(ctx)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))

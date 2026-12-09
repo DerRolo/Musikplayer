@@ -6,6 +6,9 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 107 · 09.12.2026
+* Smartphone: App-Update mit einem Tippen weniger – „Installieren“ lädt und installiert sofort, die zusätzliche Warn-Abfrage („Trotzdem installieren“) in der App entfällt (der Hinweis steht jetzt im Update-Fenster). Was danach noch kommt („Installieren“, „App scannen“), ist Android bzw. Google Play Protect; abschaltbar im Play Store (Info im Update-Menü)
+
 ## Update 106 · 09.12.2026
 ! Smartphone: Startseite und Rolo-AI-Mixe luden nie fertig („Balken unten“). Ursache: Das Rechnen wurde bei jedem Reiterwechsel abgebrochen und das Ergebnis weggeworfen – bei langer Rechenzeit fing es immer wieder von vorn an. Jetzt wird fertig gerechnet und gemerkt
 * Smartphone: Vorschläge (Mix des Tages, Mehr wie …) rechneten die Genres/Schlagwörter aller Lieder bei jedem Mix neu – jetzt einmal und gemerkt. Fehler in einem Abschnitt lassen die übrige Startseite nicht mehr leer
