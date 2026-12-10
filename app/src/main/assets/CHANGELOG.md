@@ -6,6 +6,11 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 114 · 10.12.2026
+! Smartphone: Start deutlich schneller. Laut Protokoll wartete der Schnellstart (Bibliothek aus dem Zwischenspeicher) hinter laufenden Einlesevorgängen und kam erst nach median 25 s, teils über 90 s. Er hat jetzt eine eigene Sperre und zeigt die Lieder sofort
+* Smartphone: Mehrere gleichzeitige „Bibliothek neu einlesen“-Aufrufe (Dienste beim Start, Sync, Aufräumen) werden zu einem Einlesen zusammengefasst – bisher las die App 470-mal in 4 Tagen jedes Mal komplett ein (median 6,7 s)
+* Protokoll: Einlesen zeigt jetzt, wo die Zeit bleibt (Abfrage, Dateiprüfung, Namen/Interpreten)
+
 ## Update 113 · 10.12.2026
 + Smartphone: „Stille & Lautstärke“ hat oben den Umschalter Musik | Hörbücher. Hörbücher (und was du dort sonst gruppierst, z. B. Klingeltöne) werden getrennt von der Musik gemessen und entschieden; die Musik-Ansicht bleibt wie sie war
 * PC und Smartphone: „Zuletzt gehört“ wird zwischen den Geräten ausgetauscht (Playlists, Alben, Interpreten, Genres – die neuere Zeit zählt). Bisher floss das Gehörte der anderen Geräte nur in die Vorschläge ein

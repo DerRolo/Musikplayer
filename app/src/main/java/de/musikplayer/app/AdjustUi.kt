@@ -94,11 +94,11 @@ private const val ADJ_INFO =
 fun AdjustPage(vm: MusicViewModel, onBack: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
     AdjustShared.tick; vm.silenceTick
+    // Hörbücher/Klingeltöne getrennt von der Musik bearbeiten (eigene Listen, eigene Messung)
+    var books by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(books) { AdjustShared.init(ctx); vm.startTrimSync(force = true, books = books) }
     DisposableEffect(Unit) { onDispose { vm.adjustStop() } }
     var sub by rememberSaveable { mutableStateOf(0) }
-    // Hörbücher/Klingeltöne getrennt von der Musik bearbeiten (eigene Listen, eigene Messung)
-    var books by rememberSaveable { mutableStateOf(false) }
     var showSet by rememberSaveable { mutableStateOf(false) }
     var showAll by rememberSaveable { mutableStateOf(false) }
     var q by rememberSaveable { mutableStateOf("") }

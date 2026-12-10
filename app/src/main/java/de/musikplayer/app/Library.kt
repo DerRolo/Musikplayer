@@ -121,9 +121,11 @@ object Library {
         }
     } catch (e: Exception) { emptyList() }
 
-    @Synchronized
-    fun loadCached(ctx: Context): Boolean {
-        if (allTracks.isNotEmpty()) return false
+    // Eigene Sperre: der Schnellstart darf nicht hinter einem laufenden Einlesen warten (das hielt die Anzeige beim Start bis zu 99 s zurück)
+    private val cacheLock = Any()
+
+    fun loadCached(ctx: Context): Boolean = synchronized(cacheLock) {
+        if (allTracks.isNotEmpty()) return true
         val f = cacheFile(ctx)
         if (!f.isFile) return false
         return try {
@@ -137,6 +139,7 @@ object Library {
                 }
             }
             if (list.isEmpty()) return false
+            if (allTracks.isNotEmpty()) return true   // inzwischen hat ein echtes Einlesen schon geliefert
             allTracks = list
             tracks = list.filter { !Store.isBlocked(it) && !Store.isSoftBlocked(it) && !Store.isBook(it) }
             blocked = list.filter { Store.isBlocked(it) || Store.isSoftBlocked(it) }
@@ -144,8 +147,26 @@ object Library {
         } catch (e: Exception) { false }
     }
 
-    @Synchronized
+    private val loadLock = Any()
+    private val loadRequests = java.util.concurrent.atomic.AtomicLong(0)
+    @Volatile private var loadCovered = 0L
+
+    /**
+     * Bibliothek neu einlesen. Mehrere Aufrufer gleichzeitig (Dienste beim Start, Sync, Aufräumen …) lösen nicht mehr jeder ein volles Einlesen aus:
+     * Wer wartet, übernimmt das Ergebnis eines Einlesens, das nach seinem Aufruf begonnen hat (es sieht ja auch seine Änderungen).
+     */
     fun load(ctx: Context): List<Track> {
+        val mine = loadRequests.incrementAndGet()
+        synchronized(loadLock) {
+            if (loadCovered >= mine) return tracks
+            val startedWith = loadRequests.get()
+            val r = loadNow(ctx)
+            loadCovered = startedWith
+            return r
+        }
+    }
+
+    private fun loadNow(ctx: Context): List<Track> {
         appContext = ctx.applicationContext
         Store.load(ctx)
         val t0 = System.currentTimeMillis()
@@ -158,7 +179,7 @@ object Library {
             AppLog.i("Bibliothek", "${renamed.size} umbenannte/verschobene Dateien erkannt – ihre Daten wurden mitgenommen")
             all = unifyArtistCase(scan(ctx))
         }
-        AppLog.i("Bibliothek", "Eingelesen: ${all.size} Lieder in ${System.currentTimeMillis() - t0} ms")
+        AppLog.i("Bibliothek", "Eingelesen: ${all.size} Lieder in ${System.currentTimeMillis() - t0} ms (Abfrage ${scanQueryMs} ms, Dateiprüfung ${scanStatMs} ms, Namen/Interpreten ${scanNamesMs} ms)")
         // umbenannte Dateien: alte Kennung → neue merken (für die laufende Warteschlange)
         if (pendingAlias.isNotEmpty()) {
             val byPath = all.associateBy { it.path }
@@ -211,7 +232,13 @@ object Library {
 
     fun ensureLoaded(ctx: Context): List<Track> = if (tracks.isEmpty()) load(ctx) else tracks
 
+    @Volatile private var scanQueryMs = 0L
+    @Volatile private var scanStatMs = 0L
+    @Volatile private var scanNamesMs = 0L
+
     private fun scan(ctx: Context): List<Track> {
+        val s0 = System.currentTimeMillis()
+        var statNs = 0L
         val out = ArrayList<Track>()
         val raws = ArrayList<Raw>()
         val seen = HashSet<String>()
@@ -242,7 +269,10 @@ object Library {
                 if (isRecordingPath(p)) continue
                 if (!seen.add(p)) continue
                 val f = File(p)
-                if (!f.isFile) continue
+                val st0 = System.nanoTime()
+                val isFile = f.isFile
+                statNs += System.nanoTime() - st0
+                if (!isFile) continue
                 val dur = c.getLong(iDur)
                 if (dur <= 0L) continue
                 val tag = knownArtist(c.getString(iArtist))?.let { Names.cleanArtist(it) }
@@ -253,6 +283,8 @@ object Library {
                 )
             }
         }
+        val s1 = System.currentTimeMillis()
+        scanStatMs = statNs / 1_000_000; scanQueryMs = s1 - s0 - scanStatMs
         // Zweiter Durchgang: Namen bereinigen (Tracknummern, Unterstriche); Ordner-Mehrheit für „1 Song“-Muster
         val numbered = raws.groupBy { File(it.path).parent.orEmpty() }
             .mapValues { (_, l) -> Names.folderIsNumbered(l.map { File(it.path).nameWithoutExtension }) }
@@ -279,6 +311,7 @@ object Library {
                 idScore = fx?.score ?: 100, idNote = fx?.note.orEmpty(), artistProposal = fx?.proposal, proposalTitle = fx?.proposalTitle
             )
         }
+        scanNamesMs = System.currentTimeMillis() - s1
         return out
     }
 
