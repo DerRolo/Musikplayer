@@ -85,6 +85,7 @@ private const val ADJ_INFO =
         "• Die Prozentzahl sagt, wie sicher ein Vorschlag ist. Ab 90 % gilt er als sicher – „Alle sicheren übernehmen“ nimmt nur diese.\n" +
         "• ✓ übernehmen (passt so), ⊘ ablehnen (dieses Lied nie anpassen); nochmal tippen = wieder offen. Entschiedenes steht unter „Erledigt“ und taucht nicht wieder als offen auf – auch nicht nach Umbenennen.\n" +
         "• ▶ spielt nur die angezeigte Liste (kein Zufall, keine Vorschläge). Vorher = Original, Nachher = angepasst. ✂ Feinschnitt: alles mit Reglern.\n" +
+        "• Musik | Hörbücher: Hörbücher (und was du dort sonst gruppierst, z. B. Klingeltöne) werden getrennt von der Musik gemessen und entschieden.\n" +
         "• Entscheidungen gehen auch an den PC. „Gesperrte ignorieren“ gilt auf beiden Geräten.\n" +
         "• Ist dasselbe Lied auf verbundenen Geräten verschieden eingestellt, erscheint oben ein Hinweis zum Entscheiden."
 
@@ -93,9 +94,11 @@ private const val ADJ_INFO =
 fun AdjustPage(vm: MusicViewModel, onBack: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
     AdjustShared.tick; vm.silenceTick
-    LaunchedEffect(Unit) { AdjustShared.init(ctx); vm.startTrimSync(force = true) }
+    LaunchedEffect(books) { AdjustShared.init(ctx); vm.startTrimSync(force = true, books = books) }
     DisposableEffect(Unit) { onDispose { vm.adjustStop() } }
     var sub by rememberSaveable { mutableStateOf(0) }
+    // Hörbücher/Klingeltöne getrennt von der Musik bearbeiten (eigene Listen, eigene Messung)
+    var books by rememberSaveable { mutableStateOf(false) }
     var showSet by rememberSaveable { mutableStateOf(false) }
     var showAll by rememberSaveable { mutableStateOf(false) }
     var q by rememberSaveable { mutableStateOf("") }
@@ -122,8 +125,8 @@ fun AdjustPage(vm: MusicViewModel, onBack: () -> Unit) {
     val sortL = rememberSortChoice(vm, "adj.l", listOf(false, false, false, true))
     val sortSOpts = listOf(SortOpt("Name", Icons.Filled.Timer), SortOpt("Interpret", Icons.Filled.Timer), SortOpt("Anfang", Icons.Filled.SkipPrevious), SortOpt("Ende", Icons.Filled.SkipNext), SortOpt("Dauer", Icons.Filled.Timer))
     val sortLOpts = listOf(SortOpt("Name", Icons.Filled.Timer), SortOpt("Interpret", Icons.Filled.Timer), SortOpt("Lautheit", Icons.Filled.Timer), SortOpt("Änderung", Icons.Filled.Timer))
-    val silence = remember(vm.tracks, vm.silenceTick, AdjustShared.tick, showAll, AdjustShared.ignoreBlocked, Store.blockedTracks, Store.trimOff) { AdjustShared.silenceRows(showAll) }
-    val loud = remember(vm.tracks, vm.silenceTick, AdjustShared.tick, showAll, AdjustShared.ignoreBlocked, AdjustShared.target, Store.blockedTracks) { AdjustShared.loudRows(showAll) }
+    val silence = remember(vm.tracks, vm.silenceTick, AdjustShared.tick, showAll, books, AdjustShared.ignoreBlocked, Store.blockedTracks, Store.trimOff) { AdjustShared.silenceRows(showAll, books) }
+    val loud = remember(vm.tracks, vm.silenceTick, AdjustShared.tick, showAll, books, AdjustShared.ignoreBlocked, AdjustShared.target, Store.blockedTracks) { AdjustShared.loudRows(showAll, books) }
     val base = if (sub == 0) silence else loud
     // Sicherheit wie bei Namen & Interpreten: Sicher / Prüfen / alle offenen / Erledigt (übernommen oder abgelehnt)
     var view by rememberSaveable { mutableStateOf(0) }
@@ -200,13 +203,14 @@ fun AdjustPage(vm: MusicViewModel, onBack: () -> Unit) {
                         AdjSwitch("Neue Lieder automatisch im Hintergrund messen", AdjustShared.autoRun) { AdjustShared.autoRun = it; AdjustShared.saveSettings(ctx); if (it) vm.adjustMeasure(false) }
                     }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val gemessen = remember(vm.tracks, AdjustShared.tick, vm.silenceTick) { AdjustShared.measuredCount() }
-                        val stille = remember(vm.tracks, vm.silenceTick) { vm.tracks.count { Trim.known(it) } }
-                        Text("Gemessen: Stille $stille · Lautheit $gemessen von ${vm.tracks.size}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        val gemessen = remember(vm.tracks, AdjustShared.tick, vm.silenceTick, books) { AdjustShared.measuredCount(books) }
+                        val scopeAll = remember(vm.tracks, vm.silenceTick, books) { AdjustShared.scope(books) }
+                        val stille = remember(vm.tracks, vm.silenceTick, books) { scopeAll.count { Trim.known(it) } }
+                        Text("Gemessen: Stille $stille · Lautheit $gemessen von ${scopeAll.size}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         if (vm.adjProgress != null) TextButton(onClick = { vm.adjustStopMeasure() }) { Text("Abbrechen") }
                         else {
-                            TextButton(onClick = { vm.adjustMeasure(false) }) { Text("Neue messen") }
-                            TextButton(onClick = { vm.adjustMeasure(true) }) { Text("Alle neu") }
+                            TextButton(onClick = { vm.adjustMeasure(false, books) }) { Text("Neue messen") }
+                            TextButton(onClick = { vm.adjustMeasure(true, books) }) { Text("Alle neu") }
                         }
                     }
                     Row(Modifier.fillMaxWidth().clickable { showHead = !showHead }.padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -245,6 +249,8 @@ fun AdjustPage(vm: MusicViewModel, onBack: () -> Unit) {
                     }
                     // --- Reiter und Filter ---
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { // ohne-Balken: waagerecht/Sonderfall am Smartphone
+                        FilterChip(!books, { books = false }, label = { Text("Musik") })
+                        FilterChip(books, { books = true }, label = { Text("Hörbücher") })
                         FilterChip(sub == 0, { sub = 0 }, label = { Text("Stille (${silence.size})") })
                         FilterChip(sub == 1, { sub = 1 }, label = { Text("Lautstärke (${loud.size})") })
                         if (sub == 0) {
@@ -483,7 +489,7 @@ private fun AdjConflicts(vm: MusicViewModel, confs: List<AdjustShared.Conflict>)
     val ctx = LocalContext.current.applicationContext
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (c in confs) {
-            val t = vm.tracks.firstOrNull { AdjustShared.key(it.path) == c.key }
+            val t = Library.allTracks.firstOrNull { AdjustShared.key(it.path) == c.key }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp)) {
                 Text(t?.title ?: c.key, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("Dieses Smartphone: ${c.mine.describe()}", style = MaterialTheme.typography.bodySmall)

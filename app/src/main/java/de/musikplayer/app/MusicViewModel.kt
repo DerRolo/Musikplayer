@@ -349,13 +349,13 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     var silenceTick by mutableIntStateOf(0)
     var trimProgress by mutableStateOf<Pair<Int, Int>?>(null)
 
-    fun startTrimSync(force: Boolean = false) {
+    fun startTrimSync(force: Boolean = false, books: Boolean = false) {
         if (trimSyncRunning || (!Store.skipSilence && !force)) return
         trimSyncRunning = true
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 var n = 0
-                val all = Library.tracks.toList()
+                val all = AdjustShared.scope(books).toList()
                 var done = all.count { Trim.known(it) }
                 for (t in all) {
                     if (!Store.skipSilence && !force) break
@@ -2221,16 +2221,18 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     var adjProgress by mutableStateOf<Pair<Int, Int>?>(null)
         private set
     /** Lautheit der Lieder ohne Messwert bestimmen (Hintergrund). */
-    fun adjustMeasure(all: Boolean = false) {
+    fun adjustMeasure(all: Boolean = false, books: Boolean = false) {
         if (adjMeasureJob?.isActive == true) return
         adjMeasureJob = viewModelScope.launch(Dispatchers.IO) {
             AdjustShared.init(app)
-            val todo = Library.tracks.filter { !AdjustShared.isBlocked(it.path) && (all || AdjustShared.lufsOf(it) == null) }
+            val todo = AdjustShared.scope(books).filter { !AdjustShared.isBlocked(it.path) && (all || AdjustShared.lufsOf(it) == null) }
             var n = 0
             try {
                 for (t in todo) {
                     if (!isActive) break
+                    val t0 = System.currentTimeMillis()
                     AdjustShared.measure(app, t)
+                    Analysis.pace(System.currentTimeMillis() - t0)
                     if (++n % 5 == 0) { withContext(Dispatchers.Main) { adjProgress = n to todo.size }; if (n % 25 == 0) AdjustShared.saveLoud(app) }
                 }
             } finally { AdjustShared.saveLoud(app); withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) { adjProgress = null; silenceTick++ } }

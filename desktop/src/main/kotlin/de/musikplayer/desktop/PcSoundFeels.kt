@@ -84,6 +84,13 @@ object PcSoundFeels {
         if (dirty >= 40) save()
     }
 
+    /** Profil einer umbenannten/neu getaggten Datei übernehmen (gleicher Ton, anderer Pfad bzw. andere Größe). */
+    fun carry(oldRel: String, newRel: String, size: Long) {
+        load()
+        val e = map[oldRel] ?: return
+        if (e.feel != null && map[newRel]?.size != size) put(newRel, size, e.feel)
+    }
+
     fun remap(from: String, to: String) { load(); map.remove(from)?.let { map[to] = it; dirty++; sharedDirty = true } }
 
     /** Fehlende Profile im Hintergrund berechnen – nach den Klang-IDs (die liefern das Profil neuer Lieder gleich mit). */

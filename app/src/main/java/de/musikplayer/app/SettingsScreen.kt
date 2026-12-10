@@ -322,6 +322,13 @@ private fun DeveloperOptionsPage(vm: MusicViewModel, onBack: () -> Unit) {
             info = "Dateien, Angaben, Cover, Sperren und Löschen auch während eines Jams. Wirkt nur, wenn alle im Jam das eingeschaltet haben. Standard: aus.",
             onClick = { jamEdit = !jamEdit; Store.setDevJamEdit(appContext, jamEdit) }
         ) { androidx.compose.material3.Switch(checked = jamEdit, onCheckedChange = { jamEdit = it; Store.setDevJamEdit(appContext, it) }) }
+        SettingRow(
+            Icons.Filled.Tune, "Volle Last (Analyse ohne Bremse)",
+            info = "Klang-IDs und Klangprofile rechnen ohne Pausen, auch bei geschlossener App und ohne Laden – gut für die Nacht am Ladekabel. " +
+                "Gilt nur, bis die App ganz beendet wird. Musik abspielen geht weiter; solange du die App bedienst, pausiert die Analyse wie sonst. " +
+                "Aus (Standard): absichtlich gedrosselt, jeder Schritt wird von einer gleich langen Pause gefolgt – dauert länger, schont Akku und Wärme.",
+            onClick = { Analysis.fullLoad = !Analysis.fullLoad; Analysis.kick(appContext) }
+        ) { androidx.compose.material3.Switch(checked = Analysis.fullLoad, onCheckedChange = { Analysis.fullLoad = it; Analysis.kick(appContext) }) }
     }
 }
 

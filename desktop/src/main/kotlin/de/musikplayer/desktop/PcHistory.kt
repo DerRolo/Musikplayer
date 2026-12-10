@@ -92,10 +92,26 @@ object PcHistory {
         tick++; save()
     }
 
-    fun recent(): List<Ctx> = synchronized(this) { ctxs.toList() }
+    fun recent(): List<Ctx> = synchronized(this) {
+        // eigene Liste plus „Zuletzt gehört“ der anderen Geräte (Playlist, Album, Interpret, Genre) – die neuere Zeit zählt
+        val merged = ArrayList<Ctx>(ctxs)
+        for (o in otherCtxs.values.flatten()) {
+            val i = merged.indexOfFirst { it.ctx == o.ctx }
+            if (i < 0) merged += o
+            else if (merged[i].last < o.last) { val m = merged[i]; merged[i] = Ctx(m.ctx, m.label, m.kind, m.rels, o.last) }
+        }
+        merged.sortByDescending { it.last }
+        merged
+    }
     fun ctx(ctx: String): Ctx? = synchronized(this) { ctxs.firstOrNull { it.ctx == ctx } }
     fun remove(ctx: String) { synchronized(this) { ctxs.removeAll { it.ctx == ctx } }; tick++; save() }
-    fun lastOf(ctx: String): Long = synchronized(this) { ctxs.firstOrNull { it.ctx == ctx }?.last ?: 0L }
+    fun lastOf(ctx: String): Long = synchronized(this) {
+        maxOf(ctxs.firstOrNull { it.ctx == ctx }?.last ?: 0L, otherCtxs.values.flatten().filter { it.ctx == ctx }.maxOfOrNull { it.last } ?: 0L)
+    }
+    @Volatile private var otherCtxs: Map<String, List<Ctx>> = emptyMap()
+    private val otherCtxStamps = HashMap<String, Long>()
+    private var exportedCtxSig = ""
+    private val SHARED_KINDS = setOf("playlist", "album", "artist", "genre")
 
     fun recentRels(n: Int = 150): List<String> = synchronized(this) {
         val seen = HashSet<String>(); val out = ArrayList<String>()
@@ -139,6 +155,41 @@ object PcHistory {
             }
             others = next
             if (n > 0) TransferLog.add("Hörverlauf vom Smartphone", n)
+        } catch (e: Exception) { }
+        // „Zuletzt gehört“ (Listen) austauschen: lesen …
+        try {
+            val cf = dir.listFiles { f -> f.isFile && f.name.endsWith(".ctx") && f.name != Prefs.pcId + ".ctx" && !f.name.contains("sync-conflict") }.orEmpty()
+            val next = HashMap(otherCtxs)
+            next.keys.retainAll(cf.map { it.name }.toSet())
+            var changed = otherCtxs.keys != next.keys
+            for (f in cf) {
+                if (otherCtxStamps[f.name] == f.lastModified() && next.containsKey(f.name)) continue
+                val list = ArrayList<Ctx>()
+                f.bufferedReader().use { r ->
+                    if (r.readLine() != "C1") return@use
+                    r.forEachLine { l ->
+                        val p = l.split('\t'); if (p.size < 4) return@forEachLine
+                        if (p[2] in SHARED_KINDS) list += Ctx(p[0], p[1], p[2], emptyList(), p[3].toLongOrNull() ?: return@forEachLine)
+                    }
+                }
+                next[f.name] = list; otherCtxStamps[f.name] = f.lastModified(); changed = true
+            }
+            if (changed) { otherCtxs = next; tick++ }
+        } catch (e: Exception) { }
+        // … und die eigenen ablegen (nur bei Änderung)
+        try {
+            val mine = synchronized(this) { ctxs.filter { it.kind in SHARED_KINDS }.take(20) }
+            val sig = mine.joinToString("|") { it.ctx + "@" + it.last }
+            if (sig != exportedCtxSig) {
+                dir.mkdirs()
+                val f = File(dir, Prefs.pcId + ".ctx"); val tmp = File(dir, f.name + ".tmp")
+                tmp.bufferedWriter().use { w ->
+                    w.write("C1\n")
+                    for (c in mine) w.write(c.ctx.replace('\t', ' ') + "\t" + c.label.replace('\t', ' ').replace('\n', ' ') + "\t" + c.kind + "\t" + c.last + "\n")
+                }
+                if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+                exportedCtxSig = sig
+            }
         } catch (e: Exception) { }
         try {
             val snapshot = synchronized(this) { plays.toList() }

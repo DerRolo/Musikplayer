@@ -155,11 +155,16 @@ object SoundPrints {
             SoundFeels.load(app)
             Library.ensureLoaded(app)
             val all = Library.allTracks.toList()
+            // Klang-IDs nach Ton-Schlüssel merken, bevor Verschwundenes vergessen wird: Wurde eine Datei umbenannt, verschoben oder neu getaggt,
+            // hat sie denselben Ton – ihre Klang-ID wird übernommen statt neu berechnet
+            val byKey = HashMap<String, Pair<String, Entry>>()
+            for ((p, e) in map) { val k = e.key; if (k != null && e.fp.isNotEmpty()) byKey[k] = p to e }
             // verschwundene Dateien vergessen
             val paths = all.map { it.path }.toHashSet()
             map.keys.filter { it !in paths }.forEach { map.remove(it); dirty++ }
             // Vom PC mitgelieferte Klang-IDs übernehmen (spart die Berechnung hier)
             adoptShared(all.filter { of(it) == null })
+            reuseByKey(all.filter { of(it) == null }, byKey)
             // gleiche Reihenfolge wie am PC (Interpret, Album, Titel); dieses Gerät arbeitet von hinten, der PC von vorn – so treffen sie sich in der Mitte
             val todo = all.filter { of(it) == null }.sortedWith(compareBy({ it.artist.lowercase() }, { it.albumName.lowercase() }, { it.title.lowercase() })).asReversed()
             total = all.size
@@ -177,8 +182,10 @@ object SoundPrints {
                 Analysis.gate(heavy = true)
                 if (!isActive) break
                 if (i % 5 == 0) info = "Klang-IDs: noch ${todo.size - i} von ${todo.size}"
+                val t0 = System.currentTimeMillis()
                 compute(t)?.let { map[t.path] = it; dirty++; computedRun++; if (it.fp.isEmpty()) failed++ else fresh[t.path] = it }
                 done++; batchDone++
+                Analysis.pace(System.currentTimeMillis() - t0)
                 if (dirty >= 40) { save(app); SoundFeels.flush(); tick++ }
             }
             if (dirty > 0) save(app)
@@ -189,6 +196,20 @@ object SoundPrints {
             tick++
             if (computedRun + adoptedRun > 0) try { onFinished?.invoke() } catch (e: Exception) { }
         }
+    }
+
+    /** Dateien ohne Klang-ID, deren Ton (ohne Tags) schon bekannt ist: Klang-ID und Klangprofil übernehmen – nichts wird neu berechnet. */
+    private fun reuseByKey(todo: List<Track>, byKey: Map<String, Pair<String, Entry>>) {
+        if (todo.isEmpty() || byKey.isEmpty()) return
+        var n = 0
+        for (t in todo) {
+            val f = File(t.path); if (!f.isFile) continue
+            val k = SoundId.audioKey(f) ?: continue
+            val (oldPath, e) = byKey[k] ?: continue
+            map[t.path] = Entry(f.length(), f.lastModified(), k, e.fp); dirty++; n++
+            try { SoundFeels.carry(oldPath, t) } catch (ex: Exception) { }
+        }
+        if (n > 0) { adoptedRun += n; AppLog.i("Klang-ID", "$n Lieder nach Umbenennen/Verschieben/Taggen wiedererkannt – nicht neu berechnet") }
     }
 
     /**

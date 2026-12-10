@@ -37,6 +37,15 @@ object Analysis {
     var waiting by mutableStateOf<String?>(null)
         private set
 
+    /**
+     * Entwickleroption „Volle Last“: Hintergrund-Analysen ohne Bremse, auch bei geschlossener App und ohne Laden – gilt nur, bis die App
+     * ganz beendet wird (wird nicht gespeichert). Sonst arbeiten die rechenintensiven Schritte absichtlich gedrosselt (Pause nach jedem Lied).
+     */
+    var fullLoad by mutableStateOf(false)
+
+    /** Nach einem rechenintensiven Schritt (Dauer [workMs]): ohne „Volle Last“ etwa genauso lange ruhen – schont Akku, Wärme und die Wiedergabe. */
+    suspend fun pace(workMs: Long) { if (!fullLoad) delay(workMs.coerceIn(150L, 1500L)) }
+
     @Volatile private var lastTouch = 0L
     @Volatile var visible = false
     @Volatile private var appCtx: Context? = null
@@ -70,8 +79,8 @@ object Analysis {
     private fun reason(heavy: Boolean): String? = when {
         paused -> "Angehalten"
         SyncActivity.bigTransfer -> "Pausiert, solange synchronisiert wird – danach wird zuerst übernommen, was der PC schon hat"
-        !visible && !Store.bgAnalysis -> "Wartet, bis die App wieder offen ist"
-        !visible && Store.bgOnlyCharging && !charging() -> "Wartet aufs Laden"
+        !visible && !Store.bgAnalysis && !fullLoad -> "Wartet, bis die App wieder offen ist"
+        !visible && Store.bgOnlyCharging && !charging() && !fullLoad -> "Wartet aufs Laden"
         heavy && userActive -> "Pausiert, solange du die App bedienst"
         else -> null
     }
@@ -105,14 +114,14 @@ object Analysis {
         Tags.init(app)
         Tags.start()
         IdentityCheck.start(app)
-        if (Store.bgAnalysis) AnalysisService.start(app)
+        if (Store.bgAnalysis || fullLoad) AnalysisService.start(app)
     }
 
     /** Schalter in den Optionen geändert. */
     fun settingsChanged(ctx: Context) {
         val app = ctx.applicationContext
         appCtx = app
-        if (Store.bgAnalysis) { if (running) AnalysisService.start(app) } else AnalysisService.stop(app)
+        if (Store.bgAnalysis || fullLoad) { if (running) AnalysisService.start(app) } else AnalysisService.stop(app)
     }
 
     fun attach(ctx: Context) { appCtx = ctx.applicationContext }

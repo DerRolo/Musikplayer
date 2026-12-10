@@ -6,6 +6,13 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 113 · 10.12.2026
++ Smartphone: „Stille & Lautstärke“ hat oben den Umschalter Musik | Hörbücher. Hörbücher (und was du dort sonst gruppierst, z. B. Klingeltöne) werden getrennt von der Musik gemessen und entschieden; die Musik-Ansicht bleibt wie sie war
+* PC und Smartphone: „Zuletzt gehört“ wird zwischen den Geräten ausgetauscht (Playlists, Alben, Interpreten, Genres – die neuere Zeit zählt). Bisher floss das Gehörte der anderen Geräte nur in die Vorschläge ein
+! PC und Smartphone: Klang-ID und Klangprofil werden nach Umbenennen, Verschieben oder neu Taggen wiedererkannt (über den Ton ohne Tags) statt neu berechnet – bisher galt die Datei nach einer Tag-Änderung als neu
+* Smartphone: Hintergrund-Analyse (Klang-IDs, Klangprofil, Lautheit) arbeitet jetzt absichtlich gedrosselt. Neu unter Entwickleroptionen: „Volle Last“ – ohne Bremse, auch bei geschlossener App und ohne Laden, bis die App ganz beendet wird
+* PC: Klang-ID-Index wie am Smartphone speicherschonender
+
 ## Update 112 · 09.12.2026
 ! Smartphone: App-Update neu gebaut nach dem Muster eines bewährten Updaters. Ursache der ständigen Abbrüche laut Protokoll: Die „stille“ Installation über eine Android-Sitzung scheiterte jedes Mal mit „Permission denied“ und wurde fälschlich als „abgebrochen“ gewertet. Diesen Weg gibt es nicht mehr: Die App lädt die APK (bis zu 3 Versuche, mit Prozentanzeige) und öffnet immer den normalen Android-Installer; geht auch das nicht, lädt sie die Datei im Browser
 

@@ -123,7 +123,15 @@ object History {
 
     /** Zuletzt gehörte Listen (neueste zuerst). Gelöschte Playlists fallen weg. */
     fun recent(): List<Ctx> = synchronized(this) {
-        ctxs.filter { !it.ctx.startsWith("p:") || Store.playlists.any { p -> p.id == it.ctx.substring(2) } }.map {
+        // Eigene Liste plus das, was auf den anderen Geräten zuletzt gehört wurde (Playlist, Album, Interpret, Genre) – die jeweils neuere Zeit zählt
+        val merged = ArrayList<Ctx>(ctxs)
+        for (o in otherCtxs.values.flatten()) {
+            val i = merged.indexOfFirst { it.ctx == o.ctx }
+            if (i < 0) merged += o
+            else if (merged[i].last < o.last) { val m = merged[i]; merged[i] = Ctx(m.ctx, m.label, m.kind, m.paths, o.last) }
+        }
+        merged.sortByDescending { it.last }
+        merged.filter { !it.ctx.startsWith("p:") || Store.playlists.any { p -> p.id == it.ctx.substring(2) } }.map {
             // Playlist umbenannt: aktueller Name
             if (it.kind == "playlist") Ctx(it.ctx, labelOf(it.ctx), it.kind, it.paths, it.last) else it
         }
@@ -139,7 +147,9 @@ object History {
     }
 
     /** Wann eine Playlist zuletzt lief (0 = nie) – für „Zuletzt gehört“. */
-    fun lastOfPlaylist(id: String): Long = synchronized(this) { ctxs.firstOrNull { it.ctx == "p:$id" }?.last ?: 0L }
+    fun lastOfPlaylist(id: String): Long = synchronized(this) {
+        maxOf(ctxs.firstOrNull { it.ctx == "p:$id" }?.last ?: 0L, otherCtxs.values.flatten().filter { it.ctx == "p:$id" }.maxOfOrNull { it.last } ?: 0L)
+    }
 
     // ---------- Hörverhalten der anderen Geräte (über den Sync-Ordner) ----------
 
@@ -148,6 +158,11 @@ object History {
     private val otherStamps = HashMap<String, Long>()
     private var exportedSig = ""
     private var exportedAt = 0L
+    /** „Zuletzt gehört“ der anderen Geräte (Datei „<Gerät>.ctx“): nur Listen, die hier aus der Bibliothek auffindbar sind. */
+    @Volatile private var otherCtxs: Map<String, List<Ctx>> = emptyMap()
+    private val otherCtxStamps = HashMap<String, Long>()
+    private var exportedCtxSig = ""
+    private val SHARED_KINDS = setOf("playlist", "album", "artist", "genre")
 
     /** Eigenes und das der anderen Geräte – für die Vorschläge. */
     private fun allLists(): List<List<Play>> = listOf<List<Play>>(plays) + others.values
@@ -179,6 +194,41 @@ object History {
             }
             others = next
             if (n > 0) TransferLog.add("Hörverlauf vom anderen Gerät", n)
+        } catch (e: Exception) { }
+        // „Zuletzt gehört“ (Listen) mit den anderen Geräten austauschen: lesen …
+        try {
+            val cf = dir.listFiles { f -> f.isFile && f.name.endsWith(".ctx") && f.name != "$deviceId.ctx" && !f.name.contains("sync-conflict") }.orEmpty()
+            val next = HashMap(otherCtxs)
+            next.keys.retainAll(cf.map { it.name }.toSet())
+            var changed = otherCtxs.keys != next.keys
+            for (f in cf) {
+                if (otherCtxStamps[f.name] == f.lastModified() && next.containsKey(f.name)) continue
+                val list = ArrayList<Ctx>()
+                f.bufferedReader().use { r ->
+                    if (r.readLine() != "C1") return@use
+                    r.forEachLine { l ->
+                        val p = l.split('\t'); if (p.size < 4) return@forEachLine
+                        if (p[2] in SHARED_KINDS) list += Ctx(p[0], p[1], p[2], emptyList(), p[3].toLongOrNull() ?: return@forEachLine)
+                    }
+                }
+                next[f.name] = list; otherCtxStamps[f.name] = f.lastModified(); changed = true
+            }
+            if (changed) { otherCtxs = next; tick++ }
+        } catch (e: Exception) { }
+        // … und die eigenen ablegen (nur bei Änderung)
+        try {
+            val mine = synchronized(this) { ctxs.filter { it.kind in SHARED_KINDS }.take(20) }
+            val sig = mine.joinToString("|") { it.ctx + "@" + it.last }
+            if (sig != exportedCtxSig) {
+                dir.mkdirs()
+                val f = File(dir, "$deviceId.ctx"); val tmp = File(dir, f.name + ".tmp")
+                tmp.bufferedWriter().use { w ->
+                    w.write("C1\n")
+                    for (c in mine) w.write(c.ctx.replace('\t', ' ') + "\t" + c.label.replace('\t', ' ').replace('\n', ' ') + "\t" + c.kind + "\t" + c.last + "\n")
+                }
+                if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+                exportedCtxSig = sig
+            }
         } catch (e: Exception) { }
         // schreiben (wenn sich etwas geändert hat, höchstens alle 2 Minuten)
         try {

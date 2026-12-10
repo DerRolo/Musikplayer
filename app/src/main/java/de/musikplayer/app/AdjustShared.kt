@@ -217,7 +217,11 @@ object AdjustShared {
     // ---- Lautheit (Messwerte, nur hier) ----
     fun lufsOf(t: Track): Double? { ensure(); return synchronized(this) { loud[t.path] }?.takeIf { it[0] == t.size.toDouble() && it[1] == t.modified.toDouble() && it[2] > -69.0 }?.get(2) }
 
-    fun measuredCount(): Int = Library.tracks.count { lufsOf(it) != null }
+    /** Lieder des gewählten Bereichs: Musik (ohne Hörbücher) oder nur Hörbücher/Klingeltöne – getrennt bearbeitet. */
+    fun scope(books: Boolean): List<Track> =
+        if (books) Library.allTracks.filter { Store.isBook(it) && !Store.isBlocked(it) } else Library.tracks
+
+    fun measuredCount(books: Boolean = false): Int = scope(books).count { lufsOf(it) != null }
 
     fun gainFor(lufs: Double, peak: Double): Double {
         var g = target - lufs
@@ -360,13 +364,13 @@ object AdjustShared {
 
     private fun usable(t: Track) = !isBlocked(t.path)
 
-    fun silenceRows(all: Boolean): List<Row> = Library.tracks.filter { usable(it) }.mapNotNull { t ->
+    fun silenceRows(all: Boolean, books: Boolean = false): List<Row> = scope(books).filter { usable(it) }.mapNotNull { t ->
         val r = silenceRow(t) ?: return@mapNotNull null
         // ohne Änderung nur zeigen, wenn gewünscht oder schon entschieden
         if (!all && r.state == OPEN && r.head <= 0 && r.tail <= 0) null else r
     }
 
-    fun loudRows(all: Boolean): List<Row> = Library.tracks.filter { usable(it) }.mapNotNull { t ->
+    fun loudRows(all: Boolean, books: Boolean = false): List<Row> = scope(books).filter { usable(it) }.mapNotNull { t ->
         val r = loudRow(t) ?: return@mapNotNull null
         if (!all && r.state == OPEN && abs(r.gainDb ?: 0.0) < 0.5) null else r
     }

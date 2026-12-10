@@ -120,6 +120,10 @@ object PcSoundPrints {
         job = scope.launch {
             load()
             val tracks = PcLibrary.tracks
+            // Klang-IDs nach Ton-Schlüssel merken: umbenannte, verschobene oder neu getaggte Dateien haben denselben Ton – übernehmen statt neu berechnen
+            val byKey = HashMap<String, Pair<String, Entry>>()
+            for ((r, e) in map) { val k = e.key; if (k != null && e.fp.isNotEmpty()) byKey[k] = r to e }
+            reuseByKey(tracks.filter { of(it) == null }, byKey)
             val todo = tracks.filter { of(it) == null }.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.title.lowercase() }))
             total = tracks.size
             failed = tracks.count { of(it)?.fp?.isEmpty() == true }
@@ -159,6 +163,19 @@ object PcSoundPrints {
             // neue Klang-IDs: Duplikate neu suchen (für die Glocke)
             if (computedRun + adoptedRun > 0) PcDupes.scan()
         }
+    }
+
+    private fun reuseByKey(todo: List<PcTrack>, byKey: Map<String, Pair<String, Entry>>) {
+        if (todo.isEmpty() || byKey.isEmpty()) return
+        var n = 0
+        for (t in todo) {
+            val f = PcLibrary.fileOf(t) ?: continue
+            val k = SoundId.audioKey(f) ?: continue
+            val (oldRel, e) = byKey[k] ?: continue
+            map[t.rel] = Entry(t.size, t.modified, k, e.fp); n++
+            try { PcSoundFeels.carry(oldRel, t.rel, t.size) } catch (ex: Exception) { }
+        }
+        if (n > 0) { adoptedRun += n; save(); PcSoundFeels.flush() }
     }
 
     /**

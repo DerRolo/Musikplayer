@@ -93,6 +93,12 @@ object SoundFeels {
         dirty++; sharedDirty = true
     }
 
+    /** Profil einer umbenannten/neu getaggten Datei übernehmen (gleicher Ton, anderer Pfad bzw. andere Größe). */
+    fun carry(oldPath: String, t: Track) {
+        val e = map[oldPath] ?: return
+        if (e.feel != null && map[t.path]?.size != t.size) put(t, e.feel)
+    }
+
     fun remap(changes: Map<String, String>) {
         for ((a, b) in changes) map.remove(a)?.let { map[b] = it; dirty++; sharedDirty = true }
     }
@@ -122,10 +128,12 @@ object SoundFeels {
                 if (known(t)) { done++; batchDone++; continue }
                 Analysis.gate(heavy = true)
                 if (!isActive) break
+                val t0 = System.currentTimeMillis()
                 val x = try { SoundPrints.decodeSamples(t.path, t.durationMs) } catch (e: Throwable) { null }
                 put(t, x?.let { try { SoundFeel.compute(it) } catch (e: Throwable) { null } })
                 computedRun++
                 done++; batchDone++
+                Analysis.pace(System.currentTimeMillis() - t0)
                 if (dirty >= 40) save()
             }
             if (dirty > 0) save()
