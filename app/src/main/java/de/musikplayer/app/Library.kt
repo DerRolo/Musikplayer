@@ -85,59 +85,78 @@ object Library {
 
     // ---------- Schnellstart: letzte Bibliothek von der Platte ----------
 
-    private const val CACHE_VERSION = 1
+    private const val CACHE_VERSION = 2
     private fun cacheFile(ctx: Context) = File(ctx.applicationContext.filesDir, "library_cache.bin")
 
+    /** Gespeicherter Stand: Lieder plus Signaturen (woran man erkennt, dass sich seither nichts geändert hat). */
+    private class Cached(val tracks: List<Track>, val rawSig: Long, val stateSig: Long, val rule: Long, val statAt: Long)
+
+    private fun writeTrack(o: java.io.DataOutputStream, t: Track) {
+        o.writeLong(t.id); o.writeUTF(t.path); o.writeUTF(t.title); o.writeUTF(t.artist); o.writeUTF(t.tagArtist); o.writeUTF(t.album)
+        o.writeLong(t.albumId); o.writeLong(t.durationMs); o.writeLong(t.size); o.writeLong(t.modified); o.writeBoolean(t.manual); o.writeUTF(t.albumName)
+        o.writeInt(t.idScore); o.writeUTF(t.idNote)
+        o.writeBoolean(t.artistProposal != null); if (t.artistProposal != null) o.writeUTF(t.artistProposal)
+        o.writeBoolean(t.proposalTitle != null); if (t.proposalTitle != null) o.writeUTF(t.proposalTitle)
+    }
+
+    private fun readTrack(i: java.io.DataInputStream, full: Boolean): Track {
+        val id = i.readLong(); val path = i.readUTF(); val title = i.readUTF(); val artist = i.readUTF(); val tag = i.readUTF(); val album = i.readUTF()
+        val albumId = i.readLong(); val dur = i.readLong(); val size = i.readLong(); val mod = i.readLong(); val manual = i.readBoolean(); val albumName = i.readUTF()
+        if (!full) return Track(id, path, title, artist, tag, album, albumId, dur, size, mod, manual, albumName = albumName)
+        val score = i.readInt(); val note = i.readUTF()
+        val prop = if (i.readBoolean()) i.readUTF() else null
+        val propTitle = if (i.readBoolean()) i.readUTF() else null
+        return Track(id, path, title, artist, tag, album, albumId, dur, size, mod, manual, albumName = albumName,
+            idScore = score, idNote = note, artistProposal = prop, proposalTitle = propTitle)
+    }
+
     /** Fertige Liste sichern (im Hintergrund), damit die App beim nächsten Start sofort Lieder zeigt statt erst die Medien-Datenbank zu lesen. */
-    private fun saveCache(ctx: Context, all: List<Track>) {
+    private fun saveCache(ctx: Context, all: List<Track>, rawSig: Long, stateSig: Long, rule: Long, statAt: Long) {
         val app = ctx.applicationContext
         Thread {
             try {
                 val tmp = File(app.filesDir, "library_cache.tmp")
                 java.io.DataOutputStream(tmp.outputStream().buffered(1 shl 16)).use { o ->
-                    o.writeInt(CACHE_VERSION); o.writeInt(all.size)
-                    for (t in all) {
-                        o.writeLong(t.id); o.writeUTF(t.path); o.writeUTF(t.title); o.writeUTF(t.artist); o.writeUTF(t.tagArtist); o.writeUTF(t.album)
-                        o.writeLong(t.albumId); o.writeLong(t.durationMs); o.writeLong(t.size); o.writeLong(t.modified); o.writeBoolean(t.manual); o.writeUTF(t.albumName)
-                    }
+                    o.writeInt(CACHE_VERSION); o.writeLong(rawSig); o.writeLong(stateSig); o.writeLong(rule); o.writeLong(statAt)
+                    o.writeInt(all.size)
+                    for (t in all) writeTrack(o, t)
                 }
                 tmp.renameTo(cacheFile(app)).let { if (!it) { cacheFile(app).delete(); tmp.renameTo(cacheFile(app)) } }
             } catch (e: Exception) { }
         }.start()
     }
 
-    /**
-     * Beim Start: die zuletzt gespeicherte Bibliothek sofort bereitstellen (die echte Ladung läuft danach und korrigiert Abweichungen).
-     * Gibt false zurück, wenn es keinen Stand gibt oder schon geladen ist.
-     */
-    /** Zuletzt gespeicherte Liste lesen (ohne sie zu übernehmen) – zum Erkennen umbenannter Dateien. */
-    private fun readCache(ctx: Context): List<Track> = try {
-        java.io.DataInputStream(cacheFile(ctx).inputStream().buffered(1 shl 16)).use { i ->
-            if (i.readInt() != CACHE_VERSION) emptyList()
-            else List(i.readInt()) {
-                Track(i.readLong(), i.readUTF(), i.readUTF(), i.readUTF(), i.readUTF(), i.readUTF(), i.readLong(), i.readLong(), i.readLong(), i.readLong(), i.readBoolean(),
-                    albumName = i.readUTF())
+    /** Gespeicherten Stand lesen (ohne ihn zu übernehmen). Version 1 (ohne Signaturen) wird weiter für den Schnellstart gelesen. */
+    private fun readCacheFull(ctx: Context): Cached? = try {
+        val f = cacheFile(ctx)
+        if (!f.isFile) null else java.io.DataInputStream(f.inputStream().buffered(1 shl 16)).use { i ->
+            when (i.readInt()) {
+                1 -> Cached(List(i.readInt()) { readTrack(i, false) }, 0L, 0L, 0L, 0L)
+                2 -> {
+                    val raw = i.readLong(); val st = i.readLong(); val rule = i.readLong(); val statAt = i.readLong()
+                    Cached(List(i.readInt()) { readTrack(i, true) }, raw, st, rule, statAt)
+                }
+                else -> null
             }
         }
-    } catch (e: Exception) { emptyList() }
+    } catch (e: Exception) { null }
+
+    /** Zuletzt gespeicherte Liste lesen (ohne sie zu übernehmen) – zum Erkennen umbenannter Dateien. */
+    private fun readCache(ctx: Context): List<Track> = readCacheFull(ctx)?.tracks.orEmpty()
 
     // Eigene Sperre: der Schnellstart darf nicht hinter einem laufenden Einlesen warten (das hielt die Anzeige beim Start bis zu 99 s zurück)
     private val cacheLock = Any()
 
+    /**
+     * Beim Start: die zuletzt gespeicherte Bibliothek sofort bereitstellen (die echte Ladung läuft danach und korrigiert Abweichungen).
+     * Gibt false zurück, wenn es keinen Stand gibt oder schon geladen ist.
+     */
     fun loadCached(ctx: Context): Boolean = synchronized(cacheLock) {
         if (allTracks.isNotEmpty()) return true
-        val f = cacheFile(ctx)
-        if (!f.isFile) return false
         return try {
             appContext = ctx.applicationContext
             Store.load(ctx)
-            val list = java.io.DataInputStream(f.inputStream().buffered(1 shl 16)).use { i ->
-                if (i.readInt() != CACHE_VERSION) return false
-                List(i.readInt()) {
-                    Track(i.readLong(), i.readUTF(), i.readUTF(), i.readUTF(), i.readUTF(), i.readUTF(), i.readLong(), i.readLong(), i.readLong(), i.readLong(), i.readBoolean(),
-                        albumName = i.readUTF())
-                }
-            }
+            val list = readCacheFull(ctx)?.tracks ?: return false
             if (list.isEmpty()) return false
             if (allTracks.isNotEmpty()) return true   // inzwischen hat ein echtes Einlesen schon geliefert
             allTracks = list
@@ -145,6 +164,57 @@ object Library {
             blocked = list.filter { Store.isBlocked(it) || Store.isSoftBlocked(it) }
             true
         } catch (e: Exception) { false }
+    }
+
+    // ---------- Inkrementelles Einlesen ----------
+    // Die Ableitung (Namen, Interpreten, Alben) braucht die ganze Bibliothek als Zusammenhang – ein Lied allein reicht nicht.
+    // Deshalb: Hat sich weder der Medien-Bestand noch einer der Eingänge der Ableitung (deine Zuordnungen, Prüfergebnisse,
+    // App-Version) geändert, ist das Ergebnis dasselbe und wird übernommen. Sonst wird neu abgeleitet.
+
+    @Volatile private var lastResult: List<Track>? = null
+    @Volatile private var lastRawSig = 0L
+    @Volatile private var lastStateSig = 0L
+    @Volatile private var lastRule = 0L
+    @Volatile private var lastStatAt = 0L
+    @Volatile private var seeded = false
+    @Volatile private var loadsDone = 0
+    private const val TRUST_STAT_MS = 24L * 3_600_000L
+
+    private fun mix(h: Long, x: Long): Long = (h xor x) * 0x100000001b3L
+
+    private fun statKey(id: Long, size: Long, modSec: Long): Long = mix(mix(mix(1125899906842597L, id), size), modSec)
+
+    @Suppress("DEPRECATION")
+    private fun ruleSig(ctx: Context): Long = try {
+        val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+        if (android.os.Build.VERSION.SDK_INT >= 28) pi.longVersionCode else pi.versionCode.toLong()
+    } catch (e: Exception) { System.nanoTime() }
+
+    private fun stateSig(): Long = try {
+        var h = 1125899906842597L
+        h = mix(h, Store.userNamed.hashCode().toLong())
+        h = mix(h, Store.trackAlbums.hashCode().toLong())
+        h = mix(h, Store.trackArtists.hashCode().toLong())
+        h = mix(h, Store.folderArtists.hashCode().toLong())
+        mix(h, IdentityCheck.contentHash())
+    } catch (e: Exception) { System.nanoTime() }   // z. B. gleichzeitige Änderung: dann nichts wiederverwenden
+
+    private fun rawSigOf(raws: List<Raw>): Long {
+        var h = 1125899906842597L
+        for (r in raws) {
+            h = mix(h, r.path.hashCode().toLong()); h = mix(h, r.id); h = mix(h, r.size); h = mix(h, r.modified); h = mix(h, r.durationMs)
+            h = mix(h, r.title.hashCode().toLong()); h = mix(h, (r.tag?.hashCode() ?: 0).toLong()); h = mix(h, r.album.hashCode().toLong()); h = mix(h, r.albumId)
+        }
+        return mix(h, raws.size.toLong())
+    }
+
+    /** Beim ersten Einlesen nach dem Start: den gespeicherten Stand als „letztes Ergebnis“ übernehmen. */
+    private fun seedFromDisk(ctx: Context) {
+        if (seeded) return
+        seeded = true
+        val c = readCacheFull(ctx) ?: return
+        if (c.rawSig == 0L || c.tracks.isEmpty()) return
+        lastResult = c.tracks; lastRawSig = c.rawSig; lastStateSig = c.stateSig; lastRule = c.rule; lastStatAt = c.statAt
     }
 
     private val loadLock = Any()
@@ -185,7 +255,9 @@ object Library {
             val byPath = all.associateBy { it.path }
             for ((p, old) in pendingAlias.entries.toList()) byPath[p]?.let { if (it.id != old) idAlias[old] = it.id; pendingAlias.remove(p) }
         }
-        saveCache(ctx, all)
+        lastResult = all; lastRawSig = scanRawSig; lastStateSig = scanStateSig; lastRule = scanRule; lastStatAt = scanStatAt
+        loadsDone++
+        saveCache(ctx, all, scanRawSig, scanStateSig, scanRule, scanStatAt)
         allTracks = all
         version++
         tracks = all.filter { !Store.isBlocked(it) && !Store.isSoftBlocked(it) && !Store.isBook(it) }
@@ -235,6 +307,10 @@ object Library {
     @Volatile private var scanQueryMs = 0L
     @Volatile private var scanStatMs = 0L
     @Volatile private var scanNamesMs = 0L
+    @Volatile private var scanRawSig = 0L
+    @Volatile private var scanStateSig = 0L
+    @Volatile private var scanRule = 0L
+    @Volatile private var scanStatAt = 0L
 
     private fun scan(ctx: Context): List<Track> {
         val s0 = System.currentTimeMillis()
@@ -242,6 +318,16 @@ object Library {
         val out = ArrayList<Track>()
         val raws = ArrayList<Raw>()
         val seen = HashSet<String>()
+        seedFromDisk(ctx)
+        // Erstes Einlesen nach dem Start, Stand jünger als 24 h: unveränderte Dateien (gleiche Kennung, Größe, Änderungszeit) nicht einzeln
+        // prüfen – das Dateisystem ist dann kalt und die Prüfung dauerte bis zu 7 s. Spätere Einlesen prüfen wieder alles (warm: ~0,1 s),
+        // so fallen Dateien, die du löschst, sofort heraus.
+        val prevList = lastResult
+        val trust = loadsDone == 0 && prevList != null && System.currentTimeMillis() - lastStatAt in 0..TRUST_STAT_MS
+        val trusted: HashMap<String, Long>? = if (trust) HashMap<String, Long>(prevList!!.size * 2).also { m ->
+            for (t in prevList) m[t.path] = statKey(t.id, t.size, t.modified / 1000)
+        } else null
+        var skipped = 0
         val proj = arrayOf(
             MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DATA, MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.ALBUM_ID,
@@ -270,7 +356,7 @@ object Library {
                 if (!seen.add(p)) continue
                 val f = File(p)
                 val st0 = System.nanoTime()
-                val isFile = f.isFile
+                val isFile = if (trusted != null && trusted[p] == statKey(c.getLong(iId), c.getLong(iSize), c.getLong(iMod))) { skipped++; true } else f.isFile
                 statNs += System.nanoTime() - st0
                 if (!isFile) continue
                 val dur = c.getLong(iDur)
@@ -285,6 +371,16 @@ object Library {
         }
         val s1 = System.currentTimeMillis()
         scanStatMs = statNs / 1_000_000; scanQueryMs = s1 - s0 - scanStatMs
+        scanStatAt = if (trusted == null) System.currentTimeMillis() else lastStatAt
+        // Nichts geändert seit dem letzten Einlesen? Dann dasselbe Ergebnis (keine neue Ableitung der Namen und Interpreten).
+        IdentityCheck.load(ctx)
+        scanRawSig = rawSigOf(raws); scanStateSig = stateSig(); scanRule = ruleSig(ctx)
+        val prev = lastResult
+        if (prev != null && prev.size == raws.size && scanRawSig == lastRawSig && scanStateSig == lastStateSig && scanRule == lastRule) {
+            scanNamesMs = 0
+            AppLog.i("Bibliothek", "Unverändert seit dem letzten Einlesen – Ergebnis übernommen (Dateiprüfung übersprungen für $skipped)")
+            return prev
+        }
         // Zweiter Durchgang: Namen bereinigen (Tracknummern, Unterstriche); Ordner-Mehrheit für „1 Song“-Muster
         val numbered = raws.groupBy { File(it.path).parent.orEmpty() }
             .mapValues { (_, l) -> Names.folderIsNumbered(l.map { File(it.path).nameWithoutExtension }) }

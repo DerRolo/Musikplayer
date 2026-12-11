@@ -64,6 +64,13 @@ object IdentityCheck {
 
     fun of(path: String): R? = map[path]
 
+    /** Prüfsumme über alle gespeicherten Ergebnisse (unabhängig von der Reihenfolge) – ändert sich, sobald ein Ergebnis dazukommt oder sich ändert. */
+    fun contentHash(): Long {
+        var h = 0L
+        for ((k, r) in map.entries.toList()) h += ((k.hashCode().toLong() * 31 + r.artist.hashCode()) * 31 + r.score) * 31 + r.key.hashCode() + r.title.hashCode()
+        return h * 31 + map.size
+    }
+
     private fun put(path: String, r: R) { map[path] = r }
 
     /**

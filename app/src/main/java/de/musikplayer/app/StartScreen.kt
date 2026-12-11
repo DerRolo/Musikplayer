@@ -86,6 +86,54 @@ private object StartCache {
     @Volatile var data: StartData? = null
 }
 
+/**
+ * Startseite merken: der zuletzt gerechnete Stand liegt auf der Platte (nur die Pfade der Lieder). Beim App-Start steht die Seite
+ * damit sofort da und wird erst beim Runterziehen oder am nächsten Tag neu gerechnet – wie bei Spotify.
+ */
+private object StartSnapshot {
+    private const val MAX_AGE_MS = 12L * 3_600_000L
+    private fun file(ctx: android.content.Context) = java.io.File(ctx.applicationContext.filesDir, "start_snapshot.json")
+    private fun paths(l: List<Track>) = org.json.JSONArray().also { a -> l.forEach { a.put(it.path) } }
+
+    fun save(ctx: android.content.Context, d: StartData) {
+        try {
+            val o = org.json.JSONObject()
+            o.put("day", dayKey()); o.put("at", System.currentTimeMillis())
+            o.put("mixes", org.json.JSONArray().also { a -> d.dayMixes.forEach { m -> a.put(org.json.JSONObject().put("id", m.id).put("name", m.name).put("about", m.about).put("p", paths(m.tracks))) } })
+            d.moreLike?.let { ml -> o.put("more", org.json.JSONObject().put("a", ml.first).put("o", org.json.JSONArray().also { a -> ml.second.forEach { (n, l) -> a.put(org.json.JSONObject().put("n", n).put("p", paths(l))) } })) }
+            o.put("top", org.json.JSONArray().also { a -> d.topArtists.forEach { (n, l) -> a.put(org.json.JSONObject().put("n", n).put("p", paths(l))) } })
+            o.put("new", paths(d.newSongs))
+            o.put("again", org.json.JSONArray().also { a -> d.again.forEach { (x, y, l) -> a.put(org.json.JSONObject().put("a", x).put("b", y).put("p", paths(l))) } })
+            val f = file(ctx); val tmp = java.io.File(f.path + ".tmp")
+            tmp.writeText(o.toString())
+            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        } catch (e: Exception) { AppLog.w("Start", "Startseite nicht gemerkt", e) }
+    }
+
+    /** Gemerkte Seite, nur wenn von heute und nicht älter als 12 h; Lieder, die es nicht mehr gibt, fallen heraus. */
+    fun load(ctx: android.content.Context, all: List<Track>): StartData? = try {
+        val f = file(ctx)
+        if (!f.isFile) null else {
+            val o = org.json.JSONObject(f.readText())
+            if (o.optLong("day") != dayKey() || System.currentTimeMillis() - o.optLong("at") > MAX_AGE_MS) null else {
+                val by = HashMap<String, Track>(all.size * 2).also { m -> all.forEach { m[it.path] = it } }
+                fun tr(a: org.json.JSONArray?): List<Track> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { by[a.optString(it)] }
+                val mixes = o.optJSONArray("mixes").let { a -> if (a == null) emptyList() else (0 until a.length()).mapNotNull { i ->
+                    val m = a.getJSONObject(i); val l = tr(m.optJSONArray("p")); if (l.size < 8) null else DayMix(m.optString("id"), m.optString("name"), m.optString("about"), l)
+                } }
+                val more = o.optJSONObject("more")?.let { m ->
+                    val oa = m.optJSONArray("o"); val others = if (oa == null) emptyList() else (0 until oa.length()).mapNotNull { i -> val x = oa.getJSONObject(i); val l = tr(x.optJSONArray("p")); if (l.isEmpty()) null else x.optString("n") to l }
+                    if (others.isEmpty()) null else m.optString("a") to others
+                }
+                val top = o.optJSONArray("top").let { a -> if (a == null) emptyList() else (0 until a.length()).mapNotNull { i -> val x = a.getJSONObject(i); val l = tr(x.optJSONArray("p")); if (l.isEmpty()) null else x.optString("n") to l } }
+                val again = o.optJSONArray("again").let { a -> if (a == null) emptyList() else (0 until a.length()).mapNotNull { i -> val x = a.getJSONObject(i); val l = tr(x.optJSONArray("p")); if (l.isEmpty()) null else Triple(x.optString("a"), x.optString("b"), l) } }
+                val data = StartData(mixes, more, top, tr(o.optJSONArray("new")), again)
+                if (mixes.isEmpty() && top.isEmpty()) null else data
+            }
+        }
+    } catch (e: Exception) { null }
+}
+
 private fun computeStart(all0: List<Track>): StartData {
     val all = all0.toList()
     val byPath = all.associateBy { it.path }
@@ -155,7 +203,13 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
     // erst rechnen, wenn die Bibliothek da ist – sonst bliebe eine leere Startseite stehen
     val key = if (src.isEmpty()) -1 else StartRefresh.tick
     var failed by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val data by produceState(StartCache.data, key) {
+        // App-Start (noch nicht runtergezogen): gemerkte Startseite von heute sofort zeigen und nicht neu rechnen
+        if (key == 0 && StartCache.data == null) {
+            val snap = withContext(Dispatchers.IO) { StartSnapshot.load(appCtx, src) }
+            if (snap != null) { StartCache.data = snap; StartCache.key = key; AppLog.i("Start", "Startseite aus dem Gedächtnis (${snap.dayMixes.size} Mixe)") }
+        }
         if (StartCache.key == key && StartCache.data != null) { value = StartCache.data; StartCache.data?.dayMixes?.forEach { m -> GenLists.put(GenList(m.id, "Für heute", m.name, m.about) { m.tracks }) }; return@produceState }
         val t0 = System.currentTimeMillis()
         failed = false
@@ -165,7 +219,7 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
             d = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
                 val r = try { computeStart(src) } catch (e: Exception) { AppLog.e("Start", "Startseite (Versuch $attempt)", e); null }
                 AppLog.i("Start", "Startseite gerechnet in ${System.currentTimeMillis() - t0} ms (${src.size} Lieder, ${r?.dayMixes?.size ?: 0} Mixe, Versuch $attempt)")
-                if (r != null && key >= 0) { StartCache.data = r; StartCache.key = key }
+                if (r != null && key >= 0) { StartCache.data = r; StartCache.key = key; StartSnapshot.save(appCtx, r) }
                 r
             }
             if (d != null) break

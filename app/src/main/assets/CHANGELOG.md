@@ -6,6 +6,12 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 115 · 11.12.2026
++ Smartphone: Inkrementelles Einlesen. Hat sich seit dem letzten Einlesen nichts geändert (Medien-Bestand, deine Zuordnungen, Prüfergebnisse, App-Version), wird das Ergebnis übernommen statt Namen und Interpreten neu abzuleiten (bisher 6–8 s bei jedem Einlesen). Der Stand liegt auf der Platte und gilt auch nach einem App-Neustart
+* Smartphone: Beim ersten Einlesen nach dem Start werden unveränderte Dateien nicht mehr einzeln geprüft (kalt bis 7 s); spätere Einlesen prüfen weiter alles, gelöschte Lieder fallen also sofort heraus
++ Smartphone: Startseite wird gemerkt. Beim App-Start steht die Seite von heute sofort da und wird erst beim Runterziehen oder am nächsten Tag neu gerechnet
+* Zwischenspeicher der Bibliothek enthält jetzt auch Sicherheit und Vorschläge der Interpreten-Prüfung (Schnellstart zeigt sie sofort richtig)
+
 ## Update 114 · 10.12.2026
 ! Smartphone: Start deutlich schneller. Laut Protokoll wartete der Schnellstart (Bibliothek aus dem Zwischenspeicher) hinter laufenden Einlesevorgängen und kam erst nach median 25 s, teils über 90 s. Er hat jetzt eine eigene Sperre und zeigt die Lieder sofort
 * Smartphone: Mehrere gleichzeitige „Bibliothek neu einlesen“-Aufrufe (Dienste beim Start, Sync, Aufräumen) werden zu einem Einlesen zusammengefasst – bisher las die App 470-mal in 4 Tagen jedes Mal komplett ein (median 6,7 s)
