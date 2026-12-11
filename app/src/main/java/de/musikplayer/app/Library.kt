@@ -208,10 +208,68 @@ object Library {
         return mix(h, raws.size.toLong())
     }
 
+    private fun memoFile(ctx: Context) = File(ctx.applicationContext.filesDir, "library_memo.bin")
+
+    /** Zwischenergebnisse je Lied sichern (im Hintergrund), damit auch nach einem Neustart nur Geändertes neu abgeleitet wird. */
+    private fun saveMemo(ctx: Context, fixes: Map<String, FixMemo>, builds: Map<String, BuildMemo>, rule: Long) {
+        val app = ctx.applicationContext
+        Thread {
+            try {
+                val tmp = File(app.filesDir, "library_memo.tmp")
+                java.io.DataOutputStream(tmp.outputStream().buffered(1 shl 16)).use { o ->
+                    o.writeInt(1); o.writeLong(rule); o.writeInt(fixes.size)
+                    for ((path, m) in fixes) {
+                        o.writeUTF(path); o.writeLong(m.inSig)
+                        val f = m.fix
+                        o.writeBoolean(f != null)
+                        if (f != null) {
+                            o.writeBoolean(f.tag != null); if (f.tag != null) o.writeUTF(f.tag)
+                            o.writeInt(f.score); o.writeUTF(f.note)
+                            o.writeBoolean(f.proposal != null); if (f.proposal != null) o.writeUTF(f.proposal)
+                            o.writeBoolean(f.proposalTitle != null); if (f.proposalTitle != null) o.writeUTF(f.proposalTitle)
+                        }
+                        o.writeInt(m.deps.size)
+                        for (d in m.deps) { o.writeUTF(d.key); o.writeByte(d.kind.toInt()); o.writeUTF(d.value) }
+                    }
+                    o.writeInt(builds.size)
+                    for ((path, b) in builds) { o.writeUTF(path); o.writeLong(b.sig); writeTrack(o, b.track) }
+                }
+                tmp.renameTo(memoFile(app)).let { if (!it) { memoFile(app).delete(); tmp.renameTo(memoFile(app)) } }
+            } catch (e: Exception) { }
+        }.start()
+    }
+
+    private fun readMemo(ctx: Context, rule: Long) {
+        try {
+            val f = memoFile(ctx)
+            if (!f.isFile) return
+            java.io.DataInputStream(f.inputStream().buffered(1 shl 16)).use { i ->
+                if (i.readInt() != 1 || i.readLong() != rule) return
+                val fx = HashMap<String, FixMemo>()
+                repeat(i.readInt()) {
+                    val path = i.readUTF(); val sig = i.readLong()
+                    val fix = if (i.readBoolean()) {
+                        val tag = if (i.readBoolean()) i.readUTF() else null
+                        val score = i.readInt(); val note = i.readUTF()
+                        val prop = if (i.readBoolean()) i.readUTF() else null
+                        val pt = if (i.readBoolean()) i.readUTF() else null
+                        Fix(tag, score, note, prop, pt)
+                    } else null
+                    val deps = List(i.readInt()) { Identity.Dep(i.readUTF(), i.readByte(), i.readUTF()) }
+                    fx[path] = FixMemo(sig, fix, deps)
+                }
+                val bd = HashMap<String, BuildMemo>()
+                repeat(i.readInt()) { val path = i.readUTF(); val sig = i.readLong(); bd[path] = BuildMemo(sig, readTrack(i, true)) }
+                memoFix = fx; memoBuild = bd; memoRule = rule
+            }
+        } catch (e: Exception) { }
+    }
+
     /** Beim ersten Einlesen nach dem Start: den gespeicherten Stand als „letztes Ergebnis“ übernehmen. */
     private fun seedFromDisk(ctx: Context) {
         if (seeded) return
         seeded = true
+        readMemo(ctx, ruleSig(ctx))
         val c = readCacheFull(ctx) ?: return
         if (c.rawSig == 0L || c.tracks.isEmpty()) return
         lastResult = c.tracks; lastRawSig = c.rawSig; lastStateSig = c.stateSig; lastRule = c.rule; lastStatAt = c.statAt
@@ -249,7 +307,7 @@ object Library {
             AppLog.i("Bibliothek", "${renamed.size} umbenannte/verschobene Dateien erkannt – ihre Daten wurden mitgenommen")
             all = unifyArtistCase(scan(ctx))
         }
-        AppLog.i("Bibliothek", "Eingelesen: ${all.size} Lieder in ${System.currentTimeMillis() - t0} ms (Abfrage ${scanQueryMs} ms, Dateiprüfung ${scanStatMs} ms, Namen/Interpreten ${scanNamesMs} ms)")
+        AppLog.i("Bibliothek", "Eingelesen: ${all.size} Lieder in ${System.currentTimeMillis() - t0} ms (Abfrage ${scanQueryMs} ms, Dateiprüfung ${scanStatMs} ms, Namen/Interpreten ${scanNamesMs} ms; Prüfung wiederverwendet ${scanFixReused}, Lieder wiederverwendet ${scanBuildReused})")
         // umbenannte Dateien: alte Kennung → neue merken (für die laufende Warteschlange)
         if (pendingAlias.isNotEmpty()) {
             val byPath = all.associateBy { it.path }
@@ -258,6 +316,7 @@ object Library {
         lastResult = all; lastRawSig = scanRawSig; lastStateSig = scanStateSig; lastRule = scanRule; lastStatAt = scanStatAt
         loadsDone++
         saveCache(ctx, all, scanRawSig, scanStateSig, scanRule, scanStatAt)
+        if (!scanReused) saveMemo(ctx, memoFix, memoBuild, memoRule)
         allTracks = all
         version++
         tracks = all.filter { !Store.isBlocked(it) && !Store.isSoftBlocked(it) && !Store.isBook(it) }
@@ -307,6 +366,13 @@ object Library {
     @Volatile private var scanQueryMs = 0L
     @Volatile private var scanStatMs = 0L
     @Volatile private var scanNamesMs = 0L
+    private class BuildMemo(val sig: Long, val track: Track)
+    @Volatile private var memoFix: HashMap<String, FixMemo> = HashMap()
+    @Volatile private var memoBuild: HashMap<String, BuildMemo> = HashMap()
+    @Volatile private var memoRule = 0L
+    @Volatile private var scanReused = false
+    @Volatile private var scanFixReused = 0
+    @Volatile private var scanBuildReused = 0
     @Volatile private var scanRawSig = 0L
     @Volatile private var scanStateSig = 0L
     @Volatile private var scanRule = 0L
@@ -319,6 +385,7 @@ object Library {
         val raws = ArrayList<Raw>()
         val seen = HashSet<String>()
         seedFromDisk(ctx)
+        scanReused = false
         // Erstes Einlesen nach dem Start, Stand jünger als 24 h: unveränderte Dateien (gleiche Kennung, Größe, Änderungszeit) nicht einzeln
         // prüfen – das Dateisystem ist dann kalt und die Prüfung dauerte bis zu 7 s. Spätere Einlesen prüfen wieder alles (warm: ~0,1 s),
         // so fallen Dateien, die du löschst, sofort heraus.
@@ -377,7 +444,7 @@ object Library {
         scanRawSig = rawSigOf(raws); scanStateSig = stateSig(); scanRule = ruleSig(ctx)
         val prev = lastResult
         if (prev != null && prev.size == raws.size && scanRawSig == lastRawSig && scanStateSig == lastStateSig && scanRule == lastRule) {
-            scanNamesMs = 0
+            scanNamesMs = 0; scanReused = true
             AppLog.i("Bibliothek", "Unverändert seit dem letzten Einlesen – Ergebnis übernommen (Dateiprüfung übersprungen für $skipped)")
             return prev
         }
@@ -386,27 +453,43 @@ object Library {
             .mapValues { (_, l) -> Names.folderIsNumbered(l.map { File(it.path).nameWithoutExtension }) }
         // Interpret sicherer bestimmen (siehe Identity / IdentityCheck): Kanal-Namen, „Interpret - Titel“, Schreibweisen,
         // Gegenprüfung bei MusicBrainz. Gilt nur in der App – die Datei bleibt, bis du in Aufräumen übernimmst.
-        val fixes = identityFixes(ctx, raws)
+        if (memoRule != scanRule) { memoFix = HashMap(); memoBuild = HashMap() }   // andere App-Version: Regeln könnten sich geändert haben
+        val newFixMemo = HashMap<String, FixMemo>(raws.size * 2)
+        val fixes = identityFixes(ctx, raws, memoFix, newFixMemo)
+        val newBuildMemo = HashMap<String, BuildMemo>(raws.size * 2)
+        var builtReused = 0
         fun tagOf(r: Raw): String? = fixes[r.path]?.tag ?: r.tag
         val artistsPerFolder = HashMap<String, MutableSet<String>>()
         for (r in raws) artistsPerFolder.getOrPut(File(r.path).parent.orEmpty()) { HashSet() }.add(effectiveArtist(r.path, tagOf(r)).first)
         for (r in raws) {
             val fx = fixes[r.path]
             val (artist, manual) = effectiveArtist(r.path, tagOf(r))
+            val folder = File(r.path).parent.orEmpty()
+            val apf = artistsPerFolder[folder]?.size ?: 1
+            val numberedHere = numbered[folder] == true
+            var bsig = mix(rawSigOf(listOf(r)), artist.hashCode().toLong())
+            bsig = mix(bsig, if (manual) 1L else 0L); bsig = mix(bsig, if (numberedHere) 1L else 0L); bsig = mix(bsig, apf.toLong())
+            bsig = mix(bsig, if (r.path in Store.userNamed) 1L else 0L); bsig = mix(bsig, (Store.trackAlbums[r.path]?.hashCode() ?: 0).toLong())
+            if (fx != null) { bsig = mix(bsig, fx.score.toLong()); bsig = mix(bsig, fx.note.hashCode().toLong()); bsig = mix(bsig, (fx.proposal?.hashCode() ?: 0).toLong()); bsig = mix(bsig, (fx.proposalTitle?.hashCode() ?: 0).toLong()) }
+            val bm = memoBuild[r.path]
+            if (bm != null && bm.sig == bsig) { out += bm.track; newBuildMemo[r.path] = bm; builtReused++; continue }
             val artistForCheck = tagOf(r) ?: artist.takeIf { it != UNKNOWN_ARTIST }
             val fromName = albumPattern(r.path, artist)
             val title = if (r.path in Store.userNamed) Names.light(File(r.path).nameWithoutExtension).ifEmpty { r.title }
             else if (fromName != null) Names.clean(fromName.second, artistForCheck, false)
-            else Names.clean(File(r.path).nameWithoutExtension, artistForCheck, numbered[File(r.path).parent.orEmpty()] == true)
+            else Names.clean(File(r.path).nameWithoutExtension, artistForCheck, numberedHere)
                 .ifBlank { Names.clean(r.title, artistForCheck, false) }
-            val folder = File(r.path).parent.orEmpty()
-            out += Track(
+            val t = Track(
                 r.id, r.path, title, artist, r.tag ?: "", r.album,
                 r.albumId, r.durationMs, r.size, r.modified, manual,
-                albumName = Store.trackAlbums[r.path] ?: albumOf(r.path, r.album, artist, (artistsPerFolder[folder]?.size ?: 1)),
+                albumName = Store.trackAlbums[r.path] ?: albumOf(r.path, r.album, artist, apf),
                 idScore = fx?.score ?: 100, idNote = fx?.note.orEmpty(), artistProposal = fx?.proposal, proposalTitle = fx?.proposalTitle
             )
+            out += t
+            newBuildMemo[r.path] = BuildMemo(bsig, t)
         }
+        memoFix = newFixMemo; memoBuild = newBuildMemo; memoRule = scanRule
+        scanBuildReused = builtReused
         scanNamesMs = System.currentTimeMillis() - s1
         return out
     }
@@ -414,46 +497,67 @@ object Library {
     /** Verbesserter Interpret je Lied: [tag] = Interpret, wie er in der App gelten soll (null = keiner), mit Sicherheit und Grund. */
     private class Fix(val tag: String?, val score: Int, val note: String, val proposal: String?, val proposalTitle: String? = null)
 
-    private fun identityFixes(ctx: Context, raws: List<Raw>): Map<String, Fix> {
+    /** Ergebnis der Interpreten-Prüfung eines Liedes samt dem, wovon es abhing (Eingaben + Abfragen an die Interpreten-Liste). */
+    private class FixMemo(val inSig: Long, val fix: Fix?, val deps: List<Identity.Dep>)
+
+    private fun identityFixes(ctx: Context, raws: List<Raw>, old: Map<String, FixMemo>, memoOut: HashMap<String, FixMemo>): Map<String, Fix> {
         IdentityCheck.load(ctx)
         val known = Identity.Known(
             raws.mapNotNull { r -> r.tag?.takeIf { Identity.stripChannel(it) == null } } + Store.trackArtists.values + Store.folderArtists.values
         )
         val out = HashMap<String, Fix>()
+        var reused = 0
         for (r in raws) {
-            val fixed = Store.trackArtists[r.path]
-            if (fixed != null) {
-                // von dir gesetzt: bleibt – außer er stammt aus dem eigenen Namen und ist nach heutigen Regeln falsch
-                // („God's promise“ aus „God's promise - Speed Up“, „Guitar Cover“, „Fallout 4 Soundtrack“): dann ein Vorschlag zum Prüfen
-                Identity.recheckFixed(fixed, r.tag, r.title, known)?.let { rc -> out[r.path] = Fix(r.tag, rc.score, rc.reason, rc.artist, rc.title) }
-                continue
-            }
             val folderSet = Store.folderArtists[File(r.path).parent.orEmpty()] != null
-            if (r.tag == null && folderSet) continue          // Ordner-Zuordnung: bleibt
-            val res = Identity.resolve(r.tag, r.title, File(r.path).nameWithoutExtension, known)
-            var tag = if (res != null && res.score >= Identity.SURE) res.artist else r.tag
-            var score = res?.score ?: 100
-            var note = res?.reason.orEmpty()
-            var proposal: String? = if (res != null && res.score < Identity.SURE) res.artist else null
-            val weak = tag == null || (res != null && res.score < Identity.SURE)
-            // nur Ergebnisse der neuen Prüfung („v2“: alle Mitwirkenden, Ordner-Hinweis) – alte werden neu geprüft
-            val mb = IdentityCheck.of(r.path)?.takeIf { it.artist.isNotEmpty() && it.key.startsWith("v2|") }
-            if (mb != null) {
-                val same = Identity.compact(mb.artist).let { m -> val c = Identity.compact(tag.orEmpty()); m == c || (c.length >= 4 && (m.contains(c) || c.contains(m))) }
-                when {
-                    same -> { score = maxOf(score, 99); note = listOf(note, "MusicBrainz bestätigt").filter { it.isNotEmpty() }.joinToString(" · "); proposal = null }
-                    weak && mb.score >= Identity.SURE -> {
-                        tag = known[Identity.compact(mb.artist)] ?: mb.artist
-                        score = mb.score; note = "MusicBrainz: ${mb.artist} (Titel und Länge passen)"; proposal = null
-                    }
-                    // anderer Interpret gefunden, aber der bisherige ist nicht schwach: nur Vorschlag zum Prüfen
-                    mb.score >= 80 -> { proposal = mb.artist; score = minOf(score, 100 - mb.score / 2); note = "MusicBrainz meint: ${mb.artist}" }
-                }
+            val mb0 = IdentityCheck.of(r.path)
+            var h = mix(1125899906842597L, r.path.hashCode().toLong())
+            h = mix(h, r.title.hashCode().toLong()); h = mix(h, (r.tag?.hashCode() ?: 0).toLong())
+            h = mix(h, (Store.trackArtists[r.path]?.hashCode() ?: 0).toLong()); h = mix(h, if (folderSet) 1L else 0L)
+            if (mb0 != null) { h = mix(h, mb0.artist.hashCode().toLong()); h = mix(h, mb0.title.hashCode().toLong()); h = mix(h, mb0.score.toLong()); h = mix(h, mb0.key.hashCode().toLong()) }
+            val o = old[r.path]
+            val fm = if (o != null && o.inSig == h && known.holds(o.deps)) { reused++; o } else {
+                val rec = ArrayList<Identity.Dep>()
+                known.rec = rec
+                val f = try { fixOf(r, known, folderSet) } finally { known.rec = null }
+                FixMemo(h, f, rec)
             }
-            if (res == null && mb == null) continue
-            out[r.path] = Fix(tag, score, note, proposal)
+            memoOut[r.path] = fm
+            fm.fix?.let { out[r.path] = it }
         }
+        scanFixReused = reused
         return out
+    }
+
+    private fun fixOf(r: Raw, known: Identity.Known, folderSet: Boolean): Fix? {
+        val fixed = Store.trackArtists[r.path]
+        if (fixed != null) {
+            // von dir gesetzt: bleibt – außer er stammt aus dem eigenen Namen und ist nach heutigen Regeln falsch
+            // („God's promise“ aus „God's promise - Speed Up“, „Guitar Cover“, „Fallout 4 Soundtrack“): dann ein Vorschlag zum Prüfen
+            return Identity.recheckFixed(fixed, r.tag, r.title, known)?.let { rc -> Fix(r.tag, rc.score, rc.reason, rc.artist, rc.title) }
+        }
+        if (r.tag == null && folderSet) return null          // Ordner-Zuordnung: bleibt
+        val res = Identity.resolve(r.tag, r.title, File(r.path).nameWithoutExtension, known)
+        var tag = if (res != null && res.score >= Identity.SURE) res.artist else r.tag
+        var score = res?.score ?: 100
+        var note = res?.reason.orEmpty()
+        var proposal: String? = if (res != null && res.score < Identity.SURE) res.artist else null
+        val weak = tag == null || (res != null && res.score < Identity.SURE)
+        // nur Ergebnisse der neuen Prüfung („v2“: alle Mitwirkenden, Ordner-Hinweis) – alte werden neu geprüft
+        val mb = IdentityCheck.of(r.path)?.takeIf { it.artist.isNotEmpty() && it.key.startsWith("v2|") }
+        if (mb != null) {
+            val same = Identity.compact(mb.artist).let { m -> val c = Identity.compact(tag.orEmpty()); m == c || (c.length >= 4 && (m.contains(c) || c.contains(m))) }
+            when {
+                same -> { score = maxOf(score, 99); note = listOf(note, "MusicBrainz bestätigt").filter { it.isNotEmpty() }.joinToString(" · "); proposal = null }
+                weak && mb.score >= Identity.SURE -> {
+                    tag = known[Identity.compact(mb.artist)] ?: mb.artist
+                    score = mb.score; note = "MusicBrainz: ${mb.artist} (Titel und Länge passen)"; proposal = null
+                }
+                // anderer Interpret gefunden, aber der bisherige ist nicht schwach: nur Vorschlag zum Prüfen
+                mb.score >= 80 -> { proposal = mb.artist; score = minOf(score, 100 - mb.score / 2); note = "MusicBrainz meint: ${mb.artist}" }
+            }
+        }
+        if (res == null && mb == null) return null
+        return Fix(tag, score, note, proposal)
     }
 
     private val ARTIST_DASH = Regex("^(?:\\d{1,3}\\s*[.\\-_ ]+\\s*)?(.{2,40}?)\\s+-\\s+\\S.*$")

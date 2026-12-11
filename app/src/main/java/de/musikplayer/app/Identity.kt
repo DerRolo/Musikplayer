@@ -120,10 +120,23 @@ object Identity {
                 if (n > cn || (n == cn && (name.count { it == ' ' } > cur.count { it == ' ' } || name.count { it.isUpperCase() } > cur.count { it.isUpperCase() }))) map[c] = name
             }
         }
-        operator fun get(c: String): String? = map[c]
+        /** Während einer Prüfung: jede Abfrage hier mitschreiben (für das inkrementelle Einlesen – woran hing das Ergebnis?). */
+        @Volatile var rec: MutableList<Dep>? = null
+        operator fun get(c: String): String? { val v = map[c]; rec?.add(Dep(c, 0, v ?: "")); return v }
         /** Wie viele Lieder diesen Interpreten (Kurzform) haben. */
-        fun count(c: String): Int = songs[c] ?: 0
+        fun count(c: String): Int { val v = songs[c] ?: 0; rec?.add(Dep(c, 1, v.toString())); return v }
+        /** Geben alle früher gemachten Abfragen heute dieselbe Antwort? Dann ist ein früheres Ergebnis weiter gültig. */
+        fun holds(deps: List<Dep>): Boolean {
+            for (d in deps) {
+                val now = if (d.kind.toInt() == 0) (map[d.key] ?: "") else (songs[d.key] ?: 0).toString()
+                if (now != d.value) return false
+            }
+            return true
+        }
     }
+
+    /** Eine Abfrage an [Known]: Kurzform, Art (0 = Schreibweise, 1 = Anzahl) und die damalige Antwort. */
+    class Dep(val key: String, val kind: Byte, val value: String)
 
     /**
      * Früher fest übernommener Interpret nach den heutigen Regeln falsch? (z. B. „God's promise“ aus „God's promise - Speed Up“,

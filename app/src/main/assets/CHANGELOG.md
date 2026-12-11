@@ -8,6 +8,7 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 
 ## Update 115 · 11.12.2026
 + Smartphone: Inkrementelles Einlesen. Hat sich seit dem letzten Einlesen nichts geändert (Medien-Bestand, deine Zuordnungen, Prüfergebnisse, App-Version), wird das Ergebnis übernommen statt Namen und Interpreten neu abzuleiten (bisher 6–8 s bei jedem Einlesen). Der Stand liegt auf der Platte und gilt auch nach einem App-Neustart
++ Smartphone: Feinere Neuberechnung. Ändert sich etwas (neue Lieder, Umbenennen, Zuordnungen, Prüfergebnisse), werden nur die betroffenen Lieder neu abgeleitet: Interpreten-Prüfung und Namen/Alben je Lied werden wiederverwendet, solange ihre Eingaben und ihre Abfragen an die Interpreten-Liste gleich geblieben sind. Auch nach einem Neustart (bei 8.000+ Liedern bleibt der Aufwand klein)
 * Smartphone: Beim ersten Einlesen nach dem Start werden unveränderte Dateien nicht mehr einzeln geprüft (kalt bis 7 s); spätere Einlesen prüfen weiter alles, gelöschte Lieder fallen also sofort heraus
 + Smartphone: Startseite wird gemerkt. Beim App-Start steht die Seite von heute sofort da und wird erst beim Runterziehen oder am nächsten Tag neu gerechnet
 * Zwischenspeicher der Bibliothek enthält jetzt auch Sicherheit und Vorschläge der Interpreten-Prüfung (Schnellstart zeigt sie sofort richtig)
