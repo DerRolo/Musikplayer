@@ -128,7 +128,7 @@ fun main() {
         }
         Window(
             onCloseRequest = { PhoneLink.goodbye(); PhoneLink.engine.stop(); Pairing.close(); PcSync.stopServer(); exitApplication() },
-            title = "Musikplayer", state = win,
+            title = "Rolofy", state = win,
             // gleiches Symbol wie die Handy-App
             icon = androidx.compose.ui.res.painterResource("icon.png"),
             onPreviewKeyEvent = { if (it.type == KeyEventType.KeyDown && it.key == Key.F11) { Nav.fullscreen = !Nav.fullscreen; true } else false }

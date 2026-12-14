@@ -1,6 +1,6 @@
-# Musikplayer
+# Rolofy
 
-Werbefreier Android-Musikplayer für Lieder, die auf dem Handy oder der SD-Karte liegen. Er sieht aus und bedient sich ähnlich wie Spotify, braucht aber kein Konto und kein Internet. Nur die Cover-Suche greift auf das Netz zu, der Jam nur auf das eigene WLAN.
+Rolofy (früher „Musikplayer“) ist ein werbefreier Android-Musikplayer für Lieder, die auf dem Handy oder der SD-Karte liegen. Er sieht aus und bedient sich ähnlich wie Spotify, braucht aber kein Konto und kein Internet. Nur die Cover-Suche greift auf das Netz zu, der Jam nur auf das eigene WLAN.
 
 Gebaut mit Kotlin, Jetpack Compose und Media3. Die APK baut GitHub Actions.
 
@@ -39,9 +39,9 @@ Die App ist nicht nur ein Player, sondern auch ein Aufräumwerkzeug für eine un
 - **Torrents** öffnet eine Torrent-App. Ist keine installiert, schlägt die App LibreTorrent vor (kostenlos, Open Source).
 - Heruntergeladenes landet im Download-Ordner. Beim Zurückkehren findet die App neue Lieder und zeigt sie unter **Neue Lieder**.
 
-## Musikplayer für Windows
+## Rolofy für Windows
 
-- Im selben Release wie die APK liegt `Musikplayer-PC-1.x.msi`. Herunterladen, öffnen, fertig (keine Admin-Rechte nötig).
+- Im selben Release wie die APK liegt `Rolofy-PC-1.x.msi`. Herunterladen, öffnen, fertig (keine Admin-Rechte nötig).
 - Oben rechts **Handy koppeln** → auf dem Handy unter Optionen → Meine Geräte → „PC koppeln“ den QR-Code scannen.
 - Danach: sehen, was auf dem Handy läuft, steuern, Bibliothek und Playlists durchsuchen, **Ausgabe: Dieser PC / Handy** umschalten.
 - **Großer Player:** klappt beim Klick auf die untere Leiste auf (⌄ klappt zu) – Cover bzw. Schallplatte, Herz, Equalizer-Welle am Fortschritt, große Steuerung, Ausgabe, Lautstärke, Warteschlange. Darunter beim Scrollen Empfehlungen.
@@ -94,7 +94,7 @@ Im eigenen Reiter **Jam** unten, oder über das Pop-up, sobald jemand mit der Ap
 ## Bibliothek, Suche und Aufbau
 
 - **Danach ähnliche Musik:** Am Ende einer Liste geht es mit passenden Liedern weiter (✦ in der Warteschlange, abschaltbar in Optionen).
-- **Sprache:** Mikrofon im Suchfeld („Spiel …“ spielt direkt), „Spiele … mit Musikplayer“ über Google, Suche in Android Auto.
+- **Sprache:** Mikrofon im Suchfeld („Spiel …“ spielt direkt), „Spiele … mit Rolofy“ über Google, Suche in Android Auto.
 - **Was ist neu:** Optionen › App-Update zeigt den Versionsverlauf (Quelle: `app/src/main/assets/CHANGELOG.md`, oberster Abschnitt = Release-Text). Bei jedem Update dort einen Abschnitt oben ergänzen.
 
 - Die Bibliothek hat vier Reiter: **Bibliothek** (alle Titel), **Interpreten**, **Alben** und **Genres**.
@@ -196,7 +196,7 @@ Im eigenen Reiter **Jam** unten, oder über das Pop-up, sobald jemand mit der Ap
 
 1. Neues GitHub-Repository anlegen und den Inhalt dieses Ordners hochladen, auch den versteckten Ordner `.github` und die Datei `debug.keystore`.
 2. Unter **Actions** startet der Bau automatisch (ca. 3–5 Minuten).
-3. Fertige APK: **Releases → „Musikplayer (neueste Version)“ → Musikplayer.apk**, oder unter Actions → Lauf → Artifacts.
+3. Fertige APK: **Releases → „Rolofy (neueste Version)“ → Rolofy.apk**, oder unter Actions → Lauf → Artifacts.
 4. APK auf dem Handy öffnen, „Installation aus unbekannten Quellen“ erlauben, installieren.
 5. Beim ersten Start „Zugriff auf alle Dateien“ erlauben.
 

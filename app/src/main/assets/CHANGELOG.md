@@ -6,6 +6,10 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 117 · 14.12.2026
+* Die App heißt jetzt **Rolofy** (Smartphone und PC). Deine Daten, Sicherungen und Kopplungen bleiben, wo sie sind
+* Neues Logo „Plattennote“: eine Achtelnote, deren Kopf eine Schallplatte ist – als App-Symbol am Smartphone und PC
+
 ## Update 116 · 14.12.2026
 * Feinschliff (Smartphone und PC): Trennlinien und Rahmen sind jetzt halbtransparent statt fest grau – sie passen sich jeder Fläche und jedem Farbschema an
 * Feinschliff: Mix-Bilder und Platzhalter-Cover sind je Farbton gleich hell (Farben in OKLCH statt HSV). Weiße Schrift darauf ist überall gut lesbar – Mix-Bild mindestens 5,7 : 1 (bisher bei Gelb/Grün nur 3,5 : 1), Platzhalter mindestens 7,1 : 1

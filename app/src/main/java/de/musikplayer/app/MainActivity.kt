@@ -170,7 +170,7 @@ fun PermissionScreen(onGrant: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Musikplayer", style = MaterialTheme.typography.headlineMedium)
+        Text("Rolofy", style = MaterialTheme.typography.headlineMedium)
         Text(
             "Zum Finden, Einsortieren und Löschen deiner Lieder braucht die App Zugriff auf alle Dateien.",
             textAlign = TextAlign.Center,

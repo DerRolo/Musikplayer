@@ -109,7 +109,7 @@ fun DevicesPage(onBack: () -> Unit) {
     val scan = rememberLauncherForActivityResult(ScanContract()) { res ->
         val text = res.contents ?: return@rememberLauncherForActivityResult
         val info = Devices.parsePair(text)
-        if (info == null) note = "Das ist kein Kopplungs-Code der Musikplayer-PC-App." else doPair(info)
+        if (info == null) note = "Das ist kein Kopplungs-Code der Rolofy-PC-App." else doPair(info)
     }
 
     ScrollPage(Modifier.fillMaxSize()) {
@@ -117,7 +117,7 @@ fun DevicesPage(onBack: () -> Unit) {
             "Meine Geräte", onBack,
             info = "Höre die Musik von diesem Smartphone auf deinem PC – wie bei Spotify: Der PC sieht, was hier läuft, kann es steuern, " +
                 "und mit „Ausgabe“ wechselst du zwischen Smartphone und PC. Die Musik bleibt auf dem Smartphone und wird zum PC gestreamt. " +
-                "Dafür brauchst du die Musikplayer-App für Windows (liegt im selben Release wie die APK)."
+                "Dafür brauchst du die Rolofy-App für Windows (liegt im selben Release wie die APK)."
         )
         SettingRow(
             Icons.Filled.Wifi, "Für meine Geräte erreichbar",

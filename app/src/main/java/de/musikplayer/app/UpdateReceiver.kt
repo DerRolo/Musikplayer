@@ -32,7 +32,7 @@ class UpdateReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val n = NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle("Musikplayer aktualisiert")
+                .setContentTitle("Rolofy aktualisiert")
                 .setContentText("Version ${Updater.installedName(ctx)} ist installiert – tippen zum Öffnen.")
                 .setContentIntent(open).setAutoCancel(true)
                 .build()
