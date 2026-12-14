@@ -3,16 +3,14 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Notenkopf -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M34,70 a10,8 -15 1 0 20,0 a10,8 -15 1 0 -20,0 z" />
-    <!-- Notenhals -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M51,69 h5 v-31 h-5 z" />
-    <!-- Fahne -->
-    <path
-        android:fillColor="#FFB300"
-        android:pathData="M56,38 q14,2 16,14 q-6,-8 -16,-8 z" />
+    <!-- Rolofy-Logo „Plattennote“ (Quelle: logo/rolofy-symbol.svg, 256er-Raster) -->
+    <group android:scaleX="0.2" android:scaleY="0.2" android:translateX="29.2" android:translateY="28">
+        <!-- Notenkopf als Schallplatte mit Mittelloch -->
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M44,180a52,52 0 1 0 104,0a52,52 0 1 0 -104,0z M84,180a12,12 0 1 0 24,0a12,12 0 1 0 -24,0z" />
+        <!-- Notenhals -->
+        <path android:fillColor="#FFFFFF" android:pathData="M120,180V28h28v152z" />
+        <!-- Fahne -->
+        <path android:fillColor="#FFB300" android:pathData="M148,28C196,40 216,80 200,128C192,100 176,84 148,80Z" />
+    </group>
 </vector>

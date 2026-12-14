@@ -56,20 +56,20 @@ compose.desktop {
         mainClass = "de.musikplayer.desktop.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
-            packageName = "Musikplayer"
+            packageName = "Rolofy"
             // Mitgeliefertes Syncthing (resources/windows/syncthing.exe, holt der Build) – nur genutzt, wenn keins installiert ist
             appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
             // MSI verlangt Zahlen a.b.c (c ≤ 65535); die Build-Nummer wächst immer
             packageVersion = "1.0.$buildNumber"
-            description = "Musikplayer für Windows – Musik vom Handy hören und steuern"
-            vendor = "Musikplayer"
+            description = "Rolofy für Windows – Musik vom Handy hören und steuern"
+            vendor = "Rolofy"
             modules("java.logging", "java.management", "java.naming", "jdk.unsupported", "jdk.httpserver", "jdk.crypto.ec")
             windows {
                 // Gleich lassen! Daran erkennt Windows, dass ein neues MSI die alte Version ersetzt.
                 upgradeUuid = "6f1d2c8e-5b7a-4f3e-9c41-2a8d7e5b9f10"
                 // Gleiches Symbol wie die Handy-App
                 iconFile.set(project.file("icon.ico"))
-                menuGroup = "Musikplayer"
+                menuGroup = "Rolofy"
                 shortcut = true
                 menu = true
                 perUserInstall = true

@@ -271,7 +271,7 @@ fun SettingsPage(onPair: () -> Unit) {
                 HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Gekoppelte Smartphones", style = MaterialTheme.typography.titleMedium, color = ORANGE, modifier = Modifier.weight(1f))
-                    InfoButton("Hinweise", "• Windows fragt beim ersten Koppeln, ob der Musikplayer ins Netz darf: „Zulassen“ (private Netzwerke) wählen.\n• Das Smartphone muss an sein und „Für meine Geräte erreichbar“ eingeschaltet haben. Die App muss dort nicht offen sein.\n• Die Musik bleibt auf dem Smartphone und wird zum PC gestreamt.")
+                    InfoButton("Hinweise", "• Windows fragt beim ersten Koppeln, ob Rolofy ins Netz darf: „Zulassen“ (private Netzwerke) wählen.\n• Das Smartphone muss an sein und „Für meine Geräte erreichbar“ eingeschaltet haben. Die App muss dort nicht offen sein.\n• Die Musik bleibt auf dem Smartphone und wird zum PC gestreamt.")
                 }
                 if (phones.isEmpty()) Text("Noch keins.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 for (p in phones) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -365,7 +365,7 @@ fun PairDialog(onClose: () -> Unit) {
                     Text("Fertig: $done ist mit diesem PC gekoppelt. Unten siehst du gleich, was auf dem Smartphone läuft.")
                     return@Column
                 }
-                Text("Auf dem Smartphone: Musikplayer → Optionen → Meine Geräte → „PC koppeln“ und diesen Code scannen.")
+                Text("Auf dem Smartphone: Rolofy → Optionen → Meine Geräte → „PC koppeln“ und diesen Code scannen.")
                 if (matrix != null) Canvas(Modifier.size(260.dp).background(Color.White).padding(8.dp)) {
                     val cell = size.width / matrix.width
                     for (y in 0 until matrix.height) for (x in 0 until matrix.width) {

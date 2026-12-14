@@ -67,13 +67,13 @@ jobs:
         run: gradle assembleRelease --no-daemon -PbuildNumber=${{ github.run_number }} -PappVersion=${{ env.APP_VERSION }} -PupdateRepo=${{ github.repository }}
 
       - name: APK umbenennen
-        run: cp app/build/outputs/apk/release/app-release.apk "Musikplayer-${{ env.APP_VERSION }}.apk"
+        run: cp app/build/outputs/apk/release/app-release.apk "Rolofy-${{ env.APP_VERSION }}.apk"
 
       - name: APK als Artifact speichern
         uses: actions/upload-artifact@v5
         with:
           name: apk
-          path: Musikplayer-${{ env.APP_VERSION }}.apk
+          path: Rolofy-${{ env.APP_VERSION }}.apk
 
   pc:
     # Windows-App (Ordner desktop/). Schlägt sie fehl, wird die Handy-App trotzdem veröffentlicht.
@@ -112,13 +112,13 @@ jobs:
 
       - name: MSI umbenennen
         shell: bash
-        run: cp desktop/build/compose/binaries/main/msi/*.msi "Musikplayer-PC-${{ env.APP_VERSION }}.msi"
+        run: cp desktop/build/compose/binaries/main/msi/*.msi "Rolofy-PC-${{ env.APP_VERSION }}.msi"
 
       - name: MSI als Artifact speichern
         uses: actions/upload-artifact@v5
         with:
           name: msi
-          path: Musikplayer-PC-${{ env.APP_VERSION }}.msi
+          path: Rolofy-PC-${{ env.APP_VERSION }}.msi
 
   release:
     needs: [version, apk, pc]
@@ -146,7 +146,7 @@ jobs:
         with:
           tag_name: ${{ needs.version.outputs.app_tag }}
           target_commitish: ${{ github.sha }}
-          name: Musikplayer ${{ needs.version.outputs.app_version }}
+          name: Rolofy ${{ needs.version.outputs.app_version }}
           body_path: release_notes.md
           files: |
             out/*.apk

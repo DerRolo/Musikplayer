@@ -57,7 +57,7 @@ object AppThemes {
     const val SYSTEM_COLORS = "system"
 
     val palettes = listOf(
-        Palette("musikplayer", "Musikplayer", Color(0xFFFFB45C), Color(0xFF1C1A1F), Color(0xFF242128), Color(0xFF353039),
+        Palette("musikplayer", "Rolofy", Color(0xFFFFB45C), Color(0xFF1C1A1F), Color(0xFF242128), Color(0xFF353039),
             Color(0xFFB45309), Color(0xFFFFF8F1), Color(0xFFFFFFFF), Color(0xFFF2E6DA)),
         Palette("ozean", "Ozean", Color(0xFF6CCBF5), Color(0xFF111D25), Color(0xFF172833), Color(0xFF243D4C),
             Color(0xFF0369A1), Color(0xFFF2F8FC), Color(0xFFFFFFFF), Color(0xFFDDEBF3)),
