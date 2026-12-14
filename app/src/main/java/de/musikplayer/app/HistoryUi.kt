@@ -127,7 +127,7 @@ fun RecentStrip(vm: MusicViewModel, audio: Boolean, onOpen: (History.Ctx) -> Uni
             Text("Zuletzt gehört", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             TextButton(onClick = onAll) { Text("Alle") }
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
+        FadeRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
             items(list, key = { it.ctx }) { c ->
                 val tracks = remember(c.ctx, c.last, vm.tracks) { tracksOfHistory(c).take(4) }
                 val now = vm.playingContext == c.ctx

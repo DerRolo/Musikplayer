@@ -214,7 +214,7 @@ fun BigPlayer(onClose: () -> Unit) {
                                 Icon(Icons.Filled.Add, "Zu Playlist", Modifier.size(30.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (t != null) IconButton(onClick = { PhoneLink.toggleFavorite() }) {
-                                Icon(if (s.fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Lieblingssong", Modifier.size(30.dp), tint = if (s.fav) HEART else MaterialTheme.colorScheme.onSurfaceVariant)
+                                SwapIcon(if (s.fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Lieblingssong", Modifier.size(30.dp), tint = if (s.fav) HEART else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         // Fortschritt: der Equalizer wächst als Welle direkt aus dem Balken
@@ -250,7 +250,7 @@ fun BigPlayer(onClose: () -> Unit) {
                             }
                             IconButton(onClick = { PhoneLink.prev() }, Modifier.size(64.dp)) { Icon(Icons.Filled.SkipPrevious, "Zurück", Modifier.size(44.dp)) }
                             IconButton(onClick = { PhoneLink.togglePlay() }, Modifier.size(84.dp)) {
-                                Icon(if (s.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Abspielen/Pause", Modifier.size(64.dp))
+                                SwapIcon(if (s.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Abspielen/Pause", Modifier.size(64.dp))
                             }
                             IconButton(onClick = { PhoneLink.next() }, Modifier.size(64.dp)) { Icon(Icons.Filled.SkipNext, "Weiter", Modifier.size(44.dp)) }
                             if (s.auto) IconButton(onClick = { PhoneLink.autoAdd() }, Modifier.size(56.dp), enabled = s.autoPl != null) {

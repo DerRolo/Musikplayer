@@ -114,7 +114,7 @@ import androidx.compose.ui.unit.sp
 // =====================================================================================
 
 /** Farbfläche für Listen ohne Bild – fest aus dem Namen (wie am Handy). */
-fun placeholderColor(label: String): Color = Color.hsv((Math.abs(label.hashCode()) % 360).toFloat(), 0.45f, 0.42f)
+fun placeholderColor(label: String): Color = Fein.placeholder((Math.abs(label.hashCode()) % 360).toFloat())
 
 /** Farbe eines Genres – fest aus dem Namen, damit „Rock“ immer gleich aussieht (wie am Handy). */
 fun genreColor(name: String): Color {

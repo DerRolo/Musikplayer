@@ -382,7 +382,7 @@ private fun PlayerBar(onOpen: () -> Unit) {
     if (addTo && t != null) AddToPlaylistDialog(listOf(t)) { addTo = false }
 
     Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).topEdge().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Lied
@@ -401,7 +401,7 @@ private fun PlayerBar(onOpen: () -> Unit) {
         // Herz und „Zu Playlist“ direkt im Mini-Player (wie am Handy)
         if (t != null) {
             IconButton(onClick = { PhoneLink.toggleFavorite() }, enabled = enabled) {
-                Icon(if (s?.fav == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Lieblingssong", tint = if (s?.fav == true) HEART else MaterialTheme.colorScheme.onSurfaceVariant)
+                SwapIcon(if (s?.fav == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Lieblingssong", tint = if (s?.fav == true) HEART else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = { addTo = true }, enabled = enabled) { Icon(Icons.Filled.PlaylistAdd, "Zu Playlist / Hörbuch") }
         }
@@ -418,7 +418,7 @@ private fun PlayerBar(onOpen: () -> Unit) {
                 FilledIconButton(
                     onClick = { PhoneLink.togglePlay() }, enabled = enabled,
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = ORANGE)
-                ) { Icon(if (s?.playing == true) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Abspielen/Pause") }
+                ) { SwapIcon(if (s?.playing == true) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Abspielen/Pause") }
                 IconButton(onClick = { PhoneLink.next() }, enabled = enabled) { Icon(Icons.Filled.SkipNext, "Weiter") }
                 if (s?.auto == true) IconButton(onClick = { PhoneLink.autoAdd() }, enabled = enabled && s?.autoPl != null) {
                     Icon(if (s?.autoIn == true) Icons.Filled.PlaylistAddCheck else Icons.Filled.PlaylistAdd, s?.autoPl?.let { "Zu „$it“" } ?: "Zu Playlist", tint = if (s?.autoIn == true) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)

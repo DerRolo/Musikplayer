@@ -244,7 +244,8 @@ fun StartScreen() {
                             item(key = "radio") {
                                 val rNow = isNowCtx("aradio:$a")
                                 Column(Modifier.width(170.dp).clip(RoundedCornerShape(12.dp)).clickable { if (rNow) PhoneLink.togglePlay() else PhoneLink.act("aradio") { put("artist", a) } }.padding(4.dp)) {
-                                    Box(Modifier.size(162.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(ORANGE, Color(0xFF7A2E00)))), contentAlignment = Alignment.Center) {
+                                    // Ecken in Ecken: innen 12 − 4 dp
+                                    Box(Modifier.size(162.dp).clip(RoundedCornerShape(Fein.inner(12.dp, 4.dp))).background(Fein.radioBrush), contentAlignment = Alignment.Center) {
                                         if (rNow && PhoneLink.state?.playing == true) RealEq(Color.Black, Modifier.size(56.dp)) else Icon(Icons.Filled.Radio, null, Modifier.size(64.dp), tint = Color.Black)
                                     }
                                     Text("Radio · $a", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (rNow) ORANGE else Color.Unspecified)
@@ -326,7 +327,7 @@ private fun QuickTile(lib: RLibrary, q: Quick, modifier: Modifier) {
                 else q.hist?.let { h -> play(historyTracks(lib, h), 0, h.ctx) }
             }
         }, contentAlignment = Alignment.Center) {
-            Icon(if (now && s?.playing == true) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Abspielen", tint = Color.Black)
+            SwapIcon(if (now && s?.playing == true) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Abspielen", tint = Color.Black)
         }
     }
 }
@@ -341,7 +342,7 @@ private fun CardTile(title: String, sub: String, ids: List<Long>, round: Boolean
     Column(Modifier.width(170.dp).clip(RoundedCornerShape(10.dp)).hoverable(hover)
         .background(if (hovered) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f) else Color.Transparent).clickable(onClick = onOpen).padding(4.dp)) {
         Box(Modifier.size(162.dp)) {
-            GroupCover(ids, title, Modifier.fillMaxSize().clip(if (round) CircleShape else RoundedCornerShape(10.dp)), 320)
+            GroupCover(ids, title, Modifier.fillMaxSize().clip(if (round) CircleShape else RoundedCornerShape(Fein.inner(10.dp, 4.dp))), 320)   // Ecken in Ecken
             if (hovered || now) Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(44.dp).clip(CircleShape).background(ORANGE).clickable { if (now) PhoneLink.togglePlay() else onPlay() }, contentAlignment = Alignment.Center) {
                 if (now && PhoneLink.state?.playing == true) RealEq(Color.Black, Modifier.size(20.dp)) else Icon(Icons.Filled.PlayArrow, "Abspielen", tint = Color.Black)
             }

@@ -73,7 +73,7 @@ fun RightPanel() {
                             }
                             IconButton(onClick = { addTo = true }) { Icon(Icons.Filled.PlaylistAdd, "Zur Playlist") }
                             IconButton(onClick = { PhoneLink.act("fav", listOf(t.id)) }) {
-                                Icon(if (live.fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Favorit", tint = if (live.fav) HEART else MaterialTheme.colorScheme.onSurfaceVariant)
+                                SwapIcon(if (live.fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Favorit", tint = if (live.fav) HEART else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         GenreLine(live, Modifier.padding(top = 6.dp))

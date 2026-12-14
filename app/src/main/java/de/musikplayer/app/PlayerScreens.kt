@@ -174,7 +174,8 @@ fun MiniPlayer(vm: MusicViewModel, onAddToPlaylist: (Track) -> Unit, onEdit: (Tr
         tonalElevation = 6.dp,
         shadowElevation = 10.dp,
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)
+        // dunkles Design: feine helle Kante oben statt Schatten (zwischen den runden Ecken)
+        modifier = Modifier.fillMaxWidth().topEdge(16.dp).clickable(onClick = onOpen)
     ) {
         // Equalizer-Welle als Hintergrund über die ganze Höhe: wabert, solange Musik läuft (dezent, Text bleibt lesbar)
         val ctxMini = LocalContext.current
@@ -207,7 +208,7 @@ fun MiniPlayer(vm: MusicViewModel, onAddToPlaylist: (Track) -> Unit, onEdit: (Tr
                         Icon(Icons.Filled.Lock, "Sperren", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.error)
                     }
                     IconButton(onClick = { vm.toggleFavorite(track.path) }, Modifier.size(36.dp)) {
-                        Icon(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Lieblingssong", tint = if (fav) HEART else LocalContentColor.current)
+                        SwapIcon(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Lieblingssong", tint = if (fav) HEART else LocalContentColor.current)
                     }
                     IconButton(onClick = { onAddToPlaylist(track) }, Modifier.size(36.dp)) { Icon(Icons.Filled.Add, "Zu Playlist") }
                     // Songtext: großen Player öffnen und den Songtext gleich ausklappen (wie am PC)
@@ -223,7 +224,7 @@ fun MiniPlayer(vm: MusicViewModel, onAddToPlaylist: (Track) -> Unit, onEdit: (Tr
                 }
                 IconButton(onClick = { vm.previous() }, Modifier.size(44.dp)) { Icon(Icons.Filled.SkipPrevious, "Zurück", Modifier.size(30.dp)) }
                 IconButton(onClick = { vm.togglePlay() }, Modifier.size(48.dp)) {
-                    Icon(if (vm.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (vm.isPlaying) "Pause" else "Abspielen", Modifier.size(36.dp))
+                    SwapIcon(if (vm.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (vm.isPlaying) "Pause" else "Abspielen", Modifier.size(36.dp))
                 }
                 IconButton(onClick = { vm.next() }, Modifier.size(44.dp)) { Icon(Icons.Filled.SkipNext, "Weiter", Modifier.size(30.dp)) }
                 if (vm.autoMode && track != null) AutoAddButton(vm, track, onAddToPlaylist, 40.dp, 24.dp, LocalContentColor.current.copy(alpha = 0.6f))
@@ -340,7 +341,7 @@ private fun PlayerFullPage(
                     IconButton(onClick = { actions.onBlock(track) }) { Icon(Icons.Filled.Lock, "Sperren", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(26.dp)) }
                     Spacer(Modifier.size(24.dp))
                 }
-                IconButton(onClick = { vm.toggleFavorite(track.path) }) { Icon(if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Lieblingssong", tint = if (favorite) HEART else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp)) }
+                IconButton(onClick = { vm.toggleFavorite(track.path) }) { SwapIcon(if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Lieblingssong", tint = if (favorite) HEART else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp)) }
                 Spacer(Modifier.size(24.dp))
                 IconButton(onClick = { onAddToPlaylist(track) }) { Icon(Icons.Filled.Add, "Zu Playlist", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(30.dp)) }
             }
@@ -603,7 +604,7 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
             }
             IconButton(onClick = { vm.previous() }, Modifier.size(64.dp)) { Icon(Icons.Filled.SkipPrevious, "Zurück", Modifier.size(44.dp)) }
             IconButton(onClick = { vm.togglePlay() }, Modifier.size(84.dp)) {
-                Icon(if (vm.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Abspielen/Pause", Modifier.size(64.dp))
+                SwapIcon(if (vm.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Abspielen/Pause", Modifier.size(64.dp))
             }
             IconButton(onClick = { vm.next() }, Modifier.size(64.dp)) { Icon(Icons.Filled.SkipNext, "Weiter", Modifier.size(44.dp)) }
             if (vm.autoMode && track != null) AutoAddButton(vm, track, onAddToPlaylist, 56.dp, 30.dp, MaterialTheme.colorScheme.onSurfaceVariant)

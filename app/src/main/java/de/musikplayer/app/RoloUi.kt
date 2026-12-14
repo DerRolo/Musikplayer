@@ -78,7 +78,7 @@ fun RoloStrip(vm: MusicViewModel, query: String) {
             Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp), tint = ORANGE)
             Text(if (q.isEmpty()) "  Für dich · von ${vm.roloCreator}" else "  Von ${vm.roloCreator}", style = MaterialTheme.typography.titleSmall, color = ORANGE)
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
+        FadeRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
             items(list, key = { it.id }) { m -> RoloCard(vm, m) { openRoloMix(vm, m) } }
         }
     }

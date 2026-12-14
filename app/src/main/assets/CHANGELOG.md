@@ -6,6 +6,15 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 116 · 14.12.2026
+* Feinschliff (Smartphone und PC): Trennlinien und Rahmen sind jetzt halbtransparent statt fest grau – sie passen sich jeder Fläche und jedem Farbschema an
+* Feinschliff: Mix-Bilder und Platzhalter-Cover sind je Farbton gleich hell (Farben in OKLCH statt HSV). Weiße Schrift darauf ist überall gut lesbar – Mix-Bild mindestens 5,7 : 1 (bisher bei Gelb/Grün nur 3,5 : 1), Platzhalter mindestens 7,1 : 1
+* Feinschliff: Verläufe (Radio-Karten, Mix-Bilder) werden in OKLCH gerechnet – die Mitte wird nicht mehr gräulich
+* Feinschliff: Waagerechte Kachelreihen (Startseite, Für dich, Zuletzt gehört, Alben eines Interpreten) laufen am Rand weich aus statt hart abgeschnitten – nur an der Seite, an der noch Kacheln kommen
+* Feinschliff: Play ↔ Pause und Herz leer ↔ voll wechseln mit einer kurzen Animation (altes Icon unscharf und kleiner raus, neues herein, ~200 ms) – im Mini-Player, großen Player, Jam, Hörproben, Liedlisten. Am Smartphone mit „Animationen entfernen“ nur ein kurzes Überblenden
+* Feinschliff: Verschachtelte Ecken passen zusammen (innen = außen minus Abstand), z. B. Cover in Kacheln auf der Startseite und in der Liederkachel
+* Feinschliff: Im dunklen Design hat der Mini-Player (Smartphone) bzw. die Player-Leiste (PC) oben eine feine helle Kante – Tiefe ohne Schatten
+
 ## Update 115 · 11.12.2026
 + Smartphone: Inkrementelles Einlesen. Hat sich seit dem letzten Einlesen nichts geändert (Medien-Bestand, deine Zuordnungen, Prüfergebnisse, App-Version), wird das Ergebnis übernommen statt Namen und Interpreten neu abzuleiten (bisher 6–8 s bei jedem Einlesen). Der Stand liegt auf der Platte und gilt auch nach einem App-Neustart
 + Smartphone: Feinere Neuberechnung. Ändert sich etwas (neue Lieder, Umbenennen, Zuordnungen, Prüfergebnisse), werden nur die betroffenen Lieder neu abgeleitet: Interpreten-Prüfung und Namen/Alben je Lied werden wiederverwendet, solange ihre Eingaben und ihre Abfragen an die Interpreten-Liste gleich geblieben sind. Auch nach einem Neustart (bei 8.000+ Liedern bleibt der Aufwand klein)

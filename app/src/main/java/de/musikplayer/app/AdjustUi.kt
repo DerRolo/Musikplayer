@@ -346,7 +346,7 @@ private fun AdjRow(vm: MusicViewModel, r: AdjustShared.Row, silence: Boolean, on
             IconButton(onClick = onEdit, Modifier.size(40.dp)) { Icon(Icons.Filled.ContentCut, "Feinschnitt", tint = ORANGE) }
         }
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 /** „Anfang −2,4 s“ als antippbarer Knopf: öffnet genau diese Schnittstelle zum Anhören und Verschieben. */

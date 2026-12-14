@@ -127,7 +127,7 @@ object Art {
 }
 
 fun placeholderColor(label: String): Color =
-    Color.hsv((Math.abs(label.hashCode()) % 360).toFloat(), 0.45f, 0.42f)
+    Fein.placeholder((Math.abs(label.hashCode()) % 360).toFloat())
 
 /** Quadratisches Cover: Albumbild des ersten Titels mit Bild, sonst Farbfläche mit Anfangsbuchstabe. */
 @Composable

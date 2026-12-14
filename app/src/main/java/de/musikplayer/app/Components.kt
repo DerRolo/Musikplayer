@@ -428,7 +428,7 @@ fun TrackRow(
                                     Text(plays.toString(), style = MaterialTheme.typography.labelSmall.copy(fontSize = (subSp.value - 2).sp), color = muted, maxLines = 1)
                                 }
                                 IconButton(onClick = { actions.onToggleFavorite(track) }, modifier = Modifier.size(btnW, btnH)) {
-                                    Icon(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Lieblingssong", Modifier.size(iconDp), tint = if (fav) HEART_PINK else muted)
+                                    SwapIcon(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Lieblingssong", Modifier.size(iconDp), tint = if (fav) HEART_PINK else muted)
                                 }
                                 if (!compact) IconButton(onClick = { actions.onAddToPlaylist(track) }, modifier = Modifier.size(btnW, btnH)) {
                                     Icon(Icons.Filled.Add, "Zu Playlist", Modifier.size(iconDp), tint = muted)
@@ -448,7 +448,7 @@ fun TrackRow(
                         Text(plays.toString(), style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = muted, maxLines = 1)
                     }
                     IconButton(onClick = { actions.onToggleFavorite(track) }, modifier = Modifier.size(btnW, btnH)) {
-                        Icon(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Lieblingssong", Modifier.size(iconDp), tint = if (fav) HEART_PINK else muted)
+                        SwapIcon(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Lieblingssong", Modifier.size(iconDp), tint = if (fav) HEART_PINK else muted)
                     }
                     IconButton(onClick = { actions.onBlock(track) }, enabled = !jamLocked, modifier = Modifier.size(btnW, btnH)) {
                         Icon(Icons.Filled.Lock, "Sperren", Modifier.size(iconDp), tint = if (jamLocked) muted.copy(alpha = 0.35f) else ORANGE)

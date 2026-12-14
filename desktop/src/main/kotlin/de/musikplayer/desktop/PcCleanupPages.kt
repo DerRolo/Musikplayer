@@ -240,7 +240,7 @@ internal fun PcNamesSection(modifier: Modifier) {
                     IconButton(onClick = { openEdit(c.t) }, Modifier.size(32.dp)) { Icon(Icons.Filled.Edit, "Ändern …", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     IconButton(onClick = { confirm = listOf(c) }, Modifier.size(32.dp)) { Icon(Icons.Filled.Check, "Übernehmen", tint = ORANGE) }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }
@@ -371,7 +371,7 @@ internal fun PcSortSection(modifier: Modifier) {
                     Text(a, Modifier.weight(2f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("→ $folder", Modifier.weight(2f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = ORANGE)
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }
@@ -448,7 +448,7 @@ internal fun PcStripSection(modifier: Modifier) {
                     }
                     TextButton(onClick = { PcShared.setStrip(list - s) }) { Text("Entfernen", color = MaterialTheme.colorScheme.error) }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }

@@ -272,7 +272,7 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
             if (d.dayMixes.isNotEmpty()) {
                 item(key = "h_day") { StartHeader("Für heute empfohlen") }
                 item(key = "day") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
+                    FadeRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
                         items(d.dayMixes, key = { it.id }) { m -> MixCard(vm, m) }
                     }
                 }
@@ -281,11 +281,11 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
             d.moreLike?.let { (a, others) ->
                 item(key = "h_like") { StartHeader("Mehr wie $a") }
                 item(key = "like") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
+                    FadeRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
                         item(key = "radio") {
                             val rNow = vm.playingContext == "aradio:$a"
                             Column(Modifier.width(120.dp).clickable { if (rNow) vm.togglePlay() else vm.startArtistRadio(a) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.size(120.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(ORANGE, Color(0xFF7A2E00)))), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(120.dp).clip(RoundedCornerShape(12.dp)).background(Fein.radioBrush), contentAlignment = Alignment.Center) {
                                     if (rNow && vm.isPlaying) MiniEq(Color.Black, Modifier.size(40.dp)) else Icon(Icons.Filled.Radio, null, Modifier.size(48.dp), tint = Color.Black)
                                 }
                                 Text("Radio · $a", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (rNow) ORANGE else Color.Unspecified)
@@ -299,7 +299,7 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
             if (d.topArtists.isNotEmpty()) {
                 item(key = "h_top") { StartHeader("Deine Lieblings-Interpreten") }
                 item(key = "top") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
+                    FadeRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
                         items(d.topArtists, key = { it.first }) { (n, l) -> ArtistCircle(vm, n, l) { onOpenArtist(Names.artistParts(n).firstOrNull() ?: n) } }
                     }
                 }
@@ -308,7 +308,7 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
             if (d.newSongs.isNotEmpty()) {
                 item(key = "h_new") { StartHeader("Neu in deiner Bibliothek") }
                 item(key = "new") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
+                    FadeRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
                         itemsIndexed(d.newSongs, key = { _, t -> t.id }) { i, t ->
                             val tNow = vm.playingTrackId == t.id
                             Column(Modifier.width(130.dp).clickable { if (tNow) vm.togglePlay() else vm.play(d.newSongs, i, "new") }) {
@@ -327,7 +327,7 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
             if (d.again.isNotEmpty()) {
                 item(key = "h_again") { StartHeader("Wieder reinhören") }
                 item(key = "again") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
+                    FadeRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht, am Smartphone gewischt
                         items(d.again, key = { it.first + "\u0000" + it.second }) { (ar, al, l) ->
                             val actx = "album:$ar:$al"
                             val aNow = vm.playingContext == actx || l.firstOrNull()?.let { f -> vm.playingContext == "album:${f.artist}:${f.albumName}" } == true

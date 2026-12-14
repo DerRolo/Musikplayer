@@ -311,7 +311,7 @@ fun AdjustPage(modifier: Modifier = Modifier) {
                         IconButton(onClick = { editing = r.t }, Modifier.size(32.dp)) { Icon(Icons.Filled.ContentCut, "Feinschnitt", tint = ORANGE) }
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
         PreviewStrip()

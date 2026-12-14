@@ -57,7 +57,8 @@ object GenLists {
 @Composable
 fun MixCover(seed: String, name: String, tracks: List<Track>, modifier: Modifier, showName: Boolean = true) {
     val hue = Math.floorMod(seed.hashCode(), 360).toFloat()
-    val c1 = Color.hsv(hue, 0.55f, 0.55f); val c2 = Color.hsv((hue + 40f) % 360f, 0.65f, 0.30f)
+    // gleiche Helligkeit je Farbton (OKLCH) – weiße Schrift überall gut lesbar
+    val c1 = Fein.mixBase(hue); val c2 = Fein.mixDeep(hue)
     val pics = remember(seed, tracks.size) { tracks.distinctBy { Names.fold(it.artist) + "|" + Names.fold(it.albumName) }.take(4) }
     Box(modifier.background(Brush.linearGradient(listOf(c1, c2)))) {
         if (pics.size >= 4) Column(Modifier.fillMaxSize()) {

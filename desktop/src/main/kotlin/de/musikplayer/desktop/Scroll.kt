@@ -49,7 +49,8 @@ fun ScrollRow(
     content: LazyListScope.() -> Unit
 ) {
     androidx.compose.foundation.layout.Column(modifier) {
-        androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth(), state = state, contentPadding = contentPadding, horizontalArrangement = horizontalArrangement, content = content)
+        // Ränder weich auslaufen lassen, wo noch Kacheln kommen
+        androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth().fadeEdges(state), state = state, contentPadding = contentPadding, horizontalArrangement = horizontalArrangement, content = content)
         androidx.compose.foundation.HorizontalScrollbar(rememberScrollbarAdapter(state), Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp))
     }
 }

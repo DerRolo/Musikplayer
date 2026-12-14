@@ -461,7 +461,7 @@ private fun InJam(vm: MusicViewModel, onBrowse: (String) -> Unit) {
                 Text("${cur.artist} · " + whoText(cur), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val playing = s?.playing == true
-            IconButton(onClick = { vm.togglePlay() }) { Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Abspielen") }
+            IconButton(onClick = { vm.togglePlay() }) { SwapIcon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Abspielen") }
         } else Text(
             "Gerade läuft nichts",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant

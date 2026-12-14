@@ -86,7 +86,9 @@ object Themes {
             background = bg, onBackground = Color(0xFFECE7EE),
             surface = p.darkSurface, onSurface = Color(0xFFECE7EE),
             surfaceVariant = sv, onSurfaceVariant = Color(0xFFC9C2CC),
-            outline = lerp(sv, Color.White, 0.25f), outlineVariant = sv
+            outline = lerp(sv, Color.White, 0.25f),
+            // Trennlinien und Rahmen halbtransparent: passen sich jeder Fläche an (statt fester Farbe)
+            outlineVariant = Color.White.copy(alpha = 0.10f)
         )
     } else {
         val bg = p.lightBg; val sv = p.lightVariant
@@ -98,7 +100,8 @@ object Themes {
             background = bg, onBackground = Color(0xFF1C1B1F),
             surface = p.lightSurface, onSurface = Color(0xFF1C1B1F),
             surfaceVariant = sv, onSurfaceVariant = Color(0xFF4F4A52),
-            outline = lerp(sv, Color.Black, 0.35f), outlineVariant = sv
+            outline = lerp(sv, Color.Black, 0.35f),
+            outlineVariant = Color.Black.copy(alpha = 0.10f)
         )
     }
 

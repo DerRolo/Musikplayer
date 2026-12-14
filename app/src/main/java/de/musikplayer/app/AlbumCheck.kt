@@ -257,7 +257,7 @@ fun AlbumCheckPage(vm: MusicViewModel, onBack: () -> Unit) {
                             if (lists.isNotEmpty()) Text("In: " + lists.take(3).joinToString(", ") + if (lists.size > 3) " +${lists.size - 3}" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             val playing = vm.isPlaying && vm.playingTrackId == a.tracks[0].id
                             OutlinedButton(onClick = { vm.previewToggle(a.tracks[0]) }) {
-                                Icon(if (playing) androidx.compose.material.icons.Icons.Filled.Pause else Icons.Filled.PlayArrow, null)
+                                SwapIcon(if (playing) androidx.compose.material.icons.Icons.Filled.Pause else Icons.Filled.PlayArrow, null)
                                 Text(if (playing) "  Stopp" else "  Anhören")
                             }
                             androidx.compose.material3.Button(onClick = { vm.removeAlbum(a.tracks) }, Modifier.fillMaxWidth()) { Text("Album lösen") }
@@ -278,7 +278,7 @@ fun AlbumCheckPage(vm: MusicViewModel, onBack: () -> Unit) {
                                 Text((AlbumCheck.oddSingle(a.name) ?: "Album mit nur 1 Titel") + " · nach links wischen: Album lösen", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(onClick = { vm.previewToggle(a.tracks[0]) }) {
-                                Icon(if (vm.isPlaying && vm.playingTrackId == a.tracks[0].id) androidx.compose.material.icons.Icons.Filled.Pause else Icons.Filled.PlayArrow, "Hörprobe", tint = ORANGE, modifier = Modifier.size(30.dp))
+                                SwapIcon(if (vm.isPlaying && vm.playingTrackId == a.tracks[0].id) androidx.compose.material.icons.Icons.Filled.Pause else Icons.Filled.PlayArrow, "Hörprobe", tint = ORANGE, modifier = Modifier.size(30.dp))
                             }
                             TextButton(onClick = { vm.removeAlbum(a.tracks) }) { Text("Lösen") }
                         }

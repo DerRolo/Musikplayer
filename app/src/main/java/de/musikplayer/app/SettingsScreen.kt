@@ -243,7 +243,7 @@ fun CleanupTrackHead(vm: MusicViewModel, t: Track, modifier: Modifier = Modifier
             if (lists.isNotEmpty()) Text("In: " + lists.take(2).joinToString(", ") + if (lists.size > 2) " +${lists.size - 2}" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = { vm.previewToggle(t) }) {
-            Icon(if (playing) androidx.compose.material.icons.Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Stopp" else "Hörprobe", tint = ORANGE, modifier = Modifier.size(32.dp))
+            SwapIcon(if (playing) androidx.compose.material.icons.Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Stopp" else "Hörprobe", tint = ORANGE, modifier = Modifier.size(32.dp))
         }
     }
 }
@@ -646,7 +646,7 @@ private fun DupeCard(vm: MusicViewModel, g: DupGroup, marked: SnapshotStateList<
                 Box(Modifier.size(52.dp).clip(RoundedCornerShape(8.dp))) {
                     Cover(listOf(t), t.title, Modifier.fillMaxSize(), sizePx = 128)
                     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = if (playing) 0.45f else 0.2f)), contentAlignment = Alignment.Center) {
-                        Icon(if (playing && vm.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Anhören", tint = androidx.compose.ui.graphics.Color.White)
+                        SwapIcon(if (playing && vm.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Anhören", tint = androidx.compose.ui.graphics.Color.White)
                     }
                 }
                 Column(Modifier.weight(1f)) {

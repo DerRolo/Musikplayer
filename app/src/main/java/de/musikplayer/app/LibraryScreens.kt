@@ -387,7 +387,7 @@ fun SongsTab(
                     CountBadge(newCount, Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 0.dp))
                 }
                 IconButton(onClick = { vm.onlyFavSongs = !vm.onlyFavSongs }) {
-                    Icon(if (vm.onlyFavSongs) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Nur Lieblingssongs", tint = if (vm.onlyFavSongs) HEART_PINK else LocalContentColor.current)
+                    SwapIcon(if (vm.onlyFavSongs) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Nur Lieblingssongs", tint = if (vm.onlyFavSongs) HEART_PINK else LocalContentColor.current)
                 }
                 // ▶ spielt (zufällig, wenn der Zufall-Schalter an ist); der Schalter daneben spielt nicht los
                 IconButton(onClick = { vm.playContext(shownList, ctx) }, enabled = shownList.isNotEmpty()) { Icon(Icons.Filled.PlayArrow, "Abspielen") }
@@ -422,7 +422,7 @@ fun SongsTab(
 @Composable
 fun TrackTile(t: Track, playing: Boolean, onClick: () -> Unit) {
     Column(Modifier.padding(4.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(4.dp)) {
-        Cover(listOf(t), t.title, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)), sizePx = 300)
+        Cover(listOf(t), t.title, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(Fein.inner(10.dp, 4.dp))), sizePx = 300)   // Ecken in Ecken
         Text(
             t.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -775,7 +775,7 @@ fun ArtistsTab(
                         if (top.isNotEmpty()) {
                             item { SectionTitle("Meistgehört") }
                             item {
-                                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht/Sonderfall am Smartphone
+                                FadeRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { // ohne-Balken: waagerecht/Sonderfall am Smartphone
                                     itemsIndexed(top, key = { _, t -> "top" + t.id }) { i, t ->
                                         Column(Modifier.width(124.dp).clickable { vm.play(top, i, ctx) }) {
                                             Box {
@@ -799,7 +799,7 @@ fun ArtistsTab(
                         if (albums.isNotEmpty()) {
                             item { SectionTitle("Alben (${albums.size})") }
                             item {
-                                androidx.compose.foundation.lazy.LazyRow(state = albumRowState, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { // ohne-Balken: waagerecht/Sonderfall am Smartphone
+                                FadeRow(state = albumRowState, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { // ohne-Balken: waagerecht/Sonderfall am Smartphone
                                     items(albums.entries.toList(), key = { it.key }) { (name, l) ->
                                         val albumCtx = "album:$artist:$name"
                                         AlbumTile(

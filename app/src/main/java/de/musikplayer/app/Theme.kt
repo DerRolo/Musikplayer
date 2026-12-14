@@ -88,7 +88,9 @@ object AppThemes {
             background = bg, onBackground = Color(0xFFECE7EE),
             surface = p.darkSurface, onSurface = Color(0xFFECE7EE),
             surfaceVariant = sv, onSurfaceVariant = Color(0xFFC9C2CC),
-            surfaceTint = p.darkPrimary, outline = lerp(sv, Color.White, 0.25f), outlineVariant = sv,
+            surfaceTint = p.darkPrimary, outline = lerp(sv, Color.White, 0.25f),
+            // Trennlinien und Rahmen halbtransparent: passen sich jeder Fläche an (statt fester Farbe)
+            outlineVariant = Color.White.copy(alpha = 0.10f),
             surfaceContainerLowest = lerp(bg, Color.Black, 0.3f), surfaceContainerLow = lerp(bg, p.darkSurface, 0.5f),
             surfaceContainer = p.darkSurface, surfaceContainerHigh = lerp(p.darkSurface, sv, 0.5f), surfaceContainerHighest = sv,
             surfaceBright = lerp(sv, Color.White, 0.08f), surfaceDim = bg
@@ -104,7 +106,8 @@ object AppThemes {
             background = bg, onBackground = Color(0xFF1C1B1F),
             surface = p.lightSurface, onSurface = Color(0xFF1C1B1F),
             surfaceVariant = sv, onSurfaceVariant = Color(0xFF4F4A52),
-            surfaceTint = p.lightPrimary, outline = lerp(sv, Color.Black, 0.35f), outlineVariant = sv,
+            surfaceTint = p.lightPrimary, outline = lerp(sv, Color.Black, 0.35f),
+            outlineVariant = Color.Black.copy(alpha = 0.10f),
             surfaceContainerLowest = Color.White, surfaceContainerLow = lerp(bg, Color.White, 0.5f),
             surfaceContainer = bg, surfaceContainerHigh = lerp(bg, sv, 0.5f), surfaceContainerHighest = sv,
             surfaceBright = Color.White, surfaceDim = lerp(bg, sv, 0.7f)
