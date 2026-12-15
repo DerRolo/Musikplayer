@@ -3,6 +3,13 @@
 package de.musikplayer.desktop
 
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.pointer.isBackPressed
+import androidx.compose.ui.input.pointer.isForwardPressed
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MusicNote
@@ -131,7 +138,14 @@ fun main() {
             title = "Rolofy", state = win,
             // gleiches Symbol wie die Handy-App
             icon = androidx.compose.ui.res.painterResource("icon.png"),
-            onPreviewKeyEvent = { if (it.type == KeyEventType.KeyDown && it.key == Key.F11) { Nav.fullscreen = !Nav.fullscreen; true } else false }
+            onPreviewKeyEvent = {
+                if (it.type != KeyEventType.KeyDown) false
+                else if (it.key == Key.F11) { Nav.fullscreen = !Nav.fullscreen; true }
+                // Alt + ← / Alt + →: Verlauf zurück / vor (wie im Browser und bei Spotify)
+                else if (it.isAltPressed && it.key == Key.DirectionLeft) { Nav.goBack(); true }
+                else if (it.isAltPressed && it.key == Key.DirectionRight) { Nav.goForward(); true }
+                else false
+            }
         ) {
             val d = LocalDensity.current
             // Anzeige-Größe (Optionen › Anzeige): skaliert alles gleichmäßig
@@ -162,8 +176,15 @@ fun App() {
     LaunchedEffect(PcLibrary.tracks) { Local.restoreSession() }
     // erzeugte Liste (Mix) offen und woanders hin gewechselt: beim Zurückkommen wieder die Playlist-Übersicht
     LaunchedEffect(Nav.page) { if (Nav.page != Page.Playlists) Nav.gen = null }
+    // Verlauf für ‹ ›: jede neue Ansicht merken (kurz abwarten, bis Seite und offene Playlist sich eingestellt haben)
+    LaunchedEffect(Unit) { snapshotFlow { Nav.current() }.collectLatest { v -> delay(80); Nav.record(v) } }
     Surface(
         Modifier.fillMaxSize()
+            // Maus-Seitentasten: zurück / vor
+            .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { ev ->
+                if (ev.buttons.isBackPressed) { Nav.goBack(); ev.changes.forEach { it.consume() } }
+                else if (ev.buttons.isForwardPressed) { Nav.goForward(); ev.changes.forEach { it.consume() } }
+            }
             // Strg + Mausrad: Anzeige-Größe (überall, optional)
             .onPointerEvent(PointerEventType.Scroll, PointerEventPass.Initial) { ev ->
                 if (ev.keyboardModifiers.isCtrlPressed) {
@@ -262,11 +283,31 @@ private fun MessageToast(modifier: Modifier) {
     }
 }
 
+/** Runder Pfeil oben links: zurück bzw. vor; grau, wenn es dorthin nichts gibt. */
+@Composable
+private fun NavArrow(left: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Tip(if (left) "Zurück (Alt + ←)" else "Vor (Alt + →)") {
+        Box(
+            Modifier.padding(end = 6.dp).size(36.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (enabled) 1f else 0.4f))
+                .clickable(enabled = enabled, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(if (left) Icons.Filled.ChevronLeft else Icons.Filled.ChevronRight, if (left) "Zurück" else "Vor",
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.35f))
+        }
+    }
+}
+
 @Composable
 private fun TopBar(onPair: () -> Unit) {
     Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 8.dp)) {
         // links: Handy-Status
         Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
+            // Zurück / Vor durch die zuletzt besuchten Ansichten (wie bei Spotify)
+            NavArrow(true, Nav.canBack) { Nav.goBack() }
+            NavArrow(false, Nav.canForward) { Nav.goForward() }
+            Spacer(Modifier.width(12.dp))
             // Zwei getrennte Aussagen: Verbindung (grün = verbunden) und Synchronisation (bereit nur mit Verbindung)
             val phone = PhoneLink.phone()?.name ?: "Smartphone"
             val tip = if (PhoneLink.connected)

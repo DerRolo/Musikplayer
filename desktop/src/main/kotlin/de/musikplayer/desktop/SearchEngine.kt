@@ -3,7 +3,8 @@ package de.musikplayer.desktop
 /**
  * Suche wie bei Spotify – auf Smartphone und PC derselbe Code (gleiche Treffer, gleiche Reihenfolge):
  *  - Index: alles Durchsuchbare einmal vorbereitet (klein geschrieben, ohne Akzente), nicht bei jedem Tastendruck neu.
- *  - Bewertung: ganzer Name gleich > Name beginnt so > ein Wort beginnt so > irgendwo enthalten > nur über Interpret/Album.
+ *  - Bewertung: ganzer Name gleich > Name beginnt so > ein Wort beginnt so > irgendwo enthalten > nur über Interpret/Album
+ *    > mit Tippfehler (ein Buchstabe falsch, fehlt, doppelt oder vertauscht).
  *    Dazu etwas Gewicht für Beliebtes (oft gehört, viele Lieder).
  *  - Vorschläge beim Tippen: Suchbegriffe zum Vervollständigen („interste“ → „interstellar“, „interstellar piano“) und gemischte
  *    Top-Treffer (Titel, Interpreten, Alben, Playlists, Mixe – höchstens 3 je Art).
@@ -30,10 +31,75 @@ object SearchEngine {
             it.key.contains(q) -> 55
             qWords.size > 1 && qWords.all { w -> it.key.contains(w) } -> 50
             qWords.all { w -> it.key.contains(w) || it.extra.contains(w) } -> 35
-            else -> return 0
+            else -> return fuzzyScore(it, q, qWords)
         }
         return base + it.weight
     }
+
+    /**
+     * Toleranz für Tippfehler: Ein Wort der Eingabe passt, wenn es höchstens 1 (ab 8 Buchstaben 2) Fehler hat –
+     * Buchstabe vertauscht, vergessen, doppelt oder falsch. Auch als Wortanfang („beyonse“ → „beyonce“, „interstelar“ → „interstellar“).
+     * Kurze Wörter (unter 4 Buchstaben) bleiben exakt, sonst käme zu viel Unsinn.
+     */
+    private fun fuzzyWord(qw: String, text: String, words: List<String>): Boolean {
+        val tol = when { qw.length >= 8 -> 2; qw.length >= 4 -> 1; else -> return false }
+        for (w in words) {
+            if (kotlin.math.abs(w.length - qw.length) <= tol && editDistance(qw, w, tol) <= tol) return true
+            // Wortanfang: so viele Buchstaben des Wortes vergleichen, wie getippt wurden (Tippen mitten im Wort)
+            if (w.length > qw.length && editDistance(qw, w.substring(0, qw.length), tol) <= tol) return true
+        }
+        return false
+    }
+
+    /** Abstand zweier Wörter (Einfügen, Löschen, Ersetzen, Vertauschen zweier Nachbarn = je 1); bricht über [max] früh ab. */
+    internal fun editDistance(a: String, b: String, max: Int): Int {
+        if (a == b) return 0
+        if (kotlin.math.abs(a.length - b.length) > max) return max + 1
+        var prev2 = IntArray(b.length + 1)
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1)
+            cur[0] = i
+            var rowMin = cur[0]
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                var v = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) v = minOf(v, prev2[j - 2] + 1)
+                cur[j] = v
+                if (v < rowMin) rowMin = v
+            }
+            if (rowMin > max) return max + 1
+            prev2 = prev; prev = cur
+        }
+        return prev[b.length]
+    }
+
+
+    /** Einfacher Namensfilter (Playlists, Hörbücher): enthält die Eingabe – oder passt mit einem Tippfehler. Gleiche Regeln wie die Suche. */
+    fun looseMatch(name: String, query: String): Boolean {
+        val q = Names.fold(query.trim())
+        if (q.isEmpty()) return true
+        val k = Names.fold(name)
+        if (k.contains(q)) return true
+        if (q.length < 4) return false
+        val qWords = q.split(wordSplit).filter { it.isNotEmpty() }
+        val words = k.split(wordSplit).filter { it.isNotEmpty() }
+        return qWords.isNotEmpty() && qWords.all { fuzzyWord(it, k, words) || k.contains(it) }
+    }
+
+    /** Alle Wörter der Eingabe passen ungefähr (Tippfehler erlaubt) in Name oder Zusatzwörter. */
+    private fun fuzzyAll(it: Item, qWords: List<String>): Boolean {
+        if (qWords.isEmpty()) return false
+        val all = it.words + it.extra.split(wordSplit).filter { x -> x.isNotEmpty() }
+        return qWords.all { qw -> fuzzyWord(qw, it.key, all) || it.key.contains(qw) || it.extra.contains(qw) }
+    }
+
+    /**
+     * Nur bei Wörtern ohne exakten Treffer: lässt Tippfehler zu (z. B. „bohemian rapsody“) und zählt weniger als jeder echte Treffer,
+     * damit richtig Geschriebenes immer vorn bleibt.
+     */
+    fun fuzzyScore(it: Item, q: String, qWords: List<String>): Int =
+        if (q.length >= 4 && fuzzyAll(it, qWords)) 20 + it.weight / 2 else 0
 
     /** Alle Treffer, beste zuerst. */
     fun hits(items: List<Item>, q: String): List<Hit> {

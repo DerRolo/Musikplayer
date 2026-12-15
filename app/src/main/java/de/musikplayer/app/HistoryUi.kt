@@ -108,6 +108,25 @@ internal fun HistoryCover(c: History.Ctx, tracks: List<Track>, modifier: Modifie
     }
 }
 
+/** Liste aus dem Verlauf direkt abspielen (Cover antippen); läuft sie schon, Pause/Weiter. Playlists mit ihrem gespeicherten Modus. */
+fun playHistory(vm: MusicViewModel, c: History.Ctx) {
+    if (vm.playingContext == c.ctx) { vm.togglePlay(); return }
+    val p = if (c.kind == "playlist") Store.playlists.firstOrNull { it.id == c.ctx.substring(2) } else null
+    if (p != null) { vm.playPlaylist(p); return }
+    val l = tracksOfHistory(c)
+    if (l.isNotEmpty()) vm.playContext(l, c.ctx)
+}
+
+/** Cover einer Verlaufs-Kachel mit ▶: Tippen startet die Liste sofort, der Rest der Kachel öffnet sie. */
+@Composable
+fun PlayableHistoryCover(vm: MusicViewModel, c: History.Ctx, tracks: List<Track>, modifier: Modifier, buttonSize: androidx.compose.ui.unit.Dp) {
+    val now = vm.playingContext == c.ctx
+    Box(modifier.clickable { playHistory(vm, c) }) {
+        HistoryCover(c, tracks, Modifier.fillMaxSize())
+        PlayOverlay(now && vm.isPlaying, Modifier.align(Alignment.BottomEnd).padding(3.dp), buttonSize) { playHistory(vm, c) }
+    }
+}
+
 /**
  * „Zuletzt gehört“ oben im Playlist- bzw. Hörbücher-Reiter: Kacheln der letzten Listen (Playlists, Songradios, Alben …).
  * Antippen öffnet die Liste, „Alle“ den ganzen Verlauf.
@@ -132,10 +151,7 @@ fun RecentStrip(vm: MusicViewModel, audio: Boolean, onOpen: (History.Ctx) -> Uni
                 val tracks = remember(c.ctx, c.last, vm.tracks) { tracksOfHistory(c).take(4) }
                 val now = vm.playingContext == c.ctx
                 Column(Modifier.width(104.dp).clickable { onOpen(c) }) {
-                    Box(Modifier.size(104.dp)) {
-                        HistoryCover(c, tracks, Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)))
-                        if (now) PlayOverlay(vm.isPlaying, Modifier.align(Alignment.BottomEnd).padding(6.dp), 30.dp) { vm.togglePlay() }
-                    }
+                    PlayableHistoryCover(vm, c, tracks, Modifier.size(104.dp).clip(RoundedCornerShape(10.dp)), 30.dp)
                     Text(c.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp), color = if (now) ORANGE else Color.Unspecified)
                 }
             }
@@ -223,7 +239,7 @@ fun RecentPage(vm: MusicViewModel, actions: TrackActions, sel: Selection, audio:
                 for (c in lists) {
                     val tracks = remember(c.ctx, c.last) { tracksOfHistory(c).take(4) }
                     Row(Modifier.fillMaxWidth().clickable { onOpen(c) }.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        HistoryCover(c, tracks, Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)))
+                        PlayableHistoryCover(vm, c, tracks, Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)), 24.dp)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(c.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(kindLabel(c.kind) + " · " + agoText(c.last), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

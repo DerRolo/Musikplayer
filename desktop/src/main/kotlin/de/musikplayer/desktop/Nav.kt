@@ -42,6 +42,58 @@ object Nav {
     /** Glocke → doppelte Lieder: Optionen › Duplikate öffnen, nur die eindeutig gleichen. */
     var dupesRequest by mutableStateOf(false)
 
+    // ---------------------------------------------------------------- Verlauf ‹ › (wie bei Spotify)
+    /** Eine besuchte Ansicht: Seite, offener Interpretenordner, offene erzeugte Liste, offene Playlist. */
+    data class View(val page: Page, val artist: String?, val gen: String?, val playlist: String?)
+
+    /** Von der Playlist-Seite gemeldet: welche Playlist gerade offen ist. */
+    var shownPlaylist by mutableStateOf<String?>(null)
+    /** Hochzählen = Playlist-Seite soll eine offene Playlist schließen. */
+    var closeTick by mutableStateOf(0)
+    var canBack by mutableStateOf(false)
+        private set
+    var canForward by mutableStateOf(false)
+        private set
+    private val backStack = ArrayDeque<View>()
+    private val fwdStack = ArrayDeque<View>()
+    private var cur: View? = null
+
+    /** Die Ansicht, in der die App gerade steht. */
+    fun current(): View = View(
+        page,
+        artist.takeIf { page == Page.Library },
+        gen.takeIf { page == Page.Playlists },
+        (shownPlaylist ?: playlist).takeIf { page == Page.Playlists || page == Page.Audio }
+    )
+
+    private fun flags() { canBack = backStack.isNotEmpty(); canForward = fwdStack.isNotEmpty() }
+
+    /** Ansicht hat gewechselt (von App() beobachtet): auf den Zurück-Stapel, Vor-Stapel leeren. */
+    fun record(v: View) {
+        if (v == cur) return          // z. B. gerade durch Zurück/Vor wiederhergestellt
+        cur?.let { backStack.addLast(it); if (backStack.size > 50) backStack.removeFirst() }
+        fwdStack.clear(); cur = v; flags()
+    }
+    fun goBack() {
+        val t = backStack.removeLastOrNull() ?: return
+        cur?.let { fwdStack.addLast(it) }
+        restore(t)
+    }
+    fun goForward() {
+        val t = fwdStack.removeLastOrNull() ?: return
+        cur?.let { backStack.addLast(it) }
+        restore(t)
+    }
+    private fun restore(v: View) {
+        cur = v; flags()
+        playerOpen = false
+        page = v.page
+        artist = v.artist
+        gen = v.gen
+        playlist = v.playlist
+        if (v.playlist == null) closeTick++
+    }
+
     /** Aus dem großen Player gekommen? Dann führt Zurück wieder dorthin (wie am Handy). */
     private var backToPlayer = false
 

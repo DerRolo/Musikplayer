@@ -320,7 +320,7 @@ fun LibraryScreen() {
 /** Treffer außerhalb der Titelliste: Playlists, Hörbücher und Interpreten zur Suche oben – antippen öffnet sie. */
 @Composable
 private fun SearchHits(lib: RLibrary, q: String) {
-    val pls = lib.playlists.filter { q in it.name.lowercase() }.take(10)
+    val pls = lib.playlists.filter { SearchEngine.looseMatch(it.name, q) }.take(10)
     val artists = Names.groupByArtistOf(lib.tracks) { it.artist }.keys.filter { it.isNotBlank() && q in it.lowercase() }.take(10)
     val gset = lib.tracks.flatMap { it.genres.ifEmpty { it.genre.split(" · ").filter { x -> x.isNotBlank() } } }.distinct().filter { q in it.lowercase() }.take(8)
     if (pls.isEmpty() && artists.isEmpty() && gset.isEmpty()) return
@@ -577,6 +577,9 @@ fun PlaylistsScreen(audio: Boolean) {
     if (!PhoneLink.ready) { NotConnectedPane(); return }
     val lib = PhoneLink.library ?: run { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
     var openId by remember(audio) { mutableStateOf<String?>(null) }
+    // Verlauf ‹ ›: Nav merkt sich, welche Playlist offen ist, und kann sie wieder schließen
+    androidx.compose.runtime.DisposableEffect(openId) { Nav.shownPlaylist = openId; onDispose { Nav.shownPlaylist = null } }
+    LaunchedEffect(Nav.closeTick) { if (Nav.closeTick != 0) openId = null }
     LaunchedEffect(Nav.playlist) { Nav.playlist?.let { id -> if (lib.playlists.any { it.id == id && it.audio == audio }) { openId = id; Nav.playlist = null } } }
     // Verlauf: "__all__" = ganzer Verlauf, sonst eine Liste daraus (z. B. gerade gestartetes Songradio)
     var history by remember(audio) { mutableStateOf<String?>(null) }
@@ -609,7 +612,7 @@ fun PlaylistsScreen(audio: Boolean) {
     val ordered = remember(lib, query, sort.index, sort.desc, audio, if (sort.index == 0) histTick else 0) {
         val base = lib.playlists.filter { it.audio == audio }
         val fq = query.trim().lowercase()
-        val l = if (fq.isEmpty()) base else base.filter { fq in it.name.lowercase() }
+        val l = if (fq.isEmpty()) base else base.filter { SearchEngine.looseMatch(it.name, fq) }
         // Lieblingssongs ganz oben, dann die fixierten, dann der Rest – fixierte und Rest jeweils nach der gewählten Sortierung
         fun sorted(part: List<RPlaylist>): List<RPlaylist> = sort.apply(when (sort.index) {
             // zuletzt gehört (am PC oder am Smartphone, das Neuere zählt); nie gehörte nach „zuletzt hinzugefügt“ ans Ende
@@ -866,7 +869,7 @@ fun AddToPlaylistDialog(tracks: List<RTrack>, onDismiss: () -> Unit) {
     val already = remember(tracks) { lib.playlists.associate { p -> val have = p.trackIds.toHashSet(); p.id to ids.count { it in have } } }
     val fq = q.trim().lowercase()
     // wie am Smartphone: fixierte zuerst, dann nach „zuletzt hinzugefügt“; Listen, in denen die Lieder schon stecken, nach oben
-    val ordered = lib.playlists.filter { it.audio == showAudio && !it.favorites && (fq.isEmpty() || fq in it.name.lowercase()) }
+    val ordered = lib.playlists.filter { it.audio == showAudio && !it.favorites && (fq.isEmpty() || SearchEngine.looseMatch(it.name, fq)) }
         .sortedWith(compareByDescending<RPlaylist> { it.pinned }.thenByDescending { it.lastAdded })
         .sortedByDescending { p -> val n = already[p.id] ?: 0; if (n == 0) 0 else if (n >= ids.size) 2 else 1 }
     val toAdd = checked.filter { it !in initial }

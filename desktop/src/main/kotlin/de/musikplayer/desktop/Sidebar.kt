@@ -5,6 +5,10 @@ package de.musikplayer.desktop
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
@@ -190,18 +194,34 @@ private fun SideHeader(open: Boolean, label: String) {
 
 @Composable
 private fun SideList(open: Boolean, p: RPlaylist) {
+    val lib = PhoneLink.library
+    val hover = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    val st = PhoneLink.state
+    val ctx = "p:" + p.id
+    val now = st?.ctx == ctx
+    val playingNow = now && st?.playing == true
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp).clip(RoundedCornerShape(8.dp)).clickable { Nav.toPlaylist(p.id) }.padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (open) Arrangement.Start else Arrangement.Center
     ) {
-        Box {
-            PlaylistCover(p, Modifier.size(60.dp).clip(RoundedCornerShape(8.dp)), 200)
+        // Cover: ▶ beim Drüberfahren – Klick startet die Playlist sofort (läuft sie schon: Pause/Weiter), ohne sie zu öffnen
+        Box(
+            Modifier.size(60.dp).clip(RoundedCornerShape(8.dp)).hoverable(hover).clickable {
+                if (now) PhoneLink.togglePlay() else if (lib != null) playButton(p.trackIds.mapNotNull { lib.byId[it] }, ctx)
+            }
+        ) {
+            PlaylistCover(p, Modifier.fillMaxSize(), 200)
+            if (hovered || playingNow) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (hovered) 0.5f else 0.35f)), contentAlignment = Alignment.Center) {
+                if (hovered) SwapIcon(if (playingNow) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playingNow) "Pause" else "Abspielen", Modifier.size(32.dp), tint = Color.White)
+                else RealEq(ORANGE, Modifier.size(width = 18.dp, height = 16.dp))
+            }
             // fixiert: Stecknadel wie am Handy
             if (p.pinned) Icon(Icons.Filled.PushPin, "Fixiert", Modifier.align(Alignment.TopStart).padding(3.dp).size(16.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(2.dp), tint = Color.White)
         }
         if (open) Column(Modifier.padding(start = 12.dp)) {
-            Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, color = if (now) ORANGE else MaterialTheme.colorScheme.onSurface)
             Text(if (p.audio) "Hörbuch · ${p.trackIds.size} Kapitel" else "Playlist · ${p.trackIds.size} Lieder", maxLines = 1, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

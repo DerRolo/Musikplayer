@@ -252,7 +252,7 @@ fun StartTab(vm: MusicViewModel, onOpenPlaylist: (String) -> Unit, onOpenArtist:
                             Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)).clickable { openCtx(c) },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            HistoryCover(c, tracks, Modifier.size(56.dp))
+                            PlayableHistoryCover(vm, c, tracks, Modifier.size(56.dp), 24.dp)
                             Text(c.label, Modifier.weight(1f).padding(horizontal = 10.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (now) ORANGE else MaterialTheme.colorScheme.onSurface)
                             if (now && vm.isPlaying) MiniEq(ORANGE, Modifier.padding(end = 10.dp).size(16.dp))
