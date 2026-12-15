@@ -87,6 +87,11 @@ object SearchEngine {
         return qWords.isNotEmpty() && qWords.all { fuzzyWord(it, k, words) || k.contains(it) }
     }
 
+
+    /** Ein Suchwort (gefaltet) passt mit Tippfehler zu einem Wort im Text [hay] (gefaltet) – für Filter über mehrere Felder. */
+    fun typoHit(hay: String, w: String): Boolean =
+        w.length >= 4 && fuzzyWord(w, hay, hay.split(wordSplit).filter { it.isNotEmpty() })
+
     /** Alle Wörter der Eingabe passen ungefähr (Tippfehler erlaubt) in Name oder Zusatzwörter. */
     private fun fuzzyAll(it: Item, qWords: List<String>): Boolean {
         if (qWords.isEmpty()) return false

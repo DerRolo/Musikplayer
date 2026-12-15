@@ -55,7 +55,7 @@ fun RightPanel() {
     val lib = PhoneLink.library
     val rec = remember(lib, t == null) { if (t == null && lib != null) Recs.build(lib, null, emptyList()).firstOrNull() else null }
     Column(Modifier.width(w.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface)) {
-        ScrollColumn(Modifier.weight(1f).fillMaxWidth()) {
+        ScrollColumn(Modifier.weight(1f).fillMaxWidth(), state = androidx.compose.foundation.lazy.rememberLazyListState()) {
             if (t != null) {
                 val live = PhoneLink.library?.byId?.get(t.id) ?: t
                 item(key = "now") {

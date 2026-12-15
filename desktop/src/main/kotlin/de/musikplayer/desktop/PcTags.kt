@@ -76,7 +76,7 @@ object PcTags {
         val words = fold(q).split(' ').filter { it.isNotEmpty() }
         if (words.isEmpty()) return true
         val hay = fold(t.title + " " + t.artist + " " + t.album + " " + t.genre + " " + t.genres.joinToString(" "))
-        return words.all { it in hay || has(t, it) || moodHit(t, it) }
+        return words.all { it in hay || has(t, it) || moodHit(t, it) || SearchEngine.typoHit(hay, it) }
     }
 
     /** Stimmungswort („traurig“, „ruhig“ …) passt zum Klang dieses Liedes (Klangprofil, [MoodWords]). */

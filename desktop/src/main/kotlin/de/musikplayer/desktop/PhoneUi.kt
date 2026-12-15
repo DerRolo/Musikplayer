@@ -321,7 +321,7 @@ fun LibraryScreen() {
 @Composable
 private fun SearchHits(lib: RLibrary, q: String) {
     val pls = lib.playlists.filter { SearchEngine.looseMatch(it.name, q) }.take(10)
-    val artists = Names.groupByArtistOf(lib.tracks) { it.artist }.keys.filter { it.isNotBlank() && q in it.lowercase() }.take(10)
+    val artists = Names.groupByArtistOf(lib.tracks) { it.artist }.keys.filter { it.isNotBlank() && SearchEngine.looseMatch(it, q) }.take(10)
     val gset = lib.tracks.flatMap { it.genres.ifEmpty { it.genre.split(" · ").filter { x -> x.isNotBlank() } } }.distinct().filter { q in it.lowercase() }.take(8)
     if (pls.isEmpty() && artists.isEmpty() && gset.isEmpty()) return
     val chipScroll = rememberScrollState()
@@ -366,7 +366,7 @@ private fun SongsList(lib: RLibrary, q: String) {
         }
         sort.apply(asc)
     }
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val listState = rememberNavListState()
     var highlight by remember { mutableStateOf<Long?>(null) }
     // Titel im Player angeklickt: Lied zeigen und kurz markieren
     LaunchedEffect(Nav.locate, list) {
@@ -386,7 +386,7 @@ private fun SongsList(lib: RLibrary, q: String) {
 /** Kachelraster mit Scrollbalken (Interpreten, Alben, Genres, Playlists). */
 @Composable
 fun <T> TileGrid(list: List<T>, minSize: Dp, key: (T) -> Any, footer: (@Composable () -> Unit)? = null, header: (@Composable () -> Unit)? = null, cell: @Composable (T) -> Unit) {
-    val st = rememberLazyGridState()
+    val st = rememberNavGridState()
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(GridCells.Adaptive(minSize), Modifier.fillMaxSize().padding(end = 10.dp), state = st, contentPadding = PaddingValues(10.dp)) {
             if (header != null) item(key = "__header", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { header() }
@@ -450,7 +450,7 @@ private fun ArtistsGrid(lib: RLibrary, q: String) {
     val opts = listOf(SortOpt("Name", Icons.Filled.SortByAlpha), SortOpt("Anzahl Lieder", Icons.Filled.FormatListNumbered), SortOpt("Meistgehört", Icons.Filled.Headphones))
     val artists = remember(lib, q, sort.index, sort.desc) {
         // je Einzelinterpret (ein Lied von „A; B“ steht bei A und bei B – keine Kombi-Interpreten)
-        val all = Names.groupByArtistOf(lib.tracks.filter { it.artist.isNotBlank() }) { it.artist }.filterKeys { q.isEmpty() || q in it.lowercase() }.toList()
+        val all = Names.groupByArtistOf(lib.tracks.filter { it.artist.isNotBlank() }) { it.artist }.filterKeys { SearchEngine.looseMatch(it, q) }.toList()
         val asc = when (sort.index) {
             1 -> all.sortedBy { it.second.size }
             2 -> all.sortedBy { e -> e.second.sumOf { it.plays } }
@@ -480,7 +480,7 @@ private fun AlbumsGrid(lib: RLibrary, q: String, onOpen: (String, List<RTrack>) 
         // Ein Lied steht in seinem Album und in allen weiteren Alben, die dafür gesetzt wurden
         val all = lib.tracks.flatMap { t -> (listOf(t.album) + t.moreAlbums).filter { it.isNotBlank() }.distinctBy { it.lowercase() }.map { a -> (t.artist.lowercase() + "\u0000" + a.lowercase()) to t.copy(album = a) } }
             .groupBy({ it.first }, { it.second }).values
-            .filter { l -> q.isEmpty() || q in l[0].album.lowercase() || q in l[0].artist.lowercase() }
+            .filter { l -> q.isEmpty() || SearchEngine.looseMatch(l[0].album, q) || SearchEngine.looseMatch(l[0].artist, q) }
         val asc = when (sort.index) {
             1 -> all.sortedWith(compareBy({ it[0].artist.lowercase() }, { it[0].album.lowercase() }))
             2 -> all.sortedBy { it.size }
@@ -509,7 +509,7 @@ private fun GenresGrid(lib: RLibrary, q: String, onOpen: (String, List<RTrack>) 
     val genres = remember(lib, q, sort.index, sort.desc) {
         val map = HashMap<String, MutableList<RTrack>>()
         for (t in lib.tracks) for (g in t.genres.ifEmpty { t.genre.split(" · ").filter { it.isNotBlank() } }) map.getOrPut(g) { ArrayList() }.add(t)
-        val all = map.toList().filter { q.isEmpty() || q in it.first.lowercase() }
+        val all = map.toList().filter { SearchEngine.looseMatch(it.first, q) }
         sort.apply(if (sort.index == 1) all.sortedBy { it.second.size } else all.sortedBy { it.first.lowercase() })
     }
     if (genres.isEmpty()) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Noch keine Genres", color = MaterialTheme.colorScheme.onSurfaceVariant) }; return }
@@ -578,7 +578,9 @@ fun PlaylistsScreen(audio: Boolean) {
     val lib = PhoneLink.library ?: run { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
     var openId by remember(audio) { mutableStateOf<String?>(null) }
     // Verlauf ‹ ›: Nav merkt sich, welche Playlist offen ist, und kann sie wieder schließen
+    Nav.shownSync = openId
     androidx.compose.runtime.DisposableEffect(openId) { Nav.shownPlaylist = openId; onDispose { Nav.shownPlaylist = null } }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Nav.shownSync = null } }
     LaunchedEffect(Nav.closeTick) { if (Nav.closeTick != 0) openId = null }
     LaunchedEffect(Nav.playlist) { Nav.playlist?.let { id -> if (lib.playlists.any { it.id == id && it.audio == audio }) { openId = id; Nav.playlist = null } } }
     // Verlauf: "__all__" = ganzer Verlauf, sonst eine Liste daraus (z. B. gerade gestartetes Songradio)

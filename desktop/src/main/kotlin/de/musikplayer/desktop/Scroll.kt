@@ -14,16 +14,66 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+
+/**
+ * Scroll-Zustand einer Hauptansicht, der beim Verlassen gemerkt wird: „Zurück“ / „Vor“ (Nav) stellt die Position wieder her.
+ * Für Seitenleiste und rechte Leiste nicht verwenden (die bleiben ohnehin stehen) – dort einen eigenen Zustand übergeben.
+ */
+@Composable
+fun rememberNavListState(): LazyListState {
+    val ctx = remember { Nav.scrollCtx() }
+    val slot = remember { Nav.takeSlot(ctx) }
+    val saved = remember { Nav.savedScroll(ctx, slot) }
+    val st = rememberLazyListState(saved?.first ?: 0, saved?.second ?: 0)
+    DisposableEffect(st) { onDispose { Nav.saveScroll(ctx, slot, st.firstVisibleItemIndex, st.firstVisibleItemScrollOffset); Nav.freeSlot(ctx) } }
+    return st
+}
+
+/** Wie [rememberNavListState] für Kachelraster. */
+@Composable
+fun rememberNavGridState(): LazyGridState {
+    val ctx = remember { Nav.scrollCtx() }
+    val slot = remember { Nav.takeSlot(ctx) }
+    val saved = remember { Nav.savedScroll(ctx, slot) }
+    val st = rememberLazyGridState(saved?.first ?: 0, saved?.second ?: 0)
+    DisposableEffect(st) { onDispose { Nav.saveScroll(ctx, slot, st.firstVisibleItemIndex, st.firstVisibleItemScrollOffset); Nav.freeSlot(ctx) } }
+    return st
+}
+
+/** Wie [rememberNavListState] für Seiten (ScrollPage); wartet kurz, falls der Inhalt erst nach dem Laden hoch genug ist. */
+@Composable
+fun rememberNavScrollState(): ScrollState {
+    val ctx = remember { Nav.scrollCtx() }
+    val slot = remember { Nav.takeSlot(ctx) }
+    val saved = remember { Nav.savedScroll(ctx, slot)?.first ?: 0 }
+    val st = rememberScrollState(saved)
+    DisposableEffect(st) { onDispose { Nav.saveScroll(ctx, slot, st.value, 0); Nav.freeSlot(ctx) } }
+    if (saved > 0) LaunchedEffect(st) {
+        withTimeoutOrNull(2000) { snapshotFlow { st.maxValue }.first { it >= saved } }
+        st.scrollTo(saved)
+    }
+    return st
+}
 
 /** Liste mit Scrollbalken rechts – wie am Handy: keine lange Liste ohne Balken. */
 @Composable
 fun ScrollColumn(
     modifier: Modifier = Modifier,
-    state: LazyListState = rememberLazyListState(),
+    state: LazyListState = rememberNavListState(),
     contentPadding: PaddingValues = PaddingValues(0.dp),
     verticalArrangement: androidx.compose.foundation.layout.Arrangement.Vertical = androidx.compose.foundation.layout.Arrangement.Top,
     content: LazyListScope.() -> Unit
@@ -77,7 +127,7 @@ fun ScrollPage(
     spacing: androidx.compose.ui.unit.Dp = 10.dp,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
-    val st = androidx.compose.foundation.rememberScrollState()
+    val st = rememberNavScrollState()
     Box(modifier) {
         androidx.compose.foundation.layout.Column(
             Modifier.fillMaxWidth().verticalScroll(st).padding(start = padding, top = padding, bottom = padding, end = padding + 12.dp),

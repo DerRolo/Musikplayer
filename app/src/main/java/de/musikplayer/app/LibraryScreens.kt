@@ -138,7 +138,7 @@ fun filterTracks(all: List<Track>, query: String): List<Track> {
     if (words.isEmpty()) return all
     return all.filter { t ->
         val hay = t.sortKey + " " + t.artistKey + " " + Names.fold(t.albumName)
-        words.all { w -> w in hay || Tags.has(t, w) || searchHit(t, w) != null }
+        words.all { w -> w in hay || Tags.has(t, w) || searchHit(t, w) != null || SearchEngine.typoHit(hay, w) }
     }
 }
 
@@ -461,7 +461,7 @@ fun AlbumsTab(vm: MusicViewModel, actions: TrackActions, reset: Int, switch: @Co
     val active = letter?.takeIf { it in available }
     val shownFresh = remember(albums, query, active, sortKey) {
         val q = Names.fold(query.trim())
-        val f = albums.filter { (q.isEmpty() || q in Names.fold(it.name) || q in Names.fold(it.artist)) && (active == null || Names.letterOf(it.name) == active) }
+        val f = albums.filter { (q.isEmpty() || SearchEngine.looseMatch(it.name, q) || SearchEngine.looseMatch(it.artist, q)) && (active == null || Names.letterOf(it.name) == active) }
         val asc = when (sort.index) {
             1 -> f.sortedBy { Names.fold(it.name) }
             2 -> f.sortedWith(compareBy({ Names.fold(it.artist) }, { Names.fold(it.name) }))
@@ -579,7 +579,7 @@ fun ArtistsTab(
         val activeLetter = letter?.takeIf { it in available }
         val namesFresh = remember(groups, query, activeLetter, aKey, vm.onlyFavArtists, vm.favArtists) {
             val q = Names.fold(query.trim())
-            val f = groups.keys.filter { (q.isEmpty() || q in Names.fold(it)) && (activeLetter == null || Names.letterOf(it) == activeLetter) && (!vm.onlyFavArtists || it in vm.favArtists) }
+            val f = groups.keys.filter { (q.isEmpty() || SearchEngine.looseMatch(it, q)) && (activeLetter == null || Names.letterOf(it) == activeLetter) && (!vm.onlyFavArtists || it in vm.favArtists) }
             // aufsteigend sortieren, die Richtung dreht SortChoice.apply um
             val asc = when (aSort.index) {
                 0 -> {
@@ -942,7 +942,7 @@ fun PlaylistsTab(
         val fq = Names.fold(query.trim())
         val fresh = remember(base, query, letter, sortIdx, if (sort.index == 0) histTick else 0) {
             var l = base
-            if (fq.isNotEmpty()) l = l.filter { fq in Names.fold(it.name) }
+            if (fq.isNotEmpty()) l = l.filter { SearchEngine.looseMatch(it.name, fq) }
             if (letter.isNotEmpty()) l = l.filter { Names.letterOf(it.name) == letter }
             // aufsteigend; „Meistgehört“ kommt absteigend aus playlistsByUse()
             val asc = when (sort.index) {

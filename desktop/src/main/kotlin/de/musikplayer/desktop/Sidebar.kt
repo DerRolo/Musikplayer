@@ -142,7 +142,7 @@ fun Sidebar() {
             fun order(x: List<RPlaylist>) = x.filter { it.favorites }.plus(x.filter { it.pinned && !it.favorites }).plus(x.filter { !it.favorites && !it.pinned }.sortedByDescending { it.useRank })
             order(l.filter { !it.audio }) to order(l.filter { it.audio })
         }
-        ScrollColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) {
+        ScrollColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp), state = androidx.compose.foundation.lazy.rememberLazyListState()) {
             item(key = "h-pl") { SideHeader(open, "Playlists") }
             items(lists, key = { it.id }) { p -> SideList(open, p) }
             if (books.isNotEmpty()) {

@@ -115,7 +115,7 @@ fun TrackHeader(sort: TrackSort?) {
 @Composable
 fun TrackTable(
     tracks: List<RTrack>, cur: Long?, modifier: Modifier = Modifier, highlight: Long? = null,
-    state: LazyListState = rememberLazyListState(), onPlay: (List<RTrack>, Int) -> Unit
+    state: LazyListState = rememberNavListState(), onPlay: (List<RTrack>, Int) -> Unit
 ) {
     val sort = remember { TrackSort() }
     val list = sort.apply(tracks)

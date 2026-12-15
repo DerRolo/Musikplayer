@@ -207,7 +207,7 @@ fun StartScreen() {
         (d ?: StartCache.data)?.mixes?.forEach { m -> GenLists.put(GenList(m.id, "Für heute", m.name, m.about) { _ -> m.tracks }) }
         value = d ?: StartCache.data
     }
-    val state = rememberLazyListState()
+    val state = rememberNavListState()
     Box(Modifier.fillMaxSize()) {
         ScrollColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "hello") {

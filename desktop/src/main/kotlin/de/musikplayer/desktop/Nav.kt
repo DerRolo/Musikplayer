@@ -58,12 +58,28 @@ object Nav {
     private val fwdStack = ArrayDeque<View>()
     private var cur: View? = null
 
+    /** Gleichzeitig mit [shownPlaylist] beim Zeichnen gesetzt (kein State), damit Scroll-Zustände der Detailansicht schon den richtigen Schlüssel bekommen. */
+    @JvmField var shownSync: String? = null
+
+    // Scroll-Positionen je Ansicht: beim Verlassen merken, bei Zurück/Vor wieder einstellen
+    private val scrollStore = HashMap<String, Pair<Int, Int>>()
+    private val liveSlots = HashMap<String, Int>()
+    @Volatile private var restoreUntil = 0L
+    /** Schlüssel der aktuellen Ansicht für Scroll-Zustände (im großen Player getrennt). */
+    fun scrollCtx(): String = current().toString() + if (playerOpen) "|P" else ""
+    /** Nummer des Scrollers in dieser Ansicht (in der Reihenfolge, wie sie gezeichnet werden). */
+    fun takeSlot(ctx: String): Int { val n = liveSlots[ctx] ?: 0; liveSlots[ctx] = n + 1; return n }
+    fun freeSlot(ctx: String) { val n = (liveSlots[ctx] ?: 1) - 1; if (n <= 0) liveSlots.remove(ctx) else liveSlots[ctx] = n }
+    fun saveScroll(ctx: String, slot: Int, index: Int, offset: Int) { scrollStore["$ctx#$slot"] = index to offset }
+    /** Nur kurz nach Zurück/Vor gibt es eine gemerkte Position – sonst beginnt eine Ansicht wie gewohnt oben. */
+    fun savedScroll(ctx: String, slot: Int): Pair<Int, Int>? = if (System.currentTimeMillis() < restoreUntil) scrollStore["$ctx#$slot"] else null
+
     /** Die Ansicht, in der die App gerade steht. */
     fun current(): View = View(
         page,
         artist.takeIf { page == Page.Library },
         gen.takeIf { page == Page.Playlists },
-        (shownPlaylist ?: playlist).takeIf { page == Page.Playlists || page == Page.Audio }
+        (shownPlaylist ?: shownSync ?: playlist).takeIf { page == Page.Playlists || page == Page.Audio }
     )
 
     private fun flags() { canBack = backStack.isNotEmpty(); canForward = fwdStack.isNotEmpty() }
@@ -86,6 +102,7 @@ object Nav {
     }
     private fun restore(v: View) {
         cur = v; flags()
+        restoreUntil = System.currentTimeMillis() + 1500
         playerOpen = false
         page = v.page
         artist = v.artist
