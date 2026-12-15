@@ -72,11 +72,20 @@ object PcTags {
     /** Für die Suche. */
     fun has(t: RTrack, w: String) = hasTerm(t.artist, t.album, w)
     /** Alle Wörter der Suche in Titel, Interpret, Album, Genre oder Schlagwörtern. */
-    fun matches(t: RTrack, q: String): Boolean {
+    fun matches(t: RTrack, q: String, typos: Boolean = false): Boolean {
         val words = fold(q).split(' ').filter { it.isNotEmpty() }
         if (words.isEmpty()) return true
         val hay = fold(t.title + " " + t.artist + " " + t.album + " " + t.genre + " " + t.genres.joinToString(" "))
-        return words.all { it in hay || has(t, it) || moodHit(t, it) || SearchEngine.typoHit(hay, it) }
+        return words.all { it in hay || has(t, it) || moodHit(t, it) || (typos && SearchEngine.typoHit(hay, it)) }
+    }
+
+    /** Filtert eine Liste: erst exakt; nur bei wenigen echten Treffern auch mit Tippfehlern (echte Treffer bleiben vorn). */
+    fun filter(list: List<RTrack>, q: String): List<RTrack> {
+        if (q.isBlank()) return list
+        val exact = list.filter { matches(it, q) }
+        if (exact.size >= 6 || fold(q).split(' ').none { it.length >= 4 }) return exact
+        val seen = exact.toHashSet()
+        return exact + list.filter { it !in seen && matches(it, q, typos = true) }
     }
 
     /** Stimmungswort („traurig“, „ruhig“ …) passt zum Klang dieses Liedes (Klangprofil, [MoodWords]). */

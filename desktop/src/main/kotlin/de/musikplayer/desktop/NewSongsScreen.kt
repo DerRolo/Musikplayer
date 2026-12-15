@@ -44,7 +44,7 @@ fun NewSongsScreen() {
     val opts = listOf(SortOpt("Hinzugefügt", Icons.Filled.CalendarMonth), SortOpt("Titel", Icons.Filled.SortByAlpha), SortOpt("Interpret", Icons.Filled.Person))
     val q = Nav.search.trim().lowercase()
     val list = remember(lib, tick, q, sort.index, sort.desc) {
-        val f = lib.tracks.filter { it.id !in Prefs.seenIds && (q.isEmpty() || PcTags.matches(it, q)) }
+        val f = PcTags.filter(lib.tracks.filter { it.id !in Prefs.seenIds }, q)
         sort.apply(when (sort.index) {
             1 -> f.sortedBy { it.title.lowercase() }
             2 -> f.sortedWith(compareBy({ it.artist.lowercase() }, { it.title.lowercase() }))

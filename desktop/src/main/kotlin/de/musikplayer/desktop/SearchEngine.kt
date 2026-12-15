@@ -88,6 +88,9 @@ object SearchEngine {
     }
 
 
+    /** Wie [typoHit], aber mit schon zerlegten Wörtern (für Suchen über viele Lieder: nur einmal zerlegen). */
+    fun typoHitIn(words: List<String>, w: String): Boolean = w.length >= 4 && fuzzyWord(w, "", words)
+
     /** Ein Suchwort (gefaltet) passt mit Tippfehler zu einem Wort im Text [hay] (gefaltet) – für Filter über mehrere Felder. */
     fun typoHit(hay: String, w: String): Boolean =
         w.length >= 4 && fuzzyWord(w, hay, hay.split(wordSplit).filter { it.isNotEmpty() })

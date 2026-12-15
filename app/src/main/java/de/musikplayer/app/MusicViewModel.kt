@@ -330,7 +330,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) {
                 // Papierkorb: was älter als 30 Tage ist, endgültig löschen
                 if (Trash.purgeOld(app) > 0) trashTick++
-                Library.load(app)
+                Library.load(app, verify = false)
             }
             Store.initKnown(app, Library.tracks.map { it.path })
             if (first == null || first != Library.allTracks) refreshFromLibrary()

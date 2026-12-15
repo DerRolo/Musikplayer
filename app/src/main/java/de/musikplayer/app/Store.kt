@@ -441,6 +441,8 @@ object Store {
     private val saveExec = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "StoreSave").apply { isDaemon = true } }
     private val saveLock = Any()
     private var saveQueued = false
+    /** Dauer des letzten Schreibens: bei großer Datenbank / ausgelastetem Handy seltener schreiben (sonst schrieb die App fast ununterbrochen). */
+    @Volatile private var lastWriteMs = 0L
 
     /**
      * Speichern im Hintergrund, gebündelt: Mehrere Änderungen kurz hintereinander (Herz, Playlist, Genres …) = ein Schreiben.
@@ -450,7 +452,7 @@ object Store {
     private fun save(ctx: Context) {
         val app = ctx.applicationContext
         synchronized(saveLock) { if (saveQueued) return; saveQueued = true }
-        try { saveExec.schedule({ writeNow(app) }, 400, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        try { saveExec.schedule({ writeNow(app) }, (lastWriteMs * 5).coerceIn(400L, 15_000L), java.util.concurrent.TimeUnit.MILLISECONDS) }
         catch (e: Exception) { synchronized(saveLock) { saveQueued = false }; writeNow(app) }
     }
 
@@ -472,6 +474,7 @@ object Store {
             return
         }
         val ms = System.currentTimeMillis() - t0
+        lastWriteMs = ms
         if (ms > 300) AppLog.i("Speichern", "Datenbank gespeichert in $ms ms")
     }
 

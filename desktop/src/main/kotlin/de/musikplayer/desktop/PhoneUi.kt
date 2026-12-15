@@ -355,7 +355,7 @@ private fun SongsList(lib: RLibrary, q: String) {
         SortOpt("Meistgehört", Icons.Filled.Headphones), SortOpt("Hinzugefügt", Icons.Filled.CalendarMonth), SortOpt("Dauer", Icons.Filled.Schedule)
     )
     val list = remember(lib, q, sort.index, sort.desc) {
-        val f = if (q.isEmpty()) lib.tracks else lib.tracks.filter { PcTags.matches(it, q) }
+        val f = PcTags.filter(lib.tracks, q)
         val asc = when (sort.index) {
             1 -> f.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.title.lowercase() }))
             2 -> f.sortedWith(compareBy({ it.album.lowercase() }, { it.title.lowercase() }))
@@ -1163,7 +1163,7 @@ private fun AddSongsDialog(lib: RLibrary, p: RPlaylist, onClose: () -> Unit) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val src = if (p.audio) lib.tracks + lib.books else lib.tracks
             if (q.isEmpty()) src.sortedByDescending { it.added }.take(40)
-            else src.filter { PcTags.matches(it, q) }.sortedBy { it.title.lowercase() }.take(300)
+            else PcTags.filter(src, q).sortedBy { it.title.lowercase() }.take(300)
         }
     }
     AlertDialog(

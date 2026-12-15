@@ -136,9 +136,48 @@ class Selection {
 fun filterTracks(all: List<Track>, query: String): List<Track> {
     val words = Names.fold(query.trim()).split(' ').filter { it.isNotEmpty() }
     if (words.isEmpty()) return all
-    return all.filter { t ->
-        val hay = t.sortKey + " " + t.artistKey + " " + Names.fold(t.albumName)
-        words.all { w -> w in hay || Tags.has(t, w) || searchHit(t, w) != null || SearchEngine.typoHit(hay, w) }
+    // Alles, was pro Suchwort gleich bleibt, einmal vorab – nicht je Lied
+    val expanded = words.map { Tags.expandWord(it) }
+    val moods = words.map { if (it.length >= 3) MoodWords.moodOf(it) else null }
+    fun hit(t: Track, e: SearchCache.Entry, i: Int, w: String, typos: Boolean): Boolean {
+        if (w in e.hay) return true
+        if (w.length >= 3) {
+            if (Tags.matchFolded(e.tagTerms, expanded[i])) return true
+            if (e.genres.any { w in it }) return true
+            val m = moods[i]
+            if (m != null) {
+                // deine eigene Einschätzung („Wie fühlt sich das an?“) zählt zuerst, dann der gemessene Klang
+                if (m.label in Taste.moods(Taste.relOf(t.path))) return true
+                val f = SoundFeels.of(t)
+                if (f != null && m.test(f)) return true
+            }
+        }
+        return typos && SearchEngine.typoHitIn(e.words, w)
+    }
+    val exact = all.filter { t -> val e = SearchCache.of(t); words.indices.all { hit(t, e, it, words[it], false) } }
+    // Nur wenn es kaum echte Treffer gibt: auch Tippfehler zulassen (echte Treffer bleiben vorn)
+    if (exact.size >= 6 || words.none { it.length >= 4 }) return exact
+    val seen = exact.toHashSet()
+    return exact + all.filter { t -> t !in seen && SearchCache.of(t).let { e -> words.indices.all { hit(t, e, it, words[it], true) } } }
+}
+
+/**
+ * Gefaltete Suchtexte je Lied, einmal berechnet (Titel/Interpret/Album, Schlagwörter, Genres) – vorher wurde alles bei jedem
+ * Tastendruck für alle Lieder neu gefaltet (Unicode-Zerlegung), das machte die Suche in der Bibliothek zäh.
+ * Wird neu aufgebaut, wenn sich Bibliothek, Genres oder Schlagwörter ändern.
+ */
+object SearchCache {
+    class Entry(val hay: String, val words: List<String>, val tagTerms: List<String>, val genres: List<String>)
+    private val map = java.util.concurrent.ConcurrentHashMap<String, Entry>()
+    @Volatile private var stamp = Long.MIN_VALUE
+
+    fun of(t: Track): Entry {
+        val s = Library.version * 1_000_003L + Genres.tick * 31L + Tags.stamp()
+        if (s != stamp) synchronized(this) { if (s != stamp) { map.clear(); stamp = s } }
+        return map.getOrPut(t.path) {
+            val hay = t.sortKey + " " + t.artistKey + " " + Names.fold(t.albumName)
+            Entry(hay, hay.split(' ').filter { it.isNotEmpty() }, Tags.foldedTerms(t.artist, t.albumName), Genres.of(t).map { Names.fold(it) })
+        }
     }
 }
 

@@ -106,6 +106,15 @@ object Tags {
     /** Schlagwörter eines Liedes (ohne Akzente, klein, ohne Allerweltswörter) – für die Vorschläge. */
     fun termsOf(artist: String, album: String): Set<String> = terms(artist, album).map { fold(it) }.filter { it.length >= 2 && it !in NOISE }.toHashSet()
 
+    /** Ändert sich, wenn Schlagwörter geladen/aufgenommen werden (für den Such-Zwischenspeicher). */
+    fun stamp(): Long = synchronized(this) { (art.size * 31L + alb.size) * 31L + man.size }
+    /** Suchwort samt Verwandten (Synonyme, Stimmungswörter). */
+    fun expandWord(w: String): Set<String> = expand(w)
+    /** Alle Schlagwörter dieses Liedes, einmal gefaltet (leer, solange keine Schlagwörter da sind). */
+    fun foldedTerms(artist: String, album: String): List<String> =
+        if (synchronized(this) { art.isEmpty() && alb.isEmpty() && man.isEmpty() }) emptyList() else terms(artist, album).map { fold(it) }
+    fun matchFolded(folded: List<String>, ex: Set<String>): Boolean = folded.any { f -> ex.any { it in f } }
+
     /** Passt das Suchwort (ohne Akzente, klein) zu einem Schlagwort dieses Liedes? */
     fun hasTerm(artist: String, album: String, w: String): Boolean {
         if (w.length < 3 || (art.isEmpty() && alb.isEmpty() && man.isEmpty())) return false

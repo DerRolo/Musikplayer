@@ -283,7 +283,16 @@ object Library {
      * Bibliothek neu einlesen. Mehrere Aufrufer gleichzeitig (Dienste beim Start, Sync, Aufräumen …) lösen nicht mehr jeder ein volles Einlesen aus:
      * Wer wartet, übernimmt das Ergebnis eines Einlesens, das nach seinem Aufruf begonnen hat (es sieht ja auch seine Änderungen).
      */
-    fun load(ctx: Context): List<Track> {
+    /** Ein Einlesen wartet auf eine vollständige Dateiprüfung (siehe [load], verify = true). */
+    private val verifyPending = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * [verify] = true (Standard, nach Änderungen an Dateien: Löschen, Verschieben, Abgleich …): jede Datei wird auf Vorhandensein geprüft,
+     * Gelöschtes fällt sofort heraus. [verify] = false (nur Start, Dienste im Hintergrund): unveränderte Dateien nicht einzeln prüfen,
+     * solange die letzte volle Prüfung unter 24 h her ist – das Dateisystem ist beim Start kalt und die Prüfung dauerte bis zu 24 s.
+     */
+    fun load(ctx: Context, verify: Boolean = true): List<Track> {
+        if (verify) verifyPending.set(true)
         val mine = loadRequests.incrementAndGet()
         synchronized(loadLock) {
             if (loadCovered >= mine) return tracks
@@ -313,12 +322,14 @@ object Library {
             val byPath = all.associateBy { it.path }
             for ((p, old) in pendingAlias.entries.toList()) byPath[p]?.let { if (it.id != old) idAlias[old] = it.id; pendingAlias.remove(p) }
         }
+        val unchanged = scanReused || (allTracks.size == all.size && scanStateSig == lastStateSig && scanRule == lastRule && allTracks == all)
         lastResult = all; lastRawSig = scanRawSig; lastStateSig = scanStateSig; lastRule = scanRule; lastStatAt = scanStatAt
         loadsDone++
         saveCache(ctx, all, scanRawSig, scanStateSig, scanRule, scanStatAt)
         if (!scanReused) saveMemo(ctx, memoFix, memoBuild, memoRule)
         allTracks = all
-        version++
+        // Nichts anders als vorher: Version bleibt, damit Such-Index, Aufräum-Prüfungen und Vorschläge nicht jedes Mal neu rechnen
+        if (!unchanged || version == 0L) version++
         tracks = all.filter { !Store.isBlocked(it) && !Store.isSoftBlocked(it) && !Store.isBook(it) }
         blocked = all.filter { Store.isBlocked(it) || Store.isSoftBlocked(it) }
         return tracks
@@ -361,7 +372,7 @@ object Library {
         }
     }
 
-    fun ensureLoaded(ctx: Context): List<Track> = if (tracks.isEmpty()) load(ctx) else tracks
+    fun ensureLoaded(ctx: Context): List<Track> = if (tracks.isEmpty()) load(ctx, verify = false) else tracks
 
     @Volatile private var scanQueryMs = 0L
     @Volatile private var scanStatMs = 0L
@@ -378,6 +389,16 @@ object Library {
     @Volatile private var scanRule = 0L
     @Volatile private var scanStatAt = 0L
 
+    /**
+     * Gibt es die Datei? Statt 5.000 Einzelabfragen (auf dem Handy je einige ms, kalt bis zu 24 s) wird jeder Ordner nur einmal gelesen.
+     * Ist ein Ordner nicht lesbar, wird die Datei einzeln geprüft.
+     */
+    private fun isFileIn(cache: HashMap<String, Set<String>?>, f: File): Boolean {
+        val dir = f.parentFile ?: return f.isFile
+        val names = if (cache.containsKey(dir.path)) cache[dir.path] else dir.list()?.toHashSet().also { cache[dir.path] = it }
+        return if (names == null) f.isFile else f.name in names
+    }
+
     private fun scan(ctx: Context): List<Track> {
         val s0 = System.currentTimeMillis()
         var statNs = 0L
@@ -390,11 +411,13 @@ object Library {
         // prüfen – das Dateisystem ist dann kalt und die Prüfung dauerte bis zu 7 s. Spätere Einlesen prüfen wieder alles (warm: ~0,1 s),
         // so fallen Dateien, die du löschst, sofort heraus.
         val prevList = lastResult
-        val trust = loadsDone == 0 && prevList != null && System.currentTimeMillis() - lastStatAt in 0..TRUST_STAT_MS
+        val verify = verifyPending.getAndSet(false)
+        val trust = !verify && prevList != null && System.currentTimeMillis() - lastStatAt in 0..TRUST_STAT_MS
         val trusted: HashMap<String, Long>? = if (trust) HashMap<String, Long>(prevList!!.size * 2).also { m ->
             for (t in prevList) m[t.path] = statKey(t.id, t.size, t.modified / 1000)
         } else null
         var skipped = 0
+        val dirNames = HashMap<String, Set<String>?>()
         val proj = arrayOf(
             MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DATA, MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.ALBUM_ID,
@@ -423,7 +446,7 @@ object Library {
                 if (!seen.add(p)) continue
                 val f = File(p)
                 val st0 = System.nanoTime()
-                val isFile = if (trusted != null && trusted[p] == statKey(c.getLong(iId), c.getLong(iSize), c.getLong(iMod))) { skipped++; true } else f.isFile
+                val isFile = if (trusted != null && trusted[p] == statKey(c.getLong(iId), c.getLong(iSize), c.getLong(iMod))) { skipped++; true } else isFileIn(dirNames, f)
                 statNs += System.nanoTime() - st0
                 if (!isFile) continue
                 val dur = c.getLong(iDur)
