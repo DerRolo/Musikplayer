@@ -68,6 +68,8 @@ object CsvImport {
         var done by mutableStateOf<String?>(null)
         /** Statt eine Playlist mit diesem Namen anzulegen: in diese vorhandene Playlist ergänzen (Kennung), null = nach Namen. */
         var target by mutableStateOf<String?>(null)
+        /** Optional: Hersteller (z. B. „Electronic Arts“) – dann wird sie eine Hersteller-Playlist (nur in der Suche, mit „Folgen“ als Kopie). */
+        var owner by mutableStateOf("")
         val hits = androidx.compose.runtime.mutableStateListOf<Hit>().also { it.addAll(hits) }
         val found get() = hits.count { it.track != null && !it.skip }
         val ratio get() = if (hits.isEmpty()) 0f else found.toFloat() / hits.size
@@ -225,7 +227,7 @@ object CsvImport {
         val existing = j.target?.let { id -> lists.firstOrNull { it.id == id } } ?: lists.firstOrNull { it.name.equals(j.name.trim(), true) && !it.favorites }
         PhoneLink.act("plSet", ids) {
             if (existing != null) put("add", org.json.JSONArray(listOf(existing.id))).put("rem", org.json.JSONArray())
-            else put("add", org.json.JSONArray()).put("rem", org.json.JSONArray()).put("new", j.name.trim()).put("audio", false)
+            else put("add", org.json.JSONArray()).put("rem", org.json.JSONArray()).put("new", j.name.trim()).put("audio", false).put("owner", j.owner.trim())
         }
         j.done = if (existing != null) "In „${existing.name}“ ergänzt (${ids.size})" else "Playlist angelegt (${ids.size} Lieder)"
     }
@@ -358,6 +360,11 @@ private fun ImportDetail(j: CsvImport.Job, onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             if (targetName != null) OutlinedTextField(targetName, { }, Modifier.weight(1f), singleLine = true, readOnly = true, label = { Text("Wird ergänzt in Playlist") }, enabled = j.done == null)
             else OutlinedTextField(j.name, { j.name = it }, Modifier.weight(1f), singleLine = true, label = { Text("Name der Playlist") }, enabled = j.done == null)
+            // Hersteller (optional): z. B. „Need for Speed Underground 2“ von „Electronic Arts“ – steht dann nur in der Suche
+            if (targetName == null) {
+                Spacer(Modifier.width(8.dp))
+                OutlinedTextField(j.owner, { j.owner = it }, Modifier.width(260.dp), singleLine = true, label = { Text("Hersteller (optional)") }, enabled = j.done == null)
+            }
             if (j.done == null) {
                 Spacer(Modifier.width(8.dp))
                 OutlinedButton(onClick = { if (targetName != null) j.target = null else pickList = true }) { Text(if (targetName != null) "Lösen" else "Zuordnen", color = ORANGE) }

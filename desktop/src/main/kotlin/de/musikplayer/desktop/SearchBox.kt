@@ -71,7 +71,7 @@ object PcSearch {
         val byGenre = LinkedHashMap<String, MutableList<RTrack>>()
         for (t in lib.tracks) for (g in genresOf(t)) byGenre.getOrPut(g) { ArrayList() } += t
         for ((g, l) in byGenre) out += SearchEngine.Item(SearchEngine.GENRE, g, "${l.size} Titel", Names.fold(g), "", minOf(l.size, 20) / 4, g to l)
-        for (p in lib.playlists) out += SearchEngine.Item(if (p.audio) SearchEngine.BOOK else SearchEngine.PLAYLIST, p.name, "${p.trackIds.size} Titel", Names.fold(p.name), "", 5, p)
+        for (p in lib.playlists) out += SearchEngine.Item(if (p.audio) SearchEngine.BOOK else SearchEngine.PLAYLIST, p.name, (if (p.owner.isNotBlank()) "von ${p.owner} · " else "") + "${p.trackIds.size} Titel", Names.fold(p.name), Names.fold(p.owner), 5, p)
         cache = lib to out
         return out
     }

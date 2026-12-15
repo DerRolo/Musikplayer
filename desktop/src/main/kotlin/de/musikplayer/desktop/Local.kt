@@ -185,6 +185,7 @@ object Local {
                 } else markId?.let { PcShared.clearPlaylistDeleted(it) }
             }
             val pinned = head.any { it.startsWith(PcPlaylists.MARK_PIN) }
+            val owner = head.firstOrNull { it.startsWith(PcPlaylists.MARK_OWNER) }?.removePrefix(PcPlaylists.MARK_OWNER)?.trim().orEmpty()
             val ids = try {
                 f.readLines(Charsets.UTF_8).map { it.trim().removePrefix("﻿") }.filter { it.isNotEmpty() && !it.startsWith("#") }.mapNotNull { line ->
                     val target = File(line.replace('/', File.separatorChar)).let { if (it.isAbsolute) it else File(dir, it.path) }.canonicalFile
@@ -196,7 +197,7 @@ object Local {
                 ph?.coverStamp ?: 0L, ph?.useRank ?: i, ph?.id.orEmpty(),
                 maxOf(ph?.lastPlayed ?: 0L, PhoneExtras.lastPlayed(ph?.id)),
                 // zuletzt hinzugefügt: Angabe vom Smartphone, sonst wann die Datei zuletzt geändert wurde (Syncthing behält die Zeit bei)
-                maxOf(ph?.lastAdded ?: 0L, PhoneExtras.lastAdded(ph?.id)).takeIf { it > 0 } ?: f.lastModified(), markId.orEmpty())
+                maxOf(ph?.lastAdded ?: 0L, PhoneExtras.lastAdded(ph?.id)).takeIf { it > 0 } ?: f.lastModified(), markId.orEmpty(), owner)
         }
     }
 
@@ -483,7 +484,13 @@ object Local {
                 "plSet" -> {
                     for (id in strs("add")) { val p = pls.firstOrNull { it.id == id } ?: continue; plFile(id)?.let { PcPlaylists.writeIds(it, (p.trackIds + ids).distinct()) } }
                     for (id in strs("rem")) { val p = pls.firstOrNull { it.id == id } ?: continue; plFile(id)?.let { PcPlaylists.writeIds(it, p.trackIds.filter { x -> x !in ids }) } }
-                    o.optString("new").trim().takeIf { it.isNotEmpty() }?.let { n -> PcPlaylists.fileFor(n)?.let { PcPlaylists.writeIds(it, ids, o.optBoolean("audio")) } }
+                    o.optString("new").trim().takeIf { it.isNotEmpty() }?.let { n ->
+                        PcPlaylists.fileFor(n)?.let { f ->
+                            PcPlaylists.writeIds(f, ids, o.optBoolean("audio"))
+                            // Import mit Hersteller: gleich als Hersteller-Playlist anlegen
+                            o.optString("owner").trim().takeIf { it.isNotEmpty() }?.let { ow -> PcPlaylists.setMarks(f, owner = ow) }
+                        }
+                    }
                     PhoneLink.message = "Playlists gespeichert"
                 }
                 "plNew" -> PcPlaylists.fileFor(o.optString("name"))?.let { if (!it.exists()) PcPlaylists.writeIds(it, emptyList(), o.optBoolean("audio")) }
@@ -503,6 +510,8 @@ object Local {
                 }
                 "plPin" -> plFile(o.optString("pl"))?.let { PcPlaylists.setMarks(it, pin = o.optBoolean("on")) }
                 "plAudio" -> plFile(o.optString("pl"))?.let { PcPlaylists.setMarks(it, type = if (o.optBoolean("on")) "audio" else "music") }
+                "plOwner" -> plFile(o.optString("pl"))?.let { PcPlaylists.setMarks(it, owner = o.optString("owner")) }
+                "plFollow" -> plFile(o.optString("pl"))?.let { f -> PcPlaylists.follow(f)?.let { PhoneLink.message = "Kopie „${it.nameWithoutExtension}“ liegt jetzt in deinen Playlists" } }
             }
         } catch (e: Exception) { PhoneLink.message = "Ging nicht: ${e.message}" }
     }
@@ -881,7 +890,7 @@ object Local {
                     PhoneLink.message = if (o.optString("a") == "next") "Als Nächstes eingereiht" else "Zur Warteschlange hinzugefügt"
                 }
                 // Playlists = Dateien im Ordner „Playlists“ (Syncthing bringt sie aufs Handy)
-                "plSet", "plNew", "plRename", "plDelete", "plPin", "plAudio" -> { playlistFiles(o); plTick++ }
+                "plSet", "plNew", "plRename", "plDelete", "plPin", "plAudio", "plOwner", "plFollow" -> { playlistFiles(o); plTick++ }
                 "fav" -> {
                     val a = o.optJSONArray("ids")
                     toggleFav(if (a == null) emptyList() else List(a.length()) { a.optLong(it) })

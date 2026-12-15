@@ -14,6 +14,8 @@ object PlaylistFiles {
     const val MARK_ID = "#MUSIKPLAYER-ID:"
     const val MARK_TYPE = "#MUSIKPLAYER-TYPE:"
     const val MARK_PIN = "#MUSIKPLAYER-PIN:"
+    /** Hersteller der Playlist (leer/fehlt = eigene). */
+    const val MARK_OWNER = "#MUSIKPLAYER-OWNER:"
 
     /** Löschmarken der anderen Geräte (aus „.musikplayer/<Gerät>.json“): Kennung → Name, Zeitpunkt. */
     @Volatile var remoteDeleted: Map<String, Pair<String, Long>> = emptyMap()
@@ -91,6 +93,7 @@ object PlaylistFiles {
             sb.append(MARK_ID).append(p.id).append('\n')
             sb.append(MARK_TYPE).append(if (p.id == FAV_ID) "fav" else if (p.audio) "audio" else "music").append('\n')
             if (p.pinned) sb.append(MARK_PIN).append("1\n")
+            if (p.owner.isNotBlank()) sb.append(MARK_OWNER).append(p.owner.replace('\n', ' ')).append('\n')
             for (path in p.trackPaths) {
                 val f = File(path)
                 if (!f.path.startsWith(root().path + "/")) continue // nur Lieder im gemeinsamen Ordner
@@ -159,12 +162,15 @@ object PlaylistFiles {
             // neu: Art aus dem Kennzeichen übernehmen – Hörbücher bleiben Hörbücher
             val id = pl?.id ?: Store.createPlaylist(ctx, name, audio = markType == "audio").id
             val pinMark = head.any { it.startsWith(MARK_PIN) }
+            val ownerMark = head.firstOrNull { it.startsWith(MARK_OWNER) }?.removePrefix(MARK_OWNER)?.trim().orEmpty()
             if (pl == null && pinMark) Store.setPinned(ctx, id, true)
+            if (pl == null && ownerMark.isNotEmpty()) Store.setOwner(ctx, id, ownerMark)
             // am PC geändert: umbenannt (gleiche Kennung, anderer Dateiname), Hörbuch/Playlist, fixiert
             if (pl != null && pl.id != FAV_ID) {
                 if (markId == pl.id && !pl.name.equals(name, ignoreCase = true)) { Store.renamePlaylist(ctx, pl.id, name); changed = true }
                 if (markType == "audio" && !pl.audio || markType == "music" && pl.audio) { Store.setAudio(ctx, pl.id, markType == "audio"); changed = true }
                 if (head.any { it.startsWith(MARK_TYPE) } && pinMark != pl.pinned) { Store.setPinned(ctx, pl.id, pinMark); changed = true }
+                if (head.any { it.startsWith(MARK_TYPE) } && ownerMark != pl.owner) { Store.setOwner(ctx, pl.id, ownerMark); changed = true }
             }
             if (pl == null || pl.trackPaths != paths) { Store.setPlaylistPaths(ctx, id, paths); changed = true }
             written[id] = text

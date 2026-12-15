@@ -139,7 +139,7 @@ fun Sidebar() {
 
         // Reihenfolge wie bei den Playlists am Handy: Lieblingssongs, Fixierte, dann nach Nutzung; Hörbücher strikt getrennt danach
         val (lists, books) = remember(lib) {
-            val l = lib?.playlists.orEmpty()
+            val l = lib?.playlists.orEmpty().filter { it.owner.isBlank() }
             fun order(x: List<RPlaylist>) = x.filter { it.favorites }.plus(x.filter { it.pinned && !it.favorites }).plus(x.filter { !it.favorites && !it.pinned }.sortedByDescending { it.useRank })
             order(l.filter { !it.audio }) to order(l.filter { it.audio })
         }

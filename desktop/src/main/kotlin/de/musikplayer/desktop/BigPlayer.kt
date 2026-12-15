@@ -338,7 +338,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recommendations(curre
                 lib.tracks.filter { it.album.isNotBlank() }.groupBy { it.album to it.artist }.filter { it.value.size >= 3 }.entries.toList().shuffled(rnd).take(40)
             }
             if (albums.isNotEmpty()) RecTileRow("Alben für dich", albums.map { (k, v) -> Triple(v.first().id, k.first, k.second) }) { i -> PhoneLink.playList(albums[i].value.map { it.id }, 0) }
-            val pls = remember(lib) { lib.playlists.filter { !it.audio && it.trackIds.isNotEmpty() }.sortedWith(compareBy({ !it.favorites }, { !it.pinned }, { it.useRank })).take(40) }
+            val pls = remember(lib) { lib.playlists.filter { !it.audio && it.owner.isBlank() && it.trackIds.isNotEmpty() }.sortedWith(compareBy({ !it.favorites }, { !it.pinned }, { it.useRank })).take(40) }
             if (pls.isNotEmpty()) RecTileRow("Deine Playlists", pls.map { Triple(it.trackIds.first(), it.name, "${it.trackIds.size} Lieder") }) { i -> Nav.toPlaylist(pls[i].id) }
         }
     }

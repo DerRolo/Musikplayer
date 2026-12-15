@@ -1001,7 +1001,7 @@ fun PlaylistsTab(
         val pins = base.filter { it.pinned }.map { it.id }
         val ordered = remember(fresh) { vm.keepOrder(sortKey, listOf(query, letter, sortIdx, pins), fresh) { it.id } }
         val grid = if (audio) vm.audiobookGrid else vm.playlistGrid
-        CollapsingHeader(if (audio) "audiobooks" else "playlists", ordered.size >= 10, header = {
+        CollapsingHeader(if (audio) "audiobooks" else "playlists", ordered.size >= 5, header = {
             Column(Modifier.fillMaxWidth()) {
                 // Gleicher Aufbau wie Bibliothek/Interpreten/Alben: Suche (nur in diesem Reiter), oranger Knopf, Buchstaben, Ansicht + Sortierung
                 SearchField(query, { query = it }, if (audio) "Hörbücher & Podcasts suchen" else "Playlists suchen")

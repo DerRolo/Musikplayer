@@ -41,6 +41,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LockOpen
@@ -147,7 +149,9 @@ fun PlayOverlay(playingNow: Boolean, modifier: Modifier, size: Dp, onClick: () -
 fun PlaylistMenu(expanded: Boolean, onDismiss: () -> Unit, vm: MusicViewModel, p: Playlist, onEdit: () -> Unit, onDelete: () -> Unit) {
     val thisPlaying = vm.playingContext == "p:${p.id}"
     var add by remember { mutableStateOf(false) }
+    var ownerDlg by remember { mutableStateOf(false) }
     if (add) AddSongsDialog(vm, p) { add = false }
+    if (ownerDlg) OwnerDialog(vm, p) { ownerDlg = false }
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         MenuItem(if (thisPlaying && vm.isPlaying) "Pause" else "Abspielen", if (thisPlaying && vm.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow) { onDismiss(); vm.togglePlaylistPlay(p) }
         // wie bei Spotify: direkt aus der Bibliothek suchen und hinzufügen
@@ -169,11 +173,45 @@ fun PlaylistMenu(expanded: Boolean, onDismiss: () -> Unit, vm: MusicViewModel, p
             if (list.isNotEmpty() && list.all { vm.isBlocked(it) })
                 MenuItem("Inhalt entsperren", Icons.Filled.LockOpen) { onDismiss(); vm.unblockTracks(list.map { it.path }) }
             else if (list.isNotEmpty()) MenuItem("Inhalt sperren", Icons.Filled.Lock, warn = true) { onDismiss(); vm.blockTracks(list) }
+            // Hersteller (z. B. Electronic Arts): gilt für Playlists und Hörbücher; Hersteller-Playlists stehen nur in der Suche
+            if (p.owner.isNotBlank()) {
+                MenuItem("Folgen (Kopie in meine Playlists)", Icons.Filled.LibraryAdd) { onDismiss(); vm.followPlaylist(p.id) }
+                MenuItem("Hersteller ändern …", Icons.Filled.Business) { onDismiss(); ownerDlg = true }
+                MenuItem("Zu meinen Playlists machen", Icons.Filled.PlaylistAdd) { onDismiss(); vm.setOwner(p.id, "") }
+            } else MenuItem("Als Hersteller-Playlist festlegen …", Icons.Filled.Business) { onDismiss(); ownerDlg = true }
             MenuItem("Playlist löschen …", Icons.Filled.Delete, danger = true) { onDismiss(); onDelete() }
         } else {
             MenuItem("Beschreibung bearbeiten", Icons.Filled.Edit) { onDismiss(); onEdit() }
         }
     }
+}
+
+/** Hersteller festlegen/ändern: Texteingabe mit Vorschlägen aus schon vergebenen Herstellern. */
+@Composable
+fun OwnerDialog(vm: MusicViewModel, p: Playlist, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(p.owner) }
+    val known = remember { vm.owners() }
+    val shown = known.filter { !it.equals(text.trim(), ignoreCase = true) && (text.isBlank() || SearchEngine.looseMatch(it, text)) }.take(5)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (p.owner.isBlank()) "Hersteller festlegen" else "Hersteller ändern") },
+        text = {
+            Column {
+                Text(
+                    "„${p.name}“ steht dann nicht mehr unter deinen ${if (p.audio) "Hörbüchern" else "Playlists"}, sondern nur noch in der Suche – " +
+                        "unter dem Namen des Herstellers. Mit „Folgen“ übernimmst du eine Kopie.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    text, { text = it }, Modifier.fillMaxWidth().padding(top = 12.dp), singleLine = true,
+                    label = { Text("Hersteller (z. B. Electronic Arts)") }
+                )
+                for (k in shown) TextButton(onClick = { text = k }) { Text(k) }
+            }
+        },
+        confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { vm.setOwner(p.id, text); onDismiss() }) { Text("Speichern", color = ORANGE) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
+    )
 }
 
 /** Hörbuch: „Weiterhören · Kapitel 3/12 · 1:23:45“ – null, wenn es keinen Stand gibt (oder es kein Hörbuch ist). */
@@ -298,6 +336,10 @@ fun PlaylistHeader(
                     "${tracks.size} ${if (p.audio) "Kapitel" else "Songs"} · " + formatDuration(total), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (p.owner.isNotBlank()) {
+                    Text("Hersteller: ${p.owner}", style = MaterialTheme.typography.bodySmall, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TextButton(onClick = { vm.followPlaylist(p.id) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Folgen (Kopie in meine Playlists)", color = ORANGE) }
+                }
                 if (p.description.isNotBlank()) Text(p.description, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }

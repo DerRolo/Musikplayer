@@ -41,6 +41,8 @@ object PcPlaylists {
     const val MARK_ID = "#MUSIKPLAYER-ID:"
     const val MARK_TYPE = "#MUSIKPLAYER-TYPE:"
     const val MARK_PIN = "#MUSIKPLAYER-PIN:"
+    /** Hersteller der Playlist (fehlt = eigene). */
+    const val MARK_OWNER = "#MUSIKPLAYER-OWNER:"
 
     fun writeIds(f: File, ids: List<Long>, audio: Boolean = false) {
         val d = f.parentFile.apply { mkdirs() }
@@ -59,7 +61,7 @@ object PcPlaylists {
     }
 
     /** Kennzeichen in einer Playlist-Datei ändern (Hörbuch/Playlist, fixiert) – Lieder bleiben, wie sie sind. */
-    fun setMarks(f: File, type: String? = null, pin: Boolean? = null) {
+    fun setMarks(f: File, type: String? = null, pin: Boolean? = null, owner: String? = null) {
         if (!f.isFile) return
         val lines = f.readLines(Charsets.UTF_8).toMutableList()
         val head = lines.takeWhile { it.startsWith("#EXTM3U") || it.startsWith("#MUSIKPLAYER-") || it.isBlank() }.size
@@ -73,7 +75,29 @@ object PcPlaylists {
             if (pin && i == null) lines.add(h, MARK_PIN + "1")
             if (!pin && i != null) lines.removeAt(i)
         }
+        if (owner != null) {
+            val h = lines.takeWhile { it.startsWith("#EXTM3U") || it.startsWith("#MUSIKPLAYER-") || it.isBlank() }.size
+            (0 until h).firstOrNull { lines[it].startsWith(MARK_OWNER) }?.let { lines.removeAt(it) }
+            val h2 = lines.takeWhile { it.startsWith("#EXTM3U") || it.startsWith("#MUSIKPLAYER-") || it.isBlank() }.size
+            if (owner.isNotBlank()) lines.add(h2, MARK_OWNER + owner.trim().replace(Regex("[\\r\\n]+"), " "))
+        }
         f.writeText(lines.joinToString("\n") + "\n", Charsets.UTF_8)
+    }
+
+    /**
+     * Folgen: Kopie einer Hersteller-Playlist in die eigenen Playlists (ohne Kennung, Hersteller und Fixierung).
+     * Der Name bekommt „ (Kopie)“, weil Playlists über den Dateinamen zusammengehören – gleicher Name hieße: Original wird überschrieben.
+     */
+    fun follow(f: File): File? {
+        if (!f.isFile) return null
+        val dir = f.parentFile ?: return null
+        val base = f.nameWithoutExtension
+        var to = File(dir, "$base (Kopie).${f.extension}")
+        var n = 2
+        while (to.exists()) { to = File(dir, "$base (Kopie $n).${f.extension}"); n++ }
+        val lines = f.readLines(Charsets.UTF_8).filterNot { it.startsWith(MARK_ID) || it.startsWith(MARK_OWNER) || it.startsWith(MARK_PIN) }
+        to.writeText(lines.joinToString("\n") + "\n", Charsets.UTF_8)
+        return to
     }
 
     fun fileFor(name: String): File? = dir()?.let { File(it, name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.').ifEmpty { "Playlist" } + ".m3u8") }

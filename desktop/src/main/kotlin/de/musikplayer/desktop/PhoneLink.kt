@@ -55,7 +55,9 @@ data class RPlaylist(
     /** Zuletzt Lieder hinzugefügt (ms) – Reihenfolge im „Hinzufügen“-Dialog wie am Smartphone. */
     val lastAdded: Long = 0L,
     /** Kennung aus der Playlist-Datei (#MUSIKPLAYER-ID), leer ohne Datei/Kennung. */
-    val markId: String = ""
+    val markId: String = "",
+    /** Hersteller (z. B. „Electronic Arts“): leer = eigene Playlist; sonst nur in der Suche, bis man ihr folgt (Kopie). */
+    val owner: String = ""
 )
 
 /** [tracks] = Musik (Bibliothek), [books] = Dateien, die Hörbuch sind – nur in den Hörbüchern zu sehen, aber über [byId] auflösbar. */

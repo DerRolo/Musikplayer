@@ -178,7 +178,7 @@ fun StartScreen() {
         }
         val have = fromHist.map { it.key }.toHashSet()
         val fromPl = lib.playlists.filter { it.lastPlayed > 0 && "p:" + it.id !in have }.map { Quick("p:" + it.id, it.name, it, null, it.lastPlayed) }
-        val byUse = lib.playlists.sortedBy { it.useRank }.filter { "p:" + it.id !in have }.map { Quick("p:" + it.id, it.name, it, null, 0L) }
+        val byUse = lib.playlists.sortedBy { it.useRank }.filter { it.owner.isBlank() && "p:" + it.id !in have }.map { Quick("p:" + it.id, it.name, it, null, 0L) }
         // Reihenfolge nur beim App-Start / erneutem „Start“ festlegen – nicht live, sobald man etwas hört
         QuickOrder.apply((fromHist + fromPl).sortedByDescending { it.last }.plus(byUse).distinctBy { it.key }, Nav.startRefresh)
     }

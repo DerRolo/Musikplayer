@@ -54,7 +54,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             for ((k, l) in src.filter { it.albumName.isNotBlank() }.groupBy { it.artist to it.albumName })
                 out += SearchEngine.Item(SearchEngine.ALBUM, k.second, k.first, Names.fold(k.second), Names.fold(k.first), minOf(l.size, 10), Triple(k.first, k.second, l.sortedBy { it.sortKey }))
             for ((g, l) in Genres.all(src)) out += SearchEngine.Item(SearchEngine.GENRE, g, "${l.size} Titel", Names.fold(g), "", minOf(l.size, 20) / 4, g to l)
-            for (p in pls) out += SearchEngine.Item(if (p.audio) SearchEngine.BOOK else SearchEngine.PLAYLIST, p.name, "${p.trackPaths.size} Titel", Names.fold(p.name), "", 5, p)
+            for (p in pls) out += SearchEngine.Item(if (p.audio) SearchEngine.BOOK else SearchEngine.PLAYLIST, p.name, (if (p.owner.isNotBlank()) "von ${p.owner} · " else "") + "${p.trackPaths.size} Titel", Names.fold(p.name), Names.fold(p.owner), 5, p)
             out
         }
     }
@@ -1226,10 +1226,27 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** Reihenfolge: Lieblingssongs, fixierte, dann zuletzt Hinzugefügtes. */
-    fun orderedPlaylists(): List<Playlist> = Store.ordered(playlists)
+    fun orderedPlaylists(): List<Playlist> = Store.ordered(playlists).filter { it.owner.isBlank() }
 
     /** Playlist-Reiter: Lieblingssongs, fixierte, dann die am häufigsten gehörten. */
-    fun playlistsByUse(): List<Playlist> = Store.orderedByUse(playlists)
+    fun playlistsByUse(): List<Playlist> = Store.orderedByUse(playlists).filter { it.owner.isBlank() }
+
+    /** Hersteller, die es schon gibt (als Vorschlag beim Festlegen). */
+    fun owners(): List<String> = playlists.map { it.owner }.filter { it.isNotBlank() }.distinct().sortedBy { it.lowercase() }
+
+    /** Hersteller-Playlist: nur in der Suche zu finden. Leer = wieder eine eigene Playlist. */
+    fun setOwner(id: String, owner: String) {
+        Store.setOwner(app, id, owner)
+        syncPlaylists()
+        message = if (owner.isBlank()) "Jetzt wieder unter deinen Playlists" else "Hersteller: ${owner.trim()} – nur noch in der Suche zu finden"
+    }
+
+    /** Folgen = Kopie einer Hersteller-Playlist in deine eigenen Playlists. */
+    fun followPlaylist(id: String) {
+        val p = Store.followPlaylist(app, id)
+        syncPlaylists()
+        message = if (p != null) "Kopie „${p.name}“ liegt jetzt in deinen Playlists" else "Playlist nicht gefunden"
+    }
 
     /** Playlist ⇄ Hörbuch/Podcast umschalten. */
     fun setAudio(id: String, audio: Boolean) {

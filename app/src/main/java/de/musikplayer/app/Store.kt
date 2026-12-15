@@ -302,7 +302,7 @@ object Store {
                 Playlist(
                     p.getString("id"), p.getString("name"), p.optJSONArray("tracks").strings(),
                     p.optBoolean("pinned", false), p.optString("desc", ""), p.optLong("cover", 0L),
-                    p.optLong("lastAdded", 0L), p.optBoolean("audio", false)
+                    p.optLong("lastAdded", 0L), p.optBoolean("audio", false), p.optString("owner", "")
                 )
             }
             folderArtists = o.optJSONObject("folderArtists").toMap()
@@ -484,7 +484,7 @@ object Store {
             for (p in playlists) arr.put(
                 JSONObject().put("id", p.id).put("name", p.name)
                     .put("pinned", p.pinned).put("desc", p.description).put("cover", p.coverStamp)
-                    .put("lastAdded", p.lastAdded).put("audio", p.audio)
+                    .put("lastAdded", p.lastAdded).put("audio", p.audio).put("owner", p.owner)
                     .put("tracks", JSONArray().also { t -> p.trackPaths.forEach { t.put(it) } })
             )
         })
@@ -639,6 +639,29 @@ object Store {
     fun setCoverStamp(ctx: Context, id: String, stamp: Long) {
         playlists = playlists.map { if (it.id == id) it.copy(coverStamp = stamp) else it }
         save(ctx)
+    }
+
+    /** Hersteller setzen (leer = wieder eine eigene Playlist). Lieblingssongs bleiben immer eigene. */
+    fun setOwner(ctx: Context, id: String, owner: String) {
+        val o = owner.trim().replace(Regex("[\\r\\n]+"), " ")
+        playlists = playlists.map { if (it.id == id && id != FAV_ID) it.copy(owner = o) else it }
+        save(ctx)
+    }
+
+    /**
+     * Folgen: Kopie in die eigenen Playlists. Der Name bekommt „ (Kopie)“, weil Playlists über ihren Namen als Datei abgeglichen werden –
+     * gleicher Name hieße, dass Original und Kopie sich überschreiben.
+     */
+    fun followPlaylist(ctx: Context, id: String): Playlist? {
+        val src = playlists.firstOrNull { it.id == id } ?: return null
+        var name = src.name + " (Kopie)"
+        var n = 2
+        while (playlists.any { it.name.equals(name, ignoreCase = true) }) { name = src.name + " (Kopie $n)"; n++ }
+        val now = System.currentTimeMillis()
+        val p = Playlist(now.toString(), name, src.trackPaths, description = src.description, lastAdded = now, audio = src.audio)
+        playlists = playlists + p
+        save(ctx)
+        return p
     }
 
     fun setAudio(ctx: Context, id: String, audio: Boolean) {

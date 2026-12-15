@@ -45,7 +45,12 @@ data class Playlist(
     /** Wann zuletzt ein Lied hinzugefügt wurde (für die Reihenfolge in der Auswahl). */
     val lastAdded: Long = 0L,
     /** Hörbuch/Podcast-Liste statt Musik-Playlist. */
-    val audio: Boolean = false
+    val audio: Boolean = false,
+    /**
+     * Hersteller/Herausgeber (z. B. „Electronic Arts“ bei „Need for Speed Underground 2“): leer = deine eigene Playlist.
+     * Mit Hersteller steht sie nicht unter deinen Playlists, sondern nur in der Suche – bis du ihr folgst (Kopie).
+     */
+    val owner: String = ""
 )
 
 /** Gruppe von Titeln, die vermutlich dasselbe Lied sind. */
