@@ -57,7 +57,9 @@ data class RPlaylist(
     /** Kennung aus der Playlist-Datei (#MUSIKPLAYER-ID), leer ohne Datei/Kennung. */
     val markId: String = "",
     /** Hersteller (z. B. „Electronic Arts“): leer = eigene Playlist; sonst nur in der Suche, bis man ihr folgt (Kopie). */
-    val owner: String = ""
+    val owner: String = "",
+    /** Name der Hersteller-Playlist, von der diese Kopie stammt (Folgen). */
+    val followOf: String = ""
 )
 
 /** [tracks] = Musik (Bibliothek), [books] = Dateien, die Hörbuch sind – nur in den Hörbüchern zu sehen, aber über [byId] auflösbar. */
@@ -734,7 +736,8 @@ object PhoneLink {
                         List(pl.length()) { i ->
                             val x = pl.getJSONObject(i); val ids = x.optJSONArray("t") ?: JSONArray()
                             RPlaylist(x.optString("id"), x.optString("n"), x.optBoolean("au"), x.optBoolean("fav"), List(ids.length()) { ids.optLong(it) },
-                                x.optBoolean("pin"), x.optLong("cs"), x.optInt("use", i), lastPlayed = x.optLong("lp"), lastAdded = x.optLong("la"))
+                                x.optBoolean("pin"), x.optLong("cs"), x.optInt("use", i), lastPlayed = x.optLong("lp"), lastAdded = x.optLong("la"),
+                                owner = x.optString("ow"), followOf = x.optString("fo"))
                         },
                         (o.optJSONArray("books") ?: JSONArray()).let { b -> List(b.length()) { RTrack.from(b.getJSONObject(it)) } }
                     )

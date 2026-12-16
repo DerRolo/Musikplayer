@@ -50,7 +50,9 @@ data class Playlist(
      * Hersteller/Herausgeber (z. B. „Electronic Arts“ bei „Need for Speed Underground 2“): leer = deine eigene Playlist.
      * Mit Hersteller steht sie nicht unter deinen Playlists, sondern nur in der Suche – bis du ihr folgst (Kopie).
      */
-    val owner: String = ""
+    val owner: String = "",
+    /** Name der Hersteller-Playlist, von der diese Kopie stammt („Folgen“): das Original wird dann in der Suche nicht mehr doppelt gezeigt. */
+    val followOf: String = ""
 )
 
 /** Gruppe von Titeln, die vermutlich dasselbe Lied sind. */

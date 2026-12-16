@@ -186,6 +186,7 @@ object Local {
             }
             val pinned = head.any { it.startsWith(PcPlaylists.MARK_PIN) }
             val owner = head.firstOrNull { it.startsWith(PcPlaylists.MARK_OWNER) }?.removePrefix(PcPlaylists.MARK_OWNER)?.trim().orEmpty()
+            val followOf = head.firstOrNull { it.startsWith(PcPlaylists.MARK_FROM) }?.removePrefix(PcPlaylists.MARK_FROM)?.trim().orEmpty()
             val ids = try {
                 f.readLines(Charsets.UTF_8).map { it.trim().removePrefix("﻿") }.filter { it.isNotEmpty() && !it.startsWith("#") }.mapNotNull { line ->
                     val target = File(line.replace('/', File.separatorChar)).let { if (it.isAbsolute) it else File(dir, it.path) }.canonicalFile
@@ -197,7 +198,7 @@ object Local {
                 ph?.coverStamp ?: 0L, ph?.useRank ?: i, ph?.id.orEmpty(),
                 maxOf(ph?.lastPlayed ?: 0L, PhoneExtras.lastPlayed(ph?.id)),
                 // zuletzt hinzugefügt: Angabe vom Smartphone, sonst wann die Datei zuletzt geändert wurde (Syncthing behält die Zeit bei)
-                maxOf(ph?.lastAdded ?: 0L, PhoneExtras.lastAdded(ph?.id)).takeIf { it > 0 } ?: f.lastModified(), markId.orEmpty(), owner)
+                maxOf(ph?.lastAdded ?: 0L, PhoneExtras.lastAdded(ph?.id)).takeIf { it > 0 } ?: f.lastModified(), markId.orEmpty(), owner, followOf)
         }
     }
 

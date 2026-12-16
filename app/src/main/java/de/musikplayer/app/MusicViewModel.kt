@@ -54,7 +54,9 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             for ((k, l) in src.filter { it.albumName.isNotBlank() }.groupBy { it.artist to it.albumName })
                 out += SearchEngine.Item(SearchEngine.ALBUM, k.second, k.first, Names.fold(k.second), Names.fold(k.first), minOf(l.size, 10), Triple(k.first, k.second, l.sortedBy { it.sortKey }))
             for ((g, l) in Genres.all(src)) out += SearchEngine.Item(SearchEngine.GENRE, g, "${l.size} Titel", Names.fold(g), "", minOf(l.size, 20) / 4, g to l)
-            for (p in pls) out += SearchEngine.Item(if (p.audio) SearchEngine.BOOK else SearchEngine.PLAYLIST, p.name, (if (p.owner.isNotBlank()) "von ${p.owner} · " else "") + "${p.trackPaths.size} Titel", Names.fold(p.name), Names.fold(p.owner), 5, p)
+            // Hersteller-Playlists, denen du schon folgst (Kopie in deinen Playlists), nicht doppelt zeigen
+            val followed = pls.filter { it.owner.isBlank() && it.followOf.isNotBlank() }.map { it.followOf.lowercase() }.toHashSet()
+            for (p in pls) if (!(p.owner.isNotBlank() && p.name.lowercase() in followed)) out += SearchEngine.Item(if (p.audio) SearchEngine.BOOK else SearchEngine.PLAYLIST, p.name, (if (p.owner.isNotBlank()) "von ${p.owner} · " else "") + "${p.trackPaths.size} Titel", Names.fold(p.name), Names.fold(p.owner), 5, p)
             out
         }
     }

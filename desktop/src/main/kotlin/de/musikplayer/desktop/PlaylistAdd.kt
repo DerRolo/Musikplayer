@@ -43,6 +43,8 @@ object PcPlaylists {
     const val MARK_PIN = "#MUSIKPLAYER-PIN:"
     /** Hersteller der Playlist (fehlt = eigene). */
     const val MARK_OWNER = "#MUSIKPLAYER-OWNER:"
+    /** Name der Hersteller-Playlist, von der diese Kopie stammt (Folgen). */
+    const val MARK_FROM = "#MUSIKPLAYER-FROM:"
 
     fun writeIds(f: File, ids: List<Long>, audio: Boolean = false) {
         val d = f.parentFile.apply { mkdirs() }
@@ -95,7 +97,9 @@ object PcPlaylists {
         var to = File(dir, "$base (Kopie).${f.extension}")
         var n = 2
         while (to.exists()) { to = File(dir, "$base (Kopie $n).${f.extension}"); n++ }
-        val lines = f.readLines(Charsets.UTF_8).filterNot { it.startsWith(MARK_ID) || it.startsWith(MARK_OWNER) || it.startsWith(MARK_PIN) }
+        val lines = f.readLines(Charsets.UTF_8).filterNot { it.startsWith(MARK_ID) || it.startsWith(MARK_OWNER) || it.startsWith(MARK_PIN) || it.startsWith(MARK_FROM) }.toMutableList()
+        // merkt das Original: das Smartphone übernimmt dessen Bild, und das Original wird in der Suche nicht mehr doppelt gezeigt
+        lines.add(if (lines.firstOrNull()?.startsWith("#EXTM3U") == true) 1 else 0, MARK_FROM + base)
         to.writeText(lines.joinToString("\n") + "\n", Charsets.UTF_8)
         return to
     }

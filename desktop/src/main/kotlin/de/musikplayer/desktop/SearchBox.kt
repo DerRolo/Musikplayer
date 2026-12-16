@@ -71,7 +71,9 @@ object PcSearch {
         val byGenre = LinkedHashMap<String, MutableList<RTrack>>()
         for (t in lib.tracks) for (g in genresOf(t)) byGenre.getOrPut(g) { ArrayList() } += t
         for ((g, l) in byGenre) out += SearchEngine.Item(SearchEngine.GENRE, g, "${l.size} Titel", Names.fold(g), "", minOf(l.size, 20) / 4, g to l)
-        for (p in lib.playlists) out += SearchEngine.Item(if (p.audio) SearchEngine.BOOK else SearchEngine.PLAYLIST, p.name, (if (p.owner.isNotBlank()) "von ${p.owner} · " else "") + "${p.trackIds.size} Titel", Names.fold(p.name), Names.fold(p.owner), 5, p)
+        // Hersteller-Playlists, denen du schon folgst (Kopie in deinen Playlists), nicht doppelt zeigen
+        val followed = lib.playlists.filter { it.owner.isBlank() && it.followOf.isNotBlank() }.map { it.followOf.lowercase() }.toHashSet()
+        for (p in lib.playlists) if (!(p.owner.isNotBlank() && p.name.lowercase() in followed)) out += SearchEngine.Item(if (p.audio) SearchEngine.BOOK else SearchEngine.PLAYLIST, p.name, (if (p.owner.isNotBlank()) "von ${p.owner} · " else "") + "${p.trackIds.size} Titel", Names.fold(p.name), Names.fold(p.owner), 5, p)
         cache = lib to out
         return out
     }

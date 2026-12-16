@@ -302,7 +302,7 @@ object Store {
                 Playlist(
                     p.getString("id"), p.getString("name"), p.optJSONArray("tracks").strings(),
                     p.optBoolean("pinned", false), p.optString("desc", ""), p.optLong("cover", 0L),
-                    p.optLong("lastAdded", 0L), p.optBoolean("audio", false), p.optString("owner", "")
+                    p.optLong("lastAdded", 0L), p.optBoolean("audio", false), p.optString("owner", ""), p.optString("followOf", "")
                 )
             }
             folderArtists = o.optJSONObject("folderArtists").toMap()
@@ -484,7 +484,7 @@ object Store {
             for (p in playlists) arr.put(
                 JSONObject().put("id", p.id).put("name", p.name)
                     .put("pinned", p.pinned).put("desc", p.description).put("cover", p.coverStamp)
-                    .put("lastAdded", p.lastAdded).put("audio", p.audio).put("owner", p.owner)
+                    .put("lastAdded", p.lastAdded).put("audio", p.audio).put("owner", p.owner).put("followOf", p.followOf)
                     .put("tracks", JSONArray().also { t -> p.trackPaths.forEach { t.put(it) } })
             )
         })
@@ -658,10 +658,37 @@ object Store {
         var n = 2
         while (playlists.any { it.name.equals(name, ignoreCase = true) }) { name = src.name + " (Kopie $n)"; n++ }
         val now = System.currentTimeMillis()
-        val p = Playlist(now.toString(), name, src.trackPaths, description = src.description, lastAdded = now, audio = src.audio)
+        val p = Playlist(now.toString(), name, src.trackPaths, description = src.description, lastAdded = now, audio = src.audio, followOf = src.name)
         playlists = playlists + p
+        copyCover(ctx, src.id, p.id)
         save(ctx)
-        return p
+        return playlists.firstOrNull { it.id == p.id } ?: p
+    }
+
+    /** Eigenes Bild einer Playlist für eine andere Playlist übernehmen (Datei kopieren, Stempel setzen). */
+    private fun copyCover(ctx: Context, fromId: String, toId: String) {
+        val src = playlists.firstOrNull { it.id == fromId } ?: return
+        if (src.coverStamp <= 0L) return
+        try {
+            val dir = java.io.File(ctx.filesDir, "covers")
+            val from = java.io.File(dir, "$fromId.jpg")
+            if (!from.isFile) return
+            from.copyTo(java.io.File(dir, "$toId.jpg"), overwrite = true)
+            playlists = playlists.map { if (it.id == toId) it.copy(coverStamp = System.currentTimeMillis()) else it }
+        } catch (e: Exception) { }
+    }
+
+    /**
+     * Diese Playlist ist eine Kopie („Folgen“, z. B. am PC angelegt): Original merken und – solange noch kein eigenes Bild da ist –
+     * dessen Bild übernehmen.
+     */
+    fun setFollowOf(ctx: Context, id: String, from: String) {
+        val f = from.trim()
+        val me = playlists.firstOrNull { it.id == id } ?: return
+        if (me.followOf == f) return
+        playlists = playlists.map { if (it.id == id) it.copy(followOf = f) else it }
+        if (f.isNotEmpty() && me.coverStamp == 0L) playlists.firstOrNull { it.id != id && it.name.equals(f, ignoreCase = true) }?.let { copyCover(ctx, it.id, id) }
+        save(ctx)
     }
 
     fun setAudio(ctx: Context, id: String, audio: Boolean) {
