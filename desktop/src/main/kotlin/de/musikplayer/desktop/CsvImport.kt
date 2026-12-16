@@ -68,7 +68,7 @@ object CsvImport {
         var done by mutableStateOf<String?>(null)
         /** Statt eine Playlist mit diesem Namen anzulegen: in diese vorhandene Playlist ergänzen (Kennung), null = nach Namen. */
         var target by mutableStateOf<String?>(null)
-        /** Optional: Hersteller (z. B. „Electronic Arts“) – dann wird sie eine Hersteller-Playlist (nur in der Suche, mit „Folgen“ als Kopie). */
+        /** Optional: Hersteller (z. B. „Electronic Arts“) – dann wird sie eine Hersteller-Playlist (nur in der Suche, mit „+“ in deine Playlists holbar). */
         var owner by mutableStateOf("")
         val hits = androidx.compose.runtime.mutableStateListOf<Hit>().also { it.addAll(hits) }
         val found get() = hits.count { it.track != null && !it.skip }

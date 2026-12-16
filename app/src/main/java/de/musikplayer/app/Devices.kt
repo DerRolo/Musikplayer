@@ -542,7 +542,7 @@ object Devices {
                         JSONObject().put("id", pl.id).put("n", pl.name).put("au", pl.audio).put("fav", pl.id == FAV_ID)
                             .put("t", JSONArray(pl.trackPaths.mapNotNull { byPath[Store.resolve(it)]?.id }))
                             .put("pin", pl.pinned).put("cs", pl.coverStamp).put("use", use.indexOf(pl.id))
-                            .put("ow", pl.owner).put("fo", pl.followOf)
+                            .put("ow", pl.owner).put("sv", pl.saved)
                             // zuletzt gehört (für die Sortierung „Zuletzt gehört“ am PC)
                             .put("lp", History.lastOfPlaylist(pl.id))
                             // zuletzt hinzugefügt (Reihenfolge im „Hinzufügen“-Dialog am PC, wie hier)

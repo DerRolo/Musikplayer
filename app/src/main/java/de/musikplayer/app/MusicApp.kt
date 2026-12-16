@@ -35,6 +35,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.launch
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
@@ -173,6 +177,11 @@ fun MusicApp(vm: MusicViewModel) {
             SnackbarHost(snack) { data ->
                 val canPromote = vm.promoteLabel != null && data.visuals.message == vm.promoteLabel
                 val isLink = vm.linkLabel != null && data.visuals.message == vm.linkLabel
+                // Meldungen lassen sich nach links oder rechts wegwischen; rechts führt zusätzlich die Zusatzaktion aus („Übernehmen“)
+                SwipeAwaySnack(
+                    onDismiss = { data.dismiss() },
+                    onRight = if (canPromote) ({ vm.promoteAction?.invoke(); vm.promoteAction = null; vm.promoteLabel = null }) else null
+                ) {
                 androidx.compose.material3.Snackbar(
                     action = data.visuals.actionLabel?.let { al ->
                         { androidx.compose.material3.TextButton(onClick = { data.performAction() }) { Text(al) } }
@@ -197,17 +206,9 @@ fun MusicApp(vm: MusicViewModel) {
                                 data.dismiss()
                             }
                         } else Modifier
-                    ).then(
-                        if (!canPromote) Modifier else Modifier.pointerInput(data) {
-                            var total = 0f
-                            detectHorizontalDragGestures(
-                                onDragStart = { total = 0f },
-                                onDragEnd = { if (total > 70.dp.toPx()) { vm.promoteAction?.invoke(); vm.promoteAction = null; vm.promoteLabel = null } },
-                                onHorizontalDrag = { change, dx -> change.consume(); total += dx }
-                            )
-                        }
                     )
                 )
+                }
             }
         },
         bottomBar = {
@@ -432,4 +433,39 @@ private fun EqPermissionAsk() {
         },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { Store.setEqAsked(ctx); show = false }) { Text("Nein, nur Animation") } }
     )
+}
+
+/**
+ * Meldung (Snackbar) mit dem Finger nach links oder rechts wegwischen: sie rutscht aus dem Bild und verblasst.
+ * [onRight] läuft zusätzlich beim Wischen nach rechts (z. B. „Übernehmen“).
+ */
+@Composable
+private fun SwipeAwaySnack(onDismiss: () -> Unit, onRight: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    val off = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val limit = with(androidx.compose.ui.platform.LocalDensity.current) { 80.dp.toPx() }
+    var widthPx by remember { androidx.compose.runtime.mutableStateOf(1f) }
+    val dismiss by androidx.compose.runtime.rememberUpdatedState(onDismiss)
+    val right by androidx.compose.runtime.rememberUpdatedState(onRight)
+    Box(
+        Modifier.fillMaxWidth()
+            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .graphicsLayer { translationX = off.value; alpha = (1f - kotlin.math.abs(off.value) / (widthPx * 0.7f)).coerceIn(0f, 1f) }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        scope.launch {
+                            val v = off.value
+                            if (kotlin.math.abs(v) > limit) {
+                                off.animateTo(if (v > 0) widthPx else -widthPx, androidx.compose.animation.core.tween(150))
+                                if (v > 0) right?.invoke()
+                                dismiss()
+                            } else off.animateTo(0f)
+                        }
+                    },
+                    onDragCancel = { scope.launch { off.animateTo(0f) } },
+                    onHorizontalDrag = { change, dx -> change.consume(); scope.launch { off.snapTo(off.value + dx) } }
+                )
+            }
+    ) { content() }
 }

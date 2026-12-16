@@ -175,9 +175,9 @@ fun PlaylistMenu(expanded: Boolean, onDismiss: () -> Unit, vm: MusicViewModel, p
             else if (list.isNotEmpty()) MenuItem("Inhalt sperren", Icons.Filled.Lock, warn = true) { onDismiss(); vm.blockTracks(list) }
             // Hersteller (z. B. Electronic Arts): gilt für Playlists und Hörbücher; Hersteller-Playlists stehen nur in der Suche
             if (p.owner.isNotBlank()) {
-                MenuItem("Folgen (Kopie in meine Playlists)", Icons.Filled.LibraryAdd) { onDismiss(); vm.followPlaylist(p.id) }
+                MenuItem(if (p.saved) "Aus meinen Playlists entfernen" else "Zu meinen Playlists hinzufügen", if (p.saved) Icons.Filled.CheckCircle else Icons.Filled.AddCircleOutline) { onDismiss(); vm.setSaved(p.id, !p.saved) }
                 MenuItem("Hersteller ändern …", Icons.Filled.Business) { onDismiss(); ownerDlg = true }
-                MenuItem("Zu meinen Playlists machen", Icons.Filled.PlaylistAdd) { onDismiss(); vm.setOwner(p.id, "") }
+                MenuItem("Hersteller entfernen (eigene Playlist)", Icons.Filled.PlaylistAdd) { onDismiss(); vm.setOwner(p.id, "") }
             } else MenuItem("Als Hersteller-Playlist festlegen …", Icons.Filled.Business) { onDismiss(); ownerDlg = true }
             MenuItem("Playlist löschen …", Icons.Filled.Delete, danger = true) { onDismiss(); onDelete() }
         } else {
@@ -199,7 +199,7 @@ fun OwnerDialog(vm: MusicViewModel, p: Playlist, onDismiss: () -> Unit) {
             Column {
                 Text(
                     "„${p.name}“ steht dann nicht mehr unter deinen ${if (p.audio) "Hörbüchern" else "Playlists"}, sondern nur noch in der Suche – " +
-                        "unter dem Namen des Herstellers. Mit „Folgen“ übernimmst du eine Kopie.",
+                        "unter dem Namen des Herstellers. Mit „+“ holst du sie wieder in deine Liste.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 androidx.compose.material3.OutlinedTextField(
@@ -336,9 +336,12 @@ fun PlaylistHeader(
                     "${tracks.size} ${if (p.audio) "Kapitel" else "Songs"} · " + formatDuration(total), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (p.owner.isNotBlank()) {
-                    Text("Hersteller: ${p.owner}", style = MaterialTheme.typography.bodySmall, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    TextButton(onClick = { vm.followPlaylist(p.id) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Folgen (Kopie in meine Playlists)", color = ORANGE) }
+                // Hersteller-Playlist: „+“ legt sie in deine Playlists (wie bei Spotify), nochmal tippen entfernt sie wieder
+                if (p.owner.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Hersteller: ${p.owner}", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall, color = ORANGE, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    IconButton(onClick = { vm.setSaved(p.id, !p.saved) }) {
+                        Icon(if (p.saved) Icons.Filled.CheckCircle else Icons.Filled.AddCircleOutline, if (p.saved) "Aus meinen Playlists entfernen" else "Zu meinen Playlists hinzufügen", tint = ORANGE)
+                    }
                 }
                 if (p.description.isNotBlank()) Text(p.description, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }

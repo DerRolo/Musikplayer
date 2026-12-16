@@ -43,8 +43,8 @@ object PcPlaylists {
     const val MARK_PIN = "#MUSIKPLAYER-PIN:"
     /** Hersteller der Playlist (fehlt = eigene). */
     const val MARK_OWNER = "#MUSIKPLAYER-OWNER:"
-    /** Name der Hersteller-Playlist, von der diese Kopie stammt (Folgen). */
-    const val MARK_FROM = "#MUSIKPLAYER-FROM:"
+    /** Hersteller-Playlist, die in deinen Playlists steht („+“). */
+    const val MARK_SAVED = "#MUSIKPLAYER-SAVED:"
 
     fun writeIds(f: File, ids: List<Long>, audio: Boolean = false) {
         val d = f.parentFile.apply { mkdirs() }
@@ -63,7 +63,7 @@ object PcPlaylists {
     }
 
     /** Kennzeichen in einer Playlist-Datei ändern (Hörbuch/Playlist, fixiert) – Lieder bleiben, wie sie sind. */
-    fun setMarks(f: File, type: String? = null, pin: Boolean? = null, owner: String? = null) {
+    fun setMarks(f: File, type: String? = null, pin: Boolean? = null, owner: String? = null, saved: Boolean? = null) {
         if (!f.isFile) return
         val lines = f.readLines(Charsets.UTF_8).toMutableList()
         val head = lines.takeWhile { it.startsWith("#EXTM3U") || it.startsWith("#MUSIKPLAYER-") || it.isBlank() }.size
@@ -80,28 +80,17 @@ object PcPlaylists {
         if (owner != null) {
             val h = lines.takeWhile { it.startsWith("#EXTM3U") || it.startsWith("#MUSIKPLAYER-") || it.isBlank() }.size
             (0 until h).firstOrNull { lines[it].startsWith(MARK_OWNER) }?.let { lines.removeAt(it) }
+            (0 until lines.takeWhile { it.startsWith("#EXTM3U") || it.startsWith("#MUSIKPLAYER-") || it.isBlank() }.size).firstOrNull { lines[it].startsWith(MARK_SAVED) }?.let { lines.removeAt(it) }
             val h2 = lines.takeWhile { it.startsWith("#EXTM3U") || it.startsWith("#MUSIKPLAYER-") || it.isBlank() }.size
             if (owner.isNotBlank()) lines.add(h2, MARK_OWNER + owner.trim().replace(Regex("[\\r\\n]+"), " "))
         }
+        if (saved != null) {
+            val h = lines.takeWhile { it.startsWith("#EXTM3U") || it.startsWith("#MUSIKPLAYER-") || it.isBlank() }.size
+            val i = (0 until h).firstOrNull { lines[it].startsWith(MARK_SAVED) }
+            if (saved && i == null) lines.add(h, MARK_SAVED + "1")
+            if (!saved && i != null) lines.removeAt(i)
+        }
         f.writeText(lines.joinToString("\n") + "\n", Charsets.UTF_8)
-    }
-
-    /**
-     * Folgen: Kopie einer Hersteller-Playlist in die eigenen Playlists (ohne Kennung, Hersteller und Fixierung).
-     * Der Name bekommt „ (Kopie)“, weil Playlists über den Dateinamen zusammengehören – gleicher Name hieße: Original wird überschrieben.
-     */
-    fun follow(f: File): File? {
-        if (!f.isFile) return null
-        val dir = f.parentFile ?: return null
-        val base = f.nameWithoutExtension
-        var to = File(dir, "$base (Kopie).${f.extension}")
-        var n = 2
-        while (to.exists()) { to = File(dir, "$base (Kopie $n).${f.extension}"); n++ }
-        val lines = f.readLines(Charsets.UTF_8).filterNot { it.startsWith(MARK_ID) || it.startsWith(MARK_OWNER) || it.startsWith(MARK_PIN) || it.startsWith(MARK_FROM) }.toMutableList()
-        // merkt das Original: das Smartphone übernimmt dessen Bild, und das Original wird in der Suche nicht mehr doppelt gezeigt
-        lines.add(if (lines.firstOrNull()?.startsWith("#EXTM3U") == true) 1 else 0, MARK_FROM + base)
-        to.writeText(lines.joinToString("\n") + "\n", Charsets.UTF_8)
-        return to
     }
 
     fun fileFor(name: String): File? = dir()?.let { File(it, name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.').ifEmpty { "Playlist" } + ".m3u8") }

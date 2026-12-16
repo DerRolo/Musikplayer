@@ -614,7 +614,7 @@ fun PlaylistsScreen(audio: Boolean) {
     val histTick = PcHistory.tick
     var grid by remember(audio) { mutableStateOf(Prefs.ui("$key.grid", 1) == 1) }
     val ordered = remember(lib, query, sort.index, sort.desc, audio, if (sort.index == 0) histTick else 0) {
-        val base = lib.playlists.filter { it.audio == audio && it.owner.isBlank() }
+        val base = lib.playlists.filter { it.audio == audio && (it.owner.isBlank() || it.saved) }
         val fq = query.trim().lowercase()
         val l = if (fq.isEmpty()) base else base.filter { SearchEngine.looseMatch(it.name, fq) }
         // Lieblingssongs ganz oben, dann die fixierten, dann der Rest – fixierte und Rest jeweils nach der gewählten Sortierung
@@ -763,9 +763,9 @@ private fun PlaylistMenu(expanded: Boolean, onDismiss: () -> Unit, lib: RLibrary
             Item(if (p.pinned) "Fixierung lösen" else "Fixieren", Icons.Filled.PushPin) { onDismiss(); PhoneLink.act("plPin") { put("pl", p.id); put("on", !p.pinned) } }
             // Hersteller (z. B. Electronic Arts): gilt für Playlists und Hörbücher; Hersteller-Playlists stehen nur in der Suche
             if (p.owner.isNotBlank()) {
-                Item("Folgen (Kopie in meine Playlists)", Icons.Filled.LibraryAdd) { onDismiss(); PhoneLink.act("plFollow") { put("pl", p.id) } }
+                Item(if (p.saved) "Aus meinen Playlists entfernen" else "Zu meinen Playlists hinzufügen", if (p.saved) Icons.Filled.CheckCircle else Icons.Filled.AddCircleOutline) { onDismiss(); PhoneLink.act("plSaved") { put("pl", p.id); put("on", !p.saved) } }
                 Item("Hersteller ändern …", Icons.Filled.Business) { onDismiss(); ownerDlg = true }
-                Item("Zu meinen Playlists machen", Icons.Filled.PlaylistAdd) { onDismiss(); PhoneLink.act("plOwner") { put("pl", p.id); put("owner", "") } }
+                Item("Hersteller entfernen (eigene Playlist)", Icons.Filled.PlaylistAdd) { onDismiss(); PhoneLink.act("plOwner") { put("pl", p.id); put("owner", "") } }
             } else Item("Als Hersteller-Playlist festlegen …", Icons.Filled.Business) { onDismiss(); ownerDlg = true }
             Item("Umbenennen …", Icons.Filled.Edit) { onDismiss(); rename = true }
             Item("Cover ändern …", Icons.Filled.Image) { onDismiss(); cover = true }
@@ -832,8 +832,10 @@ private fun PlaylistDetail(lib: RLibrary, p: RPlaylist, onBack: () -> Unit) {
             p.name, (if (p.owner.isNotBlank()) "Hersteller: ${p.owner} · " else "") + "${tracks.size} ${if (p.audio) "Kapitel" else "Songs"} · " + lengthText(tracks.sumOf { it.durationMs }),
             { PlaylistCover(p, it, 480) }, tracks, "p:" + p.id
         ) {
-            // Hersteller-Playlist: „Folgen“ legt eine Kopie in deinen Playlists an
-            if (p.owner.isNotBlank()) OutlinedButton(onClick = { PhoneLink.act("plFollow") { put("pl", p.id) } }) { Icon(Icons.Filled.LibraryAdd, null, Modifier.size(18.dp)); Text(" Folgen") }
+            // Hersteller-Playlist: „+“ legt sie in deine Playlists (wie bei Spotify), nochmal klicken entfernt sie wieder
+            if (p.owner.isNotBlank()) IconButton(onClick = { PhoneLink.act("plSaved") { put("pl", p.id); put("on", !p.saved) } }) {
+                Icon(if (p.saved) Icons.Filled.CheckCircle else Icons.Filled.AddCircleOutline, if (p.saved) "Aus meinen Playlists entfernen" else "Zu meinen Playlists hinzufügen", tint = ORANGE)
+            }
             OutlinedButton(onClick = { addSongs = true }) { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Text(" Hinzufügen") }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Menü") }
@@ -886,7 +888,7 @@ fun AddToPlaylistDialog(tracks: List<RTrack>, onDismiss: () -> Unit) {
     val already = remember(tracks) { lib.playlists.associate { p -> val have = p.trackIds.toHashSet(); p.id to ids.count { it in have } } }
     val fq = q.trim().lowercase()
     // wie am Smartphone: fixierte zuerst, dann nach „zuletzt hinzugefügt“; Listen, in denen die Lieder schon stecken, nach oben
-    val ordered = lib.playlists.filter { it.audio == showAudio && !it.favorites && it.owner.isBlank() && (fq.isEmpty() || SearchEngine.looseMatch(it.name, fq)) }
+    val ordered = lib.playlists.filter { it.audio == showAudio && !it.favorites && (it.owner.isBlank() || it.saved) && (fq.isEmpty() || SearchEngine.looseMatch(it.name, fq)) }
         .sortedWith(compareByDescending<RPlaylist> { it.pinned }.thenByDescending { it.lastAdded })
         .sortedByDescending { p -> val n = already[p.id] ?: 0; if (n == 0) 0 else if (n >= ids.size) 2 else 1 }
     val toAdd = checked.filter { it !in initial }
