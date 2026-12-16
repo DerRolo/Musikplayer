@@ -17,6 +17,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -46,7 +47,10 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Such-Index (alles Durchsuchbare vorbereitet) – im Hintergrund, nur nach Änderungen neu. */
     suspend fun searchIndex(): List<SearchEngine.Item> {
         val src = searchableTracks; val pls = playlists
-        return cachedCalc("search:index:${System.identityHashCode(src)}:${Genres.tick}:${System.identityHashCode(pls)}") {
+        // Schlüssel aus dem Inhalt (nicht aus Objekt-Kennungen): sonst gab jede neue Listen-Instanz einen neuen Schlüssel, der Index wurde
+        // mehrfach gleichzeitig gebaut und alle Stände blieben im Speicher – bis zum Absturz (OutOfMemoryError im Log)
+        val plStamp = pls.fold(0L) { acc, p -> acc * 31 + p.id.hashCode() + p.name.hashCode() * 7 + p.trackPaths.size * 13 + p.owner.hashCode() * 3 + (if (p.audio) 1 else 0) }
+        return cachedCalc("search:index:${Library.version}:${src.size}:${Genres.tick}:$plStamp") {
             val out = ArrayList<SearchEngine.Item>(src.size + 2000)
             for (t in src) out += SearchEngine.Item(SearchEngine.SONG, t.title, t.artist, t.sortKey, t.artistKey + " " + Names.fold(t.albumName),
                 minOf(Store.playCounts[t.path] ?: 0, 20) / 2, t)
@@ -341,9 +345,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     try {
                         kotlinx.coroutines.delay(1_500)
                         searchIndex()
-                        for (t in searchableTracks) SearchCache.of(t)
+                        Names.groupByArtist(tracks)   // Interpretenliste vorbereiten (sonst baut sie sich beim ersten Öffnen im Haupt-Thread)
                         roloWeekly()
-                        for (x in roloItems()) x.hay
                     } catch (e: Exception) { }
                 }
             }
@@ -1759,7 +1762,18 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
      * wenn sich die Bibliothek geändert hat (Library.version).
      */
     private var albumCache: Triple<Long, List<AlbumCheck.Alb>, List<List<AlbumCheck.Alb>>>? = null
-    private val calcCache = HashMap<String, Pair<Long, Any?>>()
+    private val calcCache: MutableMap<String, Pair<Long, Any?>> = java.util.Collections.synchronizedMap(LinkedHashMap<String, Pair<Long, Any?>>())
+    private val calcLocks = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
+    /** Wie viele Stände je Art von Ergebnis im Speicher bleiben (der Suchindex ist groß: nur der letzte). */
+    private fun keepOf(family: String) = if (family == "search:index") 1 else 6
+    private fun trimCalcCache(name: String) {
+        val family = name.split(':').take(2).joinToString(":")
+        synchronized(calcCache) {
+            val same = calcCache.keys.filter { it.split(':').take(2).joinToString(":") == family }
+            // LinkedHashMap: die ältesten stehen vorn
+            for (k in same.dropLast(keepOf(family))) calcCache.remove(k)
+        }
+    }
     /** Schon berechnet (für diesen Stand der Bibliothek)? Sonst null. */
     @Suppress("UNCHECKED_CAST")
     fun <T> cachedNow(name: String): T? = calcCache[name]?.takeIf { it.first == Library.version }?.second as T?
@@ -1834,13 +1848,19 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     suspend fun <T> cachedCalc(name: String, calc: () -> T): T {
         cachedNow<T>(name)?.let { return it }
-        val v = Library.version; val t0 = System.currentTimeMillis()
-        // NonCancellable: wechselt man währenddessen den Reiter, wird fertig gerechnet und gemerkt (sonst ging das Ergebnis verloren und alles fing neu an)
-        return withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { // IO statt Default: Hintergrundarbeit (Prüfen, Genres …) belegt Default und ließ das Rechnen hungern
-            val r = calc()
-            AppLog.i("Aufräumen", "$name berechnet in ${System.currentTimeMillis() - t0} ms")
-            calcCache[name] = v to r
-            r
+        // Eine Berechnung je Name: wer gleichzeitig dasselbe will, wartet darauf (vorher rechneten alle parallel – mehrfach 10–17 s und viel Speicher)
+        val mu = calcLocks.getOrPut(name) { kotlinx.coroutines.sync.Mutex() }
+        return mu.withLock {
+            cachedNow<T>(name)?.let { return@withLock it }
+            val v = Library.version; val t0 = System.currentTimeMillis()
+            // NonCancellable: wechselt man währenddessen den Reiter, wird fertig gerechnet und gemerkt (sonst ging das Ergebnis verloren und alles fing neu an)
+            withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { // IO statt Default: Hintergrundarbeit (Prüfen, Genres …) belegt Default und ließ das Rechnen hungern
+                val r = calc()
+                AppLog.i("Aufräumen", "$name berechnet in ${System.currentTimeMillis() - t0} ms")
+                calcCache[name] = v to r
+                trimCalcCache(name)
+                r
+            }
         }
     }
     suspend fun albumCheckData(): Pair<List<AlbumCheck.Alb>, List<List<AlbumCheck.Alb>>> {

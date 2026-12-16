@@ -61,6 +61,9 @@ object Syncthing {
             }
             if (c.responseCode !in 200..299) return null
             return c.inputStream.use { String(it.readBytes()) }
+        } catch (e: java.io.IOException) {
+            // Syncthing antwortet nicht (Zeitüberschreitung o. Ä.): kein Absturz der Abgleich-Schleife, der nächste Durchlauf versucht es neu
+            return null
         } finally { c.disconnect() }
     }
 

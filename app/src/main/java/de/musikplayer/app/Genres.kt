@@ -77,7 +77,8 @@ object Genres {
         }.distinctBy { it.lowercase() }
     }
 
-    private fun tidy(s: String): String = s.trim().replace(Regex("\\s+"), " ").replaceFirstChar { it.uppercase() }
+    private val WHITESPACE = Regex("\\s+")   // einmal anlegen: je Aufruf neu kompiliert hing es im Haupt-Thread (3 s im Log)
+    private fun tidy(s: String): String = s.trim().replace(WHITESPACE, " ").replaceFirstChar { it.uppercase() }
 
     /** Genres des Liedes (siehe Reihenfolge oben). */
     fun of(t: Track): List<String> {

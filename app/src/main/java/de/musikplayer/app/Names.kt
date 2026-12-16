@@ -275,7 +275,20 @@ object Names {
     }
 
     /** Lieder je Einzelinterpret: ein Lied mit mehreren Interpreten steht bei jedem von ihnen, die Kombination ist kein eigener Eintrag. */
+    private class GroupMemo(val src: List<Track>, val size: Int, val out: java.util.SortedMap<String, List<Track>>, val alone: Map<String, String>)
+    private val groupMemo = arrayOfNulls<GroupMemo>(2)
+
+    /** Gleiche Liste noch einmal: gemerktes Ergebnis (die Interpretenliste wurde sonst bei jedem Öffnen im Haupt-Thread neu gebaut, bis zu 3 s). */
     fun groupByArtist(tracks: List<Track>): java.util.SortedMap<String, List<Track>> {
+        synchronized(groupMemo) {
+            groupMemo.firstOrNull { it != null && it.src === tracks && it.size == tracks.size }?.let { standalone = it.alone; return it.out }
+        }
+        val out = groupByArtistNow(tracks)
+        synchronized(groupMemo) { groupMemo[1] = groupMemo[0]; groupMemo[0] = GroupMemo(tracks, tracks.size, out, standalone) }
+        return out
+    }
+
+    private fun groupByArtistNow(tracks: List<Track>): java.util.SortedMap<String, List<Track>> {
         standalone = tracks.map { it.artist }.filter { it != UNKNOWN_ARTIST && !ART_SPLIT.containsMatchIn(it) }.associateBy { fold(it) }
         val out = java.util.TreeMap<String, List<Track>>(String.CASE_INSENSITIVE_ORDER)
         for (t in tracks) for (p in artistParts(t.artist)) { @Suppress("UNCHECKED_CAST") (out.getOrPut(p) { ArrayList<Track>() } as MutableList<Track>).add(t) }

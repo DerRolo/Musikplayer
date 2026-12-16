@@ -152,7 +152,7 @@ fun filterTracks(all: List<Track>, query: String): List<Track> {
                 if (f != null && m.test(f)) return true
             }
         }
-        return typos && SearchEngine.typoHitIn(e.words, w)
+        return typos && SearchEngine.typoHit(e.hay, w)
     }
     val exact = all.filter { t -> val e = SearchCache.of(t); words.indices.all { hit(t, e, it, words[it], false) } }
     // Nur wenn es kaum echte Treffer gibt: auch Tippfehler zulassen (echte Treffer bleiben vorn)
@@ -167,7 +167,7 @@ fun filterTracks(all: List<Track>, query: String): List<Track> {
  * Wird neu aufgebaut, wenn sich Bibliothek, Genres oder Schlagwörter ändern.
  */
 object SearchCache {
-    class Entry(val hay: String, val words: List<String>, val tagTerms: List<String>, val genres: List<String>)
+    class Entry(val hay: String, val tagTerms: List<String>, val genres: List<String>)
     private val map = java.util.concurrent.ConcurrentHashMap<String, Entry>()
     @Volatile private var stamp = Long.MIN_VALUE
 
@@ -176,7 +176,7 @@ object SearchCache {
         if (s != stamp) synchronized(this) { if (s != stamp) { map.clear(); stamp = s } }
         return map.getOrPut(t.path) {
             val hay = t.sortKey + " " + t.artistKey + " " + Names.fold(t.albumName)
-            Entry(hay, hay.split(' ').filter { it.isNotEmpty() }, Tags.foldedTerms(t.artist, t.albumName), Genres.of(t).map { Names.fold(it) })
+            Entry(hay, Tags.foldedTerms(t.artist, t.albumName), Genres.of(t).map { Names.fold(it) })
         }
     }
 }
