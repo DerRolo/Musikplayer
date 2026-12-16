@@ -93,7 +93,7 @@ fun SearchBox(modifier: Modifier, placeholder: String, onChange: (String) -> Uni
     val q = Names.fold(Nav.search.trim())
     val res by produceState<PcSearchRes?>(null, q, lib) {
         if (q.isEmpty() || lib == null) { value = null; return@produceState }
-        delay(100)
+        delay(30)
         value = withContext(Dispatchers.Default) {
             val idx = PcSearch.index(lib)
             val hits = SearchEngine.hits(idx, q)

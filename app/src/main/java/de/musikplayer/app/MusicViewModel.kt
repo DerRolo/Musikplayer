@@ -332,6 +332,15 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 if (Trash.purgeOld(app) > 0) trashTick++
                 Library.load(app, verify = false)
             }
+            // Suche vorwärmen (Index, gefaltete Suchtexte, Mix-Lieder), damit die erste Suche sofort antwortet – im Hintergrund, nach dem Start
+            viewModelScope.launch(Dispatchers.Default) {
+                kotlinx.coroutines.delay(6_000)
+                try {
+                    searchIndex()
+                    for (t in searchableTracks) SearchCache.of(t)
+                    for (x in roloItems()) x.hay
+                } catch (e: Exception) { }
+            }
             Store.initKnown(app, Library.tracks.map { it.path })
             if (first == null || first != Library.allTracks) refreshFromLibrary()
             AppLog.i("Start", "Neu eingelesen und abgeglichen nach ${System.currentTimeMillis() - t0} ms")
@@ -1844,7 +1853,22 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Ersteller der automatischen Playlists: Profilname + „AI“ (ohne Profilname „Rolo AI“). */
     val roloCreator: String get() = Store.profileName.trim().ifBlank { "Rolo" } + " AI"
 
+    @Volatile private var roloItemsCache: Triple<Long, Long, List<RoloMix.Item>>? = null
+    /** Die Lieder für die Mixe – bisher bei jeder Suche neu gebaut (Genres, Klang, Schlagwörter für alle Lieder). Jetzt gemerkt, bis sich etwas ändert (höchstens 10 min). */
+    private val roloItemsLock = Any()
     private fun roloItems(): List<RoloMix.Item> {
+        val stamp = Library.version * 1_000_003L + Genres.tick * 31L + Tags.stamp()
+        fun fresh() = roloItemsCache?.takeIf { it.first == stamp && System.currentTimeMillis() - it.second < 10 * 60_000L }?.third
+        fresh()?.let { return it }
+        // Ein Aufruf baut, die anderen warten darauf (Aufwärmen und erste Suche rechnen nicht doppelt)
+        synchronized(roloItemsLock) {
+            fresh()?.let { return it }
+            val list = buildRoloItems()
+            roloItemsCache = Triple(stamp, System.currentTimeMillis(), list)
+            return list
+        }
+    }
+    private fun buildRoloItems(): List<RoloMix.Item> {
         val root = try { PlaylistFiles.root().path + "/" } catch (e: Exception) { "" }
         // aus dem Geschmacksprofil Ausgeschlossenes kommt in keinen Mix
         return tracks.filter { !Taste.isExcluded(Taste.relOf(it.path)) }.map { t ->

@@ -13,7 +13,10 @@ import kotlin.math.abs
 object RoloMix {
     /** Ein Lied, wie der Generator es sieht. [key] = Pfad im gemeinsamen Ordner (auf beiden Geräten gleich). */
     class Item(val key: String, val title: String, val artist: String, val album: String, val genres: List<String>,
-               val added: Long, val plays: Int, val feel: SoundFeel.Feel?, val terms: Set<String>)
+               val added: Long, val plays: Int, val feel: SoundFeel.Feel?, val terms: Set<String>) {
+        /** Titel, Album, Genres und Schlagwörter gefaltet – einmal berechnet statt bei jeder Suche für jedes Lied (das kostete 11–26 s je Tastendruck). */
+        val hay: List<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { listOf(Names.fold(title), Names.fold(album)) + genres.map { Names.fold(it) } + terms }
+    }
     class Mix(val id: String, val name: String, val about: String, val keys: List<String>)
 
     /** Kalenderwoche als Seed – die Mixe wechseln jeden Montag. */
@@ -122,10 +125,7 @@ object RoloMix {
         val q = f(query).trim()
         if (q.length < 3) return emptyList()
         val words = (SYN.firstOrNull { s -> s.any { it == q || (q.length >= 4 && it.startsWith(q)) } } ?: setOf(q))
-        fun hit(x: Item): Boolean {
-            val hay = listOf(f(x.title), f(x.album)) + x.genres.map { f(it) } + x.terms
-            return words.any { w -> hay.any { it.contains(w) } }
-        }
+        fun hit(x: Item): Boolean = words.any { w -> x.hay.any { it.contains(w) } }
         val pool = items.filter { hit(it) }
         if (pool.size < 8) return emptyList()
         val label = query.trim().replaceFirstChar { it.titlecase(Locale.GERMANY) }

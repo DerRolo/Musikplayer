@@ -87,7 +87,8 @@ fun GlobalSearchBody(
     val res by androidx.compose.runtime.produceState<SearchRes?>(null, q, index) {
         val idx = index
         if (q.isEmpty() || idx == null) { if (q.isEmpty()) value = null; return@produceState }
-        kotlinx.coroutines.delay(120)
+        kotlinx.coroutines.delay(30)
+        val t0 = System.currentTimeMillis()
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val hits = SearchEngine.hits(idx, q)
             val songHits = hits.filter { it.item.kind == SearchEngine.SONG }.map { it.item.ref as Track }
@@ -96,10 +97,13 @@ fun GlobalSearchBody(
             val more = Library.sorted(filterTracks(vm.searchableTracks, query).filter { it.id !in seen }, SortBy.Title)
             SearchRes(q, hits, SearchEngine.completions(idx, q), songHits + more)
         }
+        // Zeit im Protokoll, wenn eine Suche spürbar dauert (ab 80 ms) – so lässt sich am Handy messen, wo es hakt
+        val ms = System.currentTimeMillis() - t0
+        if (ms >= 80) AppLog.i("Suche", "„$q“ in $ms ms (${idx.size} Einträge)")
     }
     val mixes by androidx.compose.runtime.produceState<List<RoloMix.Mix>>(emptyList(), q) {
         if (q.length < 3) { value = emptyList(); return@produceState }
-        kotlinx.coroutines.delay(300)
+        kotlinx.coroutines.delay(400)
         value = vm.roloForQuery(query.trim())
     }
     var expanded by remember(q) { mutableStateOf(setOf<Int>()) }

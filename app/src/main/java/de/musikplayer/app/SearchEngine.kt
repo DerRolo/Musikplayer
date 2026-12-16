@@ -15,14 +15,26 @@ object SearchEngine {
     /** Ein durchsuchbarer Eintrag. [key] = Name gefaltet, [extra] = weitere Wörter (Interpret, Album), [weight] = Beliebtheit 0–20. */
     class Item(val kind: Int, val name: String, val sub: String, val key: String, val extra: String, val weight: Int, val ref: Any?) {
         val words: List<String> = key.split(' ', '-', '(', ')', '[', ']', '/', ',', '.', '&', '!', '?', '"', '\'').filter { it.isNotEmpty() }
+        /** Name in Wörter zerlegt (für die Vorschläge), einmal berechnet. */
+        val keyWords: List<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { key.split(wordSplit).filter { x -> x.isNotEmpty() } }
+        /** Zusatzwörter (Interpret, Album) einmal zerlegt – nicht bei jeder Suche neu. */
+        val extraWords: List<String> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            if (extra.isEmpty()) emptyList() else extra.split(wordSplit).filter { it.isNotEmpty() }
+        }
     }
 
     class Hit(val item: Item, val score: Int)
 
     private val wordSplit = Regex("[\\s\\-()\\[\\]/,.&!?\"':;]+")
 
-    /** Bewertung 0–120 (0 = kein Treffer). [q] ist gefaltet und getrimmt. */
+    /** Bewertung 0–120 (0 = kein Treffer), mit Tippfehlern. [q] ist gefaltet und getrimmt. */
     fun score(it: Item, q: String, qWords: List<String>): Int {
+        val s = exactScore(it, q, qWords)
+        return if (s > 0) s else fuzzyScore(it, q, qWords)
+    }
+
+    /** Bewertung ohne Tippfehler-Toleranz (schnell). */
+    private fun exactScore(it: Item, q: String, qWords: List<String>): Int {
         if (q.isEmpty()) return 0
         val base = when {
             it.key == q -> 100
@@ -31,7 +43,7 @@ object SearchEngine {
             it.key.contains(q) -> 55
             qWords.size > 1 && qWords.all { w -> it.key.contains(w) } -> 50
             qWords.all { w -> it.key.contains(w) || it.extra.contains(w) } -> 35
-            else -> return fuzzyScore(it, q, qWords)
+            else -> return 0
         }
         return base + it.weight
     }
@@ -98,8 +110,7 @@ object SearchEngine {
     /** Alle Wörter der Eingabe passen ungefähr (Tippfehler erlaubt) in Name oder Zusatzwörter. */
     private fun fuzzyAll(it: Item, qWords: List<String>): Boolean {
         if (qWords.isEmpty()) return false
-        val all = it.words + it.extra.split(wordSplit).filter { x -> x.isNotEmpty() }
-        return qWords.all { qw -> fuzzyWord(qw, it.key, all) || it.key.contains(qw) || it.extra.contains(qw) }
+        return qWords.all { qw -> it.key.contains(qw) || it.extra.contains(qw) || fuzzyWord(qw, it.key, it.words) || fuzzyWord(qw, "", it.extraWords) }
     }
 
     /**
@@ -113,7 +124,13 @@ object SearchEngine {
     fun hits(items: List<Item>, q: String): List<Hit> {
         val qWords = q.split(wordSplit).filter { it.isNotEmpty() }
         val out = ArrayList<Hit>()
-        for (it in items) { val s = score(it, q, qWords); if (s > 0) out += Hit(it, s) }
+        val matched = BooleanArray(items.size)
+        for (i in items.indices) { val it = items[i]; val s = exactScore(it, q, qWords); if (s > 0) { out += Hit(it, s); matched[i] = true } }
+        // Tippfehler nur, wenn es kaum echte Treffer gibt (spart bei normalen Suchen den ganzen zweiten Durchgang)
+        if (out.size < 5 && q.length >= 4) for (i in items.indices) {
+            if (matched[i]) continue
+            val s = fuzzyScore(items[i], q, qWords); if (s > 0) out += Hit(items[i], s)
+        }
         out.sortWith(compareByDescending<Hit> { it.score }.thenBy { it.item.kind }.thenBy { it.item.key })
         return out
     }
@@ -142,9 +159,12 @@ object SearchEngine {
         if (qWords.isEmpty()) return emptyList()
         val count = HashMap<String, Int>()
         val first = HashMap<String, Boolean>()
+        val last = qWords[qWords.size - 1]
         for (it in items) {
             if (it.kind == GENRE) continue
-            val w = it.key.split(wordSplit).filter { x -> x.isNotEmpty() }
+            // Schnelltest: das letzte Suchwort muss irgendwo vorkommen (spart bei fast allen Einträgen die Wortzerlegung)
+            if (!it.key.contains(last)) continue
+            val w = it.keyWords
             for (i in w.indices) {
                 // Eingabe (auch mehrere Wörter) passt ab Wort i: frühere Wörter gleich, letztes beginnt so
                 if (i + qWords.size > w.size) break
