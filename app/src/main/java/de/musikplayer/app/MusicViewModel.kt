@@ -17,6 +17,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -332,14 +333,19 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 if (Trash.purgeOld(app) > 0) trashTick++
                 Library.load(app, verify = false)
             }
-            // Suche vorwärmen (Index, gefaltete Suchtexte, Mix-Lieder), damit die erste Suche sofort antwortet – im Hintergrund, nach dem Start
-            viewModelScope.launch(Dispatchers.Default) {
-                kotlinx.coroutines.delay(6_000)
-                try {
-                    searchIndex()
-                    for (t in searchableTracks) SearchCache.of(t)
-                    for (x in roloItems()) x.hay
-                } catch (e: Exception) { }
+            // Vorwärmen im Hintergrund, mit niedriger Priorität und nur einmal je App-Start (nicht bei jedem Zurückholen aus dem Hintergrund):
+            // Suchindex, gefaltete Suchtexte, Mix-Lieder und – falls diese Woche noch nicht gespeichert – die Wochen-Mixe
+            if (!warmedUp) {
+                warmedUp = true
+                viewModelScope.launch(warmDispatcher) {
+                    try {
+                        kotlinx.coroutines.delay(1_500)
+                        searchIndex()
+                        for (t in searchableTracks) SearchCache.of(t)
+                        roloWeekly()
+                        for (x in roloItems()) x.hay
+                    } catch (e: Exception) { }
+                }
             }
             Store.initKnown(app, Library.tracks.map { it.path })
             if (first == null || first != Library.allTracks) refreshFromLibrary()
@@ -1883,8 +1889,70 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         return m.keys.filter { !Taste.isExcluded(it) && !Taste.notFit("rolo:${m.id}", it) }.mapNotNull { byKey[it] }
     }
     /** Wöchentliche Mixe (einmal je Woche und Stand der Bibliothek gerechnet). */
-    fun roloWeeklyNow(): List<RoloMix.Mix>? = cachedNow("rolo:w:${RoloMix.weekSeed()}")
-    suspend fun roloWeekly(): List<RoloMix.Mix> = cachedCalc("rolo:w:${RoloMix.weekSeed()}") { RoloMix.weekly(roloItems()) }
+    // Wochen-Mixe: einmal je Woche gerechnet und auf dem Handy gespeichert – nach dem Start stehen sie sofort da (statt jedes Mal neu zu rechnen).
+    // Verändert sich die Bibliothek, wird leise im Hintergrund neu gerechnet, für den nächsten Start; die Anzeige bleibt in dieser Sitzung stehen.
+    @Volatile private var roloWeeklyMem: Triple<Long, Int, List<RoloMix.Mix>>? = null
+    @Volatile private var roloRefreshing = false
+    private var warmedUp = false
+    private val warmDispatcher = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "warmup").apply { priority = Thread.MIN_PRIORITY; isDaemon = true } }.asCoroutineDispatcher()
+
+    private fun roloDiskFile() = java.io.File(app.filesDir, "rolo_weekly.json")
+    private fun readRoloDisk(seed: Long): Triple<Long, Int, List<RoloMix.Mix>>? = try {
+        val o = org.json.JSONObject(roloDiskFile().readText())
+        if (o.optLong("seed") != seed) null else {
+            val a = o.getJSONArray("mixes")
+            Triple(seed, o.optInt("count"), List(a.length()) { i ->
+                val m = a.getJSONObject(i); val k = m.getJSONArray("keys")
+                RoloMix.Mix(m.getString("id"), m.getString("name"), m.optString("about"), List(k.length()) { k.getString(it) })
+            })
+        }
+    } catch (e: Exception) { null }
+    private fun writeRoloDisk(t: Triple<Long, Int, List<RoloMix.Mix>>) {
+        try {
+            val o = org.json.JSONObject().put("seed", t.first).put("count", t.second).put("mixes", org.json.JSONArray().also { arr ->
+                for (m in t.third) arr.put(org.json.JSONObject().put("id", m.id).put("name", m.name).put("about", m.about).put("keys", org.json.JSONArray(m.keys)))
+            })
+            val f = roloDiskFile(); val tmp = java.io.File(f.path + ".tmp")
+            tmp.writeText(o.toString()); tmp.renameTo(f)
+        } catch (e: Exception) { }
+    }
+
+    fun roloWeeklyNow(): List<RoloMix.Mix>? = roloWeeklyMem?.takeIf { it.first == RoloMix.weekSeed() }?.third
+
+    suspend fun roloWeekly(): List<RoloMix.Mix> {
+        val seed = RoloMix.weekSeed()
+        roloWeeklyMem?.takeIf { it.first == seed }?.let { return it.third }
+        val disk = withContext(Dispatchers.IO) { readRoloDisk(seed) }
+        if (disk != null && disk.third.isNotEmpty()) {
+            roloWeeklyMem = disk
+            scheduleRoloRefresh(seed, disk.second)
+            return disk.third
+        }
+        if (tracks.isEmpty()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            val t0 = System.currentTimeMillis(); val n = tracks.size
+            val mixes = RoloMix.weekly(roloItems(), seed)
+            if (mixes.isNotEmpty()) { val t = Triple(seed, n, mixes); roloWeeklyMem = t; writeRoloDisk(t) }
+            AppLog.i("Aufräumen", "Rolo-Wochenmixe neu gerechnet in ${System.currentTimeMillis() - t0} ms")
+            mixes
+        }
+    }
+
+    /** Sind seit dem Rechnen Lieder dazugekommen oder weg: einmal leise neu rechnen und speichern (gilt ab dem nächsten Start). */
+    private fun scheduleRoloRefresh(seed: Long, countThen: Int) {
+        if (roloRefreshing) return
+        roloRefreshing = true
+        viewModelScope.launch(warmDispatcher) {
+            try {
+                kotlinx.coroutines.delay(45_000)
+                val n = tracks.size
+                if (n > 0 && n != countThen) {
+                    val mixes = RoloMix.weekly(roloItems(), seed)
+                    if (mixes.isNotEmpty()) writeRoloDisk(Triple(seed, n, mixes))
+                }
+            } catch (e: Exception) { } finally { roloRefreshing = false }
+        }
+    }
     suspend fun roloForQuery(q: String): List<RoloMix.Mix> = cachedCalc("rolo:q:${Names.fold(q)}:${RoloMix.weekSeed()}") { RoloMix.forQuery(roloItems(), q, roloCreator) }
     fun roloTracks(m: RoloMix.Mix): List<Track> = roloResolve(m)
     fun roloPlay(m: RoloMix.Mix, index: Int = 0, shuffle: Boolean = false) {
