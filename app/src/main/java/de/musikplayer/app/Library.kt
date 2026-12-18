@@ -412,7 +412,9 @@ object Library {
         // so fallen Dateien, die du löschst, sofort heraus.
         val prevList = lastResult
         val verify = verifyPending.getAndSet(false)
-        val trust = !verify && prevList != null && System.currentTimeMillis() - lastStatAt in 0..TRUST_STAT_MS
+        // Das erste Einlesen eines Starts vertraut immer dem gespeicherten Stand (jünger als 24 h) – auch wenn früh ein anderer Aufrufer volle Prüfung
+        // verlangt hat (der Abgleich tat das beim Start jedes Mal: 11–13 s Dateiprüfung bei kaltem Dateisystem, im Log gemessen).
+        val trust = (loadsDone == 0 || !verify) && prevList != null && System.currentTimeMillis() - lastStatAt in 0..TRUST_STAT_MS
         val trusted: HashMap<String, Long>? = if (trust) HashMap<String, Long>(prevList!!.size * 2).also { m ->
             for (t in prevList) m[t.path] = statKey(t.id, t.size, t.modified / 1000)
         } else null

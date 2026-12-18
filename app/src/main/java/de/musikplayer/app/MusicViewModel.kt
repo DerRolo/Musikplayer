@@ -330,6 +330,9 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             val first = if (cached) Library.allTracks else null
             if (cached) refreshFromLibrary()
             val t2 = System.currentTimeMillis()
+            // Suchindex & Co. schon jetzt im Hintergrund vorbereiten (nicht erst nach dem vollständigen Einlesen, das 15–20 s dauert):
+            // so ist die Suche kurz nach dem Start sofort bereit
+            if (cached) startWarmup()
             AppLog.i("Start", "Bibliothek sichtbar nach ${t2 - t0} ms (" + (if (inMemory) "aus dem Speicher" else if (cached) "aus dem Schnellstart, lesen ${t1 - t0} ms" else "kein Schnellstart") +
                 ", aufbereiten ${t2 - t1} ms, ${Library.allTracks.size} Lieder)")
             withContext(Dispatchers.IO) {
@@ -337,19 +340,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 if (Trash.purgeOld(app) > 0) trashTick++
                 Library.load(app, verify = false)
             }
-            // Vorwärmen im Hintergrund, mit niedriger Priorität und nur einmal je App-Start (nicht bei jedem Zurückholen aus dem Hintergrund):
-            // Suchindex, gefaltete Suchtexte, Mix-Lieder und – falls diese Woche noch nicht gespeichert – die Wochen-Mixe
-            if (!warmedUp) {
-                warmedUp = true
-                viewModelScope.launch(warmDispatcher) {
-                    try {
-                        kotlinx.coroutines.delay(1_500)
-                        searchIndex()
-                        Names.groupByArtist(tracks)   // Interpretenliste vorbereiten (sonst baut sie sich beim ersten Öffnen im Haupt-Thread)
-                        roloWeekly()
-                    } catch (e: Exception) { }
-                }
-            }
+            startWarmup()   // falls es keinen Schnellstart gab: jetzt
             Store.initKnown(app, Library.tracks.map { it.path })
             if (first == null || first != Library.allTracks) refreshFromLibrary()
             AppLog.i("Start", "Neu eingelesen und abgeglichen nach ${System.currentTimeMillis() - t0} ms")
@@ -1914,6 +1905,19 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     @Volatile private var roloWeeklyMem: Triple<Long, Int, List<RoloMix.Mix>>? = null
     @Volatile private var roloRefreshing = false
     private var warmedUp = false
+    /** Vorwärmen im Hintergrund, mit niedriger Priorität und nur einmal je App-Start (nicht bei jedem Zurückholen aus dem Hintergrund). */
+    private fun startWarmup() {
+        if (warmedUp) return
+        warmedUp = true
+        viewModelScope.launch(warmDispatcher) {
+            try {
+                kotlinx.coroutines.delay(300)
+                searchIndex()
+                Names.groupByArtist(tracks)   // Interpretenliste vorbereiten (sonst baut sie sich beim ersten Öffnen im Haupt-Thread)
+                roloWeekly()
+            } catch (e: Exception) { }
+        }
+    }
     private val warmDispatcher = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "warmup").apply { priority = Thread.MIN_PRIORITY; isDaemon = true } }.asCoroutineDispatcher()
 
     private fun roloDiskFile() = java.io.File(app.filesDir, "rolo_weekly.json")

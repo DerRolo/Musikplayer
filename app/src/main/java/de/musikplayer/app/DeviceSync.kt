@@ -239,7 +239,7 @@ object DeviceSync {
             if (changed) n++
         }
         if (renames.isNotEmpty()) Library.renameFiles(ctx, renames)
-        Library.load(ctx)
+        Library.load(ctx, verify = renames.isNotEmpty())   // nur wenn Dateien umbenannt wurden, alles prüfen
         Jam.onLibraryChanged?.invoke()
         return n
     }

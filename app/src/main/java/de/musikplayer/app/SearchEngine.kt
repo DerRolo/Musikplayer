@@ -121,15 +121,33 @@ object SearchEngine {
         if (q.length >= 4 && fuzzyAll(it, qWords)) 20 + it.weight / 2 else 0
 
     /** Alle Treffer, beste zuerst. */
-    fun hits(items: List<Item>, q: String): List<Hit> {
+    /**
+     * Merkt sich beim Tippen den letzten Trefferkreis: Wer „love“ → „love s“ → „love so“ tippt, sucht nur noch unter den Treffern von eben
+     * (hunderte statt 13.000 Einträge) – jeder weitere Buchstabe kostet so nur noch Bruchteile einer Millisekunde.
+     * Gilt nur, wenn die neue Eingabe die alte fortsetzt (Rückschritt/anderer Text: wieder alles).
+     */
+    class Session {
+        class Snap(val src: Any, val q: String, val cand: List<Item>)
+        @Volatile var snap: Snap? = null
+        /** Einträge, die zur zuletzt gesuchten Eingabe exakt passen (für die Vorschläge zum Vervollständigen). */
+        fun candidates(items: List<Item>, q: String): List<Item> = snap?.takeIf { it.src === items && it.q == q }?.cand ?: items
+    }
+
+    fun hits(items: List<Item>, q: String, session: Session? = null): List<Hit> {
         val qWords = q.split(wordSplit).filter { it.isNotEmpty() }
+        val prev = session?.snap
+        val pool: List<Item> = if (prev != null && prev.src === items && prev.q.isNotEmpty() && q.startsWith(prev.q)) prev.cand else items
         val out = ArrayList<Hit>()
-        val matched = BooleanArray(items.size)
-        for (i in items.indices) { val it = items[i]; val s = exactScore(it, q, qWords); if (s > 0) { out += Hit(it, s); matched[i] = true } }
-        // Tippfehler nur, wenn es kaum echte Treffer gibt (spart bei normalen Suchen den ganzen zweiten Durchgang)
-        if (out.size < 5 && q.length >= 4) for (i in items.indices) {
-            if (matched[i]) continue
-            val s = fuzzyScore(items[i], q, qWords); if (s > 0) out += Hit(items[i], s)
+        val exact = ArrayList<Item>()
+        for (i in pool.indices) { val it = pool[i]; val s = exactScore(it, q, qWords); if (s > 0) { out += Hit(it, s); exact += it } }
+        if (session != null) session.snap = Session.Snap(items, q, exact)
+        // Tippfehler nur, wenn es kaum echte Treffer gibt (dann über alle Einträge, auch wenn der Trefferkreis eng war)
+        if (out.size < 5 && q.length >= 4) {
+            val have = HashSet<Item>(exact)
+            for (it in items) {
+                if (it in have) continue
+                val s = fuzzyScore(it, q, qWords); if (s > 0) out += Hit(it, s)
+            }
         }
         out.sortWith(compareByDescending<Hit> { it.score }.thenBy { it.item.kind }.thenBy { it.item.key })
         return out

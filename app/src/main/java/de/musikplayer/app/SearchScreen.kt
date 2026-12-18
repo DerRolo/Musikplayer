@@ -83,23 +83,38 @@ fun GlobalSearchBody(
 ) {
     val q = Names.fold(query.trim())
     val index by androidx.compose.runtime.produceState<List<SearchEngine.Item>?>(null, System.identityHashCode(vm.searchableTracks), System.identityHashCode(vm.playlists), Genres.tick) { value = vm.searchIndex() }
-    // kurz warten, bis das Tippen pausiert, dann im Hintergrund suchen; bis dahin bleibt das alte Ergebnis stehen
+    val session = remember { SearchEngine.Session() }
+    // Sofort antworten (ohne Wartezeit): Treffer und Vorschläge kommen aus dem schon vorbereiteten Index und dem engen Trefferkreis des letzten
+    // Buchstabens – Millisekunden. Lieder, die nur über Schlagwort/Genre/Klang passen, folgen kurz danach, wenn das Tippen pausiert.
+    // Ist der Index noch nicht fertig (kurz nach dem Start), erscheinen schon Lieder direkt aus der Bibliothek, statt eines Ladebalkens.
     val res by androidx.compose.runtime.produceState<SearchRes?>(null, q, index) {
         val idx = index
-        if (q.isEmpty() || idx == null) { if (q.isEmpty()) value = null; return@produceState }
-        kotlinx.coroutines.delay(30)
+        if (q.isEmpty()) { value = null; return@produceState }
         val t0 = System.currentTimeMillis()
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            val hits = SearchEngine.hits(idx, q)
+        if (idx == null) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                SearchRes(q, emptyList(), emptyList(), Library.sorted(filterTracks(vm.searchableTracks, query), SortBy.Title))
+            }
+            return@produceState
+        }
+        val first = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val hits = SearchEngine.hits(idx, q, session)
             val songHits = hits.filter { it.item.kind == SearchEngine.SONG }.map { it.item.ref as Track }
-            val seen = songHits.mapTo(HashSet()) { it.id }
+            SearchRes(q, hits, SearchEngine.completions(session.candidates(idx, q), q), songHits)
+        }
+        value = first
+        val ms1 = System.currentTimeMillis() - t0
+        if (ms1 >= 30) AppLog.i("Suche", "„$q“ Treffer in $ms1 ms (${idx.size} Einträge)")
+        kotlinx.coroutines.delay(120)
+        val t1 = System.currentTimeMillis()
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val seen = first.tracks.mapTo(HashSet()) { it.id }
             // dazu Lieder, die nur über Schlagwort, Genre oder Klang passen (nach Titel)
             val more = Library.sorted(filterTracks(vm.searchableTracks, query).filter { it.id !in seen }, SortBy.Title)
-            SearchRes(q, hits, SearchEngine.completions(idx, q), songHits + more)
+            SearchRes(q, first.hits, first.comps, first.tracks + more)
         }
-        // Zeit im Protokoll, wenn eine Suche spürbar dauert (ab 80 ms) – so lässt sich am Handy messen, wo es hakt
-        val ms = System.currentTimeMillis() - t0
-        if (ms >= 80) AppLog.i("Suche", "„$q“ in $ms ms (${idx.size} Einträge)")
+        val ms2 = System.currentTimeMillis() - t1
+        if (ms2 >= 80) AppLog.i("Suche", "„$q“ Zusatztreffer in $ms2 ms")
     }
     val mixes by androidx.compose.runtime.produceState<List<RoloMix.Mix>>(emptyList(), q) {
         if (q.length < 3) { value = emptyList(); return@produceState }
