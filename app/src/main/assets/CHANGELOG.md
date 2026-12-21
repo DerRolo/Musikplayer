@@ -6,6 +6,11 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 119 · 21.12.2026
+! Ausgabe auf dem PC: Hörbücher (und gesperrte Lieder) spielen jetzt, statt stumm durch die Liste zu springen
+! Hörbücher zählen jetzt als „zuletzt gespielt“: Autostart im Auto und Play-Taste machen dort weiter
+! PC: Lässt sich ein Lied nicht abspielen, erscheint eine Meldung, statt zum nächsten zu springen
+
 ## Update 118 · 21.12.2026
 + **Im Auto automatisch abspielen** (Optionen › Wiedergabe): Verbindet sich Android Auto, startet Rolofy beim letzten Lied, auch wenn die App zu war
 * Android Auto bekommt beim Verbinden gleich das letzte Lied geladen

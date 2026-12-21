@@ -907,6 +907,8 @@ object PhoneLink {
     private fun onTrackEnded(tok: Long) {
         if (tok != loadedSeq || endedSent == tok) return
         endedSent = tok
+        // failed to load or play: show it instead of letting the phone skip through the whole list
+        engine.error?.let { message = "Abspielen fehlgeschlagen: $it"; return }
         val p = phone() ?: return
         val a = address ?: return
         scope.launch(Dispatchers.IO) { try { post(a, "/c/report", p, JSONObject().put("seq", tok).put("ended", true).toString()) } catch (e: Exception) { } }

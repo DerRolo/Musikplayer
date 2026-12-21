@@ -372,7 +372,7 @@ class PlaybackService : MediaLibraryService() {
         private fun save(pos: Long) {
             val item = session?.player?.currentMediaItem ?: return
             val (ctx, tid) = parseId(item.mediaId) ?: return
-            val t = Library.tracks.firstOrNull { it.id == tid } ?: return
+            val t = Library.allTracks.firstOrNull { it.id == tid } ?: return
             Store.setResume(this@PlaybackService, t.path, ctx, pos.coerceAtLeast(0L))
         }
     }
@@ -382,9 +382,11 @@ class PlaybackService : MediaLibraryService() {
         Library.ensureLoaded(applicationContext)
         val path = Store.resolve(Store.resumePath)
         val ctx = Store.resumeContext
-        val track = Library.tracks.firstOrNull { it.path == path }
-        if (track != null) {
-            val list = Library.tracksFor(ctx).takeIf { l -> l.any { it.id == track.id } } ?: listOf(track)
+        val track = Library.allTracks.firstOrNull { it.path == path }
+        // a book or blocked song is only resumed inside its own list
+        val own = if (track != null) Library.tracksFor(ctx).takeIf { l -> l.any { it.id == track.id } } else null
+        if (track != null && (own != null || Library.tracks.any { it.id == track.id })) {
+            val list = own ?: listOf(track)
             val idx = list.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
             val useCtx = ctx.ifEmpty { "all" }
             return MediaSession.MediaItemsWithStartPosition(list.map { Library.mediaItem(it, useCtx) }, idx, Store.resumePosMs)
