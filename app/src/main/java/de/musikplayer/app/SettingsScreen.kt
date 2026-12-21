@@ -61,6 +61,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.FilterAlt
@@ -403,6 +404,20 @@ private fun PlaybackPage(onBack: () -> Unit) {
                 "Nicht bei „Wiederholen“, „Nur dieses Lied“ und im Jam.",
             onClick = { autoP = !autoP; Store.setAutoplay(appCtx, autoP) }
         ) { androidx.compose.material3.Switch(checked = autoP, onCheckedChange = { autoP = it; Store.setAutoplay(appCtx, it) }) }
+        var carOn by remember { mutableStateOf(CarStart.enabled(appCtx)) }
+        fun setCar(on: Boolean) { carOn = on; CarStart.set(appCtx, on) }
+        val askBt = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+        ) { ok -> setCar(ok) }
+        fun toggleCar(on: Boolean) {
+            if (on && !CarStart.allowed(appCtx)) askBt.launch(android.Manifest.permission.BLUETOOTH_CONNECT) else setCar(on)
+        }
+        SettingRow(
+            Icons.Filled.DirectionsCar, "Im Auto automatisch abspielen",
+            info = "Verbindet sich das Smartphone mit Android Auto, startet die Wiedergabe beim letzten Lied – auch wenn die App zu ist. " +
+                "Dafür muss das Auto auch per Bluetooth verbunden sein.",
+            onClick = { toggleCar(!carOn) }
+        ) { androidx.compose.material3.Switch(checked = carOn, onCheckedChange = { toggleCar(it) }) }
         Text(
             "„Lückenlos abspielen“ und „Lautstärke angleichen“ stehen unter Stille & Lautstärke.",
             Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant

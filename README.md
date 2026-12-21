@@ -206,6 +206,8 @@ Updates: Code ändern, hochladen, neue APK laden und drüberinstallieren (gleich
 
 Die App meldet sich als Medien-App. Weil sie nicht aus dem Play Store kommt, muss in der Android-Auto-App auf dem Handy die Entwicklereinstellung **„Unbekannte Quellen“** aktiviert sein: Android Auto → Einstellungen → Version mehrfach antippen → Entwicklereinstellungen → Unbekannte Quellen.
 
+**Autostart:** In der App Optionen › Wiedergabe › „Im Auto automatisch abspielen“ einschalten. Das Auto muss dafür auch per Bluetooth verbunden sein.
+
 ## Für Entwickler und KI-Helfer
 
 Die verbindlichen Arbeitsregeln stehen in [`AI_RULES.md`](AI_RULES.md). Erledigte und anstehende Updates stehen in [`ROADMAP.md`](ROADMAP.md). Kurzfassung: Änderungen gelten app-weit für vergleichbare Stellen, Funktionen und Navigation sollen einheitlich sein, und Build-Status wird ehrlich gemeldet.

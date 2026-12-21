@@ -41,8 +41,37 @@ class PlaybackService : MediaLibraryService() {
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var silenceTick: Runnable? = null
 
+    companion object {
+        var instance: PlaybackService? = null
+            private set
+    }
+
+    /** Car connected: load the last track so the car has something to show; [play] also starts it. */
+    fun resumeForCar(play: Boolean) {
+        if (Devices.outIsRemote) return
+        val p = session?.player ?: return
+        if (p.mediaItemCount > 0) { if (play) p.play(); return }
+        exec.execute {
+            val r = try { resumeItems() } catch (e: Exception) { AppLog.e("Android Auto", "Fortsetzen", e); null } ?: return@execute
+            handler.post {
+                val player = session?.player ?: return@post
+                if (player.mediaItemCount == 0) {
+                    val path = Store.resumePath
+                    val ctx = Store.resumeContext
+                    val pos = Store.resumePosMs
+                    player.setMediaItems(r.mediaItems, r.startIndex, r.startPositionMs)
+                    player.prepare()
+                    // loading fires a track change that would save position 0
+                    Store.setResume(this, path, ctx, pos)
+                }
+                if (play) player.play()
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
+        instance = this
         AppLog.init(this, "Wiedergabe-Dienst")
         Store.load(this)
         val player = ExoPlayer.Builder(this)
@@ -124,6 +153,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        instance = null
         silenceTick?.let { handler.removeCallbacks(it) }
         bookTick?.let { handler.removeCallbacks(it) }
         session?.player?.removeListener(resumeSaver)
@@ -379,7 +409,10 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
-            if (AutoControls.isAuto(controller)) AppLog.i("Android Auto", "verbunden: ${controller.packageName}")
+            if (AutoControls.isAuto(controller)) {
+                AppLog.i("Android Auto", "verbunden: ${controller.packageName}")
+                resumeForCar(play = false)
+            }
             refreshAuto()
         }
 

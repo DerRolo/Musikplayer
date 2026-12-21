@@ -6,6 +6,10 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 118 · 21.12.2026
++ **Im Auto automatisch abspielen** (Optionen › Wiedergabe): Verbindet sich Android Auto, startet Rolofy beim letzten Lied, auch wenn die App zu war
+* Android Auto bekommt beim Verbinden gleich das letzte Lied geladen
+
 ## Update 117 · 14.12.2026
 * Die App heißt jetzt **Rolofy** (Smartphone und PC). Deine Daten, Sicherungen und Kopplungen bleiben, wo sie sind
 * Neues Logo „Plattennote“: eine Achtelnote, deren Kopf eine Schallplatte ist – als App-Symbol am Smartphone und PC
