@@ -10,6 +10,8 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 * Warteschlange wie bei Spotify: Eingereihte Lieder bleiben bestehen, wenn du woanders ein anderes Lied startest
 * Die Warteschlange bleibt auch nach dem Schließen und erneuten Öffnen der App erhalten (die App zeigt beim Öffnen das zuletzt Gehörte pausiert)
 * Gilt auch im Jam und bei Song-/Interpreten-Radio (Handy und PC) sowie beim Umschalten von Zufall
+* Autostart im Auto startet nur noch bei Auto-Geräten, nicht bei Kopfhörern oder Boxen
+! PC: Zurückspringen oder „Liste wiederholen“ verschiebt die Warteschlange nicht mehr
 * Handy und PC übergeben die Warteschlange gegenseitig, auch beim Wechsel der Ausgabe
 
 ## Update 119 · 21.12.2026

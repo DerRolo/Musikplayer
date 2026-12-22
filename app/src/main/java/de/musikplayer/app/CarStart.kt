@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -27,6 +28,20 @@ object CarStart {
     fun allowed(c: Context) = Build.VERSION.SDK_INT < 31 ||
         c.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
+    /** Headphones, speakers and watches never start Android Auto: skip them (unknown devices stay in, so no car is missed). */
+    fun maybeCar(intent: Intent): Boolean {
+        @Suppress("DEPRECATION")
+        val d = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return true
+        val c = try { d.bluetoothClass } catch (e: SecurityException) { null } ?: return true
+        val major = c.majorDeviceClass
+        if (major != BluetoothClass.Device.Major.AUDIO_VIDEO && major != BluetoothClass.Device.Major.UNCATEGORIZED) return false
+        return when (c.deviceClass) {
+            BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES, BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET,
+            BluetoothClass.Device.AUDIO_VIDEO_PORTABLE_AUDIO, BluetoothClass.Device.AUDIO_VIDEO_LOUDSPEAKER -> false
+            else -> true
+        }
+    }
+
     /** Same query as androidx.car.app CarConnection: 2 = Android Auto projection. */
     fun projecting(c: Context): Boolean = try {
         c.contentResolver.query(Uri.parse("content://androidx.car.app.connection"), arrayOf("CarConnectionState"), null, null, null)
@@ -37,7 +52,7 @@ object CarStart {
 /** Bluetooth connect is one of the few events that may start a closed app. */
 class CarReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != BluetoothDevice.ACTION_ACL_CONNECTED || !CarStart.enabled(context)) return
+        if (intent.action != BluetoothDevice.ACTION_ACL_CONNECTED || !CarStart.enabled(context) || !CarStart.maybeCar(intent)) return
         try { context.startForegroundService(Intent(context, CarStartService::class.java)) }
         catch (e: Exception) { AppLog.e("Android Auto", "Autostart", e) }
     }
