@@ -51,12 +51,13 @@ Gilt für Neue Lieder, Interpreten & Ordner, Nach Interpret einsortieren, Datein
 
 ---
 
-## Update 118–120 – Autostart im Auto, Hörbuch-Fixes, Warteschlange wie bei Spotify *(umgesetzt, Gerätetest offen)*
+## Update 118–121 – Autostart im Auto, Hörbuch-Fixes, Warteschlange wie bei Spotify *(umgesetzt, Gerätetest offen)*
 
 - [~] **Autostart im Auto:** Verbindet sich das Handy per Bluetooth mit einem Auto und startet Android Auto, spielt die App das letzte Lied (Optionen › Wiedergabe › „Im Auto automatisch abspielen“). Kopfhörer und Boxen lösen nichts aus.
 - [~] **Ausgabe am PC:** Hörbücher und gesperrte Lieder kann der PC abrufen; ein Ladefehler am PC springt nicht mehr durch die Liste, sondern zeigt eine Meldung.
 - [~] **Hörbücher als „zuletzt gespielt“:** Autostart und Play-Taste machen auch dort weiter.
 - [~] **Warteschlange:** bleibt beim Start einer anderen Liste, bei Songradio und Interpreten-Radio, im Jam, beim Umschalten von Zufall und nach dem Schließen der App erhalten; Handy und PC übergeben sie sich gegenseitig. Regeln und Tests: `desktop/.../QueueBlock.kt`, `tools/tests/QueueBlockTest.kt`.
+- [~] **Android Auto (Update 121):** Der Dienst stellt beim Start das letzte Lied bereit (Voraussetzung für das Fortsetzen durch Android Auto); die Optionen zeigen den letzten Autostart-Versuch.
 - [ ] **Offen:** Englisch (siehe unten bei „Sprache Deutsch/Englisch“) und Test der Wiedergabe-Modi am Gerät.
 
 ## Geplant – Sprache Deutsch/Englisch *(offen, noch nicht begonnen)*

@@ -53,7 +53,8 @@ class PlaybackService : MediaLibraryService() {
         val p = session?.player ?: return
         if (p.mediaItemCount > 0) { if (play) p.play(); return }
         exec.execute {
-            val r = try { resumeItems() } catch (e: Exception) { AppLog.e("Android Auto", "Fortsetzen", e); null } ?: return@execute
+            val r = try { resumeItems() } catch (e: Exception) { AppLog.e("Android Auto", "Fortsetzen", e); null }
+                ?: run { if (play) CarStart.note(this, "Kein letztes Lied gespeichert"); return@execute }
             handler.post {
                 val player = session?.player ?: return@post
                 if (player.mediaItemCount == 0) {
@@ -140,6 +141,8 @@ class PlaybackService : MediaLibraryService() {
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = refreshAuto()
             override fun onIsPlayingChanged(isPlaying: Boolean) = refreshAuto()
         })
+        // Android Auto setzt die Wiedergabe nur fort, wenn die Sitzung beim Verbinden schon einen Zustand hat (letztes Lied, pausiert)
+        if (!QueueKeep.closed(this)) resumeForCar(play = false)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session

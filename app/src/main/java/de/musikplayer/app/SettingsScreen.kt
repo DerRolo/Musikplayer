@@ -418,6 +418,9 @@ private fun PlaybackPage(onBack: () -> Unit) {
                 "Dafür muss das Auto auch per Bluetooth verbunden sein.",
             onClick = { toggleCar(!carOn) }
         ) { androidx.compose.material3.Switch(checked = carOn, onCheckedChange = { toggleCar(it) }) }
+        CarStart.last(appCtx)?.let {
+            Text("Letzter Versuch: $it", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Text(
             "„Lückenlos abspielen“ und „Lautstärke angleichen“ stehen unter Stille & Lautstärke.",
             Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant

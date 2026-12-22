@@ -2,6 +2,7 @@ package de.musikplayer.app
 
 import android.Manifest
 import android.app.Notification
+import android.app.UiModeManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
@@ -12,6 +13,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -33,8 +35,10 @@ object CarStart {
         @Suppress("DEPRECATION")
         val d = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return true
         val c = try { d.bluetoothClass } catch (e: SecurityException) { null } ?: return true
-        val major = c.majorDeviceClass
-        if (major != BluetoothClass.Device.Major.AUDIO_VIDEO && major != BluetoothClass.Device.Major.UNCATEGORIZED) return false
+        when (c.majorDeviceClass) {
+            BluetoothClass.Device.Major.WEARABLE, BluetoothClass.Device.Major.PERIPHERAL,
+            BluetoothClass.Device.Major.HEALTH, BluetoothClass.Device.Major.TOY -> return false
+        }
         return when (c.deviceClass) {
             BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES, BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET,
             BluetoothClass.Device.AUDIO_VIDEO_PORTABLE_AUDIO, BluetoothClass.Device.AUDIO_VIDEO_LOUDSPEAKER -> false
@@ -43,18 +47,32 @@ object CarStart {
     }
 
     /** Same query as androidx.car.app CarConnection: 2 = Android Auto projection. */
-    fun projecting(c: Context): Boolean = try {
-        c.contentResolver.query(Uri.parse("content://androidx.car.app.connection"), arrayOf("CarConnectionState"), null, null, null)
-            ?.use { it.moveToFirst() && it.getInt(0) == 2 } ?: false
-    } catch (e: Exception) { false }
+    fun projecting(c: Context): Boolean {
+        val provider = try {
+            c.contentResolver.query(Uri.parse("content://androidx.car.app.connection"), arrayOf("CarConnectionState"), null, null, null)
+                ?.use { it.moveToFirst() && it.getInt(0) == 2 } ?: false
+        } catch (e: Exception) { false }
+        // zweite Quelle: Auto-Modus des Telefons
+        return provider || (c.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager)?.currentModeType == Configuration.UI_MODE_TYPE_CAR
+    }
+
+    /** Merkt, was beim letzten Verbinden passiert ist (wird in den Optionen angezeigt und im App-Protokoll). */
+    fun note(c: Context, msg: String) {
+        AppLog.i("Android Auto", msg)
+        val t = java.text.SimpleDateFormat("dd.MM. HH:mm", java.util.Locale.GERMANY).format(java.util.Date())
+        prefs(c).edit().putString("last", "$t · $msg").apply()
+    }
+    fun last(c: Context): String? = prefs(c).getString("last", null)
 }
 
 /** Bluetooth connect is one of the few events that may start a closed app. */
 class CarReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != BluetoothDevice.ACTION_ACL_CONNECTED || !CarStart.enabled(context) || !CarStart.maybeCar(intent)) return
+        if (intent.action != BluetoothDevice.ACTION_ACL_CONNECTED || !CarStart.enabled(context)) return
+        if (!CarStart.maybeCar(intent)) { AppLog.i("Android Auto", "Bluetooth-Gerät ignoriert (Kopfhörer, Box oder Uhr)"); return }
+        CarStart.note(context, "Bluetooth verbunden – warte auf Android Auto")
         try { context.startForegroundService(Intent(context, CarStartService::class.java)) }
-        catch (e: Exception) { AppLog.e("Android Auto", "Autostart", e) }
+        catch (e: Exception) { CarStart.note(context, "Dienst konnte nicht starten (${e.javaClass.simpleName})"); AppLog.e("Android Auto", "Autostart", e) }
     }
 }
 
@@ -66,9 +84,9 @@ class CarStartService : Service() {
     private val check = object : Runnable {
         override fun run() {
             when {
-                CarStart.projecting(this@CarStartService) -> play()
+                CarStart.projecting(this@CarStartService) -> { CarStart.note(this@CarStartService, "Android Auto erkannt (nach $tries s) – Wiedergabe startet"); play() }
                 ++tries < 60 -> handler.postDelayed(this, 1000)
-                else -> stopSelf()
+                else -> { CarStart.note(this@CarStartService, "Android Auto nach 60 s nicht erkannt – abgebrochen"); stopSelf() }
             }
         }
     }
@@ -93,7 +111,7 @@ class CarStartService : Service() {
     private fun play() {
         val future = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
         future.addListener({
-            PlaybackService.instance?.resumeForCar(play = true)
+            PlaybackService.instance?.resumeForCar(play = true) ?: CarStart.note(this, "Wiedergabe-Dienst nicht bereit")
             // give the playback service time to move to the foreground itself
             handler.postDelayed({ MediaController.releaseFuture(future); stopSelf() }, 8000)
         }, androidx.core.content.ContextCompat.getMainExecutor(this))

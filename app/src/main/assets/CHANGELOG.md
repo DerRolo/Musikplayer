@@ -6,6 +6,11 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 121 · 22.12.2026
+! Android Auto: Der Wiedergabe-Dienst hat jetzt schon beim Start das letzte Lied bereit (pausiert), damit Android Auto die App fortsetzen kann
+! Autostart im Auto erkennt Android Auto zusätzlich über den Auto-Modus und lässt nur Kopfhörer, Boxen und Uhren aus
++ Optionen › Wiedergabe zeigt unter „Im Auto automatisch abspielen“, was beim letzten Verbinden passiert ist
+
 ## Update 120 · 22.12.2026
 * Warteschlange wie bei Spotify: Eingereihte Lieder bleiben bestehen, wenn du woanders ein anderes Lied startest
 * Die Warteschlange bleibt auch nach dem Schließen und erneuten Öffnen der App erhalten (die App zeigt beim Öffnen das zuletzt Gehörte pausiert)
