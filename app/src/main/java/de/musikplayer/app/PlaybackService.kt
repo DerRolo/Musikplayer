@@ -7,6 +7,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -365,7 +366,9 @@ class PlaybackService : MediaLibraryService() {
 
     /** Speichert Lied, Kontext und Position bei jedem Liedwechsel und jeder Pause. Fremdtitel werden übersprungen. */
     private val resumeSaver = object : Player.Listener {
-        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = save(0L)
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { save(0L); queueSave() }
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) = queueSave()
+        private fun queueSave() { session?.player?.let { QueueKeep.save(this@PlaybackService, it) } }
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isPlaying) save(session?.player?.currentPosition ?: 0L)
         }
@@ -389,7 +392,8 @@ class PlaybackService : MediaLibraryService() {
             val list = own ?: listOf(track)
             val idx = list.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
             val useCtx = ctx.ifEmpty { "all" }
-            return MediaSession.MediaItemsWithStartPosition(list.map { Library.mediaItem(it, useCtx) }, idx, Store.resumePosMs)
+            val items = QueueKeep.insert(list.map { Library.mediaItem(it, useCtx) }, idx, QueueKeep.restored(applicationContext))
+            return MediaSession.MediaItemsWithStartPosition(items, idx, Store.resumePosMs)
         }
         val all = Library.tracksFor("all")
         if (all.isEmpty()) return null

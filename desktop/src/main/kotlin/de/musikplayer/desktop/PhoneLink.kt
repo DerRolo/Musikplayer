@@ -118,7 +118,9 @@ data class PState(
     /** Schalter „Automatisch synchronisieren“ des Smartphones (fehlt bei älterer App = an). */
     val autoSync: Boolean = true,
     /** Am Handy läuft gerade nur eine Hörprobe (Duplikate, Stille, Aufräumen): nicht übernehmen, nicht mitspielen. */
-    val prev: Boolean = false
+    val prev: Boolean = false,
+    /** Wie viele der folgenden Lieder von Hand eingereiht sind (Warteschlange). */
+    val qn: Int = 0
 ) {
     companion object {
         fun from(o: JSONObject): PState {
@@ -137,7 +139,7 @@ data class PState(
                 o.optString("autoFrom").takeIf { it.isNotEmpty() && !o.isNull("autoFrom") },
                 if (o.has("sm")) o.optInt("sm") else null,
                 o.optLong("sleep"), o.optLong("fade"), o.optInt("fv", 100), o.optInt("proto"),
-                o.optString("ctx"), o.optString("ctxN"), o.optLong("libV", -1L), o.optBoolean("asy", true), o.optBoolean("prev")
+                o.optString("ctx"), o.optString("ctxN"), o.optLong("libV", -1L), o.optBoolean("asy", true), o.optBoolean("prev"), o.optInt("qn")
             )
         }
     }

@@ -254,6 +254,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 Jam.host = jamHost
                 syncFromPlayer()
                 applyMode(keyOf(playingContext))
+                // App neu geöffnet, nichts geladen: zuletzt Gehörtes samt Warteschlange pausiert bereitstellen
+                if (pendingExternal == null && pendingSearch == null && !QueueKeep.closed(app)) PlaybackService.instance?.resumeForCar(play = false)
                 // Wurde die App über „Öffnen mit“ gestartet, bevor der Dienst verbunden war: jetzt abspielen
                 pendingExternal?.let { pendingExternal = null; playExternal(it) }
                 pendingSearch?.let { pendingSearch = null; playFromSearch(it) }
@@ -651,12 +653,10 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         if (shuffle) playShuffled(list, context) else play(list, BookMarks.startIndex(context, list), context)
     }
 
-    private fun isQueued(m: MediaItem) = m.mediaMetadata.extras?.getBoolean("queued", false) == true
+    private fun isQueued(m: MediaItem) = QueueKeep.isQueued(m)
 
     private fun asQueued(m: MediaItem): MediaItem {
-        // vorhandene Zusatzdaten (z. B. Jam-Herkunft) behalten
-        val b = Bundle(m.mediaMetadata.extras ?: Bundle()).apply { putBoolean("queued", true) }
-        return m.buildUpon().setMediaMetadata(m.mediaMetadata.buildUpon().setExtras(b).build()).build()
+        return QueueKeep.flag(m)
     }
 
     /**
@@ -723,9 +723,10 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         c.shuffleModeEnabled = false
         if (shuffle) {
             val rest = items.filterIndexed { i, _ -> i != index }.shuffled()
-            c.setMediaItems(listOf(items[index]) + rest, 0, 0L)
+            c.setMediaItems(listOf(items[index]) + QueueKeep.after(c) + rest, 0, 0L)
         } else {
-            c.setMediaItems(items, index, 0L)
+            // von Hand Eingereihtes bleibt wie bei Spotify bestehen
+            c.setMediaItems(QueueKeep.insert(items, index, QueueKeep.after(c)), index, 0L)
         }
         c.prepare()
         c.play()
@@ -748,10 +749,10 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 quickTrim(t0)
                 val fixed = sh.toMutableList()
                 fixed[0] = Library.reclip(sh[0])
-                c.setMediaItems(fixed, 0, 0L); c.prepare(); c.play()
+                c.setMediaItems(listOf(fixed[0]) + QueueKeep.after(c) + fixed.drop(1), 0, 0L); c.prepare(); c.play()
             }
         } else {
-            c.setMediaItems(sh, 0, 0L); c.prepare(); c.play()
+            c.setMediaItems(listOf(sh[0]) + QueueKeep.after(c) + sh.drop(1), 0, 0L); c.prepare(); c.play()
         }
     }
 
@@ -988,6 +989,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun clearQueue() {
         // Im Jam als Gast: Player wegwischen = Jam verlassen
         if (jamRemote) { if (Jam.role == Jam.Role.Guest) Jam.leave() else Jam.cmd("pause"); return }
+        QueueKeep.clear(app)
         controller?.let { it.stop(); it.clearMediaItems() }
     }
 

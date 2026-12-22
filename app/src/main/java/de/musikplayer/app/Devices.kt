@@ -684,6 +684,8 @@ object Devices {
             if (i > start && Autoplay.isAuto(m)) break
             trackJson(m)?.let { q.put(it) }
         }
+        var qn = 0
+        run { var i = start + 1; while (i < c.mediaItemCount && QueueKeep.isQueued(c.getMediaItemAt(i))) { qn++; i++ } }
         val auto = Autoplay.isAuto(item)
         val autoPl = if (auto) contextOf(item)?.takeIf { it.startsWith("p:") }?.let { src -> Store.playlists.firstOrNull { it.id == src.substring(2) && !it.audio } } else null
         val curTrack = item?.let { Library.trackOf(it) }
@@ -709,6 +711,7 @@ object Devices {
             .put("outName", outName ?: Jam.myName)
             .put("jam", Jam.active)
             .put("queue", q)
+            .put("qn", qn)
             .put("addrs", JSONArray(myAddresses()))
             .put("vol", volume().toDouble())
             .put("fav", item?.let { Library.trackOf(it) }?.let { isFav(it.path) } ?: false)
@@ -811,7 +814,9 @@ object Devices {
                 val ctxName = o.optString("ctx").ifBlank { "pc" }
                 // Hörbuch vom Anfang gestartet: beim gemerkten Kapitel weiter (die Stelle setzt die Wiedergabe)
                 val index = (if (o.optInt("index") == 0 && !o.has("pos")) BookMarks.startIndex(ctxName, tracks) else want).coerceIn(0, tracks.lastIndex)
-                val items = tracks.map { Library.mediaItem(it, ctxName) }
+                // Vom PC eingereihte Lieder (qn Stück hinter dem Startlied) bleiben als Warteschlange erhalten
+                val qIds = o.optInt("qn").let { n -> if (n > 0) all.drop(o.optInt("index") + 1).take(n).toSet() else emptySet() }
+                val items = tracks.map { t -> Library.mediaItem(t, ctxName).let { if (t.id in qIds) QueueKeep.flag(it) else it } }
                 // Der PC spielt schon und gibt das Handy an sich ab: gleich an seiner Stelle ansetzen (kein Ton am Handy, kein Sprung danach)
                 val toPcNow = o.optBoolean("toPc") && !Jam.active && !remote && h == null
                 val startPos = if (toPcNow && o.has("pos")) (o.optLong("pos") - clipStart(items[index])).coerceAtLeast(0L) else 0L
@@ -822,7 +827,7 @@ object Devices {
                 val playNow = o.optBoolean("play", true)
                 if (h != null) h.jamPlay(items, index)
                 else {
-                    c.setMediaItems(items, index, startPos); c.prepare(); if (playNow && !toPcNow) c.play()
+                    c.setMediaItems(QueueKeep.insert(items, index, if (o.has("qn")) emptyList() else QueueKeep.after(c)), index, startPos); c.prepare(); if (playNow && !toPcNow) c.play()
                     // PC-Kopf: ▶ mit Zufall-Schalter – Zufall dieser Liste so setzen (mischt den Rest, das Startlied bleibt)
                     if (o.has("sh")) onShuffleSet?.invoke(ctxName, o.optBoolean("sh"))
                 }

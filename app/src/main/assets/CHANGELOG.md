@@ -6,6 +6,12 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 120 · 22.12.2026
+* Warteschlange wie bei Spotify: Eingereihte Lieder bleiben bestehen, wenn du woanders ein anderes Lied startest
+* Die Warteschlange bleibt auch nach dem Schließen und erneuten Öffnen der App erhalten (die App zeigt beim Öffnen das zuletzt Gehörte pausiert)
+* Gilt auch im Jam und bei Song-/Interpreten-Radio (Handy und PC) sowie beim Umschalten von Zufall
+* Handy und PC übergeben die Warteschlange gegenseitig, auch beim Wechsel der Ausgabe
+
 ## Update 119 · 21.12.2026
 ! Ausgabe auf dem PC: Hörbücher (und gesperrte Lieder) spielen jetzt, statt stumm durch die Liste zu springen
 ! Hörbücher zählen jetzt als „zuletzt gespielt“: Autostart im Auto und Play-Taste machen dort weiter

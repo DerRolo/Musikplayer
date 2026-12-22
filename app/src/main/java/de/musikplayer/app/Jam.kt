@@ -577,7 +577,7 @@ object Jam {
             "playNow" -> {
                 val items = JamEntry.list(o.optJSONArray("items")).mapNotNull { itemFor(it) }
                 val i = o.optInt("index").coerceIn(0, maxOf(0, items.lastIndex))
-                if (items.isNotEmpty()) { if (h != null) h.jamPlay(items, i) else p?.let { it.setMediaItems(items, i, 0L); it.prepare(); it.play() } }
+                if (items.isNotEmpty()) { if (h != null) h.jamPlay(items, i) else p?.let { it.setMediaItems(QueueKeep.insert(items, i, QueueKeep.after(it)), i, 0L); it.prepare(); it.play() } }
             }
             "add" -> {
                 val items = JamEntry.list(o.optJSONArray("items")).mapNotNull { itemFor(it) }
