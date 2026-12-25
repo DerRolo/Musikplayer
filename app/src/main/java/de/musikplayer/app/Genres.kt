@@ -289,7 +289,8 @@ object Genres {
                 for (k in g.keys()) {
                     val t = byRel[k] ?: continue
                     val v = g.optString(k)
-                    if (v.isNotBlank() && t.path !in Store.webGenres && t.path !in found) found[t.path] = v
+                    // auch wenn hier schon „nichts gefunden“ stand: was der PC hat, zählt
+                    if (v.isNotBlank() && Store.webGenres[t.path].isNullOrBlank() && found[t.path].isNullOrBlank()) { found[t.path] = v; none.remove(t.path) }
                 }
                 o.optJSONArray("n")?.let { a ->
                     for (i in 0 until a.length()) {

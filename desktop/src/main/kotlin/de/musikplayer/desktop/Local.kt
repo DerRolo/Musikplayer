@@ -475,6 +475,7 @@ object Local {
             // „Nur dieses Lied“: danach Stopp
             repeat == 3 -> { playing = false; pausedAt = 0L; publish() }
             index + 1 < queue.size -> { index++; load(true) }
+            repeat == 2 && ownerList() && addSuggestions() -> { index++; load(true) }
             repeat == 2 && queue.isNotEmpty() -> { if (shuffle) queue = queue.shuffled(); index = 0; qStart = 0; qEnd = 0; load(true) }
             // Liste zu Ende, Wiederholen aus: ähnliche Musik (Vorschläge) wie am Handy
             addSuggestions() -> { index++; load(true) }
@@ -701,12 +702,14 @@ object Local {
     /** Playlist, aus der gerade gespielt wird (für „Ähnlich wie …“ und „+ zur Playlist“). */
     private fun srcPlaylist(): RPlaylist? = if (ctx.startsWith("p:")) library?.playlists?.firstOrNull { it.id == ctx.substring(2) } else null
 
+    private fun ownerList() = srcPlaylist()?.let { it.owner.isNotBlank() && !it.audio } == true
+
     /**
      * Vorschläge am PC: ähnliche Musik aus dem eigenen Ordner – erst dieselben Interpreten wie in der Liste, dann gleiche Genres,
      * dann Lieder aus denselben Ordnern, dann Zufall; nichts, was gerade lief, gesperrt ist oder abgelehnt wurde. true = welche angehängt.
      */
     private fun addSuggestions(): Boolean {
-        if (repeat != 0) return false
+        if (repeat != 0 && !(repeat == 2 && ownerList())) return false
         val lib = library ?: return false
         if (lib.tracks.isEmpty()) return false
         // Startlieder: die letzten 5 plus bis zu 20 aus der Liste davor (die ganze Liste prägt den Geschmack mit)
@@ -716,6 +719,7 @@ object Local {
         val pick = PcSuggest.pick(lib, seeds, queue.toHashSet() + disliked, 10)
         if (pick.isEmpty()) return false
         if (autoFrom < 0) autoFrom = queue.size
+        repeat = 0
         queue = queue + pick
         return true
     }
@@ -802,6 +806,7 @@ object Local {
                 when {
                     repeat == 1 -> load(true)
                     index + 1 < queue.size -> { index++; load(true) }
+                    repeat == 2 && ownerList() && addSuggestions() -> { index++; load(true) }
                     repeat == 2 && queue.isNotEmpty() -> { index = 0; qStart = 0; qEnd = 0; load(true) }
                     repeat == 0 && addSuggestions() -> { index++; load(true) }
                     else -> { userSkip = false; PhoneLink.message = "Ende der Warteschlange" }

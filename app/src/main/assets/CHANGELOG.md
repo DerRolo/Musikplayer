@@ -6,6 +6,11 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 123 · 25.12.2026
++ PC: Zurück, Pause und Weiter in der Taskleisten-Vorschau
++ Hersteller-Playlists: Empfehlungen unter der Liste, die auch weiterlaufen
+! Genres, die nur ein Gerät gefunden hat, kommen beim Abgleich jetzt an
+
 ## Update 122 · 25.12.2026
 + Weihnachtslieder werden nur noch von Ende November bis 6. Januar vorgeschlagen
 + Ein Mix passend zur Jahreszeit

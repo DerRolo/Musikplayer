@@ -152,6 +152,8 @@ fun main() {
             CompositionLocalProvider(LocalDensity provides Density(d.density * Prefs.uiScale, d.fontScale)) {
                 AppTheme { App() }
             }
+            LaunchedEffect(Unit) { TaskbarButtons.install(window, { PhoneLink.prev() }, { PhoneLink.togglePlay() }, { PhoneLink.next() }) }
+            LaunchedEffect(PhoneLink.state?.playing) { TaskbarButtons.update(PhoneLink.state?.playing == true) }
         }
     }
 }

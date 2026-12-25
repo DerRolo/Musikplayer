@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -115,7 +116,7 @@ fun TrackHeader(sort: TrackSort?) {
 @Composable
 fun TrackTable(
     tracks: List<RTrack>, cur: Long?, modifier: Modifier = Modifier, highlight: Long? = null,
-    state: LazyListState = rememberNavListState(), match: (RTrack) -> Boolean = { true }, onPlay: (List<RTrack>, Int) -> Unit
+    state: LazyListState = rememberNavListState(), match: (RTrack) -> Boolean = { true }, footer: (LazyListScope.() -> Unit)? = null, onPlay: (List<RTrack>, Int) -> Unit
 ) {
     val sort = remember { TrackSort() }
     val list = sort.apply(tracks)
@@ -124,6 +125,7 @@ fun TrackTable(
         ScrollColumn(Modifier.fillMaxSize(), state = state) {
             // Gefiltert wird nur die Anzeige – abgespielt wird weiter die ganze Liste ab dem angeklickten Lied
             itemsIndexed(list.filter(match), key = { _, t -> t.id }) { _, t -> TrackRow(t, t.id == cur, t.id == highlight) { onPlay(list, list.indexOf(t)) } }
+            footer?.invoke(this)
         }
     }
 }

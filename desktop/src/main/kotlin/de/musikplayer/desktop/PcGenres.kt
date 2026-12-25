@@ -113,9 +113,10 @@ object PcGenres {
                 val g = fo.optJSONObject("g") ?: JSONObject()
                 synchronized(this) {
                     for (k in g.keys()) {
-                        if (k in done || k !in have) continue
+                        // auch wenn hier schon „nichts gefunden“ stand: was das Smartphone hat, zählt
+                        if (k !in have || !auto[k].isNullOrEmpty()) continue
                         val l = g.optString(k).split(',', ';').map { it.trim() }.filter { it.isNotBlank() }
-                        if (l.isNotEmpty()) { auto[k] = l; done += k; ch = true; takenN++ }
+                        if (l.isNotEmpty()) { auto[k] = l; done += k; none -= k; ch = true; takenN++ }
                     }
                     // am Smartphone gesucht, nichts gefunden: hier nicht nochmal suchen
                     fo.optJSONArray("n")?.let { a -> for (i in 0 until a.length()) { val k = a.optString(i); if (k !in done && k in have) { done += k; none += k; ch = true } } }

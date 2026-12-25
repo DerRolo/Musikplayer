@@ -2,6 +2,8 @@
 
 package de.musikplayer.app
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.SortByAlpha
@@ -1108,6 +1110,12 @@ fun PlaylistsTab(
         var pick by remember(open.id) { mutableStateOf(false) }
         val selecting = pick || psel.active
         val rmLabel = if (open.audio) "Aus Hörbuch entfernen" else "Aus Playlist entfernen"
+        // Hersteller-Playlist: passende Lieder, die noch nicht drin sind
+        val recs by androidx.compose.runtime.produceState(emptyList<Track>(), open.id, entries.size, open.owner) {
+            value = if (open.owner.isBlank() || open.audio || full.isEmpty()) emptyList() else withContext(Dispatchers.Default) {
+                try { Autoplay.pick(full.shuffled().take(25), full.map { it.id }.toSet(), n = 10, source = ctx) } catch (e: Exception) { emptyList() }
+            }
+        }
         // Kopf (Bild, Steuerung, Sortierung) läuft stufenlos mit dem Finger weg; oben blendet eine schmale Leiste ein
         CollapsingHeader(
             open.id, true,
@@ -1176,6 +1184,15 @@ fun PlaylistsTab(
                             t, rowActions, modifier = Modifier.fillMaxWidth(),
                             selectionMode = selecting, selected = t.id in psel.ids, onLongClick = { psel.toggle(t.id) }
                         ) { if (selecting) psel.toggle(t.id) else vm.play(full, all.indexOfFirst { it.first == idx }, ctx) }
+                    }
+                }
+                if (fw.isEmpty() && recs.isNotEmpty()) {
+                    item(key = "rec_h") { Text("Empfohlen", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.titleMedium, color = ORANGE) }
+                    itemsIndexed(recs, key = { _, t -> "rec:${t.id}" }) { i, t ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TrackRow(t, actions, modifier = Modifier.weight(1f), compact = true) { vm.play(recs, i, "rec") }
+                            IconButton(onClick = { vm.addToPlaylist(open.id, listOf(t)) }) { Icon(Icons.Filled.Add, "Zur Playlist hinzufügen", tint = ORANGE) }
+                        }
                     }
                 }
             }

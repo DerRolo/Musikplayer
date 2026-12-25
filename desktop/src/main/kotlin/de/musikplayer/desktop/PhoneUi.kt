@@ -835,6 +835,12 @@ private fun PlaylistDetail(lib: RLibrary, p: RPlaylist, onBack: () -> Unit) {
     var find by remember(p.id) { mutableStateOf<String?>(null) }
     val fw = Names.fold(find.orEmpty().trim())
     if (addSongs) AddSongsDialog(lib, p) { addSongs = false }
+    // Hersteller-Playlist: passende Lieder, die noch nicht drin sind
+    val recs by androidx.compose.runtime.produceState(emptyList<RTrack>(), p.id, tracks.size, p.owner) {
+        value = if (p.owner.isBlank() || p.audio || tracks.isEmpty()) emptyList() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            try { PcSuggest.pick(lib, tracks.shuffled().take(25), p.trackIds.toSet(), 10).mapNotNull { lib.byId[it] } } catch (e: Exception) { emptyList() }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         TextButton(onClick = onBack, Modifier.padding(start = 8.dp, top = 4.dp)) { Text("‹ Zurück") }
         BigHeader(
@@ -865,7 +871,20 @@ private fun PlaylistDetail(lib: RLibrary, p: RPlaylist, onBack: () -> Unit) {
         }
         if (tracks.isEmpty()) Text("Noch leer – über ⋮ an einem Lied › Playlist hinzufügen.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         find?.let { q -> OutlinedTextField(q, { find = it }, Modifier.padding(horizontal = 24.dp).width(380.dp), singleLine = true, placeholder = { Text("In der Liste suchen") }) }
-        TrackTable(tracks, cur, Modifier.fillMaxSize(), match = { fw.isEmpty() || Names.fold("${it.title} ${it.artist} ${it.album}").contains(fw) }) { l, i -> play(l, i, "p:" + p.id) }
+        TrackTable(tracks, cur, Modifier.fillMaxSize(), match = { fw.isEmpty() || Names.fold("${it.title} ${it.artist} ${it.album}").contains(fw) }, footer = {
+            if (fw.isEmpty() && recs.isNotEmpty()) {
+                item(key = "rec_h") { Text("Empfohlen", Modifier.padding(horizontal = 24.dp, vertical = 10.dp), style = MaterialTheme.typography.titleMedium, color = ORANGE) }
+                items(recs.size, key = { "rec:${recs[it].id}" }) { i ->
+                    val t = recs[i]
+                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { TrackRow(t, t.id == cur) { play(recs, i, "rec") } }
+                        IconButton(onClick = { PhoneLink.act("plSet", listOf(t.id)) { put("add", org.json.JSONArray(listOf(p.id))); put("rem", org.json.JSONArray()) } }) {
+                            Icon(Icons.Filled.Add, "Zur Playlist hinzufügen", tint = ORANGE)
+                        }
+                    }
+                }
+            }
+        }) { l, i -> play(l, i, "p:" + p.id) }
     }
 }
 
