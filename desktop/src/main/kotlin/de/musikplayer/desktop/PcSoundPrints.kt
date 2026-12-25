@@ -28,8 +28,6 @@ object PcSoundPrints {
     class Entry(val size: Long, val modified: Long, val key: String?, val fp: IntArray)
 
     private val map = ConcurrentHashMap<String, Entry>()
-    /** Neu berechnet oder aus dem Eingang übernommen, aber noch nicht fürs Handy in den Sync-Ordner geschrieben. */
-    private val fresh = ConcurrentHashMap<String, Entry>()
     private val file = File(Prefs.dir, "soundprints.bin")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
@@ -52,8 +50,6 @@ object PcSoundPrints {
         private set
     var adoptedRun by mutableStateOf(0)
         private set
-    /** Schon gelesene Dateien des Smartphones („.musikplayer/ids“: Name → Größe) – nur Neues lesen. */
-    private val seenShared = HashMap<String, Long>()
     var running by mutableStateOf(false)
         private set
 
@@ -149,7 +145,6 @@ object PcSoundPrints {
                 if (x != null) try { PcSoundFeels.put(t.rel, t.size, SoundFeel.compute(x)) } catch (e: Throwable) { }
                 val entry = Entry(t.size, t.modified, key, fp)
                 map[t.rel] = entry
-                if (fp.isNotEmpty()) fresh[t.rel] = entry
                 computedRun++
                 done++; batchDone++
                 if (fp.isEmpty()) failed++
@@ -187,7 +182,6 @@ object PcSoundPrints {
         load()
         val e = Entry(size, modified, key, fp)
         map[rel] = e
-        fresh[rel] = e
     }
 
     /**
@@ -195,11 +189,14 @@ object PcSoundPrints {
      * muss sie nicht selbst berechnen. Immer nur die neuen (eine kleine Datei je Schub), alte Schübe werden nach 60 Tagen gelöscht.
      */
     fun flushShared() {
-        val list = fresh.entries.filter { !it.key.startsWith("@") }
-        if (list.isEmpty()) return
+        load()
         val d = PcShared.dir()?.let { File(it, "ids") } ?: return
         try {
             d.mkdirs()
+            // Alles, was noch in keiner Datei steht – auch wiedererkannte, übernommene oder vor einem App-Ende berechnete
+            val have = published(d)
+            val list = map.entries.filter { (rel, e) -> !rel.startsWith("@") && e.fp.isNotEmpty() && "${rel.lowercase()}|${e.size}" !in have }
+            if (list.isEmpty()) return
             val f = File(d, "${Prefs.pcId}-${System.currentTimeMillis()}.bin")
             val tmp = File(d, f.name + ".tmp")
             DataOutputStream(tmp.outputStream().buffered(1 shl 16)).use { o ->
@@ -208,11 +205,26 @@ object PcSoundPrints {
                 for ((rel, e) in list) { o.writeUTF(rel); o.writeLong(e.size); o.writeUTF(e.key ?: ""); o.writeInt(e.fp.size); for (v in e.fp) o.writeInt(v) }
             }
             if (!tmp.renameTo(f)) { tmp.delete(); return }
-            for ((rel, e) in list) fresh.remove(rel, e)
             TransferLog.add("Klang-IDs fürs Smartphone bereitgestellt", list.size)
             val old = System.currentTimeMillis() - 60L * 86_400_000L
             d.listFiles()?.filter { it.lastModified() < old }?.forEach { it.delete() }
         } catch (e: Exception) { }
+    }
+
+    /** „Pfad|Größe“ aller Klang-IDs, die schon im Sync-Ordner liegen. */
+    private fun published(d: File): HashSet<String> {
+        val out = HashSet<String>()
+        for (f in d.listFiles { f -> f.name.endsWith(".bin") }.orEmpty()) try {
+            DataInputStream(f.inputStream().buffered(1 shl 16)).use { inp ->
+                if (inp.readInt() != SoundId.VERSION) return@use
+                repeat(inp.readInt()) {
+                    val rel = inp.readUTF(); val size = inp.readLong(); inp.readUTF()
+                    repeat(inp.readInt()) { inp.readInt() }
+                    out += "${rel.lowercase()}|$size"
+                }
+            }
+        } catch (e: Exception) { }
+        return out
     }
 
     /**
@@ -223,7 +235,7 @@ object PcSoundPrints {
         val want = todo.filter { of(it) == null }.associateBy { it.rel.lowercase() }
         if (want.isEmpty()) return
         val d = PcShared.dir()?.let { File(it, "ids") } ?: return
-        val files = d.listFiles { f -> f.isFile && f.name.endsWith(".bin") && !f.name.startsWith(Prefs.pcId + "-") && seenShared[f.name] != f.length() } ?: return
+        val files = d.listFiles { f -> f.isFile && f.name.endsWith(".bin") && !f.name.startsWith(Prefs.pcId + "-") } ?: return
         var n = 0
         for (f in files.sortedBy { it.name }) try {
             DataInputStream(f.inputStream().buffered(1 shl 16)).use { inp ->
@@ -235,7 +247,6 @@ object PcSoundPrints {
                     if (t != null && t.size == size && fp.isNotEmpty() && of(t) == null) { map[t.rel] = Entry(t.size, t.modified, key, fp); n++ }
                 }
             }
-            seenShared[f.name] = f.length()
         } catch (e: Exception) { }
         if (n > 0) { adoptedRun += n; save(); TransferLog.add("Klang-IDs vom Smartphone", n) }
     }

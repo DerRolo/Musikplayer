@@ -979,9 +979,11 @@ fun PlaylistsTab(
         val sortIdx = sort.index * 2 + (if (sort.desc) 1 else 0)
         val available = remember(base) { base.map { Names.letterOf(it.name) }.toSet() }
         val fq = Names.fold(query.trim())
-        val fresh = remember(base, query, letter, sortIdx, if (sort.index == 0) histTick else 0) {
+        val fresh = remember(base, vm.playlists, query, letter, sortIdx, if (sort.index == 0) histTick else 0) {
             var l = base
-            if (fq.isNotEmpty()) l = l.filter { SearchEngine.looseMatch(it.name, fq) }
+            // Beim Suchen auch Hersteller-Playlists, die noch nicht übernommen sind
+            if (fq.isNotEmpty()) l = (l + vm.playlists.filter { it.audio == audio && it.owner.isNotBlank() && !it.saved })
+                .filter { SearchEngine.looseMatch(it.name + " " + it.owner + " " + SearchEngine.related(Names.fold(it.name)), fq) }
             if (letter.isNotEmpty()) l = l.filter { Names.letterOf(it.name) == letter }
             // aufsteigend; „Meistgehört“ kommt absteigend aus playlistsByUse()
             val asc = when (sort.index) {
@@ -1030,12 +1032,19 @@ fun PlaylistsTab(
             // „Rolo AI“: ohne Suche die Wochen-Mixe als erste Zeile der Liste (scrollen mit weg), beim Suchen ganz unten
             val rolo = !audio && query.isNotBlank()
             val roloTop = !audio && query.isBlank() && letter.isEmpty()
+            val discover = if (query.isBlank() && letter.isEmpty()) vm.playlists.filter { it.audio == audio && it.owner.isNotBlank() && !it.saved }.sortedBy { Names.fold(it.name) } else emptyList()
+            val discoverBlock: @Composable () -> Unit = {
+                Column {
+                    Text("Entdecken", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium, color = ORANGE)
+                    discover.forEach { p -> PlaylistRow(vm, p, onOpen = { openId = p.id }, onEdit = { onRename(p) }, onDelete = { onDeleteList(p) }) }
+                }
+            }
             if (ordered.isEmpty() && (fq.isNotEmpty() || letter.isNotEmpty())) {
                 ScrollPage(Modifier.fillMaxSize()) {
                     Text("Keine eigene Playlist gefunden", Modifier.fillMaxWidth().padding(24.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     if (rolo) RoloStrip(vm, query)
                 }
-            } else if (ordered.isEmpty()) {
+            } else if (ordered.isEmpty() && discover.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                     Text(
                         if (audio) "Noch keine Hörbücher" else "Noch keine Playlists",
@@ -1050,6 +1059,7 @@ fun PlaylistsTab(
                             PlaylistTile(vm, p, onOpen = { openId = p.id }, onEdit = { onRename(p) }, onDelete = { onDeleteList(p) })
                         }
                         if (rolo) item(key = "rolo", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { RoloStrip(vm, query) }
+                        if (discover.isNotEmpty()) item(key = "discover", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { discoverBlock() }
                     }
                     GridScrollbar(plGridState, Modifier.align(Alignment.CenterEnd))
                 }
@@ -1061,6 +1071,7 @@ fun PlaylistsTab(
                             PlaylistRow(vm, p, onOpen = { openId = p.id }, onEdit = { onRename(p) }, onDelete = { onDeleteList(p) })
                         }
                         if (rolo) item(key = "rolo") { RoloStrip(vm, query) }
+                        if (discover.isNotEmpty()) item(key = "discover") { discoverBlock() }
                     }
                     ListScrollbar(plListState, Modifier.align(Alignment.CenterEnd))
                 }
@@ -1076,14 +1087,18 @@ fun PlaylistsTab(
         // das ließ die Liste springen und Zeilen alte Werte behalten.
         val rowKeys = remember(entries) { val seen = HashMap<Long, Int>(); entries.associate { (i, t) -> i to "${t.id}:${seen.merge(t.id, 1, Int::plus)}" } }
         val entriesNow by rememberUpdatedState(entries)
-        val shown: List<Pair<Int, Track>> = when (mode) {
+        val all: List<Pair<Int, Track>> = when (mode) {
             0 -> order
             1 -> if (open.id == FAV_ID) entries else entries.reversed()
             2 -> entries.sortedBy { it.second.sortKey }
             3 -> entries.sortedWith(compareBy({ it.second.artistKey }, { it.second.sortKey }))
             else -> entries.sortedByDescending { it.second.durationMs }
         }
+        var find by rememberSaveable(open.id) { mutableStateOf<String?>(null) }
+        val fw = Names.fold(find.orEmpty().trim())
+        val shown = if (fw.isEmpty()) all else all.filter { (_, t) -> Names.fold("${t.title} ${t.artist} ${t.albumName}").contains(fw) }
         val list = shown.map { it.second }
+        val full = all.map { it.second }
         val listState = rememberLazyListState()
         val orderRef by rememberUpdatedState(order)
         val rs = remember(open.id) { ReorderState(listState) { from, to -> orderRef.add(to, orderRef.removeAt(from)) } }
@@ -1098,9 +1113,9 @@ fun PlaylistsTab(
             open.id, true,
             compactBar = {
                 PlaylistHeader(
-                    vm, open, list, compact = true,
+                    vm, open, full, compact = true,
                     onBack = { closePlaylist() },
-                    onStart = { vm.playContext(list, ctx) },
+                    onStart = { vm.playContext(full, ctx) },
                     onEdit = { onRename(open) },
                     onDelete = { onDeleteList(open); openId = null }
                 )
@@ -1108,17 +1123,19 @@ fun PlaylistsTab(
             header = {
                 Column(Modifier.fillMaxWidth()) {
                     PlaylistHeader(
-                        vm, open, list, compact = false,
+                        vm, open, full, compact = false,
                         onBack = { closePlaylist() },
-                        onStart = { vm.playContext(list, ctx) },
+                        onStart = { vm.playContext(full, ctx) },
                         onEdit = { onRename(open) },
                         onDelete = { onDeleteList(open); openId = null }
                     )
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         SortMenu("Sortierung: " + modes[mode], modes, mode) { mode = it; vm.saveSort("playlistDetail", it) }
                         Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { find = if (find == null) "" else null }) { Icon(Icons.Filled.Search, "In der Liste suchen") }
                         if (!selecting) TextButton(onClick = { pick = true }) { Text("Auswählen") }
                     }
+                    find?.let { q -> SearchField(q, { find = it }, "In der Liste suchen") }
                 }
             }
         ) {
@@ -1134,7 +1151,7 @@ fun PlaylistsTab(
                 // Index in der gespeicherten Liste als Schlüssel: dasselbe Lied darf mehrfach vorkommen
                 itemsIndexed(shown, key = { _, e -> rowKeys[e.first] ?: e.first }) { i, (idx, t) ->
                     val rowActions = actions.copy(onRemoveFromPlaylist = { vm.removeFromPlaylistAt(open.id, idx) }, removeLabel = rmLabel)
-                    if (mode == 0 && !selecting) {
+                    if (mode == 0 && !selecting && fw.isEmpty()) {
                         val pos by rememberUpdatedState(i)
                         val isDrag = rs.dragging == i
                         Box(
@@ -1152,13 +1169,13 @@ fun PlaylistsTab(
                                     )
                                 }
                         ) {
-                            TrackRow(t, rowActions, modifier = Modifier.fillMaxWidth(), compact = true) { vm.play(list, i, ctx) }
+                            TrackRow(t, rowActions, modifier = Modifier.fillMaxWidth(), compact = true) { vm.play(full, all.indexOfFirst { it.first == idx }, ctx) }
                         }
                     } else {
                         TrackRow(
                             t, rowActions, modifier = Modifier.fillMaxWidth(),
                             selectionMode = selecting, selected = t.id in psel.ids, onLongClick = { psel.toggle(t.id) }
-                        ) { if (selecting) psel.toggle(t.id) else vm.play(list, i, ctx) }
+                        ) { if (selecting) psel.toggle(t.id) else vm.play(full, all.indexOfFirst { it.first == idx }, ctx) }
                     }
                 }
             }

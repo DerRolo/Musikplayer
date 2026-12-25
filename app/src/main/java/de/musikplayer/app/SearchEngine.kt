@@ -87,6 +87,12 @@ object SearchEngine {
     }
 
 
+    // shortcut: feste Wortgruppen statt inhaltlicher Suche; erweitern, wenn weitere Begriffe fehlen
+    private val synonyms = listOf(listOf("deutsch", "deutschland", "german"), listOf("hits", "banger", "klassiker", "best of"))
+
+    /** Verwandte Wörter zu einem gefalteten Playlist-Namen („alte deutsche banger“ → auch „deutschland“, „hits“, „best of“). */
+    fun related(key: String): String = synonyms.filter { g -> g.any { key.contains(it) } }.flatten().joinToString(" ")
+
     /** Einfacher Namensfilter (Playlists, Hörbücher): enthält die Eingabe – oder passt mit einem Tippfehler. Gleiche Regeln wie die Suche. */
     fun looseMatch(name: String, query: String): Boolean {
         val q = Names.fold(query.trim())

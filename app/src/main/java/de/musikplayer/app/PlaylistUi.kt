@@ -432,7 +432,8 @@ fun AddToPlaylistDialog(vm: MusicViewModel, tracks: List<Track>, onDismiss: () -
         vm.playlists.associate { p -> val have = p.trackPaths.toHashSet(); p.id to paths.count { it in have } }
     }
     // Erst Playlists, die die Lieder schon ganz enthalten, dann teilweise, dann die übrige gewohnte Reihenfolge
-    val ordered = vm.orderedPlaylists().filter { it.audio == showAudio && (fq.isEmpty() || SearchEngine.looseMatch(it.name, fq)) }
+    val ordered = (if (fq.isEmpty()) vm.orderedPlaylists() else Store.ordered(vm.playlists))
+        .filter { it.audio == showAudio && (fq.isEmpty() || SearchEngine.looseMatch(it.name + " " + it.owner + " " + SearchEngine.related(Names.fold(it.name)), fq)) }
         .sortedByDescending { p -> val n = already[p.id] ?: 0; if (n == 0) 0 else if (n >= paths.size) 2 else 1 }
     val toAdd = checked.filter { it !in initial }
     val toRemove = initial.filter { it !in checked }

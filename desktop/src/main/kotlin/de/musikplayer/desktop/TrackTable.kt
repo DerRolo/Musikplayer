@@ -115,14 +115,15 @@ fun TrackHeader(sort: TrackSort?) {
 @Composable
 fun TrackTable(
     tracks: List<RTrack>, cur: Long?, modifier: Modifier = Modifier, highlight: Long? = null,
-    state: LazyListState = rememberNavListState(), onPlay: (List<RTrack>, Int) -> Unit
+    state: LazyListState = rememberNavListState(), match: (RTrack) -> Boolean = { true }, onPlay: (List<RTrack>, Int) -> Unit
 ) {
     val sort = remember { TrackSort() }
     val list = sort.apply(tracks)
     Column(modifier) {
         TrackHeader(sort)
         ScrollColumn(Modifier.fillMaxSize(), state = state) {
-            itemsIndexed(list, key = { _, t -> t.id }) { i, t -> TrackRow(t, t.id == cur, t.id == highlight) { onPlay(list, i) } }
+            // Gefiltert wird nur die Anzeige – abgespielt wird weiter die ganze Liste ab dem angeklickten Lied
+            itemsIndexed(list.filter(match), key = { _, t -> t.id }) { _, t -> TrackRow(t, t.id == cur, t.id == highlight) { onPlay(list, list.indexOf(t)) } }
         }
     }
 }

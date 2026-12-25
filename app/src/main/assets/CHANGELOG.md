@@ -6,6 +6,12 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 122 · 25.12.2026
++ In Playlists und Hörbüchern lässt sich suchen
++ Hersteller-Playlists stehen unter „Entdecken“ und werden in der Playlist-Suche gefunden, auch über „deutsch“, „hits“ oder „best of“
+* Lieder lassen sich über die Suche auch zu Hersteller-Playlists hinzufügen
+! Klang-IDs, die beim Abgleich liegen geblieben sind, werden nachgereicht
+
 ## Update 121 · 22.12.2026
 ! Android Auto: Der Wiedergabe-Dienst hat jetzt schon beim Start das letzte Lied bereit (pausiert), damit Android Auto die App fortsetzen kann
 ! Autostart im Auto erkennt Android Auto zusätzlich über den Auto-Modus und lässt nur Kopfhörer, Boxen und Uhren aus

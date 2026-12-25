@@ -616,7 +616,8 @@ fun PlaylistsScreen(audio: Boolean) {
     val ordered = remember(lib, query, sort.index, sort.desc, audio, if (sort.index == 0) histTick else 0) {
         val base = lib.playlists.filter { it.audio == audio && (it.owner.isBlank() || it.saved) }
         val fq = query.trim().lowercase()
-        val l = if (fq.isEmpty()) base else base.filter { SearchEngine.looseMatch(it.name, fq) }
+        // Beim Suchen auch Hersteller-Playlists, die noch nicht übernommen sind
+        val l = if (fq.isEmpty()) base else lib.playlists.filter { it.audio == audio && SearchEngine.looseMatch(it.name + " " + it.owner + " " + SearchEngine.related(Names.fold(it.name)), fq) }
         // Lieblingssongs ganz oben, dann die fixierten, dann der Rest – fixierte und Rest jeweils nach der gewählten Sortierung
         fun sorted(part: List<RPlaylist>): List<RPlaylist> = sort.apply(when (sort.index) {
             // zuletzt gehört (am PC oder am Smartphone, das Neuere zählt); nie gehörte nach „zuletzt hinzugefügt“ ans Ende
@@ -639,9 +640,15 @@ fun PlaylistsScreen(audio: Boolean) {
             }
         }
         // „Rolo AI“: ohne Suche die Wochen-Mixe als erste Zeile der Liste (scrollen mit weg), beim Suchen ganz unten
-        val rolo: (@Composable () -> Unit)? = if (!audio && query.isNotBlank()) ({ RoloStrip(lib, query) }) else null
+        val discover = if (query.isBlank()) lib.playlists.filter { it.audio == audio && it.owner.isNotBlank() && !it.saved }.sortedBy { it.name.lowercase() } else emptyList()
+        val rolo: (@Composable () -> Unit)? = if (!audio && query.isNotBlank()) ({ RoloStrip(lib, query) }) else if (discover.isNotEmpty()) ({
+            Column {
+                Text("Entdecken", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium, color = ORANGE)
+                discover.forEach { p -> PlaylistRow(lib, p) { openId = p.id } }
+            }
+        }) else null
         val roloTop: (@Composable () -> Unit)? = if (!audio && query.isBlank()) ({ RoloStrip(lib, "") }) else null
-        if (shown.isEmpty()) {
+        if (shown.isEmpty() && discover.isEmpty()) {
             ScrollBox(Modifier.fillMaxSize()) {
                 Text(if (query.isNotBlank()) "Keine eigene Playlist gefunden" else if (audio) "Noch keine Hörbücher" else "Noch keine Playlists",
                     Modifier.fillMaxWidth().padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -825,6 +832,8 @@ private fun PlaylistDetail(lib: RLibrary, p: RPlaylist, onBack: () -> Unit) {
     val cur = PhoneLink.state?.track?.id
     var menu by remember { mutableStateOf(false) }
     var addSongs by remember { mutableStateOf(false) }
+    var find by remember(p.id) { mutableStateOf<String?>(null) }
+    val fw = Names.fold(find.orEmpty().trim())
     if (addSongs) AddSongsDialog(lib, p) { addSongs = false }
     Column(Modifier.fillMaxSize()) {
         TextButton(onClick = onBack, Modifier.padding(start = 8.dp, top = 4.dp)) { Text("‹ Zurück") }
@@ -836,6 +845,7 @@ private fun PlaylistDetail(lib: RLibrary, p: RPlaylist, onBack: () -> Unit) {
             if (p.owner.isNotBlank()) IconButton(onClick = { PhoneLink.act("plSaved") { put("pl", p.id); put("on", !p.saved) } }) {
                 Icon(if (p.saved) Icons.Filled.CheckCircle else Icons.Filled.AddCircleOutline, if (p.saved) "Aus meinen Playlists entfernen" else "Zu meinen Playlists hinzufügen", tint = ORANGE)
             }
+            IconButton(onClick = { find = if (find == null) "" else null }) { Icon(Icons.Filled.Search, "In der Liste suchen") }
             OutlinedButton(onClick = { addSongs = true }) { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Text(" Hinzufügen") }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Menü") }
@@ -854,7 +864,8 @@ private fun PlaylistDetail(lib: RLibrary, p: RPlaylist, onBack: () -> Unit) {
             TextButton(onClick = { restartBook(lib, p) }) { Text("Von vorne") }
         }
         if (tracks.isEmpty()) Text("Noch leer – über ⋮ an einem Lied › Playlist hinzufügen.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TrackTable(tracks, cur, Modifier.fillMaxSize()) { l, i -> play(l, i, "p:" + p.id) }
+        find?.let { q -> OutlinedTextField(q, { find = it }, Modifier.padding(horizontal = 24.dp).width(380.dp), singleLine = true, placeholder = { Text("In der Liste suchen") }) }
+        TrackTable(tracks, cur, Modifier.fillMaxSize(), match = { fw.isEmpty() || Names.fold("${it.title} ${it.artist} ${it.album}").contains(fw) }) { l, i -> play(l, i, "p:" + p.id) }
     }
 }
 
@@ -888,7 +899,7 @@ fun AddToPlaylistDialog(tracks: List<RTrack>, onDismiss: () -> Unit) {
     val already = remember(tracks) { lib.playlists.associate { p -> val have = p.trackIds.toHashSet(); p.id to ids.count { it in have } } }
     val fq = q.trim().lowercase()
     // wie am Smartphone: fixierte zuerst, dann nach „zuletzt hinzugefügt“; Listen, in denen die Lieder schon stecken, nach oben
-    val ordered = lib.playlists.filter { it.audio == showAudio && !it.favorites && (it.owner.isBlank() || it.saved) && (fq.isEmpty() || SearchEngine.looseMatch(it.name, fq)) }
+    val ordered = lib.playlists.filter { it.audio == showAudio && !it.favorites && (it.owner.isBlank() || it.saved || fq.isNotEmpty()) && (fq.isEmpty() || SearchEngine.looseMatch(it.name + " " + it.owner + " " + SearchEngine.related(Names.fold(it.name)), fq)) }
         .sortedWith(compareByDescending<RPlaylist> { it.pinned }.thenByDescending { it.lastAdded })
         .sortedByDescending { p -> val n = already[p.id] ?: 0; if (n == 0) 0 else if (n >= ids.size) 2 else 1 }
     val toAdd = checked.filter { it !in initial }

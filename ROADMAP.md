@@ -51,6 +51,17 @@ Gilt für Neue Lieder, Interpreten & Ordner, Nach Interpret einsortieren, Datein
 
 ---
 
+## Update 122 – Playlist-Suche, Entdecken, Klang-ID-Abgleich *(umgesetzt, Build und Gerätetest offen)*
+
+- [~] Suche in geöffneten Playlists und Hörbüchern (Smartphone und PC).
+- [~] Hersteller-Playlists unter „Entdecken“, in der Playlist-Suche und in „Zu Playlist hinzufügen“ auffindbar.
+- [~] Klang-IDs: Jeder Durchgang reicht nach, was noch nicht im Sync-Ordner liegt.
+- [ ] Genres beim Abgleich prüfen.
+- [ ] Mediensteuerung in der Windows-Taskleisten-Vorschau.
+- [ ] Empfehlungen und Autoplay für Hersteller-Playlists.
+
+---
+
 ## Update 118–121 – Autostart im Auto, Hörbuch-Fixes, Warteschlange wie bei Spotify *(umgesetzt, Gerätetest offen)*
 
 - [~] **Autostart im Auto:** Verbindet sich das Handy per Bluetooth mit einem Auto und startet Android Auto, spielt die App das letzte Lied (Optionen › Wiedergabe › „Im Auto automatisch abspielen“). Kopfhörer und Boxen lösen nichts aus.

@@ -88,10 +88,6 @@ object SoundPrints {
     /** Nach einem Durchgang mit neuen Klang-IDs (z. B. Duplikate neu suchen). */
     @Volatile var onFinished: (() -> Unit)? = null
 
-    /** Hier neu berechnet, aber noch nicht für den PC in den Sync-Ordner gelegt. */
-    private val fresh = ConcurrentHashMap<String, Entry>()
-    /** Schon gelesene Dateien des anderen Geräts („.musikplayer/ids“: Name → Größe) – nur Neues lesen. */
-    private val seenShared = HashMap<String, Long>()
     /** In diesem Durchgang selbst berechnet bzw. vom anderen Gerät übernommen (für die gemeinsame Anzeige). */
     var computedRun by mutableIntStateOf(0)
         private set
@@ -183,7 +179,7 @@ object SoundPrints {
                 if (!isActive) break
                 if (i % 5 == 0) info = "Klang-IDs: noch ${todo.size - i} von ${todo.size}"
                 val t0 = System.currentTimeMillis()
-                compute(t)?.let { map[t.path] = it; dirty++; computedRun++; if (it.fp.isEmpty()) failed++ else fresh[t.path] = it }
+                compute(t)?.let { map[t.path] = it; dirty++; computedRun++; if (it.fp.isEmpty()) failed++ }
                 done++; batchDone++
                 Analysis.pace(System.currentTimeMillis() - t0)
                 if (dirty >= 40) { save(app); SoundFeels.flush(); tick++ }
@@ -223,7 +219,7 @@ object SoundPrints {
             val rootFile = PlaylistFiles.root()
             // nur Dateien der anderen Geräte, und jede nur einmal (bzw. wenn sie gewachsen ist)
             val files = File(rootFile, ".musikplayer/ids").listFiles { f ->
-                f.isFile && f.name.endsWith(".bin") && !f.name.startsWith(Store.deviceId + "-") && seenShared[f.name] != f.length()
+                f.isFile && f.name.endsWith(".bin") && !f.name.startsWith(Store.deviceId + "-")
             } ?: return
             val root = rootFile.path.replace('\\', '/').trimEnd('/') + "/"
             val want = HashMap<String, Track>()
@@ -239,7 +235,6 @@ object SoundPrints {
                         if (t != null && t.size == size && fp.isNotEmpty() && of(t) == null) { map[t.path] = Entry(size, File(t.path).lastModified(), key, fp); dirty++; adoptedN++ }
                     }
                 }
-                seenShared[f.name] = f.length()
             } catch (e: Exception) { }
             adoptedRun += adoptedN
         } catch (e: Exception) { }
@@ -251,13 +246,15 @@ object SoundPrints {
      * so muss der PC diese Lieder nicht selbst berechnen. Nur Lieder im gemeinsamen Ordner; alte Schübe nach 60 Tagen weg.
      */
     fun exportShared() {
-        if (Store.syncMode != 1 || fresh.isEmpty()) return
+        if (Store.syncMode != 1) return
         try {
             val rootFile = PlaylistFiles.root()
             val pre = rootFile.path + "/"
-            val list = fresh.entries.filter { it.key.startsWith(pre) }
-            if (list.isEmpty()) { fresh.clear(); return }
             val d = File(rootFile, ".musikplayer/ids").apply { mkdirs() }
+            // Alles, was noch in keiner Datei steht – auch wiedererkannte, übernommene oder vor einem App-Ende berechnete
+            val have = published(d)
+            val list = map.entries.filter { (p, e) -> p.startsWith(pre) && e.fp.isNotEmpty() && "${p.substring(pre.length).lowercase()}|${e.size}" !in have }
+            if (list.isEmpty()) return
             val f = File(d, "${Store.deviceId}-${System.currentTimeMillis()}.bin")
             val tmp = File(d, f.name + ".tmp")
             DataOutputStream(tmp.outputStream().buffered(1 shl 16)).use { o ->
@@ -266,11 +263,25 @@ object SoundPrints {
                 for ((p, e) in list) { o.writeUTF(p.substring(pre.length)); o.writeLong(e.size); o.writeUTF(e.key ?: ""); o.writeInt(e.fp.size); for (v in e.fp) o.writeInt(v) }
             }
             if (!tmp.renameTo(f)) { tmp.delete(); return }
-            for ((p, e) in list) fresh.remove(p, e)
-            fresh.keys.removeAll { !it.startsWith(pre) }
             val old = System.currentTimeMillis() - 60L * 86_400_000L
             d.listFiles()?.filter { it.name.startsWith(Store.deviceId + "-") && it.lastModified() < old }?.forEach { it.delete() }
         } catch (e: Exception) { }
+    }
+
+    /** „Pfad|Größe“ aller Klang-IDs, die schon im Sync-Ordner liegen. */
+    private fun published(d: File): HashSet<String> {
+        val out = HashSet<String>()
+        for (f in d.listFiles { f -> f.name.endsWith(".bin") }.orEmpty()) try {
+            DataInputStream(f.inputStream().buffered(1 shl 16)).use { inp ->
+                if (inp.readInt() != SoundId.VERSION) return@use
+                repeat(inp.readInt()) {
+                    val rel = inp.readUTF(); val size = inp.readLong(); inp.readUTF()
+                    repeat(inp.readInt()) { inp.readInt() }
+                    out += "${rel.lowercase()}|$size"
+                }
+            }
+        } catch (e: Exception) { }
+        return out
     }
 
     /** Sofort berechnen (z. B. für ein einzelnes Lied beim Übernehmen im Jam). */
