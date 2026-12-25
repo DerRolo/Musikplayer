@@ -4,6 +4,24 @@ import java.util.Calendar
 import java.util.Locale
 import kotlin.math.abs
 
+/** Jahreszeit für Vorschläge: Weihnachtslieder nur von Ende November bis 6. Januar. Selbst Abspielen und die Suche bleiben frei. */
+object Season {
+    // „noel“ und „santa“ allein bleiben draußen (Noel Gallagher, Santa Monica)
+    private val XMAS = Regex("\\bchristmas\\b|\\bx-?mas\\b|weihnacht|\\bsanta claus\\b|\\bjingle bells?\\b")
+
+    fun isChristmas(title: String, album: String, genres: Collection<String>, terms: Collection<String>): Boolean =
+        XMAS.containsMatchIn((listOf(title, album) + genres + terms).joinToString(" ").lowercase())
+
+    fun christmasTime(c: Calendar = Calendar.getInstance()): Boolean {
+        val m = c.get(Calendar.MONTH); val d = c.get(Calendar.DAY_OF_MONTH)
+        return (m == Calendar.NOVEMBER && d >= 24) || m == Calendar.DECEMBER || (m == Calendar.JANUARY && d <= 6)
+    }
+
+    /** true = jetzt nicht vorschlagen. */
+    fun blocked(title: String, album: String, genres: Collection<String>, terms: Collection<String>): Boolean =
+        !christmasTime() && isChristmas(title, album, genres, terms)
+}
+
 /**
  * „Rolo AI“-Playlists: aus dem, was die App über deine Musik weiß (Genres, Schlagwörter, Klangprofil, Hörverlauf, Neuzugänge),
  * werden Playlists gemischt – wöchentlich neu (gleicher Wochen-Seed) und bei der Suche passend zum Suchwort.
@@ -64,7 +82,8 @@ object RoloMix {
     private val ARTIST = listOf("Rund um {a}", "{a} & Verwandtes", "Im Stil von {a}")
 
     /** Wöchentliche Mixe. */
-    fun weekly(items: List<Item>, seed: Long = weekSeed()): List<Mix> {
+    fun weekly(all: List<Item>, seed: Long = weekSeed()): List<Mix> {
+        val items = all.filterNot { Season.blocked(it.title, it.album, it.genres, it.terms) }
         if (items.size < 30) return emptyList()
         val out = ArrayList<Mix>()
         fun add(kind: String, name: String, about: String, pool: List<Item>, n: Int = 30) {
@@ -88,6 +107,17 @@ object RoloMix {
             add("groove", pick(GROOVE, seed, "groove"), "gleichmäßiger Puls, 95–130 BPM", felt.filter { it.feel!!.bpm in 95f..130f && it.feel!!.pulse >= 0.5f })
             if (seed % 2 == 0L) add("bright", pick(BRIGHT, seed, "bright"), "hell im Klang", felt.filter { it.feel!!.bright >= q(br, 0.75) })
             else add("dark", pick(DARK, seed, "dark"), "dunkel im Klang", felt.filter { it.feel!!.bright <= q(br, 0.25) })
+        }
+        // Höchstens ein Mix zur Jahreszeit – alle anderen richten sich weiter nur nach deinem Geschmack
+        if (Season.christmasTime()) add("season", "Weihnachtszeit", "Weihnachtslieder aus deiner Bibliothek", items.filter { Season.isChristmas(it.title, it.album, it.genres, it.terms) })
+        else if (felt.size >= 40) {
+            val en = felt.map { it.feel!!.energy }.sorted()[felt.size / 2]; val br = felt.map { it.feel!!.bright }.sorted()[felt.size / 2]
+            when (Calendar.getInstance().get(Calendar.MONTH)) {
+                in Calendar.MARCH..Calendar.MAY -> add("season", "Frühlingsluft", "hell im Klang", felt.filter { it.feel!!.bright >= br })
+                in Calendar.JUNE..Calendar.AUGUST -> add("season", "Sommertage", "hell und lebhaft", felt.filter { it.feel!!.bright >= br && it.feel!!.energy >= en })
+                in Calendar.SEPTEMBER..Calendar.NOVEMBER -> add("season", "Herbstfarben", "warm und ruhig", felt.filter { it.feel!!.bright <= br && it.feel!!.energy <= en })
+                else -> add("season", "Winterabend", "ruhig im Klang", felt.filter { it.feel!!.energy <= en })
+            }
         }
         // Neu: die letzten 60 Tage
         val since = System.currentTimeMillis() - 60L * 24 * 3600 * 1000
@@ -126,7 +156,7 @@ object RoloMix {
         if (q.length < 3) return emptyList()
         val words = (SYN.firstOrNull { s -> s.any { it == q || (q.length >= 4 && it.startsWith(q)) } } ?: setOf(q))
         fun hit(x: Item): Boolean = words.any { w -> x.hay.any { it.contains(w) } }
-        val pool = items.filter { hit(it) }
+        val pool = items.filter { hit(it) && ("christmas" in words || !Season.blocked(it.title, it.album, it.genres, it.terms)) }
         if (pool.size < 8) return emptyList()
         val label = query.trim().replaceFirstChar { it.titlecase(Locale.GERMANY) }
         val rnd = java.util.Random(seed * 13 + q.hashCode())

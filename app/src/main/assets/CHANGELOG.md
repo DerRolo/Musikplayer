@@ -7,6 +7,8 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
 ## Update 122 · 25.12.2026
++ Weihnachtslieder werden nur noch von Ende November bis 6. Januar vorgeschlagen
++ Ein Mix passend zur Jahreszeit
 + In Playlists und Hörbüchern lässt sich suchen
 + Hersteller-Playlists stehen unter „Entdecken“ und werden in der Playlist-Suche gefunden, auch über „deutsch“, „hits“ oder „best of“
 * Lieder lassen sich über die Suche auch zu Hersteller-Playlists hinzufügen

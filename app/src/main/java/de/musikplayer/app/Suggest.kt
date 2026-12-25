@@ -51,12 +51,12 @@ object Suggest {
         val root = try { PlaylistFiles.root().path + "/" } catch (e: Exception) { "" }
         fun rel(p: String) = if (root.isNotEmpty() && p.startsWith(root)) p.removePrefix(root) else p
         val srcKey = if (source.startsWith("radio:")) source.substring(6).toLongOrNull()?.let { id -> all.firstOrNull { it.id == id } }?.let { "radio:" + rel(it.path).lowercase() } ?: source else source
-        val pool = all.filter { it.id !in exclude && it.path !in audiobook && it.durationMs in 30_000L..1_200_000L && !Taste.isExcluded(rel(it.path)) && !Taste.notFit(srcKey, rel(it.path)) }
-        if (pool.isEmpty()) return emptyList()
-
+        val free = all.filter { it.id !in exclude && it.path !in audiobook && it.durationMs in 30_000L..1_200_000L && !Taste.isExcluded(rel(it.path)) && !Taste.notFit(srcKey, rel(it.path)) }
         // ---- Merkmale aller Lieder (einmal je Aufruf) ----
         val feat = features(all)
         val genresOf = feat.genresOf; val termsOf = feat.termsOf; val gIdf = feat.gIdf; val tIdf = feat.tIdf
+        val pool = free.filterNot { Season.blocked(it.title, it.albumName, genresOf[it.path].orEmpty(), termsOf[it.path].orEmpty()) }
+        if (pool.isEmpty()) return emptyList()
 
         // ---- Startlieder: Profil (Genres, Schlagwörter, Interpreten) ----
         val seedPaths = seeds.map { it.path }.toHashSet()

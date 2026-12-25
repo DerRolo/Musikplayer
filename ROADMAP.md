@@ -56,6 +56,7 @@ Gilt für Neue Lieder, Interpreten & Ordner, Nach Interpret einsortieren, Datein
 - [~] Suche in geöffneten Playlists und Hörbüchern (Smartphone und PC).
 - [~] Hersteller-Playlists unter „Entdecken“, in der Playlist-Suche und in „Zu Playlist hinzufügen“ auffindbar.
 - [~] Klang-IDs: Jeder Durchgang reicht nach, was noch nicht im Sync-Ordner liegt.
+- [~] Weihnachtslieder nur in der Weihnachtszeit vorschlagen, ein Mix zur Jahreszeit.
 - [ ] Genres beim Abgleich prüfen.
 - [ ] Mediensteuerung in der Windows-Taskleisten-Vorschau.
 - [ ] Empfehlungen und Autoplay für Hersteller-Playlists.

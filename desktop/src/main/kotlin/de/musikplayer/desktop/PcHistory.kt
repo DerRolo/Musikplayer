@@ -279,11 +279,11 @@ object PcSuggest {
         val all = lib.tracks
         if (all.isEmpty() || seeds.isEmpty()) return emptyList()
         val audio = lib.playlists.filter { it.audio }.flatMap { it.trackIds }.toHashSet()
-        val pool = all.filter { it.id !in exclude && it.id !in audio && it.durationMs in 30_000L..1_200_000L }
-        if (pool.isEmpty()) return emptyList()
-
+        val free = all.filter { it.id !in exclude && it.id !in audio && it.durationMs in 30_000L..1_200_000L }
         val feat = features(all)
         val genresOf = feat.genresOf; val termsOf = feat.termsOf; val gIdf = feat.gIdf; val tIdf = feat.tIdf
+        val pool = free.filterNot { Season.blocked(it.title, it.album, genresOf[it.id].orEmpty(), termsOf[it.id].orEmpty()) }
+        if (pool.isEmpty()) return emptyList()
 
         val seedIds = seeds.map { it.id }.toHashSet()
         val seedRels = seeds.map { it.rel }.toHashSet()
