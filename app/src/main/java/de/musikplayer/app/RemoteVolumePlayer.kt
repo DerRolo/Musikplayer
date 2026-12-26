@@ -28,11 +28,10 @@ class RemoteVolumePlayer(private val ctx: Context, player: Player) : ForwardingP
         val info = deviceInfo; val vol = deviceVolume; val cmds = availableCommands
         val pwr = playWhenReady; val st = playbackState; val ip = isPlaying
         for (l in listeners) {
-            if (remote) {
-                l.onPlaybackStateChanged(st)
-                l.onPlayWhenReadyChanged(pwr, Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
-                l.onIsPlayingChanged(ip)
-            }
+            // auch beim Zurückwechseln: sonst blieb „spielt“ stehen, obwohl der Player am Smartphone pausiert war
+            l.onPlaybackStateChanged(st)
+            l.onPlayWhenReadyChanged(pwr, Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
+            l.onIsPlayingChanged(ip)
             l.onDeviceInfoChanged(info)
             l.onDeviceVolumeChanged(vol, false)
             l.onAvailableCommandsChanged(cmds)

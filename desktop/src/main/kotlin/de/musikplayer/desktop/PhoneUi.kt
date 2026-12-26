@@ -835,9 +835,9 @@ private fun PlaylistDetail(lib: RLibrary, p: RPlaylist, onBack: () -> Unit) {
     var find by remember(p.id) { mutableStateOf<String?>(null) }
     val fw = Names.fold(find.orEmpty().trim())
     if (addSongs) AddSongsDialog(lib, p) { addSongs = false }
-    // Hersteller-Playlist: passende Lieder, die noch nicht drin sind
+    // Passende Lieder, die noch nicht drin sind
     val recs by androidx.compose.runtime.produceState(emptyList<RTrack>(), p.id, tracks.size, p.owner) {
-        value = if (p.owner.isBlank() || p.audio || tracks.isEmpty()) emptyList() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        value = if (p.audio || tracks.isEmpty()) emptyList() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             try { PcSuggest.pick(lib, tracks.shuffled().take(25), p.trackIds.toSet(), 10).mapNotNull { lib.byId[it] } } catch (e: Exception) { emptyList() }
         }
     }

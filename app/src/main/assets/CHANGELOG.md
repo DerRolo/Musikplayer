@@ -6,6 +6,13 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 124 · 26.12.2026
++ Empfehlungen jetzt unter jeder Playlist
+* Taskleisten-Knöpfe größer und in Orange
+! Beim Verbinden und nach Abbrüchen bleibt die Lautstärke stehen
+! Smartphone blieb nach dem Trennen vom PC manchmal stumm
+! Gesperrtes Smartphone bleibt länger mit dem PC verbunden
+
 ## Update 123 · 25.12.2026
 + PC: Zurück, Pause und Weiter in der Taskleisten-Vorschau
 + Hersteller-Playlists: Empfehlungen unter der Liste, die auch weiterlaufen

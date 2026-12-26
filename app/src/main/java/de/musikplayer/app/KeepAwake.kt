@@ -18,7 +18,7 @@ object KeepAwake {
     @Volatile private var lastNeed = 0L
     @Volatile var reason: String? = null
         private set
-    private const val HOLD_MS = 120_000L
+    private const val HOLD_MS = 900_000L   // 15 min: kurze Aussetzer sollen das Smartphone nicht einschlafen lassen
 
     @Synchronized
     fun start(ctx: Context) {
@@ -33,6 +33,7 @@ object KeepAwake {
     }
 
     private fun need(): String? {
+        if (Devices.outIsRemote) return "Spielt am PC"
         if (Devices.running && Store.pairedDevices.any { Devices.isOnline(it.id) }) return "PC verbunden"
         if (SyncEngine.running && SyncActivity.progressText() != null) return "Überträgt"
         if (Analysis.running && Analysis.mayWorkInBackground()) return "Analyse"

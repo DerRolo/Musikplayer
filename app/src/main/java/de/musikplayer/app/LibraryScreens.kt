@@ -1110,9 +1110,9 @@ fun PlaylistsTab(
         var pick by remember(open.id) { mutableStateOf(false) }
         val selecting = pick || psel.active
         val rmLabel = if (open.audio) "Aus Hörbuch entfernen" else "Aus Playlist entfernen"
-        // Hersteller-Playlist: passende Lieder, die noch nicht drin sind
+        // Passende Lieder, die noch nicht drin sind
         val recs by androidx.compose.runtime.produceState(emptyList<Track>(), open.id, entries.size, open.owner) {
-            value = if (open.owner.isBlank() || open.audio || full.isEmpty()) emptyList() else withContext(Dispatchers.Default) {
+            value = if (open.audio || full.isEmpty()) emptyList() else withContext(Dispatchers.Default) {
                 try { Autoplay.pick(full.shuffled().take(25), full.map { it.id }.toSet(), n = 10, source = ctx) } catch (e: Exception) { emptyList() }
             }
         }

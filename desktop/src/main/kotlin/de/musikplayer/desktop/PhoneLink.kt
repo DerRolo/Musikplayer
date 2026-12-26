@@ -255,7 +255,7 @@ object PhoneLink {
 
     /** Handy gewechselt oder neu gekoppelt: von vorn suchen. */
     fun reset() {
-        address = null; phoneState = null; connected = false; phoneLib = null; failures = 0; lastContact = 0L; Local.controlPhone = false; contactDone = false; contactTries = 0; prevPhonePlaying = null; prevPcPlaying = null
+        address = null; phoneState = null; connected = false; phoneLib = null; failures = 0; lastContact = 0L; Local.controlPhone = false; contactDone = false; contactTries = 0; phoneVolSeen = -1f; prevPhonePlaying = null; prevPcPlaying = null
         engine.stop(); loadedSeq = -1; loadedTrack = -1
         status = "Suche Smartphone …"
     }
@@ -296,7 +296,7 @@ object PhoneLink {
                     val ps = phoneState
                     val pos = engine.positionMs; val wasActive = engine.active
                     connected = false
-                    prevPhonePlaying = null; prevPcPlaying = null; contactDone = false; contactTries = 0
+                    prevPhonePlaying = null; prevPcPlaying = null; contactDone = false; contactTries = 0; phoneVolSeen = -1f
                     Local.controlPhone = false
                     if (wasConnected && wasRemote) Local.adopt(ps, pos, wasActive)
                     status = "${p.name} nicht erreichbar – ist „Für meine Geräte erreichbar“ an und das Gerät im selben Netz" +
@@ -702,8 +702,7 @@ object PhoneLink {
         val x = v.coerceIn(0f, 1f)
         if (Local.on) { localVolume = null; engine.volume = x; Prefs.volume = x; Local.volumeChanged(); Prefs.save(); return }
         localVolume = x; volAt = System.currentTimeMillis()
-        if (outputIsPc || state?.vol == null || (state?.vol ?: -1f) < 0f) engine.volume = x
-        Prefs.volume = x
+        if (outputIsPc || state?.vol == null || (state?.vol ?: -1f) < 0f) { engine.volume = x; Prefs.volume = x }
         // höchstens alle 150 ms ans Handy schicken, der letzte Wert gewinnt
         if (volJob?.isActive == true) return
         volJob = scope.launch {
@@ -852,12 +851,16 @@ object PhoneLink {
         if (engine.active && !engine.paused && !expected) { if (++ghost >= 3) { engine.setPaused(true); ghost = 0 } } else ghost = 0
     }
 
+    /** Zuletzt vom Smartphone gemeldete Lautstärke, solange dieser PC dessen Ausgabe ist; -1 = noch keine. */
+    private var phoneVolSeen = -1f
+
     private fun follow(s: PState) {
         arbitrate(s)
         // Handy hat seine Bibliothek neu eingelesen (neue Lieder, umbenannt …): hier auch neu holen
         if (s.libV >= 0 && s.libV != seenLibV) { val first = seenLibV < 0; seenLibV = s.libV; if (!first && !libraryLoading) loadPhoneLibrary() }
         // Der PC spielt selbst: nicht dazwischenfunken (lief hier eben noch die Musik des Handys, die anhalten)
         if (Local.on) {
+            phoneVolSeen = -1f
             if (loadedSeq >= 0 && !Local.owns) { engine.stop(); loadedSeq = -1; loadedTrack = -1 }
             return
         }
@@ -872,6 +875,7 @@ object PhoneLink {
         val t = s.track
         // Versionen passen nicht (und kein „Trotzdem nutzen“): hier nichts abspielen
         if (s.out != Prefs.pcId || t == null || versionMismatch() != null) {
+            phoneVolSeen = -1f
             if (engine.active) engine.stop()
             loadedSeq = -1; loadedTrack = -1
             return
@@ -900,7 +904,17 @@ object PhoneLink {
         // Lautstärke vom Handy übernehmen (z. B. Lautstärketasten am Handy), außer ich habe gerade selbst geregelt
         if (System.currentTimeMillis() - volAt > 1500) {
             localVolume = null
-            if (s.vol >= 0f) engine.volume = s.vol
+            if (s.vol >= 0f) {
+                if (phoneVolSeen < 0f) {
+                    // Gerade erst verbunden bzw. übernommen: der PC behält seine Lautstärke und meldet sie dem Smartphone
+                    engine.volume = Prefs.volume
+                    phoneCmd(JSONObject().put("cmd", "volume").put("v", Prefs.volume.toDouble()))
+                } else if (kotlin.math.abs(s.vol - phoneVolSeen) > 0.001f) {
+                    // am Smartphone verstellt: übernehmen und merken, damit es nach einem Abbruch nicht zurückspringt
+                    engine.volume = s.vol; Prefs.volume = s.vol; Prefs.save()
+                }
+                phoneVolSeen = s.vol
+            }
         }
         // Sleep-Timer / Ausklingen vom Handy: hier genauso leiser werden
         engine.fade = (s.fadePct / 100f).coerceIn(0f, 1f)

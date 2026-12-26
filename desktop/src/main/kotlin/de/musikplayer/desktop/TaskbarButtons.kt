@@ -116,11 +116,13 @@ object TaskbarButtons {
         call(if (add) 15 else 16, h, 3, list[0].pointer)   // ThumbBarAddButtons / ThumbBarUpdateButtons
     }
 
-    /** Weißes 16×16-Symbol als Windows-Icon. */
+    /** Orangefarbenes 32×32-Symbol als Windows-Icon. */
     private fun icon(kind: String): HICON? {
-        val img = BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB)
+        val img = BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB)
         val g = img.createGraphics()
-        g.color = Color.WHITE
+        g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+        g.color = Color(0xFF, 0x8C, 0x00)
+        g.scale(2.0, 2.0)
         when (kind) {
             "play" -> g.fillPolygon(intArrayOf(4, 14, 4), intArrayOf(2, 8, 14), 3)
             "pause" -> { g.fillRect(3, 2, 4, 12); g.fillRect(9, 2, 4, 12) }
@@ -128,11 +130,11 @@ object TaskbarButtons {
             else -> { g.fillPolygon(intArrayOf(14, 5, 14), intArrayOf(2, 8, 14), 3); g.fillRect(2, 2, 3, 12) }
         }
         g.dispose()
-        val bgra = ByteArray(16 * 16 * 4)
-        for (y in 0 until 16) for (x in 0 until 16) {
-            val c = img.getRGB(x, y); val o = (y * 16 + x) * 4
+        val bgra = ByteArray(32 * 32 * 4)
+        for (y in 0 until 32) for (x in 0 until 32) {
+            val c = img.getRGB(x, y); val o = (y * 32 + x) * 4
             bgra[o] = c.toByte(); bgra[o + 1] = (c shr 8).toByte(); bgra[o + 2] = (c shr 16).toByte(); bgra[o + 3] = (c ushr 24).toByte()
         }
-        return win.CreateIcon(null, 16, 16, 1, 32, ByteArray(32), bgra)
+        return win.CreateIcon(null, 32, 32, 1, 32, ByteArray(128), bgra)
     }
 }

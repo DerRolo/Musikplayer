@@ -334,6 +334,9 @@ object Devices {
 
     /** Abspielen/Pausieren, während die Ausgabe auf dem gekoppelten Gerät liegt (aus App, Benachrichtigung, Kopfhörer). */
     fun setPlaying(on: Boolean) {
+        // Abspielen gedrückt, aber der PC ist weg: nicht stumm bleiben, hier weiterspielen
+        val target = outTarget
+        if (on && target != null && !isOnline(target)) { backToPhone(play = true); return }
         if (on == virtualPlaying) return
         pcPos = estimatedPos(); pcAt = System.currentTimeMillis()
         virtualPlaying = on
@@ -377,7 +380,7 @@ object Devices {
         val id = outTarget ?: return
         val last = maxOf(lastReport, lastSeen[id] ?: 0L)
         val now = System.currentTimeMillis()
-        if (now - last > 30_000) {   // großzügig: das WLAN schläft bei gesperrtem Bildschirm gern kurz
+        if (now - last > 90_000) {   // großzügig: das WLAN schläft bei gesperrtem Bildschirm gern kurz
             backToPhone(play = false)
             onMessage?.invoke("${Store.pairedDevices.firstOrNull { it.id == id }?.name ?: "PC"} nicht mehr erreichbar – Ausgabe wieder auf diesem Gerät")
         } else if (virtualPlaying && !gotReport && now - pcAt > 20_000) {

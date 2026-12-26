@@ -51,6 +51,14 @@ Gilt für Neue Lieder, Interpreten & Ordner, Nach Interpret einsortieren, Datein
 
 ---
 
+## Update 124 – Verbindung PC/Smartphone *(umgesetzt, Gerätetest offen)*
+
+- [~] Lautstärke beim Verbinden und nach Abbrüchen halten.
+- [~] Stummes Smartphone nach dem Trennen; länger wach bei gesperrtem Bildschirm.
+- [~] Empfehlungen unter jeder Playlist, besser sichtbare Taskleisten-Knöpfe.
+
+---
+
 ## Update 123 – Taskleiste, Empfehlungen, Genre-Abgleich *(umgesetzt, Gerätetest offen)*
 
 - [~] Zurück, Pause und Weiter in der Windows-Taskleisten-Vorschau.
