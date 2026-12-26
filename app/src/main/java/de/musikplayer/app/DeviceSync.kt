@@ -51,6 +51,7 @@ object DeviceSync {
 
     /** Vom PC aufs Handy (hier). */
     var progress by mutableStateOf<Progress?>(null)
+        private set
 
     /** Manuell abgebrochen: das laufende Lied wird noch fertig, der Rest bleibt für das nächste Mal. */
     @Volatile var cancelled = false
@@ -63,7 +64,7 @@ object DeviceSync {
 
     private var peer: Pair<PairedDevice, String>? = null
     fun stop() = stop(peer?.first, peer?.second)
-        private set
+
     /** Vom Handy auf den PC (vom PC gemeldet). */
     var pcProgress by mutableStateOf<Progress?>(null)
         private set
