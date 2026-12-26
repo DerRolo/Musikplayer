@@ -6,6 +6,9 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 126 · 26.12.2026
+* Das Profilbild oben öffnet die Einstellungen statt direkt das Profil
+
 ## Update 125 · 26.12.2026
 + Empfehlungen lassen sich neu laden
 * PC: „Update verfügbar“ als Fenster in der Mitte

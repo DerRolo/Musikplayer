@@ -255,7 +255,7 @@ fun MusicApp(vm: MusicViewModel) {
         Column(Modifier.fillMaxSize()) {
             if (!showPlayer) TopStatusBar(
                 onSyncSettings = { SyncActivity.openSync = true; tab = 4; showPlayer = false },
-                onProfile = { vm.settingsPageRequest = "profile"; tab = 4; showPlayer = false },
+                onProfile = { vm.settingsPageRequest = "menu"; tab = 4; showPlayer = false },
                 exactDupes = vm.exactDupes(),
                 onDupes = { vm.openExactDupes(); tab = 4; showPlayer = false }
             )

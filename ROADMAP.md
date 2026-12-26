@@ -51,6 +51,12 @@ Gilt für Neue Lieder, Interpreten & Ordner, Nach Interpret einsortieren, Datein
 
 ---
 
+## Update 126 – Profilbild *(umgesetzt, Gerätetest offen)*
+
+- [~] Profilbild öffnet die Einstellungs-Übersicht.
+
+---
+
 ## Update 125 – Empfehlungen und Update-Fenster *(umgesetzt, Gerätetest offen)*
 
 - [~] Angezeigte Empfehlungen laufen der Reihe nach, neu ladbar.

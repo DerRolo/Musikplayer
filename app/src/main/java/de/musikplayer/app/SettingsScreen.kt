@@ -125,7 +125,7 @@ fun SettingsTab(vm: MusicViewModel, actions: TrackActions, sel: Selection, reset
         if (vm.settingsPageRequest == "trash") { page = Page.Trash; vm.settingsPageRequest = null }
         if (vm.settingsPageRequest == "devices") { page = Page.Devices; vm.settingsPageRequest = null }
         if (vm.settingsPageRequest == "new") { page = Page.New; vm.settingsPageRequest = null }
-        if (vm.settingsPageRequest == "profile") { page = Page.Profile; vm.settingsPageRequest = null }
+        if (vm.settingsPageRequest == "menu") { page = Page.Menu; vm.settingsPageRequest = null }
         if (vm.settingsPageRequest == "dupes") { page = Page.Dupes; vm.settingsPageRequest = null }
     }
     val leaveNew = { if (vm.newFromLibrary) { vm.newFromLibrary = false; vm.wantTab = 0 }; page = Page.Menu }
