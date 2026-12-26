@@ -116,6 +116,8 @@ private fun SyncBellDialog(onClose: () -> Unit, onSyncSettings: () -> Unit, exac
                 if (up && !SyncActivity.available) StatusCard(androidx.compose.ui.graphics.Color(0xFF2E7D32), "Synchronisation bereit", null)
                 SyncActivity.step?.let { Section("Läuft gerade", it + (SyncActivity.progressText()?.let { p -> "\n$p" } ?: "")) }
                     ?: SyncActivity.progressText()?.let { Section("Überträgt", it) }
+                if (SyncActivity.step != null && !SyncActivity.stopping && !SyncActivity.stopRequested)
+                    TextButton(onClick = { SyncActivity.requestStop(ctx) }) { Text("Synchronisation abbrechen", color = ORANGE) }
                 if (SyncActivity.askFromPc) StatusCard(ORANGE, "Anfrage vom PC", "Der PC möchte synchronisieren und wartet auf deine Antwort.")
                 if (SyncActivity.available) Column {
                     StatusCard(ORANGE, "Synchronisation verfügbar",

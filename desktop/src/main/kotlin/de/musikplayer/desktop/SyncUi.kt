@@ -233,6 +233,8 @@ fun SyncPage() {
         // ---------- Fortschritt ----------
         PcSync.toPhoneProgress?.let { ProgressRow("Aufs Smartphone", it) }
         PcSync.toPcProgress?.let { ProgressRow("Auf den PC", it) }
+        if (PcSync.toPhoneProgress?.finished == false || PcSync.toPcProgress?.finished == false)
+            TextButton(onClick = { PcSync.stop() }) { Text("Abbrechen") }
     }
 }
 

@@ -193,7 +193,9 @@ object PcSync {
                 }
                 send(ex, 200, JSONObject().put("missing", missing).put("ready", PcLibrary.dir != null).toString())
             }
+            path == "/pc/sync/stop" -> { cancelled = true; send(ex, 200, "{\"ok\":true}") }
             path == "/pc/sync/pull" -> {
+                cancelled = false
                 // Das Handy bittet: hol dir diese Lieder von mir
                 if (PcLibrary.dir == null) return send(ex, 409, "{\"error\":\"Am PC ist kein Musikordner gewählt\"}")
                 val o = JSONObject(String(ex.requestBody.readBytes(), Charsets.UTF_8))
@@ -326,6 +328,16 @@ object PcSync {
 
     fun clearPlan() { plan = null }
 
+    @Volatile private var cancelled = false
+
+    /** Knopf „Abbrechen“: das laufende Lied wird noch fertig; das Smartphone bekommt ebenfalls Bescheid. */
+    fun stop() {
+        cancelled = true
+        val p = PhoneLink.phone() ?: return
+        val a = PhoneLink.address ?: return
+        scope.launch(Dispatchers.IO) { try { PhoneLink.httpPost(a, "/c/sync/stop", p, "{}", 4000) } catch (e: Exception) { } }
+    }
+
     /**
      * Abgleich ausführen – je Liste die gewählten Positionen. Das Handy holt seine Lieder und übernimmt bessere Angaben;
      * der PC holt seine und benennt eigene Dateien um. [ignore] = künftig nicht mehr vorschlagen (merkt sich das Handy).
@@ -334,6 +346,7 @@ object PcSync {
         val p = PhoneLink.phone() ?: return
         val a = PhoneLink.address ?: return
         this.plan = null; error = null
+        cancelled = false
         Preview.stop()
         val pickedMaybe = plan.maybe.filterIndexed { i, _ -> i in maybe }
         val pickedBetter = plan.better.filterIndexed { i, _ -> i in better }
@@ -460,6 +473,7 @@ object PcSync {
         }
         var done = 0; var failed = 0
         for (id in ids) {
+            if (cancelled) break
             val t = info[id]
             toPcProgress = SyncProgress(ids.size, done, failed, t?.title ?: "…", false)
             if (t == null) { failed++; continue }
@@ -480,7 +494,9 @@ object PcSync {
                     c.connectTimeout = 5000; c.readTimeout = 30000
                     try {
                         if (c.responseCode != 200) return@withContext false
+                        val expected = c.contentLengthLong
                         c.inputStream.use { inp -> part.outputStream().use { inp.copyTo(it, 64 * 1024) } }
+                        if (expected > 0 && part.length() != expected) { part.delete(); return@withContext false }
                     } finally { c.disconnect() }
                     part.renameTo(target)
                 } catch (e: Exception) { part.delete(); false }

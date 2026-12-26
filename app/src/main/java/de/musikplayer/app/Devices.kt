@@ -581,6 +581,7 @@ object Devices {
             }
             // Ausgeblendete Abgleich-Vorschläge wieder zeigen
             p == "/c/sync/unignore" -> { main.post { Store.clearSyncIgnore(app) }; JamServer.Response.json("{\"ok\":true}") }
+            p == "/c/sync/stop" -> { DeviceSync.cancelled = true; JamServer.Response.json("{\"ok\":true}") }
             p == "/c/sync/run" -> {
                 val o = try { JSONObject(r.bodyText()) } catch (e: Exception) { JSONObject() }
                 fun ids(k: String) = o.optJSONArray(k)?.let { a -> List(a.length()) { a.optLong(it) } }.orEmpty()

@@ -51,6 +51,18 @@ object DeviceSync {
 
     /** Vom PC aufs Handy (hier). */
     var progress by mutableStateOf<Progress?>(null)
+
+    /** Manuell abgebrochen: das laufende Lied wird noch fertig, der Rest bleibt für das nächste Mal. */
+    @Volatile var cancelled = false
+
+    /** Knopf „Abbrechen“: auch dem PC Bescheid geben, der gerade vom Smartphone holt. */
+    fun stop(dev: PairedDevice?, base: String?) {
+        cancelled = true
+        if (dev != null && base != null) scope.launch(Dispatchers.IO) { try { http("$base/pc/sync/stop", dev, "{}") } catch (e: Exception) { } }
+    }
+
+    private var peer: Pair<PairedDevice, String>? = null
+    fun stop() = stop(peer?.first, peer?.second)
         private set
     /** Vom Handy auf den PC (vom PC gemeldet). */
     var pcProgress by mutableStateOf<Progress?>(null)
@@ -197,6 +209,7 @@ object DeviceSync {
     /** Abgleich ausführen. */
     fun run(ctx: Context, p: Plan, c: Choice) {
         plan = null; error = null
+        cancelled = false; peer = p.device to p.base
         val app = ctx.applicationContext
         val r = p.result
         val pickedMaybe = r.maybe.filterIndexed { i, _ -> i in c.maybe }
@@ -268,6 +281,7 @@ object DeviceSync {
     fun runFromPc(ctx: Context, toPhone: List<Long>, better: List<Long>, ignore: List<String> = emptyList(), order: JSONArray? = null) {
         Store.addSyncIgnore(ctx.applicationContext, ignore)
         val p = remotePlan ?: return
+        cancelled = false; peer = p.device to p.base
         val app = ctx.applicationContext
         scope.launch {
             // „Ordnung“: so ablegen/benennen wie am PC (der PC hat gewählt: „PC-Ordnung gilt“ für diese Lieder)
@@ -299,6 +313,7 @@ object DeviceSync {
 
     /** Der PC sagt: hol dir diese Lieder von mir. [base] = „http://<PC>:<Port>“. */
     fun pullFromPc(ctx: Context, dev: PairedDevice, base: String, ids: List<Long>) {
+        cancelled = false; peer = dev to base
         val app = ctx.applicationContext
         scope.launch {
             val all = withContext(Dispatchers.IO) {
@@ -318,7 +333,7 @@ object DeviceSync {
         var failed = 0
         for ((n, rt) in tracks.withIndex()) {
             // „Stoppen“: das laufende Lied ist fertig – Rest beim nächsten Mal, Angekommenes wird unten einsortiert
-            if (SyncActivity.stopRequested) { AppLog.i("Sync", "Gestoppt nach $n von $total"); break }
+            if (cancelled || SyncActivity.stopRequested) { AppLog.i("Sync", "Gestoppt nach $n von $total"); break }
             progress = Progress(total, n - failed, failed, rt.title, false)
             val url = "$base/pc/file/${rt.id}?d=${q(Store.deviceId)}&k=${q(dev.key)}&v=${q(Devices.myVersionCached)}"
             val f = withContext(Dispatchers.IO) { Jam.downloadTo(url, rt) }

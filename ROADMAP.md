@@ -51,6 +51,12 @@ Gilt für Neue Lieder, Interpreten & Ordner, Nach Interpret einsortieren, Datein
 
 ---
 
+## Update 130 – Abgleich abbrechen *(umgesetzt, Gerätetest offen)*
+
+- [~] Abbrechen-Knopf; PC prüft die Dateigröße beim Holen.
+
+---
+
 ## Update 129 – Korrekturen nach Prüfung *(umgesetzt, Gerätetest offen)*
 
 - [~] Hörbuch-Interpretenseite, Trennung Musik/Hörbuch, eigener Suchabschnitt.

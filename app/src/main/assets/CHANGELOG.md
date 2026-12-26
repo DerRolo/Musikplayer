@@ -6,6 +6,10 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 130 · 26.12.2026
++ Synchronisieren und Abgleich lassen sich abbrechen
+! PC: Ein unterbrochener Download hinterlässt kein halbes Lied
+
 ## Update 129 · 26.12.2026
 ! Seite eines Hörbuch-Interpreten ist nicht mehr leer
 ! Hörbuch-Interpreten stehen nicht mehr in der Musik-Interpretenliste

@@ -314,6 +314,8 @@ private fun SyncStatus() {
     DeviceSync.error?.let { Text(it, color = ORANGE, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
     DeviceSync.progress?.let { SyncLine("Aufs Smartphone", it) }
     DeviceSync.pcProgress?.let { SyncLine("Auf den PC", it) }
+    if (DeviceSync.progress?.finished == false || DeviceSync.pcProgress?.finished == false)
+        TextButton(onClick = { DeviceSync.stop() }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Abbrechen") }
     DeviceSync.plan?.let { p -> SyncPlanDialog(p) }
 }
 
