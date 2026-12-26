@@ -1,5 +1,6 @@
 package de.musikplayer.desktop
 
+import kotlinx.coroutines.launch
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.produceState
 import androidx.compose.material3.LinearProgressIndicator
@@ -836,11 +837,22 @@ private fun PlaylistDetail(lib: RLibrary, p: RPlaylist, onBack: () -> Unit) {
     val fw = Names.fold(find.orEmpty().trim())
     if (addSongs) AddSongsDialog(lib, p) { addSongs = false }
     // Passende Lieder, die noch nicht drin sind
-    val recs by androidx.compose.runtime.produceState(emptyList<RTrack>(), p.id, tracks.size, p.owner) {
-        value = if (p.audio || tracks.isEmpty()) emptyList() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            try { PcSuggest.pick(lib, tracks.shuffled().take(25), p.trackIds.toSet(), 10).mapNotNull { lib.byId[it] } } catch (e: Exception) { emptyList() }
+    val key = "p:" + p.id
+    val recScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun loadRecs() {
+        recScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            val old = PcSuggest.recs[key].orEmpty()
+            val new = try { PcSuggest.pick(lib, tracks.shuffled().take(25), p.trackIds.toSet() + old, 10) } catch (e: Exception) { emptyList() }
+            if (new.isNotEmpty()) PcSuggest.recs[key] = new
         }
     }
+    androidx.compose.runtime.LaunchedEffect(p.id, tracks.isEmpty()) { if (!p.audio && tracks.isNotEmpty() && PcSuggest.recs[key] == null) loadRecs() }
+    val recIds = PcSuggest.recs[key].orEmpty()
+    // Steuert der PC das Smartphone, bekommt es dieselbe Liste zum Weiterspielen
+    androidx.compose.runtime.LaunchedEffect(recIds, Local.on, PhoneLink.connected) {
+        if (!Local.on && PhoneLink.connected && recIds.isNotEmpty()) PhoneLink.phoneCmd(org.json.JSONObject().put("cmd", "recs").put("pl", p.id).put("ids", org.json.JSONArray(recIds)))
+    }
+    val recs = if (p.audio) emptyList() else recIds.filter { it !in p.trackIds }.mapNotNull { lib.byId[it] }
     Column(Modifier.fillMaxSize()) {
         TextButton(onClick = onBack, Modifier.padding(start = 8.dp, top = 4.dp)) { Text("‹ Zurück") }
         BigHeader(
@@ -873,11 +885,16 @@ private fun PlaylistDetail(lib: RLibrary, p: RPlaylist, onBack: () -> Unit) {
         find?.let { q -> OutlinedTextField(q, { find = it }, Modifier.padding(horizontal = 24.dp).width(380.dp), singleLine = true, placeholder = { Text("In der Liste suchen") }) }
         TrackTable(tracks, cur, Modifier.fillMaxSize(), match = { fw.isEmpty() || Names.fold("${it.title} ${it.artist} ${it.album}").contains(fw) }, footer = {
             if (fw.isEmpty() && recs.isNotEmpty()) {
-                item(key = "rec_h") { Text("Empfohlen", Modifier.padding(horizontal = 24.dp, vertical = 10.dp), style = MaterialTheme.typography.titleMedium, color = ORANGE) }
+                item(key = "rec_h") {
+                    androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Empfohlen", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = ORANGE)
+                        TextButton(onClick = { loadRecs() }) { Text("Neu laden", color = ORANGE) }
+                    }
+                }
                 items(recs.size, key = { "rec:${recs[it].id}" }) { i ->
                     val t = recs[i]
                     androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { TrackRow(t, t.id == cur) { play(recs, i, "rec") } }
+                        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { TrackRow(t, t.id == cur) { play(recs, i, key) } }
                         IconButton(onClick = { PhoneLink.act("plSet", listOf(t.id)) { put("add", org.json.JSONArray(listOf(p.id))); put("rem", org.json.JSONArray()) } }) {
                             Icon(Icons.Filled.Add, "Zur Playlist hinzufügen", tint = ORANGE)
                         }

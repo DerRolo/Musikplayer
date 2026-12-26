@@ -6,6 +6,11 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 125 · 26.12.2026
++ Empfehlungen lassen sich neu laden
+* PC: „Update verfügbar“ als Fenster in der Mitte
+! Nach der Playlist laufen die angezeigten Empfehlungen der Reihe nach
+
 ## Update 124 · 26.12.2026
 + Empfehlungen jetzt unter jeder Playlist
 * Taskleisten-Knöpfe größer und in Orange

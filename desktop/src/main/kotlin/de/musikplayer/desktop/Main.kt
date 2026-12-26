@@ -202,15 +202,15 @@ fun App() {
             TopBar(onPair = { pairOpen = true })
             ActivityStrip()
             Updater.available?.takeIf { it.number != Prefs.dismissedUpdate }?.let { rel ->
-                Row(
-                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Neue PC-Version ${rel.name} ist da.", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSecondaryContainer)
-                    if (Updater.progress >= 0f) Text("${(Updater.progress * 100).toInt()} %", Modifier.padding(end = 12.dp))
-                    TextButton(onClick = { scope.launch { Updater.install(rel) } }, enabled = Updater.progress < 0f) { Text("Installieren") }
-                    TextButton(onClick = { Prefs.dismissedUpdate = rel.number; Prefs.save() }) { Text("Später") }
-                }
+                val later = { Prefs.dismissedUpdate = rel.number; Prefs.save() }
+                val loading = Updater.progress >= 0f
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { if (!loading) later() },
+                    title = { Text("Update verfügbar") },
+                    text = { Text(if (loading) "Wird geladen … ${(Updater.progress * 100).toInt()} %" else "Neue PC-Version ${rel.name} ist da.") },
+                    confirmButton = { TextButton(onClick = { scope.launch { Updater.install(rel) } }, enabled = !loading) { Text("Installieren") } },
+                    dismissButton = { TextButton(onClick = later, enabled = !loading) { Text("Später") } }
+                )
             }
             Row(Modifier.weight(1f)) {
                 if (!(Nav.playerOpen && Nav.playerFull)) Sidebar()

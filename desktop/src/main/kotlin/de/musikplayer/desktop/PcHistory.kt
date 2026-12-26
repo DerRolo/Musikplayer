@@ -255,6 +255,9 @@ object PcHistory {
  * Unter den Besten wird gewichtet gelost, höchstens 2 je Interpret. Hörverlauf und Klangprofile kommen von beiden Geräten.
  */
 object PcSuggest {
+    /** Angezeigte Empfehlungen je Playlist („p:<id>“, Lied-IDs) – dieselben laufen nach dem Ende weiter. */
+    val recs = androidx.compose.runtime.mutableStateMapOf<String, List<Long>>()
+
     private const val LIKED_W = 0.35
 
     private fun idf(counts: Map<String, Int>, n: Int): Map<String, Double> = counts.mapValues { ln((n + 1.0) / (it.value + 1.0)) + 0.2 }

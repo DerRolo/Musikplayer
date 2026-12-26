@@ -51,6 +51,13 @@ Gilt für Neue Lieder, Interpreten & Ordner, Nach Interpret einsortieren, Datein
 
 ---
 
+## Update 125 – Empfehlungen und Update-Fenster *(umgesetzt, Gerätetest offen)*
+
+- [~] Angezeigte Empfehlungen laufen der Reihe nach, neu ladbar.
+- [~] PC: Update-Hinweis als Fenster.
+
+---
+
 ## Update 124 – Verbindung PC/Smartphone *(umgesetzt, Gerätetest offen)*
 
 - [~] Lautstärke beim Verbinden und nach Abbrüchen halten.

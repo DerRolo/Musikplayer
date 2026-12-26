@@ -47,6 +47,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -1111,11 +1112,12 @@ fun PlaylistsTab(
         val selecting = pick || psel.active
         val rmLabel = if (open.audio) "Aus Hörbuch entfernen" else "Aus Playlist entfernen"
         // Passende Lieder, die noch nicht drin sind
-        val recs by androidx.compose.runtime.produceState(emptyList<Track>(), open.id, entries.size, open.owner) {
-            value = if (open.audio || full.isEmpty()) emptyList() else withContext(Dispatchers.Default) {
-                try { Autoplay.pick(full.shuffled().take(25), full.map { it.id }.toSet(), n = 10, source = ctx) } catch (e: Exception) { emptyList() }
-            }
+        val recScope = androidx.compose.runtime.rememberCoroutineScope()
+        androidx.compose.runtime.LaunchedEffect(open.id, full.isEmpty()) {
+            if (!open.audio && full.isNotEmpty() && Autoplay.recs[ctx] == null) withContext(Dispatchers.Default) { Autoplay.loadRecs(ctx, full) }
         }
+        val inList = full.map { it.id }.toSet()
+        val recs = if (open.audio) emptyList() else Autoplay.recs[ctx].orEmpty().filter { it.id !in inList }
         // Kopf (Bild, Steuerung, Sortierung) läuft stufenlos mit dem Finger weg; oben blendet eine schmale Leiste ein
         CollapsingHeader(
             open.id, true,
@@ -1187,10 +1189,15 @@ fun PlaylistsTab(
                     }
                 }
                 if (fw.isEmpty() && recs.isNotEmpty()) {
-                    item(key = "rec_h") { Text("Empfohlen", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.titleMedium, color = ORANGE) }
+                    item(key = "rec_h") {
+                        Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Empfohlen", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = ORANGE)
+                            IconButton(onClick = { recScope.launch(Dispatchers.Default) { Autoplay.loadRecs(ctx, full) } }) { Icon(Icons.Filled.Refresh, "Empfehlungen neu laden") }
+                        }
+                    }
                     itemsIndexed(recs, key = { _, t -> "rec:${t.id}" }) { i, t ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            TrackRow(t, actions, modifier = Modifier.weight(1f), compact = true) { vm.play(recs, i, "rec") }
+                            TrackRow(t, actions, modifier = Modifier.weight(1f), compact = true) { vm.play(recs, i, ctx) }
                             IconButton(onClick = { vm.addToPlaylist(open.id, listOf(t)) }) { Icon(Icons.Filled.Add, "Zur Playlist hinzufügen", tint = ORANGE) }
                         }
                     }

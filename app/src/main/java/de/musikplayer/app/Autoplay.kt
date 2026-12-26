@@ -76,6 +76,16 @@ object Autoplay {
         return n
     }
 
+    /** Angezeigte Empfehlungen je Playlist („p:<id>“): dieselbe Liste, die nach dem Ende weiterläuft. Nur bis zum App-Ende. */
+    val recs = androidx.compose.runtime.mutableStateMapOf<String, List<Track>>()
+
+    /** Empfehlungen erzeugen bzw. neu laden; die bisher gezeigten kommen dabei nicht gleich wieder. */
+    fun loadRecs(source: String, list: List<Track>) {
+        val old = recs[source].orEmpty()
+        val new = try { pick(list.shuffled().take(25), (list + old).map { it.id }.toSet(), source = source) } catch (e: Exception) { emptyList() }
+        if (new.isNotEmpty()) recs[source] = new
+    }
+
     private fun check(app: Context, p: ExoPlayer) {
         if (!Store.autoplay || p.repeatMode != Player.REPEAT_MODE_OFF || PlayOnce.on || Jam.active) return
         val cur = p.currentMediaItem ?: return
@@ -101,7 +111,10 @@ object Autoplay {
         // Auswählen im Hintergrund (bei 5.000 Liedern ein Moment Rechnen) – die Wiedergabe soll dabei nicht stocken
         val keyNow = key
         Thread {
-            val picks = try { pick(seeds, inQueue, source = source) } catch (e: Exception) { AppLog.w("Vorschläge", "Auswahl fehlgeschlagen", e); emptyList() }
+            // erst die angezeigten Empfehlungen in ihrer Reihenfolge, danach neue
+            val shown = recs[source].orEmpty().filter { it.id !in inQueue }
+            val picks = shown.ifEmpty { try { pick(seeds, inQueue, source = source) } catch (e: Exception) { AppLog.w("Vorschläge", "Auswahl fehlgeschlagen", e); emptyList() } }
+            if (source.startsWith("p:") && picks.isNotEmpty()) recs.getOrPut(source) { picks }
             if (picks.isEmpty()) return@Thread
             main.post {
                 // inzwischen Wiederholen an, Liste gewechselt o. Ä.: nichts anhängen

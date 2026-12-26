@@ -786,6 +786,12 @@ object Devices {
             // Vom PC: Bearbeiten (Name, Interpret, Album, Genres, Sperren, Herz, Cover)
             "edit" -> { val err = (onEdit ?: return "App auf dem Smartphone öffnen").invoke(o); if (err != null) return err; Jam.onLibraryChanged?.invoke() }
             // Vom PC: Songradio zu diesem Lied
+            // Vom PC: die dort angezeigten Empfehlungen sollen auch hier in dieser Reihenfolge weiterlaufen
+            "recs" -> {
+                val ids = o.optJSONArray("ids") ?: return "Keine Lieder"
+                val byId = Library.tracks.associateBy { it.id }
+                Autoplay.recs["p:" + o.optString("pl")] = List(ids.length()) { ids.optLong(it) }.mapNotNull { byId[it] }
+            }
             "radio" -> onRadio?.invoke(o.optLong("id")) ?: return "App auf dem Smartphone öffnen"
             "act" -> { val err = (onAction ?: return "App auf dem Smartphone öffnen").invoke(o); if (err != null) return err }
             "fav" -> {
