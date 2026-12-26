@@ -453,7 +453,7 @@ private fun ArtistsGrid(lib: RLibrary, q: String) {
     val opts = listOf(SortOpt("Name", Icons.Filled.SortByAlpha), SortOpt("Anzahl Lieder", Icons.Filled.FormatListNumbered), SortOpt("Meistgehört", Icons.Filled.Headphones))
     val artists = remember(lib, q, sort.index, sort.desc) {
         // je Einzelinterpret (ein Lied von „A; B“ steht bei A und bei B – keine Kombi-Interpreten)
-        val all = Names.groupByArtistOf((lib.tracks + lib.books).filter { it.artist.isNotBlank() }) { it.artist }.filterKeys { SearchEngine.looseMatch(it, q) }.toList()
+        val all = Names.groupByArtistOf(lib.tracks.filter { it.artist.isNotBlank() }) { it.artist }.filterKeys { SearchEngine.looseMatch(it, q) }.toList()
         val asc = when (sort.index) {
             1 -> all.sortedBy { it.second.size }
             2 -> all.sortedBy { e -> e.second.sumOf { it.plays } }

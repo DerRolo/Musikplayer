@@ -614,7 +614,7 @@ fun ArtistsTab(
     }
     BackHandler(enabled = open != null) { open = null; view = ""; originBack?.invoke() }
 
-    val groups = remember(vm.artistTracks) { Names.groupByArtist(vm.artistTracks) }
+    val groups = remember(vm.tracks) { Names.groupByArtist(vm.tracks) }
     val artist = open
     if (artist == null) {
         val available = remember(groups) { groups.keys.map { Names.letterOf(it) }.toSet() }
@@ -693,7 +693,12 @@ fun ArtistsTab(
     } else {
         // Ansicht eines Interpreten zeigt auch aus der Mediathek gesperrte Lieder (mit Schloss) – sonst stünde dort aus der
         // Suche „6 Lieder“ und beim Öffnen „keine Lieder“, und man käme nicht mehr ans Entsperren
-        val fullList = remember(groups, artist, vm.blockTick) { (Names.groupByArtist(vm.searchableTracks)[artist] ?: emptyList()).sortedBy { it.sortKey } }
+        val fullList = remember(groups, artist, vm.blockTick) {
+            // Nur Hörbuch-Interpret (keine Musik): seine Hörbücher und eigenen Audios zeigen
+            (Names.groupByArtist(vm.searchableTracks)[artist]
+                ?: Names.groupByArtist(Library.allTracks.filter { Store.isBook(it) && !Store.isBlocked(it) })[artist]
+                ?: emptyList()).sortedBy { it.sortKey }
+        }
         val albums = remember(fullList) { fullList.groupBy { it.albumName }.filterKeys { it.isNotBlank() }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
         val top = remember(fullList, vm.current) { fullList.filter { vm.plays(it.path) > 0 }.sortedByDescending { vm.plays(it.path) }.take(5) }
         val v = view
@@ -1117,7 +1122,7 @@ fun PlaylistsTab(
             if (!open.audio && full.isNotEmpty() && Autoplay.recs[ctx] == null) withContext(Dispatchers.Default) { Autoplay.loadRecs(ctx, full) }
         }
         val inList = full.map { it.id }.toSet()
-        val recs = if (open.audio) emptyList() else Autoplay.recs[ctx].orEmpty().filter { it.id !in inList }
+        val recs = if (open.audio) emptyList() else Autoplay.recs[ctx].orEmpty().filter { it.id !in inList && !Store.isBlocked(it) }
         // Kopf (Bild, Steuerung, Sortierung) läuft stufenlos mit dem Finger weg; oben blendet eine schmale Leiste ein
         CollapsingHeader(
             open.id, true,

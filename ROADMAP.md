@@ -51,6 +51,13 @@ Gilt für Neue Lieder, Interpreten & Ordner, Nach Interpret einsortieren, Datein
 
 ---
 
+## Update 129 – Korrekturen nach Prüfung *(umgesetzt, Gerätetest offen)*
+
+- [~] Hörbuch-Interpretenseite, Trennung Musik/Hörbuch, eigener Suchabschnitt.
+- [~] Empfehlungen vor dem Abspielen neu prüfen.
+
+---
+
 ## Update 128 – PC-Hörbuchsuche *(umgesetzt, Gerätetest offen)*
 
 - [~] PC: Interpreten, die nur in Hörbüchern vorkommen, in der Suche.

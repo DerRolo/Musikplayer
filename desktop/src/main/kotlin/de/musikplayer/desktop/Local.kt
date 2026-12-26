@@ -718,7 +718,11 @@ object Local {
         val seeds = (base.dropLast(5).shuffled().take(20) + last).distinct().mapNotNull { lib.byId[it] }
         // erst die angezeigten Empfehlungen in ihrer Reihenfolge, danach neue
         val used = queue.toHashSet() + disliked
-        val pick = PcSuggest.recs[ctx].orEmpty().filter { it !in used && it in lib.byId }.ifEmpty { PcSuggest.pick(lib, seeds, used, 10) }
+        val musicIds = lib.tracks.map { it.id }.toHashSet()
+        val pick = PcSuggest.recs[ctx].orEmpty().filter { id ->
+            val t = lib.byId[id]
+            t != null && id !in used && id in musicIds && (t.rel.isBlank() || !Taste.isExcluded(t.rel)) && !Season.blocked(t.title, t.album, t.genres, emptyList())
+        }.ifEmpty { PcSuggest.pick(lib, seeds, used, 10) }
         if (ctx.startsWith("p:") && pick.isNotEmpty()) PcSuggest.recs.getOrPut(ctx) { pick }
         if (pick.isEmpty()) return false
         if (autoFrom < 0) autoFrom = queue.size

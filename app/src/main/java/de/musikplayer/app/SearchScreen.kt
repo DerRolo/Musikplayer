@@ -153,6 +153,7 @@ fun GlobalSearchBody(
             val mixHits = mixes.map { SearchEngine.Hit(SearchEngine.Item(SearchEngine.MIX, it.name, "Mix · von ${vm.roloCreator}", Names.fold(it.name), "", 0, it), 60) }
             val top = SearchEngine.top((r.hits + mixHits).sortedByDescending { it.score })
             val byKind = SearchEngine.byKind(r.hits.filter { it.item.kind != SearchEngine.SONG })
+            val (bookTracks, music) = remember(r) { r.tracks.partition { Store.isBook(it) } }
             // Abschnitte: die Art mit dem besten Treffer zuerst (Titel nur über Schlagwort/Genre/Klang zählen wenig)
             val best = HashMap<Int, Int>()
             for ((k, l) in byKind) best[k] = l.first().score
@@ -162,7 +163,7 @@ fun GlobalSearchBody(
                 vm.addRecentSearch(query)
                 val it = h.item
                 when (it.kind) {
-                    SearchEngine.SONG -> { val t = it.ref as Track; val i = r.tracks.indexOfFirst { x -> x.id == t.id }; if (i >= 0) vm.play(r.tracks, i, "s") else vm.play(listOf(t), 0, "s") }
+                    SearchEngine.SONG -> { val t = it.ref as Track; val l = if (Store.isBook(t)) bookTracks else music; val i = l.indexOfFirst { x -> x.id == t.id }; if (i >= 0) vm.play(l, i, "s") else vm.play(listOf(t), 0, "s") }
                     SearchEngine.ARTIST -> onOpenArtist(it.name)
                     SearchEngine.ALBUM -> { @Suppress("UNCHECKED_CAST") val a = it.ref as Triple<String, String, List<Track>>; onOpenArtist(a.first + "\u0000album:" + a.second) }
                     SearchEngine.GENRE -> onOpenArtist(GENRE_REQ + it.name)
@@ -185,18 +186,19 @@ fun GlobalSearchBody(
                 }
                 for (kind in order) {
                     if (kind == SearchEngine.SONG) {
-                        val n = if (SearchEngine.SONG in expanded) r.tracks.size else minOf(5, r.tracks.size)
-                        if (ssel.active) item(key = "selection_t") { TrackSelectionBar(vm, r.tracks, actions, ssel) }
-                        item(key = "h_t") { Header("Titel · ${r.tracks.size}") }
-                        itemsIndexed(r.tracks.take(n), key = { _, t -> "t_" + t.id }) { i, t ->
+                        if (music.isEmpty()) continue
+                        val n = if (SearchEngine.SONG in expanded) music.size else minOf(5, music.size)
+                        if (ssel.active) item(key = "selection_t") { TrackSelectionBar(vm, music, actions, ssel) }
+                        item(key = "h_t") { Header("Titel · ${music.size}") }
+                        itemsIndexed(music.take(n), key = { _, t -> "t_" + t.id }) { i, t ->
                             TrackRow(
                                 t, actions, playing = t.id == playingId, modifier = Modifier.fillMaxWidth(),
                                 selectionMode = ssel.active, selected = t.id in ssel.ids, onLongClick = { ssel.toggle(t.id) }
                             ) {
-                                if (ssel.active) ssel.toggle(t.id) else { vm.addRecentSearch(query); vm.play(r.tracks, i, "s") }
+                                if (ssel.active) ssel.toggle(t.id) else { vm.addRecentSearch(query); vm.play(music, i, "s") }
                             }
                         }
-                        if (r.tracks.size > 5) item(key = "m_t") { MoreRow(SearchEngine.SONG in expanded, "Alle ${r.tracks.size} Titel anzeigen") { expanded = expanded xor SearchEngine.SONG } }
+                        if (music.size > 5) item(key = "m_t") { MoreRow(SearchEngine.SONG in expanded, "Alle ${music.size} Titel anzeigen") { expanded = expanded xor SearchEngine.SONG } }
                         continue
                     }
                     val list = byKind[kind].orEmpty()
@@ -207,6 +209,15 @@ fun GlobalSearchBody(
                     item(key = "h_$kind") { Header("$title · ${list.size}") }
                     items(list.take(n), key = { "k${kind}_" + it.item.name + "|" + it.item.sub }) { h -> SectionRow(vm, h, actions) { openHit(h) } }
                     if (list.size > 3) item(key = "m_$kind") { MoreRow(kind in expanded, "Alle ${list.size} anzeigen") { expanded = expanded xor kind } }
+                }
+                // Hörbücher und eigene Audios: eigener Abschnitt hinter der Musik
+                if (bookTracks.isNotEmpty()) {
+                    val n = if (99 in expanded) bookTracks.size else minOf(5, bookTracks.size)
+                    item(key = "h_hb") { Header("Hörbücher & eigene Audios · ${bookTracks.size}") }
+                    itemsIndexed(bookTracks.take(n), key = { _, t -> "hb_" + t.id }) { i, t ->
+                        TrackRow(t, actions, playing = t.id == playingId, modifier = Modifier.fillMaxWidth()) { vm.addRecentSearch(query); vm.play(bookTracks, i, "s") }
+                    }
+                    if (bookTracks.size > 5) item(key = "m_hb") { MoreRow(99 in expanded, "Alle ${bookTracks.size} anzeigen") { expanded = expanded xor 99 } }
                 }
                 // „Rolo AI“: passende Mixe zum Suchwort – ganz unten, nach deinen eigenen Treffern, scrollt mit
                 item(key = "rolo") { RoloStrip(vm, query) }

@@ -112,14 +112,14 @@ object Autoplay {
         val keyNow = key
         Thread {
             // erst die angezeigten Empfehlungen in ihrer Reihenfolge, danach neue
-            val shown = recs[source].orEmpty().filter { it.id !in inQueue }
+            val shown = try { Suggest.stillOk(recs[source].orEmpty().filter { it.id !in inQueue }, source) } catch (e: Exception) { emptyList() }
             val picks = shown.ifEmpty { try { pick(seeds, inQueue, source = source) } catch (e: Exception) { AppLog.w("Vorschläge", "Auswahl fehlgeschlagen", e); emptyList() } }
             if (source.startsWith("p:") && picks.isNotEmpty()) recs.getOrPut(source) { picks }
             if (picks.isEmpty()) return@Thread
             main.post {
                 // inzwischen Wiederholen an, Liste gewechselt o. Ä.: nichts anhängen
                 if (lastKey != keyNow || p.repeatMode != Player.REPEAT_MODE_OFF || !Store.autoplay) return@post
-                picks.forEach { recent.addLast(it.path); if (recent.size > 300) recent.removeFirst() }
+                synchronized(recent) { picks.forEach { recent.addLast(it.path); if (recent.size > 300) recent.removeFirst() } }
                 p.addMediaItems(picks.map { t ->
                     val m = Library.mediaItem(t, CTX)
                     val b = Bundle(m.mediaMetadata.extras ?: Bundle()).apply { putBoolean("auto", true); putString("from", source) }
@@ -133,7 +133,7 @@ object Autoplay {
 
     /** Auswahl der Vorschläge – siehe [Suggest] (Genres, Schlagwörter, deine Playlists, dein Hörverhalten). Kürzlich angehängte nicht gleich wieder. */
     fun pick(seeds: List<Track>, exclude: Set<Long>, n: Int = BATCH, source: String = "all"): List<Track> {
-        val recentSet = recent.toHashSet()
+        val recentSet = synchronized(recent) { recent.toHashSet() }
         val ex = exclude + Library.tracks.filter { it.path in recentSet }.map { it.id }
         return Suggest.pick(seeds, ex, n, source)
     }

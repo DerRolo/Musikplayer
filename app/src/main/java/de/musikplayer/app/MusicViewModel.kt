@@ -33,9 +33,6 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
      * Alle Lieder ohne gesperrte und Hörbücher. Zwischengespeichert: vorher wurde bei JEDEM Zugriff (in der Suche mehrmals je Tastendruck)
      * die ganze Bibliothek neu gefiltert – ein Hauptgrund, warum das Tippen am Smartphone so zäh war.
      */
-    /** Musik plus Hörbücher und eigene Audios (nicht gesperrt): Grundlage für die Interpretenliste und ihre Seiten. */
-    val artistTracks: List<Track> get() = (tracks + Library.allTracks.filter { Store.isBook(it) && !Store.isBlocked(it) }).distinctBy { it.path }
-
     val searchableTracks: List<Track> get() {
         val k = "${System.identityHashCode(Library.allTracks)}|$blockTick|${BookFolders.tick}|${System.identityHashCode(Store.playlists)}|${System.identityHashCode(Store.bookTracks)}|${Library.version}"
         synchronized(searchLock) {

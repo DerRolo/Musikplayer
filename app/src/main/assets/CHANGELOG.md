@@ -6,6 +6,12 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 129 · 26.12.2026
+! Seite eines Hörbuch-Interpreten ist nicht mehr leer
+! Hörbuch-Interpreten stehen nicht mehr in der Musik-Interpretenliste
+* Hörbücher und eigene Audios haben in der Suche einen eigenen Abschnitt
+! Inzwischen gesperrte Lieder laufen nicht mehr aus den Empfehlungen
+
 ## Update 128 · 26.12.2026
 + PC: Hörbuch-Interpreten lassen sich in der Suche öffnen
 

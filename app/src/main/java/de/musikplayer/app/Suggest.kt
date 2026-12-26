@@ -42,6 +42,20 @@ object Suggest {
         return Feat(key, System.currentTimeMillis(), genresOf, termsOf, idf(gCount, all.size), idf(tCount, all.size)).also { featCache = it }
     }
 
+    /** Gemerkte Empfehlungen kurz vor dem Abspielen erneut prüfen: inzwischen gesperrt, ausgeschlossen oder außer Saison? */
+    fun stillOk(list: List<Track>, source: String): List<Track> {
+        if (list.isEmpty()) return list
+        val all = Library.tracks
+        val feat = features(all)
+        val here = all.map { it.path }.toHashSet()
+        val root = try { PlaylistFiles.root().path + "/" } catch (e: Exception) { "" }
+        fun rel(p: String) = if (root.isNotEmpty() && p.startsWith(root)) p.removePrefix(root) else p
+        return list.filter {
+            it.path in here && !Store.isBlocked(it) && !Store.isBook(it) && !Taste.isExcluded(rel(it.path)) && !Taste.notFit(source, rel(it.path)) &&
+                !Season.blocked(it.title, it.albumName, feat.genresOf[it.path].orEmpty(), feat.termsOf[it.path].orEmpty())
+        }
+    }
+
     fun pick(seeds: List<Track>, exclude: Set<Long>, n: Int, source: String): List<Track> {
         val t0 = System.currentTimeMillis()
         val all = Library.tracks
