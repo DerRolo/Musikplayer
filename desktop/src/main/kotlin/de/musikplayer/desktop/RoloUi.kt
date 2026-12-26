@@ -58,7 +58,8 @@ object PcRolo {
     @Synchronized fun items(lib: RLibrary): List<RoloMix.Item> {
         if (cacheKey === lib) return cache
         // aus dem Geschmacksprofil Ausgeschlossenes kommt in keinen Mix
-        cache = lib.tracks.filter { it.rel.isBlank() || !Taste.isExcluded(it.rel) }.map { t ->
+        // Lange Stücke (über 20 min) kommen in keinen Mix
+        cache = lib.tracks.filter { (it.rel.isBlank() || !Taste.isExcluded(it.rel)) && it.durationMs <= 1_200_000L }.map { t ->
             RoloMix.Item(t.rel.ifBlank { t.id.toString() }, t.title, t.artist, t.album, t.genres.ifEmpty { t.genre.split(" · ").filter { it.isNotBlank() } },
                 t.added, t.plays, PcSoundFeels.of(t.rel, t.size), PcTags.termsOf(t.artist, t.album))
         }

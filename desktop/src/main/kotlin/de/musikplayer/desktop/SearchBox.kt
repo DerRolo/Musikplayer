@@ -64,6 +64,12 @@ object PcSearch {
         cache?.takeIf { it.first === lib }?.let { return it.second }
         val out = ArrayList<SearchEngine.Item>(lib.tracks.size + 2000)
         for (t in lib.tracks) out += SearchEngine.Item(SearchEngine.SONG, t.title, t.artist, Names.fold(t.title), Names.fold(t.artist) + " " + Names.fold(t.album), minOf(t.plays, 20) / 2, t)
+        // Hörbücher und eigene Audios: eigene Gruppe, hinter der Musik
+        for (t in lib.books) out += SearchEngine.Item(SearchEngine.SONG, t.title, "Hörbuch · " + t.artist, Names.fold(t.title), Names.fold(t.artist) + " " + Names.fold(t.album), 0, t)
+        // Interpreten, die nur in Hörbüchern vorkommen: eigener Treffer, öffnet ihre Hörbücher
+        val musicArtists = lib.tracks.map { Names.fold(it.artist) }.toHashSet()
+        for ((n, l) in Names.groupByArtistOf(lib.books) { it.artist }) if (n.isNotBlank() && !n.equals("Unbekannt", true) && Names.fold(n) !in musicArtists)
+            out += SearchEngine.Item(SearchEngine.ARTIST, n, "Hörbuch · ${l.size} Titel", Names.fold(n), "", 0, n to l)
         for ((n, l) in Names.groupByArtistOf(lib.tracks) { it.artist }) if (n.isNotBlank() && !n.equals("Unbekannt", true))
             out += SearchEngine.Item(SearchEngine.ARTIST, n, "${l.size} Titel", Names.fold(n), "", minOf(l.size, 30) / 3, n to l)
         for ((k, l) in lib.tracks.filter { it.album.isNotBlank() }.groupBy { it.artist to it.album })

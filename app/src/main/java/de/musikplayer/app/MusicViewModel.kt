@@ -50,7 +50,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         // Schlüssel aus dem Inhalt (nicht aus Objekt-Kennungen): sonst gab jede neue Listen-Instanz einen neuen Schlüssel, der Index wurde
         // mehrfach gleichzeitig gebaut und alle Stände blieben im Speicher – bis zum Absturz (OutOfMemoryError im Log)
         val plStamp = pls.fold(0L) { acc, p -> acc * 31 + p.id.hashCode() + p.name.hashCode() * 7 + p.trackPaths.size * 13 + p.owner.hashCode() * 3 + (if (p.audio) 1 else 0) }
-        return cachedCalc("search:index:${Library.version}:${src.size}:${Genres.tick}:$plStamp") {
+        return cachedCalc("search:index:${Library.version}:${src.size}:${Store.bookTracks.size}:${Genres.tick}:$plStamp") {
             val out = ArrayList<SearchEngine.Item>(src.size + 2000)
             for (t in src) out += SearchEngine.Item(SearchEngine.SONG, t.title, t.artist, t.sortKey, t.artistKey + " " + Names.fold(t.albumName),
                 minOf(Store.playCounts[t.path] ?: 0, 20) / 2, t)
@@ -59,6 +59,12 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             for ((k, l) in src.filter { it.albumName.isNotBlank() }.groupBy { it.artist to it.albumName })
                 out += SearchEngine.Item(SearchEngine.ALBUM, k.second, k.first, Names.fold(k.second), Names.fold(k.first), minOf(l.size, 10), Triple(k.first, k.second, l.sortedBy { it.sortKey }))
             for ((g, l) in Genres.all(src)) out += SearchEngine.Item(SearchEngine.GENRE, g, "${l.size} Titel", Names.fold(g), "", minOf(l.size, 20) / 4, g to l)
+            // Hörbücher und eigene Audios: eigene Gruppe, hinter der Musik, nie gesperrte
+            val books = Library.allTracks.filter { Store.isBook(it) && !Store.isBlocked(it) }
+            val musicArtists = src.map { Names.fold(it.artist) }.toHashSet()
+            for (t in books) out += SearchEngine.Item(SearchEngine.SONG, t.title, "Hörbuch · " + t.artist, t.sortKey, t.artistKey + " " + Names.fold(t.albumName), 0, t)
+            for ((n, l) in Names.groupByArtist(books)) if (n != UNKNOWN_ARTIST && Names.fold(n) !in musicArtists)
+                out += SearchEngine.Item(SearchEngine.ARTIST, n, "Hörbuch · ${l.size} Titel", Names.fold(n), "", 0, n to l.sortedBy { it.sortKey })
             for (p in pls) out += SearchEngine.Item(if (p.audio) SearchEngine.BOOK else SearchEngine.PLAYLIST, p.name, (if (p.owner.isNotBlank()) "von ${p.owner} · " else "") + "${p.trackPaths.size} Titel", Names.fold(p.name), Names.fold(p.owner) + " " + SearchEngine.related(Names.fold(p.name)), 5, p)
             out
         }
@@ -1892,7 +1898,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun buildRoloItems(): List<RoloMix.Item> {
         val root = try { PlaylistFiles.root().path + "/" } catch (e: Exception) { "" }
         // aus dem Geschmacksprofil Ausgeschlossenes kommt in keinen Mix
-        return tracks.filter { !Taste.isExcluded(Taste.relOf(it.path)) }.map { t ->
+        // Lange Stücke (über 20 min), Hörbücher und gesperrte Lieder kommen nie in Mixe
+        return tracks.filter { !Taste.isExcluded(Taste.relOf(it.path)) && it.durationMs <= 1_200_000L && !Store.isBook(it) && !Store.isBlocked(it) }.map { t ->
             RoloMix.Item(if (root.isNotEmpty() && t.path.startsWith(root)) t.path.removePrefix(root) else t.path, t.title, t.artist, t.albumName,
                 Genres.of(t), t.modified, Store.playCounts[t.path] ?: 0, SoundFeels.of(t), Tags.termsOf(t.artist, t.albumName))
         }

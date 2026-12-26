@@ -51,6 +51,21 @@ Gilt für Neue Lieder, Interpreten & Ordner, Nach Interpret einsortieren, Datein
 
 ---
 
+## Update 128 – PC-Hörbuchsuche *(umgesetzt, Gerätetest offen)*
+
+- [~] PC: Interpreten, die nur in Hörbüchern vorkommen, in der Suche.
+
+---
+
+## Update 127 – Hörbuch-Suche, Trennung, lange Stücke *(umgesetzt, Gerätetest offen)*
+
+- [~] Hörbücher und eigene Audios in der Suche (Titel, Interpreten, Alben), hinter der Musik.
+- [~] Gesperrte Lieder nie in Mixen (Smartphone).
+- [~] Lieder über 20 min nicht in Mixen und Empfehlungen.
+- [x] PC: Hörbuch-Interpreten als eigene Ergebnisse (Update 128).
+
+---
+
 ## Update 126 – Profilbild *(umgesetzt, Gerätetest offen)*
 
 - [~] Profilbild öffnet die Einstellungs-Übersicht.
