@@ -9,6 +9,9 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 ## Update 128 · 26.12.2026
 + PC: Hörbuch-Interpreten lassen sich in der Suche öffnen
 
+## Update 127 (Nachtrag)
+! Interpreten aus Hörbüchern und eigenen Audios öffnen jetzt ihre Seite statt „Nix gefunden“
+
 ## Update 127 · 26.12.2026
 + Hörbücher und eigene Audios lassen sich suchen: Titel, Interpreten, Alben
 * Die Hörbuch-Ergebnisse stehen hinter der Musik und sind mit „Hörbuch“ gekennzeichnet

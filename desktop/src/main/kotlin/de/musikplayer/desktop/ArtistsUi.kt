@@ -38,7 +38,7 @@ fun ArtistFolder(artist: String) {
     val lib = PhoneLink.library ?: return
     val songs = remember(lib, artist) {
         // auch Lieder, bei denen dieser Interpret einer von mehreren ist
-        (Names.groupByArtistOf(lib.tracks) { it.artist }[artist] ?: lib.tracks.filter { it.artist == artist }).sortedWith(compareBy({ it.album.isBlank() }, { it.album.lowercase() }, { it.title.lowercase() }))
+        (Names.groupByArtistOf(lib.tracks + lib.books) { it.artist }[artist] ?: (lib.tracks + lib.books).filter { it.artist == artist }).sortedWith(compareBy({ it.album.isBlank() }, { it.album.lowercase() }, { it.title.lowercase() }))
     }
     val cur = PhoneLink.state?.track?.id
     Column(Modifier.fillMaxSize()) {

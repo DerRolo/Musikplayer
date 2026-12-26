@@ -614,7 +614,7 @@ fun ArtistsTab(
     }
     BackHandler(enabled = open != null) { open = null; view = ""; originBack?.invoke() }
 
-    val groups = remember(vm.tracks) { Names.groupByArtist(vm.tracks) }
+    val groups = remember(vm.artistTracks) { Names.groupByArtist(vm.artistTracks) }
     val artist = open
     if (artist == null) {
         val available = remember(groups) { groups.keys.map { Names.letterOf(it) }.toSet() }
