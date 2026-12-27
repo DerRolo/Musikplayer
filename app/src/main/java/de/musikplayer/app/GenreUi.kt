@@ -88,6 +88,7 @@ fun GenreDialog(vm: MusicViewModel, tracks: List<Track>, onDismiss: () -> Unit) 
     val known = remember { Genres.names(vm.tracks) }
     val extra = remember { mutableStateListOf<String>() }
     var input by remember { mutableStateOf("") }
+    var showAll by remember { mutableStateOf(false) }
     val all = (known + extra + work.flatMap { it.second }).distinctBy { it.lowercase() }
     fun count(g: String) = work.count { (_, l) -> l.any { it.equals(g, true) } }
     fun toggle(g: String) {
@@ -118,8 +119,14 @@ fun GenreDialog(vm: MusicViewModel, tracks: List<Track>, onDismiss: () -> Unit) 
                     Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp), tint = ORANGE)
                     Text("  automatisch erkannt", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                // Ein Feld für beides: suchen und, wenn es das Genre noch nicht gibt, neu anlegen
+                OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth().padding(bottom = 6.dp), singleLine = true, label = { Text("Genre suchen oder neu") })
+                val q = input.trim()
+                // Gewählte zuerst, danach nach Häufigkeit; ohne Suche nur die häufigsten
+                val (mine, others) = all.filter { it.contains(q, true) }.partition { count(it) > 0 }
+                val list = mine + if (q.isEmpty() && !showAll) others.take(20) else others
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    for (g in all) {
+                    for (g in list) {
                         val n = count(g)
                         FilterChip(
                             selected = n > 0, onClick = { toggle(g) },
@@ -128,14 +135,9 @@ fun GenreDialog(vm: MusicViewModel, tracks: List<Track>, onDismiss: () -> Unit) 
                         )
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(input, { input = it }, Modifier.weight(1f), singleLine = true, label = { Text("Neues Genre") })
-                    IconButton(onClick = {
-                        val g = Genres.parse(input).firstOrNull()
-                        if (g != null) { if (all.none { it.equals(g, true) }) extra += g; if (count(g) < work.size) toggle(g) }
-                        input = ""
-                    }, enabled = input.isNotBlank()) { Icon(Icons.Filled.Add, "Hinzufügen", tint = ORANGE) }
-                }
+                val new = Genres.parse(q).firstOrNull()
+                if (new != null && all.none { it.equals(new, true) }) TextButton(onClick = { extra += new; toggle(new); input = "" }) { Text("„$new“ neu anlegen", color = ORANGE) }
+                if (q.isEmpty() && others.size > 20) TextButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Weniger anzeigen" else "Alle ${all.size} Genres anzeigen") }
             }
         },
         confirmButton = {

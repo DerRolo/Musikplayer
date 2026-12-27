@@ -598,6 +598,18 @@ object Devices {
                 main.post { DeviceSync.pullFromPc(app, dev, base, ids) }
                 JamServer.Response.json("{\"ok\":true}")
             }
+            // Video zum Lied: Lage (bzw. „keins“) und die Datei selbst
+            p.startsWith("/c/videometa/") || p.startsWith("/c/video/") -> {
+                val id = p.substringAfterLast('/').toLongOrNull() ?: return JamServer.Response.error(404)
+                val t = Library.allTracks.firstOrNull { it.id == id } ?: return JamServer.Response.error(404)
+                val file = SongVideos.file(t)
+                if (p.startsWith("/c/video/")) { if (file == null) JamServer.Response.error(404) else JamServer.Response.file(file) }
+                else if (file == null) JamServer.Response.json("{\"none\":true}")
+                else SongVideos.meta(t).let { m ->
+                    JamServer.Response.json(JSONObject().put("x", m.x.toDouble()).put("y", m.y.toDouble()).put("zoom", m.zoom.toDouble())
+                        .put("start", m.startMs).put("size", file.length()).toString())
+                }
+            }
             p.startsWith("/c/file/") -> {
                 val id = p.removePrefix("/c/file/").toLongOrNull() ?: return JamServer.Response.error(404)
                 val t = Library.allTracks.firstOrNull { it.id == id } ?: return JamServer.Response.error(404)

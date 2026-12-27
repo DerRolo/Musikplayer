@@ -158,8 +158,10 @@ private fun GenresEditDialog(t: RTrack, onClose: () -> Unit = { Edit.dialog = nu
     val chosen = remember(t) { mutableStateListOf<String>().also { it.addAll(t.genres) } }
     var input by remember { mutableStateOf("") }
     val known = remember(PhoneLink.library) {
-        PhoneLink.library?.tracks.orEmpty().flatMap { it.genres }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+        // häufigste zuerst
+        PhoneLink.library?.tracks.orEmpty().flatMap { it.genres }.groupBy { it.lowercase() }.values.sortedByDescending { it.size }.map { it.first() }
     }
+    var showAll by remember { mutableStateOf(false) }
     val all = (known + chosen).distinctBy { it.lowercase() }
     fun has(g: String) = chosen.any { it.equals(g, true) }
     fun toggle(g: String) { if (has(g)) chosen.removeAll { it.equals(g, true) } else chosen += g }
@@ -183,13 +185,15 @@ private fun GenresEditDialog(t: RTrack, onClose: () -> Unit = { Edit.dialog = nu
                     Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp), tint = ORANGE)
                     Text("  automatisch erkannt", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth().padding(bottom = 6.dp), singleLine = true, label = { Text("Genre suchen oder neu") })
+                val q = input.trim()
+                val (mine, others) = all.filter { it.contains(q, true) }.partition { has(it) }
+                val list = mine + if (q.isEmpty() && !showAll) others.take(30) else others
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    for (g in all) FilterChip(has(g), { toggle(g) }, label = { Text(g) })
+                    for (g in list) FilterChip(has(g), { toggle(g) }, label = { Text(g) })
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(input, { input = it }, Modifier.weight(1f), singleLine = true, label = { Text("Neues Genre") })
-                    androidx.compose.material3.IconButton(onClick = { addInput() }, enabled = input.isNotBlank()) { Icon(Icons.Filled.Add, "Hinzufügen", tint = ORANGE) }
-                }
+                if (q.isNotEmpty() && all.none { it.equals(q, true) }) TextButton(onClick = { addInput() }) { Text("„$q“ neu anlegen", color = ORANGE) }
+                if (q.isEmpty() && others.size > 30) TextButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Weniger anzeigen" else "Alle ${all.size} Genres anzeigen") }
             }
         },
         confirmButton = {

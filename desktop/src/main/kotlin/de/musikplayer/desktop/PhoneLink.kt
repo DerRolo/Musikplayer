@@ -767,6 +767,8 @@ object PhoneLink {
     fun playlistCoverUrl(id: String, stamp: Long): String? = authUrl("/c/plcover/" + java.net.URLEncoder.encode(id, "UTF-8"))?.let { "$it&v=$stamp" }
     fun coverUrl(id: Long, size: Int): String? = authUrl("/c/cover/$id")?.let { "$it&s=$size" }
 
+    fun videoUrl(kind: String, id: Long): String? = authUrl("/c/$kind/$id")
+
     private fun authUrl(path: String): String? {
         val p = phone() ?: return null
         val a = address ?: return null

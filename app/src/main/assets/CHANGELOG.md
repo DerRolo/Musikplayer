@@ -6,6 +6,12 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 132 · 26.12.2026
++ Eigenes Video zu einem Lied: am Smartphone wählen, verschieben, vergrößern und Start festlegen; der PC zeigt es mit an
+
+## Update 131 · 26.12.2026
+* Genres bearbeiten: suchen, Gewählte zuerst, nur die häufigsten sichtbar
+
 ## Update 130 · 26.12.2026
 + Synchronisieren und Abgleich lassen sich abbrechen
 ! PC: Ein unterbrochener Download hinterlässt kein halbes Lied

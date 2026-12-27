@@ -51,6 +51,18 @@ Gilt für Neue Lieder, Interpreten & Ordner, Nach Interpret einsortieren, Datein
 
 ---
 
+## Update 132 – Video zum Lied *(umgesetzt, Gerätetest offen)*
+
+- [~] Video je Lied wählen und positionieren, Anzeige auf Smartphone und PC.
+
+---
+
+## Update 131 – Genre-Auswahl *(umgesetzt, Gerätetest offen)*
+
+- [~] Genres suchen und wählen (Smartphone und PC).
+
+---
+
 ## Update 130 – Abgleich abbrechen *(umgesetzt, Gerätetest offen)*
 
 - [~] Abbrechen-Knopf; PC prüft die Dateigröße beim Holen.

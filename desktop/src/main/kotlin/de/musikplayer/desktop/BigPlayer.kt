@@ -152,7 +152,9 @@ fun BigPlayer(onClose: () -> Unit) {
                             Box(Modifier.size(side)) {
                                 if (coverOn && lyricsOnCover) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
                                     LyricsView(lyr, s.playing, Modifier.fillMaxSize(), onRetry = { lyrRetry++ })
-                                } else CoverOrVinyl(t?.id, s.playing, Modifier.fillMaxSize().then(if (coverOn) Modifier.clickable { lyricsOnCover = true } else Modifier))
+                                } else VideoOrCover(t?.let { PhoneLink.library?.byId?.get(it.id) ?: it }, Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))) {
+                                    CoverOrVinyl(t?.id, s.playing, Modifier.fillMaxSize().then(if (coverOn) Modifier.clickable { lyricsOnCover = true } else Modifier))
+                                }
                                 // Cover ändern: orangefarbenes Symbol direkt am Cover (wie am Handy)
                                 if (Edit.usable && t != null && !(coverOn && lyricsOnCover)) Box(
                                     Modifier.align(Alignment.TopEnd).padding(10.dp).size(44.dp).clip(androidx.compose.foundation.shape.CircleShape)

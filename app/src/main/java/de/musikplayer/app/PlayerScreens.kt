@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.PlaylistPlay
@@ -386,6 +387,9 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
     val title = item?.mediaMetadata?.title?.toString() ?: "Nichts ausgewählt"
     val artist = item?.mediaMetadata?.artist?.toString().orEmpty()
     val fav = track != null && vm.isFavorite(track.path)
+    var videoDialog by remember { mutableStateOf(false) }
+    val video = remember(track?.path, SongVideos.tick) { track?.let { t -> SongVideos.file(t)?.let { it to SongVideos.meta(t) } } }
+    if (videoDialog && track != null) SongVideoDialog(vm, track) { videoDialog = false }
 
     // Regler: beim Ziehen nur lokal anzeigen, erst beim Loslassen springen; sonst in jedem Bild nachgeführt (ruckelfrei)
     var dragging by remember { mutableStateOf(false) }
@@ -493,6 +497,7 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
                     color = if (fadeLeft > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
             }
+            IconButton(onClick = { videoDialog = true }, enabled = track != null) { Icon(Icons.Filled.Videocam, "Video zum Lied") }
             Box {
                 IconButton(onClick = { menu = true }, enabled = track != null) { Icon(Icons.Filled.MoreVert, "Menü") }
                 if (track != null) TrackActionMenu(menu, { menu = false }, track, actions, onAddToPlaylist)
@@ -560,7 +565,8 @@ fun NowPlayingScreen(vm: MusicViewModel, actions: TrackActions, onAddToPlaylist:
             ) {
                 PlayerFullPage(
                     item, track, fav, vm, actions, onAddToPlaylist, Modifier.fillMaxSize().graphicsLayer { translationX = offset.value }, nav,
-                    coverLyrics = if (coverOn && lyricsOnCover) ({ LyricsView(lyr, vm.isPlaying, posAbs, seekAbs, Modifier.fillMaxSize(), onRetry = retryLyrics, offsetMs = lyrOffset, onOffset = setOffset) }) else null,
+                    coverLyrics = if (coverOn && lyricsOnCover) ({ LyricsView(lyr, vm.isPlaying, posAbs, seekAbs, Modifier.fillMaxSize(), onRetry = retryLyrics, offsetMs = lyrOffset, onOffset = setOffset) })
+                        else if (video != null) ({ SongVideoBox(video.first, video.second, { vm.livePositionMs() }, vm.isPlaying && !videoDialog, Modifier.fillMaxSize()) }) else null,
                     onCoverTap = if (coverOn) ({ lyricsOnCover = !lyricsOnCover }) else null
                 )
                 if (offset.value > 0f) vm.prevItem?.let { adjacent ->
