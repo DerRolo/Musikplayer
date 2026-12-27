@@ -139,6 +139,8 @@ private fun trackOf(item: MediaItem?): Track? =
 fun MiniPlayer(vm: MusicViewModel, onAddToPlaylist: (Track) -> Unit, onEdit: (Track) -> Unit, onOpen: () -> Unit) {
     val item = vm.current ?: return
     val track = remember(item.mediaId, vm.tracks) { trackOf(item) }
+    // Video zum Lied läuft auch klein, anstelle des Covers
+    val video = remember(track?.path, SongVideos.tick) { track?.let { t -> SongVideos.file(t)?.let { it to SongVideos.meta(t) } } }
     // Nach rechts wischen = Datei bearbeiten, nach links wischen = Player wegwischen (Wiedergabe endet)
     val trackNow by androidx.compose.runtime.rememberUpdatedState(track)
     val onEditNow by androidx.compose.runtime.rememberUpdatedState(onEdit)
@@ -188,7 +190,8 @@ fun MiniPlayer(vm: MusicViewModel, onAddToPlaylist: (Track) -> Unit, onEdit: (Tr
             Row(Modifier.padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Nicht in der Bibliothek (Datei von außen oder Jam-Lied eines anderen): Cover aus der Datei bzw. vom Besitzer
                 val foreignArt = if (track == null) rememberForeignArt(item, 200) else null
-                if (foreignArt != null) androidx.compose.foundation.Image(
+                if (video != null) SongVideoBox(video.first, video.second, { vm.livePositionMs() }, vm.isPlaying, Modifier.size(46.dp).clip(RoundedCornerShape(8.dp)))
+                else if (foreignArt != null) androidx.compose.foundation.Image(
                     foreignArt, null, Modifier.size(46.dp).clip(RoundedCornerShape(8.dp)),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop
                 ) else Cover(listOfNotNull(track), title, Modifier.size(46.dp).clip(RoundedCornerShape(8.dp)), sizePx = 120)

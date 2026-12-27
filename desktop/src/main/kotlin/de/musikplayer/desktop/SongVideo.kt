@@ -29,6 +29,7 @@ private class SongVideo(val file: File, val x: Float, val y: Float, val zoom: Fl
 
 private fun videoDir(): File = PcShared.dir()?.let { File(it, "video") } ?: File(System.getProperty("user.home"), ".rolofy/video")
 
+@Synchronized
 private fun loadVideo(t: RTrack): SongVideo? = try {
     val rel = t.rel.ifBlank { "id${t.id}" }
     val key = MessageDigest.getInstance("SHA-1").digest(rel.lowercase().toByteArray()).joinToString("") { "%02x".format(it) }
@@ -42,6 +43,7 @@ private fun loadVideo(t: RTrack): SongVideo? = try {
 } catch (e: Exception) { AppLog.e("Video", "Laden", e); null }
 
 /** Stand vom Smartphone übernehmen: Lage immer, das Video nur, wenn es fehlt oder sich geändert hat. */
+@Synchronized
 private fun fetch(id: Long, file: File, meta: File) {
     val metaUrl = PhoneLink.videoUrl("videometa", id) ?: return
     val c = URL(metaUrl).openConnection() as HttpURLConnection
@@ -79,15 +81,16 @@ fun VideoOrCover(t: RTrack?, modifier: Modifier, cover: @Composable () -> Unit) 
             val converter = Java2DFrameConverter()
             try {
                 grabber.start()
-                if (grabber.imageWidth > 960) {
-                    val h = grabber.imageHeight * 960 / grabber.imageWidth
-                    grabber.imageWidth = 960; grabber.imageHeight = h
+                if (grabber.imageWidth > 720) {
+                    val h = grabber.imageHeight * 720 / grabber.imageWidth
+                    grabber.imageWidth = 720; grabber.imageHeight = h
                 }
                 var shown = -10_000L
                 while (isActive) {
                     val target = PhoneLink.displayPos() - v.startMs
                     if (target >= 0 && target < grabber.lengthInTime / 1000) {
-                        val jumped = target < shown - 500 || target > shown + 2000
+                        // kleine Schwankungen der gemeldeten Position nicht als Spulen werten
+                        val jumped = target < shown - 1500 || target > shown + 3000
                         if (jumped) grabber.setTimestamp(target * 1000)
                         if (jumped || shown < target) {
                             var frame = grabber.grabImage()
@@ -98,7 +101,7 @@ fun VideoOrCover(t: RTrack?, modifier: Modifier, cover: @Composable () -> Unit) 
                             }
                         }
                     }
-                    delay(30)
+                    delay(8)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { AppLog.e("Video", "Abspielen", e) }

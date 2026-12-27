@@ -103,8 +103,13 @@ fun SongVideoBox(file: File, meta: VideoMeta, position: () -> Long, playing: Boo
             val length = player.duration
             val inside = target >= 0 && (length <= 0 || target < length)
             val want = if (inside) target else 0L
-            if (kotlin.math.abs(player.currentPosition - want) > 350) player.seekTo(want)
-            player.playWhenReady = playing && inside
+            // Springen ruckelt: nur bei Pause/Spulen oder großem Abstand, sonst unmerklich schneller bzw. langsamer
+            val drift = want - player.currentPosition
+            val run = playing && inside
+            if (kotlin.math.abs(drift) > if (run) 1500 else 200) player.seekTo(want)
+            val speed = if (!run || kotlin.math.abs(drift) < 100) 1f else if (drift > 0) 1.05f else 0.95f
+            if (player.playbackParameters.speed != speed) player.setPlaybackSpeed(speed)
+            player.playWhenReady = run
             delay(500)
         }
     }

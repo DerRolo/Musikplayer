@@ -51,6 +51,14 @@ Gilt für Neue Lieder, Interpreten & Ordner, Nach Interpret einsortieren, Datein
 
 ---
 
+## Update 133 – Video flüssiger *(umgesetzt, Gerätetest offen)*
+
+- [~] Weniger Sprünge im Video.
+- [~] Video auch im kleinen Player (Smartphone und PC).
+- [ ] Video auch am PC auswählen.
+
+---
+
 ## Update 132 – Video zum Lied *(umgesetzt, Gerätetest offen)*
 
 - [~] Video je Lied wählen und positionieren, Anzeige auf Smartphone und PC.

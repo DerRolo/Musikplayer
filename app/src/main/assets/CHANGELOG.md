@@ -6,6 +6,10 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 133 · 27.12.2026
+* Video zum Lied läuft flüssiger
++ Das Video spielt auch im kleinen Player
+
 ## Update 132 · 26.12.2026
 + Eigenes Video zu einem Lied: am Smartphone wählen, verschieben, vergrößern und Start festlegen; der PC zeigt es mit an
 

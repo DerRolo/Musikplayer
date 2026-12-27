@@ -431,7 +431,7 @@ private fun PlayerBar(onOpen: () -> Unit) {
         // Lied
         // Antippen öffnet den großen Player
         Row(Modifier.width(300.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
-            Cover(t?.id, 56)
+            VideoOrCover(t?.let { PhoneLink.library?.byId?.get(it.id) ?: it }, Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))) { Cover(t?.id, 56) }
             Column(Modifier.padding(start = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (s?.playing == true && t != null) { RealEq(ORANGE); Spacer(Modifier.width(8.dp)) }
