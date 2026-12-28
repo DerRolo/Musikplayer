@@ -21,6 +21,9 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FolderOpen
@@ -58,12 +61,13 @@ import androidx.compose.ui.unit.dp
  * „Bearbeiten ›“, Datei im Ordner zeigen, unten Sperren. Bearbeiten nur mit Stift an (Handy verbunden).
  */
 @Composable
-fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onAddToPlaylist: () -> Unit) {
+fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onRemove: (() -> Unit)? = null, onAddToPlaylist: () -> Unit) {
     // aktueller Stand (Herz, Vorschlag) aus der Bibliothek
     val t = PhoneLink.library?.byId?.get(track.id) ?: track
     val close = onDismiss
     var confirmDel by remember { mutableStateOf(false) }
     var feel by remember { mutableStateOf(false) }
+    var open by remember(expanded) { mutableStateOf(0) } // 1 = Bewerten, 2 = Datei
     if (feel) FeelDialog(t) { feel = false }
     if (confirmDel) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmDel = false },
@@ -83,6 +87,11 @@ fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onAddToPl
         }
         HorizontalDivider()
         MenuEntry("Songradio", Icons.Filled.Radio) { close(); PhoneLink.radio(t.id) }
+        if (t.artist.isNotBlank()) MenuEntry("Zum Interpreten", Icons.Filled.Person) { close(); Nav.toArtist(t.artist) }
+        if (onRemove != null) MenuEntry("Aus dieser Playlist entfernen", Icons.Filled.RemoveCircleOutline) { close(); onRemove() }
+        if (PcLibrary.byId(t.id) != null) MenuEntry("Bearbeiten …", Icons.Filled.Edit, warn = true) { close(); if (!Edit.on) Edit.set(true); Edit.dialog = Edit.Dialog.Track(t) }
+        MenuGroup("Bewerten", Icons.Filled.Mood, open == 1) { open = if (open == 1) 0 else 1 }
+        if (open == 1) {
         // Songradio / Rolo-Mix läuft: dieses Lied passt nicht hinein → kommt dort nicht mehr
         val gen = generatedCtx()
         if (gen != null && t.rel.isNotBlank()) MenuEntry("Passt hier nicht rein", Icons.Filled.DoNotDisturbOn) {
@@ -99,9 +108,10 @@ fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onAddToPl
                 if (!off && gen != null && PhoneLink.state?.track?.id == t.id) PhoneLink.next()
             }
         }
-        if (t.artist.isNotBlank()) MenuEntry("Zum Interpreten", Icons.Filled.Person) { close(); Nav.toArtist(t.artist) }
-        // Bearbeiten = ein Dialog mit allem (Cover, Name, Interpret, Album, Genres, Schlagwörter) – keine Einzelpunkte mehr
-        if (PcLibrary.byId(t.id) != null) MenuEntry("Bearbeiten …", Icons.Filled.Edit, warn = true) { close(); if (!Edit.on) Edit.set(true); Edit.dialog = Edit.Dialog.Track(t) }
+        }
+        HorizontalDivider()
+        MenuGroup("Datei und Sperren", Icons.Filled.FolderOpen, open == 2) { open = if (open == 2) 0 else 2 }
+        if (open == 2) {
         MenuEntry("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { close(); showInFolder(t) }
         HorizontalDivider()
         // Hörbuch statt Musik (verschwindet aus Bibliothek/Suche/Mixen, bleibt bei den Hörbüchern) – unabhängig vom Sperren
@@ -117,7 +127,8 @@ fun TrackMenu(expanded: Boolean, onDismiss: () -> Unit, track: RTrack, onAddToPl
             }
         }
         if (Edit.usable) MenuEntry("Sperren", Icons.Filled.Lock, warn = true) { close(); PhoneLink.edit("block", listOf(t.id)) }
-        MenuEntry("Löschen …", Icons.Filled.Delete, warn = true) { close(); confirmDel = true }
+        MenuEntry("Datei überall löschen …", Icons.Filled.Delete, warn = true) { close(); confirmDel = true }
+        }
     }
 }
 
@@ -144,11 +155,11 @@ private fun MenuEntry(text: String, icon: ImageVector, warn: Boolean = false, on
 }
 
 @Composable
-private fun MenuGroup(text: String, icon: ImageVector, onClick: () -> Unit) {
+private fun MenuGroup(text: String, icon: ImageVector, open: Boolean, onClick: () -> Unit) {
     DropdownMenuItem(
-        text = { Text(text, color = ORANGE) },
-        leadingIcon = { Icon(icon, null, tint = ORANGE) },
-        trailingIcon = { Icon(Icons.Filled.ChevronRight, null, Modifier.size(18.dp)) },
+        text = { Text(text) },
+        leadingIcon = { Icon(icon, null) },
+        trailingIcon = { Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, Modifier.size(18.dp)) },
         onClick = onClick
     )
 }

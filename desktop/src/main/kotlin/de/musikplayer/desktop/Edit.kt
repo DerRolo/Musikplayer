@@ -130,7 +130,7 @@ private fun TextEditDialog(d: Edit.Dialog.Text) {
     val sugg = remember(v, d.op) {
         val q = v.trim().lowercase()
         if (q.length < 2) emptyList() else when (d.op) {
-            "artist" -> lib?.tracks?.map { it.artist }?.distinct()?.filter { q in it.lowercase() && !it.equals(v.trim(), true) }?.take(6).orEmpty()
+            "artist" -> lib?.tracks?.flatMap { Names.artistParts(it.artist) }?.distinct()?.filter { q in it.lowercase() && !it.equals(v.trim(), true) }?.take(6).orEmpty()
             "album" -> lib?.tracks?.map { it.album }?.filter { it.isNotBlank() }?.distinct()?.filter { q in it.lowercase() && !it.equals(v.trim(), true) }?.take(6).orEmpty()
             else -> emptyList()
         }
@@ -322,7 +322,7 @@ private fun TrackEditDialog(t: RTrack) {
         java.io.File(file.parentFile, name.trim() + (if (file.extension.isEmpty()) "" else "." + file.extension)).exists()
     val artistSugg = remember(artist) {
         val q = artist.trim().lowercase()
-        if (q.length < 2) emptyList() else lib?.tracks?.map { it.artist }?.distinct()?.filter { q in it.lowercase() && !it.equals(artist.trim(), true) }?.take(5).orEmpty()
+        if (q.length < 2) emptyList() else lib?.tracks?.flatMap { Names.artistParts(it.artist) }?.distinct()?.filter { q in it.lowercase() && !it.equals(artist.trim(), true) }?.take(5).orEmpty()
     }
     val newAlbums = albums.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
     val changed = name.trim() != current || artist.trim() != t.artist || newAlbums != oldAlbums || move

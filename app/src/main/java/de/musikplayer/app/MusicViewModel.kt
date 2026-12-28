@@ -533,6 +533,13 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 if (list.isEmpty()) return "Lied nicht gefunden"
                 addToPlaylists(add, list, strs("rem"))
             }
+            "plMove" -> {
+                val all = Library.allTracks.associateBy { it.id }
+                val p = Store.playlists.firstOrNull { it.id == o.optString("pl") } ?: return "Playlist nicht gefunden"
+                val from = p.trackPaths.indexOf(all[ids.getOrNull(0)]?.path); val to = p.trackPaths.indexOf(all[ids.getOrNull(1)]?.path)
+                if (from < 0 || to < 0) return "Lied nicht gefunden"
+                movePlaylistTrack(p.id, from, to)
+            }
             "plNew" -> { val n = o.optString("name").trim(); if (n.isEmpty()) return "Name fehlt"; createPlaylist(n, audio = o.optBoolean("audio")) }
             "plPin" -> setPinned(o.optString("pl"), o.optBoolean("on"))
             "plRename" -> { val n = o.optString("name").trim(); if (n.isEmpty()) return "Name fehlt"; renamePlaylist(o.optString("pl"), n) }

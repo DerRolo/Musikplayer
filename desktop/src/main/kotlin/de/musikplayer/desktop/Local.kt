@@ -506,6 +506,12 @@ object Local {
                     }
                     PhoneLink.message = "Playlists gespeichert"
                 }
+                "plMove" -> {
+                    val p = pls.firstOrNull { it.id == o.optString("pl") } ?: return
+                    val l = p.trackIds.toMutableList()
+                    val from = l.indexOf(ids.getOrNull(0)); val to = l.indexOf(ids.getOrNull(1))
+                    if (from >= 0 && to >= 0) plFile(p.id)?.let { l.add(to, l.removeAt(from)); PcPlaylists.writeIds(it, l) }
+                }
                 "plNew" -> PcPlaylists.fileFor(o.optString("name"))?.let { if (!it.exists()) PcPlaylists.writeIds(it, emptyList(), o.optBoolean("audio")) }
                 // Umbenennen = Datei umbenennen; die Kennung darin bleibt, so erkennt das Handy die Playlist wieder
                 "plRename" -> {
@@ -917,7 +923,7 @@ object Local {
                     PhoneLink.message = if (o.optString("a") == "next") "Als Nächstes eingereiht" else "Zur Warteschlange hinzugefügt"
                 }
                 // Playlists = Dateien im Ordner „Playlists“ (Syncthing bringt sie aufs Handy)
-                "plSet", "plNew", "plRename", "plDelete", "plPin", "plAudio", "plOwner", "plSaved" -> { playlistFiles(o); plTick++ }
+                "plSet", "plMove", "plNew", "plRename", "plDelete", "plPin", "plAudio", "plOwner", "plSaved" -> { playlistFiles(o); plTick++ }
                 "fav" -> {
                     val a = o.optJSONArray("ids")
                     toggleFav(if (a == null) emptyList() else List(a.length()) { a.optLong(it) })

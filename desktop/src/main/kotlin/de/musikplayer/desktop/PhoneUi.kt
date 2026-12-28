@@ -883,7 +883,10 @@ private fun PlaylistDetail(lib: RLibrary, p: RPlaylist, onBack: () -> Unit) {
         }
         if (tracks.isEmpty()) Text("Noch leer – über ⋮ an einem Lied › Playlist hinzufügen.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         find?.let { q -> OutlinedTextField(q, { find = it }, Modifier.padding(horizontal = 24.dp).width(380.dp), singleLine = true, placeholder = { Text("In der Liste suchen") }) }
-        TrackTable(tracks, cur, Modifier.fillMaxSize(), match = { fw.isEmpty() || Names.fold("${it.title} ${it.artist} ${it.album}").contains(fw) }, footer = {
+        TrackTable(tracks, cur, Modifier.fillMaxSize(), match = { fw.isEmpty() || Names.fold("${it.title} ${it.artist} ${it.album}").contains(fw) },
+            onMove = if (p.favorites) null else { from, to -> PhoneLink.act("plMove", listOf(from, to)) { put("pl", p.id) } },
+            onRemove = { t -> PhoneLink.act("plSet", listOf(t.id)) { put("add", org.json.JSONArray()); put("rem", org.json.JSONArray(listOf(p.id))) } },
+            footer = {
             if (fw.isEmpty() && recs.isNotEmpty()) {
                 item(key = "rec_h") {
                     androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {

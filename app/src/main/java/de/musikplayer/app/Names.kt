@@ -248,6 +248,9 @@ object Names {
     // ---------- Mehrfachinterpreten ----------
     private val ART_SPLIT = Regex("""\s*(?:,|;|/|&|\+|\bund\b|\band\b|\bx\b|\bfeat\.?|\bft\.?|\bfeaturing\b|\bvs\.?|\bwith\b)\s*""", RegexOption.IGNORE_CASE)
     private val ART_FEAT = Regex("""\b(?:feat\.?|ft\.?|featuring)\b""", RegexOption.IGNORE_CASE)
+    private val ART_BAND = Regex("""^(the|his|her|die|seine|ihre|friends)\b""", RegexOption.IGNORE_CASE)
+    /** Sieht wie ein eigener Name aus: mindestens zwei Wörter und keine Begleitband („The Wailers“, „His Orchestra“). */
+    private fun ownName(s: String) = s.trim().contains(' ') && !ART_BAND.containsMatchIn(s.trim())
     @Volatile private var standalone: Map<String, String> = emptyMap()
 
     /**
@@ -270,7 +273,8 @@ object Names {
         val tokens = artist.split(ART_SPLIT).map { it.trim() }.filter { it.isNotEmpty() }
         if (tokens.size < 2) return listOf(artist)
         val known = standalone
-        if (!ART_FEAT.containsMatchIn(artist) && tokens.any { fold(it) !in known }) return listOf(artist)
+        // ein Teil ist als Einzelinterpret bekannt und die übrigen sind eigene Namen: „Frank Sinatra & Count Basie“
+        if (!ART_FEAT.containsMatchIn(artist) && !(tokens.any { fold(it) in known } && tokens.all { fold(it) in known || ownName(it) })) return listOf(artist)
         return tokens.map { known[fold(it)] ?: it }.distinct()
     }
 

@@ -2,6 +2,12 @@
 
 package de.musikplayer.desktop
 
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.filled.DragIndicator
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -116,7 +122,8 @@ fun TrackHeader(sort: TrackSort?) {
 @Composable
 fun TrackTable(
     tracks: List<RTrack>, cur: Long?, modifier: Modifier = Modifier, highlight: Long? = null,
-    state: LazyListState = rememberNavListState(), match: (RTrack) -> Boolean = { true }, footer: (LazyListScope.() -> Unit)? = null, onPlay: (List<RTrack>, Int) -> Unit
+    state: LazyListState = rememberNavListState(), match: (RTrack) -> Boolean = { true }, footer: (LazyListScope.() -> Unit)? = null,
+    onMove: ((Long, Long) -> Unit)? = null, onRemove: ((RTrack) -> Unit)? = null, onPlay: (List<RTrack>, Int) -> Unit
 ) {
     val sort = remember { TrackSort() }
     val list = sort.apply(tracks)
@@ -124,15 +131,44 @@ fun TrackTable(
         TrackHeader(sort)
         ScrollColumn(Modifier.fillMaxSize(), state = state) {
             // Gefiltert wird nur die Anzeige – abgespielt wird weiter die ganze Liste ab dem angeklickten Lied
-            itemsIndexed(list.filter(match), key = { _, t -> t.id }) { _, t -> TrackRow(t, t.id == cur, t.id == highlight) { onPlay(list, list.indexOf(t)) } }
+            val shown = list.filter(match)
+            // Ziehen nur in der gespeicherten Reihenfolge: nicht umsortiert, nicht gefiltert
+            val movable = onMove != null && shown.map { it.id } == tracks.map { it.id }
+            itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
+                val row: @Composable () -> Unit = { TrackRow(t, t.id == cur, t.id == highlight, onRemove?.let { r -> { r(t) } }) { onPlay(list, list.indexOf(t)) } }
+                if (!movable) row() else DragRow(i, shown, { onMove?.invoke(t.id, it) }, row)
+            }
             footer?.invoke(this)
         }
     }
 }
 
+/** Zeile mit Anfasser: mit der Maus hochziehen oder runterziehen, losgelassen liegt das Lied dort. */
+@Composable
+private fun DragRow(index: Int, list: List<RTrack>, onDrop: (Long) -> Unit, content: @Composable () -> Unit) {
+    var dy by remember(list) { mutableStateOf(0f) }
+    var height by remember { mutableStateOf(1) }
+    Row(
+        Modifier.zIndex(if (dy != 0f) 1f else 0f).graphicsLayer { translationY = dy }.onSizeChanged { height = it.height },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Filled.DragIndicator, "Ziehen zum Verschieben", Modifier.padding(start = 6.dp).pointerInput(index, list) {
+            detectDragGestures(
+                onDragEnd = {
+                    val target = (index + kotlin.math.round(dy / height).toInt()).coerceIn(0, list.lastIndex)
+                    dy = 0f
+                    if (target != index) onDrop(list[target].id)
+                },
+                onDragCancel = { dy = 0f }
+            ) { change, amount -> change.consume(); dy += amount.y }
+        }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.weight(1f)) { content() }
+    }
+}
+
 /** Eine Zeile der Tabelle; Rechtsklick öffnet das Aktionsmenü. */
 @Composable
-fun TrackRow(t: RTrack, active: Boolean, highlight: Boolean = false, onClick: () -> Unit) {
+fun TrackRow(t: RTrack, active: Boolean, highlight: Boolean = false, onRemove: (() -> Unit)? = null, onClick: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var addTo by remember { mutableStateOf(false) }
     if (addTo) AddToPlaylistDialog(listOf(t)) { addTo = false }
@@ -179,6 +215,6 @@ fun TrackRow(t: RTrack, active: Boolean, highlight: Boolean = false, onClick: ()
                 IconButton(onClick = { menu = true }, Modifier.size(36.dp)) { Icon(Icons.Filled.MoreVert, "Aktionsmenü", Modifier.size(20.dp)) }
             }
         }
-        TrackMenu(menu, { menu = false }, t) { addTo = true }
+        TrackMenu(menu, { menu = false }, t, onRemove) { addTo = true }
     }
 }

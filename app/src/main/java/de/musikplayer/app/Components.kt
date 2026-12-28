@@ -2,6 +2,8 @@
 
 package de.musikplayer.app
 
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.DoNotDisturbOn
@@ -161,11 +163,10 @@ fun QuickAction(icon: ImageVector, label: String, tint: Color = LocalContentColo
 
 /** Zeile, die eine Gruppe im Menü aufklappt (›). */
 @Composable
-private fun MenuGroup(text: String, icon: ImageVector, warn: Boolean = false, onClick: () -> Unit) {
+private fun MenuGroup(text: String, open: Boolean, onClick: () -> Unit) {
     DropdownMenuItem(
-        text = { Text(text, color = if (warn) ORANGE else Color.Unspecified) },
-        leadingIcon = { Icon(icon, null, tint = if (warn) ORANGE else LocalContentColor.current) },
-        trailingIcon = { Icon(Icons.Filled.ChevronRight, null) },
+        text = { Text(text) },
+        trailingIcon = { Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null) },
         onClick = onClick
     )
 }
@@ -176,15 +177,13 @@ private fun MenuGroup(text: String, icon: ImageVector, warn: Boolean = false, on
  */
 @Composable
 fun TrackActionMenu(expanded: Boolean, onDismiss: () -> Unit, track: Track, actions: TrackActions, onAddToPlaylist: ((Track) -> Unit)? = null) {
-    var section by remember(expanded) { mutableStateOf(0) } // 0 = Übersicht, sonst „Dieses Lied“
+    var section by remember(expanded) { mutableStateOf(0) } // ausgeklappt: 1 = Bewerten, 2 = Datei
     val locked = Jam.editLocked
     val close = onDismiss
     var feel by remember { mutableStateOf(false) }
     if (feel) FeelDialog(track) { feel = false }
     @Suppress("UNUSED_VARIABLE") val tt = Taste.tick
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        when (section) {
-            0 -> {
                 val fav = actions.isFavorite(track)
                 Row(Modifier.padding(horizontal = 4.dp)) {
                     QuickAction(Icons.Filled.PlaylistPlay, "Als Nächstes") { close(); actions.onPlayNext(track) }
@@ -202,25 +201,8 @@ fun TrackActionMenu(expanded: Boolean, onDismiss: () -> Unit, track: Track, acti
                 actions.onRemoveFromPlaylist?.let { rm -> MenuItem(actions.removeLabel, Icons.Filled.RemoveCircleOutline) { close(); rm(track) } }
                 // Bearbeiten = eine Ansicht mit allem (Cover, Name, Interpret, Album, Genres, Schlagwörter) – keine Einzelpunkte mehr
                 if (!locked && Store.editMode) MenuItem("Bearbeiten …", Icons.Filled.Edit, warn = true) { close(); actions.onRename(track) }
-                MenuGroup("Dieses Lied", Icons.Filled.Tune) { section = 2 }
-                MenuItem("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { close(); actions.onShowFile(track) }
-                if (!locked) {
-                    HorizontalDivider()
-                    // Schon gesperrt (z. B. aus der Suche geöffnet): Entsperren statt nochmal Sperren
-                    actions.onBook?.let { b ->
-                        if (actions.isBook(track)) MenuItem("Kein Hörbuch (wieder Musik)", Icons.Filled.MusicNote) { close(); b(listOf(track), false) }
-                        else MenuItem("Als Hörbuch markieren", Icons.Filled.MenuBook) { close(); b(listOf(track), true) }
-                    }
-                    if (actions.isBlocked(track)) MenuItem("Entsperren", Icons.Filled.LockOpen) { close(); actions.onUnblock(track) }
-                    else MenuItem("Sperren", Icons.Filled.Lock, warn = true) { close(); actions.onBlock(track) }
-                    MenuItem("Löschen …", Icons.Filled.Delete, danger = true) { close(); actions.onDelete(track) }
-                } else Text(
-                    "Bearbeiten ist im Jam aus", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                )
-            }
-            else -> {
-                MenuBack("Dieses Lied") { section = 0 }
+                MenuGroup("Bewerten und anpassen", section == 1) { section = if (section == 1) 0 else 1 }
+                if (section == 1) {
                 MenuItem("Wie fühlt sich das an? …", Icons.Filled.Mood) { close(); feel = true }
                 actions.onTasteExclude?.let { ex ->
                     val off = Taste.isExcluded(Taste.relOf(track.path))
@@ -229,8 +211,23 @@ fun TrackActionMenu(expanded: Boolean, onDismiss: () -> Unit, track: Track, acti
                 if (!locked && Store.editMode) actions.onNormalize?.let { nz -> MenuItem("Lautstärke angleichen …", Icons.Filled.GraphicEq, warn = true) { close(); nz(listOf(track)) } }
                 TrimMenuItem(track, actions, close)
                 JamHideMenuItem(track, actions, close)
-            }
-        }
+                }
+                HorizontalDivider()
+                MenuGroup("Datei und Sperren", section == 2) { section = if (section == 2) 0 else 2 }
+                if (section == 2) MenuItem("Datei im Ordner zeigen", Icons.Filled.FolderOpen) { close(); actions.onShowFile(track) }
+                if (section == 2 && !locked) {
+                    // Schon gesperrt (z. B. aus der Suche geöffnet): Entsperren statt nochmal Sperren
+                    actions.onBook?.let { b ->
+                        if (actions.isBook(track)) MenuItem("Kein Hörbuch (wieder Musik)", Icons.Filled.MusicNote) { close(); b(listOf(track), false) }
+                        else MenuItem("Als Hörbuch markieren", Icons.Filled.MenuBook) { close(); b(listOf(track), true) }
+                    }
+                    if (actions.isBlocked(track)) MenuItem("Entsperren", Icons.Filled.LockOpen) { close(); actions.onUnblock(track) }
+                    else MenuItem("Sperren", Icons.Filled.Lock, warn = true) { close(); actions.onBlock(track) }
+                    MenuItem("Datei überall löschen …", Icons.Filled.Delete, danger = true) { close(); actions.onDelete(track) }
+                } else if (section == 2) Text(
+                    "Bearbeiten ist im Jam aus", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
     }
 }
 
@@ -573,7 +570,7 @@ fun ArtistField(value: String, onChange: (String) -> Unit, artists: List<String>
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         val q = Names.fold(value.trim())
-        val hits = if (q.isEmpty()) emptyList() else artists.filter { Names.fold(it).contains(q) && it != value }.take(4)
+        val hits = if (q.isEmpty()) emptyList() else artists.flatMap { Names.artistParts(it) }.distinct().filter { Names.fold(it).contains(q) && it != value }.take(4)
         for (a in hits) {
             Row(
                 Modifier.fillMaxWidth().clickable { onChange(a) }.padding(horizontal = 8.dp, vertical = 8.dp),

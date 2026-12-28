@@ -51,6 +51,13 @@ Gilt für Neue Lieder, Interpreten & Ordner, Nach Interpret einsortieren, Datein
 
 ---
 
+## Update 134 – Playlists am PC, Menüs, Interpreten *(umgesetzt, Gerätetest offen)*
+
+- [~] Verschieben und Entfernen am PC, ausklappbare Aktionsmenüs, Interpreten trennen.
+- [ ] Übrige Menüs (Playlist, Interpret, Album) genauso ordnen.
+
+---
+
 ## Update 133 – Video flüssiger *(umgesetzt, Gerätetest offen)*
 
 - [~] Weniger Sprünge im Video.

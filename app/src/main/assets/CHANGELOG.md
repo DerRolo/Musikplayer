@@ -6,6 +6,12 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 134 · 27.12.2026
++ PC: Lieder in Playlists mit der Maus verschieben
++ PC: „Aus dieser Playlist entfernen“ im Aktionsmenü
+* Aktionsmenüs: Seltenes klappt aus; „Datei überall löschen“ klar benannt
+! Gemeinsame Interpreten wie „Frank Sinatra & Count Basie“ werden getrennt
+
 ## Update 133 · 27.12.2026
 * Video zum Lied läuft flüssiger
 + Das Video spielt auch im kleinen Player
