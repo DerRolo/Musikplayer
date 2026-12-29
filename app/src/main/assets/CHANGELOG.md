@@ -6,6 +6,13 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 135 · 29.12.2026
+! Zufall und Wiederholen bleiben pro Playlist/Hörbuch erhalten, auch wenn die Wiedergabe im Auto, über Kopfhörer oder nach einem Neustart fortgesetzt wird
+! Wiederholen, das über Benachrichtigung, Sperrbildschirm oder Auto umgestellt wird, wird für die laufende Liste gemerkt
+! Album, Interpret und Genre merken Zufall und Wiederholen jeweils eigen statt alle zusammen
+* Gespeicherter Zufall gilt auch beim Fortsetzen: das zuletzt gehörte Lied bleibt vorn, der Rest wird gemischt
+! Hersteller-Playlists mit Vorschlägen gehen auch beim Fortsetzen mit Empfehlungen weiter statt von vorn
+
 ## Update 134 · 27.12.2026
 + PC: Lieder in Playlists mit der Maus verschieben
 + PC: „Aus dieser Playlist entfernen“ im Aktionsmenü

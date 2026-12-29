@@ -653,9 +653,9 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Gespeicherten Modus (Shuffle + Wiederholen) eines Kontexts auf den Player anwenden. */
     private fun applyMode(key: String) {
         val (s, saved) = Store.modeOf(key)
-        // Hersteller-Playlist mit Vorschlägen: am Ende geht es mit Empfehlungen weiter statt von vorn
-        val r = if (saved == 1 && Store.autoplay && Store.playlists.any { "p:" + it.id == key && it.owner.isNotBlank() && !it.audio }) 0 else saved
+        val r = repeatFor(key, saved)
         shuffle = s
+        RepeatGuard.quiet()
         controller?.repeatMode = when (r) { 1 -> Player.REPEAT_MODE_ALL; 2 -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
         PlayOnce.on = r == 3
         if (r != 0) controller?.let { Autoplay.strip(it) }

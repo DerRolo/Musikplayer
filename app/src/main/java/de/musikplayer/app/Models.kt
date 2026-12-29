@@ -83,6 +83,20 @@ enum class SortBy(val label: String) { Title("Titel"), Artist("Interpret"), Adde
 /** Off = Liste einmal durch, All = Liste wiederholen, One = Lied wiederholen, Once = nur dieses Lied, dann Stopp. */
 enum class RepeatMode { Off, All, One, Once }
 
+/**
+ * Während die App selbst den Wiederholen-Stand setzt (Start einer Liste, Fortsetzen), wird nichts zurückgeschrieben.
+ * Alles andere (Benachrichtigung, Sperrbildschirm, Auto) wird als Stand der laufenden Liste gemerkt.
+ */
+object RepeatGuard {
+    @Volatile var quietUntil: Long = 0L
+    fun quiet(ms: Long = 1500L) { quietUntil = System.currentTimeMillis() + ms }
+    fun active(): Boolean = System.currentTimeMillis() < quietUntil
+}
+
+/** Gespeicherter Wiederholen-Wert einer Liste; Hersteller-Playlist mit Vorschlägen geht am Ende mit Empfehlungen weiter statt von vorn. */
+fun repeatFor(key: String, saved: Int): Int =
+    if (saved == 1 && Store.autoplay && Store.playlists.any { "p:" + it.id == key && it.owner.isNotBlank() && !it.audio }) 0 else saved
+
 /** Wiederholen-Modus „Nur dieses Lied“: Der Player hält am Ende des Lieds an (ExoPlayer pauseAtEndOfMediaItems). */
 object PlayOnce {
     @Volatile var player: androidx.media3.exoplayer.ExoPlayer? = null
@@ -115,11 +129,11 @@ fun sourceLabelOf(src: String?): String? = when {
     else -> null
 }
 
-/** Unter welchem Schlüssel Zufall/Wiederholen gespeichert sind: je Playlist eigene, von außen geöffnete eigene, sonst „all“. */
+/** Unter welchem Schlüssel Zufall/Wiederholen gespeichert sind: jede Playlist/Hörbuch, Album, Interpret, Genre eigene, von außen geöffnete eigene, sonst „all“. */
 fun modeKeyOf(context: String?): String = when {
     context == null -> "all"
-    context.startsWith("p:") -> context
     context == External.CONTEXT || context.startsWith(External.PREFIX) -> External.CONTEXT
+    context.startsWith("p:") || context.startsWith("a:") || context.startsWith("g:") || context.startsWith("album:") -> context
     else -> "all"
 }
 

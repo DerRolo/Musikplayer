@@ -53,7 +53,7 @@ class PlaybackService : MediaLibraryService() {
         val p = session?.player ?: return
         if (p.mediaItemCount > 0) { if (play) p.play(); return }
         exec.execute {
-            val r = try { resumeItems() } catch (e: Exception) { AppLog.e("Android Auto", "Fortsetzen", e); null }
+            val r = try { resumeItems(forPlay = true) } catch (e: Exception) { AppLog.e("Android Auto", "Fortsetzen", e); null }
                 ?: run { if (play) CarStart.note(this, "Kein letztes Lied gespeichert"); return@execute }
             handler.post {
                 val player = session?.player ?: return@post
@@ -136,8 +136,25 @@ class PlaybackService : MediaLibraryService() {
         refreshAuto()
         // Android Auto: Tasten (Herz, Zufall, Wiederholen …) bei jedem Wechsel auf den neuen Stand bringen
         player.addListener(object : Player.Listener {
+            // Neue Liste im Player: gespeicherter Wiederholen-Stand dieser Liste gilt (Auto, Kopfhörer, nach Neustart)
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                val k = pendingMode ?: return
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && player.mediaItemCount > 0) {
+                    pendingMode = null
+                    applySavedMode(player, k)
+                }
+            }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = refreshAuto()
-            override fun onRepeatModeChanged(repeatMode: Int) = refreshAuto()
+            override fun onRepeatModeChanged(repeatMode: Int) {
+                refreshAuto()
+                // Umschalten über Benachrichtigung, Sperrbildschirm oder Auto: als Stand der laufenden Liste merken
+                if (RepeatGuard.active()) return
+                val item = player.currentMediaItem ?: return
+                if (repeatMode != Player.REPEAT_MODE_OFF) PlayOnce.on = false
+                val v = if (PlayOnce.on) 3 else when (repeatMode) { Player.REPEAT_MODE_ALL -> 1; Player.REPEAT_MODE_ONE -> 2; else -> 0 }
+                val key = modeKeyOf(contextOf(item))
+                Store.setMode(this@PlaybackService, key, Store.modeOf(key).first, v)
+            }
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = refreshAuto()
             override fun onIsPlayingChanged(isPlaying: Boolean) = refreshAuto()
         })
@@ -270,7 +287,10 @@ class PlaybackService : MediaLibraryService() {
         val list = Library.tracksFor(ctx)
         if (list.isEmpty()) return null
         History.started(ctx, list)
-        return MediaSession.MediaItemsWithStartPosition(list.map { Library.mediaItem(it, ctx) }, BookMarks.startIndex(ctx, list), 0L)
+        val key = modeKeyOf(ctx)
+        pendingMode = key
+        val (l, idx) = shuffledIfSaved(list, BookMarks.startIndex(ctx, list), key)
+        return MediaSession.MediaItemsWithStartPosition(l.map { Library.mediaItem(it, ctx) }, idx, 0L)
     }
 
     /**
@@ -383,8 +403,25 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /** Zuletzt gespieltes Lied samt seiner Liste; ohne gespeicherten Stand: alle Titel ab dem ersten. */
-    private fun resumeItems(): MediaSession.MediaItemsWithStartPosition? {
+    /** Liste, deren gespeicherter Zufall/Wiederholen beim nächsten Setzen der Liste im Player gilt. */
+    @Volatile private var pendingMode: String? = null
+
+    /** Gespeicherter Zufall eines Kontexts: das gewählte Lied bleibt vorn, der Rest wird gemischt. */
+    private fun shuffledIfSaved(list: List<Track>, idx: Int, key: String): Pair<List<Track>, Int> {
+        if (list.isEmpty() || idx !in list.indices || !Store.modeOf(key).first) return list to idx
+        return (listOf(list[idx]) + list.filterIndexed { i, _ -> i != idx }.shuffled()) to 0
+    }
+
+    /** Gespeicherten Wiederholen-Stand eines Kontexts auf den Player legen. */
+    private fun applySavedMode(p: Player, key: String) {
+        val rep = repeatFor(key, Store.modeOf(key).second)
+        RepeatGuard.quiet()
+        p.repeatMode = when (rep) { 1 -> Player.REPEAT_MODE_ALL; 2 -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
+        PlayOnce.on = rep == 3
+    }
+
+    /** Zuletzt gespieltes Lied samt seiner Liste; ohne gespeicherten Stand: alle Titel ab dem ersten. [forPlay]: wirklich abspielen (nicht nur anzeigen). */
+    private fun resumeItems(forPlay: Boolean = false): MediaSession.MediaItemsWithStartPosition? {
         Library.ensureLoaded(applicationContext)
         val path = Store.resolve(Store.resumePath)
         val ctx = Store.resumeContext
@@ -393,14 +430,19 @@ class PlaybackService : MediaLibraryService() {
         val own = if (track != null) Library.tracksFor(ctx).takeIf { l -> l.any { it.id == track.id } } else null
         if (track != null && (own != null || Library.tracks.any { it.id == track.id })) {
             val list = own ?: listOf(track)
-            val idx = list.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+            val idx0 = list.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
             val useCtx = ctx.ifEmpty { "all" }
-            val items = QueueKeep.insert(list.map { Library.mediaItem(it, useCtx) }, idx, QueueKeep.restored(applicationContext))
+            val key = modeKeyOf(useCtx)
+            if (forPlay) pendingMode = key
+            val (l, idx) = shuffledIfSaved(list, idx0, key)
+            val items = QueueKeep.insert(l.map { Library.mediaItem(it, useCtx) }, idx, QueueKeep.restored(applicationContext))
             return MediaSession.MediaItemsWithStartPosition(items, idx, Store.resumePosMs)
         }
         val all = Library.tracksFor("all")
         if (all.isEmpty()) return null
-        return MediaSession.MediaItemsWithStartPosition(all.map { Library.mediaItem(it, "all") }, 0, 0L)
+        if (forPlay) pendingMode = "all"
+        val (la, ia) = if (forPlay) shuffledIfSaved(all, 0, "all") else all to 0
+        return MediaSession.MediaItemsWithStartPosition(la.map { Library.mediaItem(it, "all") }, ia, 0L)
     }
 
     // ---------- Browsing (Android Auto) ----------
@@ -461,7 +503,7 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
             exec.submit(Callable<MediaSession.MediaItemsWithStartPosition> {
-                resumeItems() ?: throw UnsupportedOperationException("Keine Lieder zum Fortsetzen")
+                resumeItems(forPlay = true) ?: throw UnsupportedOperationException("Keine Lieder zum Fortsetzen")
             })
 
         override fun onGetChildren(
@@ -593,10 +635,13 @@ class PlaybackService : MediaLibraryService() {
                     if (parsed != null) {
                         val list = Library.tracksFor(parsed.first)
                         History.started(parsed.first, list)
-                        val idx = list.indexOfFirst { it.id == parsed.second }
-                        if (idx >= 0) {
+                        val idx0 = list.indexOfFirst { it.id == parsed.second }
+                        if (idx0 >= 0) {
+                            val key = modeKeyOf(parsed.first)
+                            pendingMode = key
+                            val (l, idx) = shuffledIfSaved(list, idx0, key)
                             return@Callable MediaSession.MediaItemsWithStartPosition(
-                                list.map { Library.mediaItem(it, parsed.first) }, idx, startPositionMs
+                                l.map { Library.mediaItem(it, parsed.first) }, idx, startPositionMs
                             )
                         }
                     }
