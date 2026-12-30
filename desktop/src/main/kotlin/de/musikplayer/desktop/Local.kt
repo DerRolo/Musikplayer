@@ -856,6 +856,7 @@ object Local {
             "jump" -> { userSkip = true; val i = (index + o.optInt("i")).coerceIn(0, (queue.size - 1).coerceAtLeast(0)); index = i; load(true) }
             "shuffle" -> {
                 shuffle = !shuffle
+                Prefs.setUi("shuffle." + pcModeKey(ctx), if (shuffle) 1 else 0)
                 val now = queue.getOrNull(index)
                 // von Hand Eingereihtes bleibt direkt hinter dem laufenden Lied
                 setBlock(QueueBlock.toggleShuffle(queue, order, index, qStart, qEnd, autoFrom, shuffle))
@@ -863,6 +864,7 @@ object Local {
             // Aus → Liste wiederholen → Lied wiederholen → Nur dieses Lied → Aus (wie am Handy); Vorschläge fallen dabei weg
             "repeat" -> {
                 repeat = when (repeat) { 0 -> 2; 2 -> 1; 1 -> 3; else -> 0 }
+                Prefs.setUi("rep." + pcModeKey(ctx), repeat)
                 if (repeat != 0 && autoFrom >= 0) { queue = queue.take(maxOf(index + 1, autoFrom)); autoFrom = -1 }
                 PhoneLink.message = when (repeat) { 2 -> "Liste wiederholen"; 1 -> "Lied wiederholen"; 3 -> "Nur dieses Lied – danach Stopp"; else -> "Wiederholen aus" }
             }
@@ -876,9 +878,14 @@ object Local {
                 val want = all.getOrNull(o.optInt("index"))?.let { ids.indexOf(it) } ?: 0
                 if (want < 0) { PhoneLink.message = "Dieses Lied liegt (noch) nicht auf diesem PC"; return }
                 order = ids; queue = ids; shuffle = false; ctx = o.optString("ctx"); ctxLabel = ""; autoFrom = -1
+                // gemerkter Stand dieser Liste gilt (Wiederholen, und Zufall wenn der Aufruf keinen Wert mitgibt)
+                repeat = Prefs.ui("rep." + pcModeKey(ctx), 0).coerceIn(0, 3)
+                // Hersteller-Playlist mit Vorschlägen: am Ende geht es mit Empfehlungen weiter statt von vorn (wie am Handy)
+                if (repeat == 2 && ownerList()) repeat = 0
+                val sh = if (o.has("sh")) o.optBoolean("sh") else Prefs.ui("shuffle." + pcModeKey(ctx), 0) == 1
                 index = want.coerceIn(0, ids.lastIndex)
                 // ▶ mit Zufall-Schalter: das Startlied vorn, der Rest gemischt
-                if (o.optBoolean("sh")) { val now = ids[index]; shuffle = true; queue = listOf(now) + ids.filter { it != now }.shuffled(); index = 0 }
+                if (sh) { val now = ids[index]; shuffle = true; queue = listOf(now) + ids.filter { it != now }.shuffled(); index = 0 }
                 withKept(kept)
                 if (ctx.startsWith("p:")) srcPlaylist()?.let { p -> PcHistory.started(ctx, p.name, emptyList()) }
                 // Album, Interpret, Genre: auch in den Verlauf (Startseite oben, wie am Smartphone)

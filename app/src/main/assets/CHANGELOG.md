@@ -12,6 +12,8 @@ Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 ! Album, Interpret und Genre merken Zufall und Wiederholen jeweils eigen statt alle zusammen
 * Gespeicherter Zufall gilt auch beim Fortsetzen: das zuletzt gehörte Lied bleibt vorn, der Rest wird gemischt
 ! Hersteller-Playlists mit Vorschlägen gehen auch beim Fortsetzen mit Empfehlungen weiter statt von vorn
+! PC: Zufall und Wiederholen werden pro Liste gemerkt, wie am Handy, und sofort gespeichert
+! PC: Beim Start einer Liste gilt der gemerkte Stand dieser Liste; Hersteller-Playlists wie am Handy
 
 ## Update 134 · 27.12.2026
 + PC: Lieder in Playlists mit der Maus verschieben

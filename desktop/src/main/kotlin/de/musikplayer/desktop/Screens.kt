@@ -158,6 +158,10 @@ internal fun play(list: List<RTrack>, index: Int, ctx: String = "", sh: Boolean?
     PhoneLink.playList(list.subList(from, to).map { it.id }, index - from, ctx, sh)
 }
 
+/** Schlüssel für gemerkten Zufall/Wiederholen: wie am Smartphone jede Playlist/Hörbuch, Album, Interpret, Genre eigen; sonst „all“. */
+internal fun pcModeKey(ctx: String): String =
+    if (ctx.startsWith("p:") || ctx.startsWith("a:") || ctx.startsWith("g:") || ctx.startsWith("album:")) ctx else "all"
+
 /**
  * Zufall-Schalter für Listen (wie bei Spotify und am Smartphone): je Playlist eigener Zustand, sonst einer für die Bibliothek.
  * Schaltet nur um – ▶ startet dann zufällig (zufälliges erstes Lied, Rest gemischt) oder der Reihe nach.
@@ -165,7 +169,7 @@ internal fun play(list: List<RTrack>, index: Int, ctx: String = "", sh: Boolean?
 object PcShuffle {
     var tick by androidx.compose.runtime.mutableStateOf(0)
         private set
-    private fun key(ctx: String) = "shuffle." + (if (ctx.startsWith("p:")) ctx else "all")
+    private fun key(ctx: String) = "shuffle." + pcModeKey(ctx)
     fun on(ctx: String): Boolean { tick; return Prefs.ui(key(ctx), 0) == 1 }
     fun toggle(ctx: String) {
         val now = !on(ctx)
