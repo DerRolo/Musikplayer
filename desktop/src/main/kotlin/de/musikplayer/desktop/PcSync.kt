@@ -307,11 +307,14 @@ object PcSync {
         val a = PhoneLink.address ?: run { error = "Smartphone nicht verbunden"; return }
         if (PcLibrary.dir == null) { error = "Bitte zuerst einen Musikordner wählen"; return }
         checking = true; error = null; plan = null
+        val t0 = System.currentTimeMillis()
         PcLibrary.rescan {
+            val t1 = System.currentTimeMillis()
             scope.launch {
                 val res = withContext(Dispatchers.IO) {
                     try {
                         val (code, text) = PhoneLink.httpPost(a, "/c/sync/plan", p, JSONObject().put("port", PORT).toString(), 180_000)
+                        AppLog.i("Abgleich", "PC: Ordner eingelesen in ${t1 - t0} ms, Handy-Plan geholt in ${System.currentTimeMillis() - t1} ms")
                         if (code == 404) throw RuntimeException("Die Smartphone-App ist zu alt – bitte aktualisieren")
                         if (code !in 200..299) throw RuntimeException("Smartphone antwortet mit Fehler $code")
                         val o = JSONObject(text)

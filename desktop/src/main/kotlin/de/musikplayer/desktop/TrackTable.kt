@@ -38,6 +38,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -127,6 +129,28 @@ fun TrackTable(
 ) {
     val sort = remember { TrackSort() }
     val list = sort.apply(tracks)
+    val drag = remember { PlaylistDrag() }
+    // Beim Ziehen am oberen oder unteren Rand scrollt die Liste von selbst, je weiter die Maus rausgeht, desto schneller
+    LaunchedEffect(drag.from) {
+        val from = drag.from
+        if (from < 0) return@LaunchedEffect
+        while (true) {
+            delay(16)
+            val info = state.layoutInfo
+            val vis = info.visibleItemsInfo.firstOrNull { it.index == from } ?: continue
+            val center = vis.offset + drag.translation() + vis.size / 2f
+            val zone = 90f
+            val top = info.viewportStartOffset + zone
+            val bottom = info.viewportEndOffset - zone
+            val step = when {
+                center < top -> -speedFor(top - center, zone)
+                center > bottom -> speedFor(center - bottom, zone)
+                else -> 0f
+            }
+            if (step != 0f) drag.scrolled += state.scrollBy(step)
+            drag.over = (from + kotlin.math.round(drag.translation() / drag.rowH).toInt()).coerceIn(0, drag.max)
+        }
+    }
     Column(modifier) {
         TrackHeader(sort)
         ScrollColumn(Modifier.fillMaxSize(), state = state) {
@@ -136,32 +160,66 @@ fun TrackTable(
             val movable = onMove != null && shown.map { it.id } == tracks.map { it.id }
             itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
                 val row: @Composable () -> Unit = { TrackRow(t, t.id == cur, t.id == highlight, onRemove?.let { r -> { r(t) } }) { onPlay(list, list.indexOf(t)) } }
-                if (!movable) row() else DragRow(i, shown, { onMove?.invoke(t.id, it) }, row)
+                if (!movable) row() else DragRow(i, shown, drag, { onMove?.invoke(t.id, it) }, row)
             }
             footer?.invoke(this)
         }
     }
 }
 
-/** Zeile mit Anfasser: mit der Maus hochziehen oder runterziehen, losgelassen liegt das Lied dort. */
+/** Gemeinsamer Zustand beim Umsortieren: welches Lied gezogen wird, wohin es gerade zeigt, wie weit die Liste mitgescrollt hat. */
+private class PlaylistDrag {
+    var from by mutableStateOf(-1)
+    var over by mutableStateOf(-1)
+    var max by mutableStateOf(0)
+    var pointerDy by mutableStateOf(0f)
+    var scrolled by mutableStateOf(0f)
+    var rowH by mutableStateOf(1f)
+    /** Wo die gezogene Zeile gerade ist: Mausbewegung plus das, was die Liste mitgescrollt hat. */
+    fun translation(): Float = pointerDy + scrolled
+    fun reset() { from = -1; over = -1; pointerDy = 0f; scrolled = 0f }
+}
+
+/** Scrollgeschwindigkeit: je tiefer die Maus im Randbereich ist, desto schneller (3 bis 40 px pro Schritt). */
+private fun speedFor(dist: Float, zone: Float): Float = 3f + 37f * (dist / zone).coerceIn(0f, 1f)
+
+/**
+ * Zeile zum Umsortieren: die ganze Zeile ziehen (Anfasser nur als Hinweis). Die anderen Zeilen rücken beim Ziehen sofort auseinander,
+ * die gezogene Zeile wird leicht durchsichtig und orange angezeigt. Losgelassen liegt das Lied dort.
+ */
 @Composable
-private fun DragRow(index: Int, list: List<RTrack>, onDrop: (Long) -> Unit, content: @Composable () -> Unit) {
-    var dy by remember(list) { mutableStateOf(0f) }
-    var height by remember { mutableStateOf(1) }
+private fun DragRow(index: Int, list: List<RTrack>, drag: PlaylistDrag, onDrop: (Long) -> Unit, content: @Composable () -> Unit) {
+    val mine = drag.from == index
+    val shift = when {
+        drag.from < 0 -> 0f
+        mine -> drag.translation()
+        drag.from < drag.over && index > drag.from && index <= drag.over -> -drag.rowH
+        drag.over < drag.from && index >= drag.over && index < drag.from -> drag.rowH
+        else -> 0f
+    }
     Row(
-        Modifier.zIndex(if (dy != 0f) 1f else 0f).graphicsLayer { translationY = dy }.onSizeChanged { height = it.height },
+        Modifier
+            .zIndex(if (mine) 1f else 0f)
+            .graphicsLayer { translationY = shift; alpha = if (mine) 0.85f else 1f }
+            .onSizeChanged { drag.rowH = it.height.toFloat().coerceAtLeast(1f) }
+            .pointerInput(index, list) {
+                detectDragGestures(
+                    onDragStart = { drag.from = index; drag.over = index; drag.max = list.lastIndex; drag.pointerDy = 0f; drag.scrolled = 0f },
+                    onDragEnd = {
+                        val f = drag.from; val t = drag.over
+                        drag.reset()
+                        if (f >= 0 && t in list.indices && t != f) onDrop(list[t].id)
+                    },
+                    onDragCancel = { drag.reset() }
+                ) { change, amount ->
+                    change.consume()
+                    drag.pointerDy += amount.y
+                    drag.over = (index + kotlin.math.round(drag.translation() / drag.rowH).toInt()).coerceIn(0, list.lastIndex)
+                }
+            },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Filled.DragIndicator, "Ziehen zum Verschieben", Modifier.padding(start = 6.dp).pointerInput(index, list) {
-            detectDragGestures(
-                onDragEnd = {
-                    val target = (index + kotlin.math.round(dy / height).toInt()).coerceIn(0, list.lastIndex)
-                    dy = 0f
-                    if (target != index) onDrop(list[target].id)
-                },
-                onDragCancel = { dy = 0f }
-            ) { change, amount -> change.consume(); dy += amount.y }
-        }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.Filled.DragIndicator, "Ziehen zum Verschieben", Modifier.padding(start = 6.dp), tint = if (mine) ORANGE else MaterialTheme.colorScheme.onSurfaceVariant)
         Box(Modifier.weight(1f)) { content() }
     }
 }

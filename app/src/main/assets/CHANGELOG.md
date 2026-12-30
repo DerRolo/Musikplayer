@@ -6,6 +6,14 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 137 · 30.12.2026
+* Abgleich: Im Protokoll steht jetzt, wie lange Einlesen, Abfrage und Vergleich am Handy und am PC dauern
+
+## Update 136 · 30.12.2026
++ PC: Playlist umsortieren über die ganze Zeile statt nur über das Symbol ganz links
++ PC: Beim Ziehen rücken die anderen Lieder sofort auseinander, das gezogene Lied wird orange und leicht durchsichtig
++ PC: Beim Ziehen am oberen oder unteren Rand scrollt die Liste von selbst, je weiter die Maus rausgeht, desto schneller
+
 ## Update 135 · 29.12.2026
 ! Zufall und Wiederholen bleiben pro Playlist/Hörbuch erhalten, auch wenn die Wiedergabe im Auto, über Kopfhörer oder nach einem Neustart fortgesetzt wird
 ! Wiederholen, das über Benachrichtigung, Sperrbildschirm oder Auto umgestellt wird, wird für die laufende Liste gemerkt

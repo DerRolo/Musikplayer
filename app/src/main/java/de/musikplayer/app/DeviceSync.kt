@@ -161,8 +161,11 @@ object DeviceSync {
     /** Plan erstellen (läuft im Hintergrund-Thread). */
     fun buildPlan(ctx: Context, dev: PairedDevice, base: String): Plan {
         val app = ctx.applicationContext
+        val t0 = System.currentTimeMillis()
         val (phone, phoneById) = phoneSides(app)
+        val t1 = System.currentTimeMillis()
         val (pc, pcById, pcPrints) = pcSides(base, dev)
+        val t2 = System.currentTimeMillis()
         val phoneReady = phone.count { (it.fp?.size ?: 0) > 0 }
         val pcReady = pc.count { (it.fp?.size ?: 0) > 0 }
         val note = if (phoneReady < phone.size || pcReady < pc.size)
@@ -173,6 +176,8 @@ object DeviceSync {
         var r = SyncMatch.compare(phone, pc, note).without(Store.syncIgnore)
         // Gesperrte Lieder (auch nur aus der Mediathek gesperrte) nie auf den PC schicken
         r = r.copy(toPc = r.toPc.filter { s -> phoneById[s.id]?.let { !Store.isBlocked(it) && !Store.isSoftBlocked(it) } ?: false })
+        val t3 = System.currentTimeMillis()
+        AppLog.i("Abgleich", "Prüfen: Handy ${t1 - t0} ms (${phone.size} Lieder), PC ${t2 - t1} ms (${pc.size} Lieder), Vergleich ${t3 - t2} ms")
         Analysis.kick(app)
         return Plan(dev, base, r, pcById, phoneById)
     }
