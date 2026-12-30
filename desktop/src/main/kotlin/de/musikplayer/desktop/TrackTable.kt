@@ -147,7 +147,7 @@ fun TrackTable(
                 center > bottom -> speedFor(center - bottom, zone)
                 else -> 0f
             }
-            if (step != 0f) drag.scrolled += state.scrollBy(step)
+            if (step != 0f) drag.scrolled += state.dispatchRawDelta(step)
             drag.over = (from + kotlin.math.round(drag.translation() / drag.rowH).toInt()).coerceIn(0, drag.max)
         }
     }
