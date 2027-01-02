@@ -6,6 +6,11 @@ die App zeigt alles unter Optionen › App-Update.
 Je Zeile ein Zeichen vorne:  + neu   * verbessert   ! behoben   - entfernt
 -->
 
+## Update 138 · 02.01.2027
+! Autostart im Auto: Lag die Ausgabe noch auf dem PC, passierte nichts – jetzt holt sich das Handy die Wiedergabe zurück
+! Autostart im Auto: Übernimmt direkt danach eine andere App (z. B. Audible) den Ton, wird noch einmal abgespielt
+! Autostart im Auto: Ein angehaltener Player wird vor dem Abspielen wieder vorbereitet
+
 ## Update 137 · 30.12.2026
 * Abgleich: Im Protokoll steht jetzt, wie lange Einlesen, Abfrage und Vergleich am Handy und am PC dauern
 

@@ -47,11 +47,30 @@ class PlaybackService : MediaLibraryService() {
             private set
     }
 
+    /** Zuletzt hat eine andere App (z. B. Audible) den Ton übernommen. */
+    @Volatile private var focusTaken = false
+
+    /** Kurz nach dem Autostart: Hat eine andere App den Ton übernommen, noch einmal abspielen. Eigene Pause bleibt Pause. */
+    fun retryAfterFocusLoss() {
+        val p = session?.player ?: return
+        if (!focusTaken || p.playWhenReady || Devices.outIsRemote) return
+        CarStart.note(this, "Andere App hat den Ton übernommen – spiele erneut ab")
+        p.play()
+    }
+
     /** Car connected: load the last track so the car has something to show; [play] also starts it. */
     fun resumeForCar(play: Boolean) {
-        if (Devices.outIsRemote) return
+        if (Devices.outIsRemote) {
+            if (!play) return
+            // Im Auto spielt immer das Handy: eine noch gemerkte Ausgabe auf den PC zurückholen
+            CarStart.note(this, "Ausgabe lag auf dem PC – zurück auf das Handy")
+            Devices.backToPhone(play = false)
+        }
         val p = session?.player ?: return
-        if (p.mediaItemCount > 0) { if (play) p.play(); return }
+        if (p.mediaItemCount > 0) {
+            if (play) { if (p.playbackState == Player.STATE_IDLE) p.prepare(); p.play() }
+            return
+        }
         exec.execute {
             val r = try { resumeItems(forPlay = true) } catch (e: Exception) { AppLog.e("Android Auto", "Fortsetzen", e); null }
                 ?: run { if (play) CarStart.note(this, "Kein letztes Lied gespeichert"); return@execute }
@@ -154,6 +173,9 @@ class PlaybackService : MediaLibraryService() {
                 val v = if (PlayOnce.on) 3 else when (repeatMode) { Player.REPEAT_MODE_ALL -> 1; Player.REPEAT_MODE_ONE -> 2; else -> 0 }
                 val key = modeKeyOf(contextOf(item))
                 Store.setMode(this@PlaybackService, key, Store.modeOf(key).first, v)
+            }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                focusTaken = !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
             }
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = refreshAuto()
             override fun onIsPlayingChanged(isPlaying: Boolean) = refreshAuto()

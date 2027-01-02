@@ -112,8 +112,10 @@ class CarStartService : Service() {
         val future = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
         future.addListener({
             PlaybackService.instance?.resumeForCar(play = true) ?: CarStart.note(this, "Wiedergabe-Dienst nicht bereit")
+            // Android Auto startet kurz danach gern die zuletzt benutzte App: dann noch einmal abspielen
+            for (ms in longArrayOf(4000, 9000)) handler.postDelayed({ PlaybackService.instance?.retryAfterFocusLoss() }, ms)
             // give the playback service time to move to the foreground itself
-            handler.postDelayed({ MediaController.releaseFuture(future); stopSelf() }, 8000)
+            handler.postDelayed({ MediaController.releaseFuture(future); stopSelf() }, 12_000)
         }, androidx.core.content.ContextCompat.getMainExecutor(this))
     }
 

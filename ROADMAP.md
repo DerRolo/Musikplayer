@@ -51,6 +51,13 @@ Gilt für Neue Lieder, Interpreten & Ordner, Nach Interpret einsortieren, Datein
 
 ---
 
+## Update 135–138 – Wiedergabe-Stand je Liste, PC-Umsortieren, Autostart *(umgesetzt, Gerätetest offen)*
+
+- [~] **Update 135:** Zufall und Wiederholen werden je Liste gemerkt (Handy und PC), auch über Benachrichtigung, Sperrbildschirm und Auto.
+- [~] **Update 136:** PC: ganze Zeile ziehen, Lieder rücken live auseinander, Liste scrollt am Rand mit.
+- [~] **Update 137:** Abgleich protokolliert die Dauer je Schritt. Offen: nur Änderungen übertragen.
+- [~] **Update 138:** Autostart im Auto holt die Ausgabe vom PC zurück und spielt erneut ab, wenn eine andere App den Ton übernimmt.
+
 ## Update 134 – Playlists am PC, Menüs, Interpreten *(umgesetzt, Gerätetest offen)*
 
 - [~] Verschieben und Entfernen am PC, ausklappbare Aktionsmenüs, Interpreten trennen.
